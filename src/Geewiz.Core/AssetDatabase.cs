@@ -1,0 +1,169 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Geewiz.Core;
+
+/// <summary>A project asset's stable identity and the other assets its file refers to.</summary>
+public sealed record AssetRecord(Guid Id, string Path, string Importer, IReadOnlyList<Guid> Dependencies);
+
+/// <summary>
+/// Stable identities for files under Assets/. Each asset has a small <c>.meta</c> sidecar; the database can
+/// resolve paths in either direction and answer dependency and reverse-dependency questions.
+/// </summary>
+public sealed class AssetDatabase
+{
+    public const string MetaExtension = ".meta";
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
+    static readonly HashSet<string> TextFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".animator", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".shader", ".txt", ".xml", ".yaml", ".yml",
+    };
+
+    readonly Dictionary<Guid, AssetRecord> _byId = [];
+    readonly Dictionary<string, AssetRecord> _byPath = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<Guid, List<Guid>> _usedBy = [];
+
+    public AssetDatabase(string projectRoot) => Root = System.IO.Path.GetFullPath(projectRoot);
+
+    public string Root { get; }
+    public IReadOnlyCollection<AssetRecord> Assets => _byId.Values;
+
+    /// <summary>Creates missing sidecars, repairs invalid or duplicate ids, and rebuilds dependencies.</summary>
+    public void Refresh()
+    {
+        _byId.Clear();
+        _byPath.Clear();
+        _usedBy.Clear();
+
+        var folder = System.IO.Path.Combine(Root, "Assets");
+        if (!Directory.Exists(folder)) return;
+
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                     .Where(p => !IsMeta(p)).Order(StringComparer.Ordinal))
+        {
+            var path = Relative(file);
+            var meta = ReadMeta(file);
+            if (!Guid.TryParseExact(meta?.Guid, "N", out var id) || _byId.ContainsKey(id)) id = Guid.NewGuid();
+            var record = new AssetRecord(id, path, meta?.Importer ?? ImporterFor(file), []);
+            _byId.Add(id, record);
+            _byPath.Add(path, record);
+        }
+
+        // Resolve the old, human-readable paths once and persist stable ids beside the asset. Existing project
+        // formats remain readable; importers can migrate individual fields to ids over time.
+        var paths = _byPath.Keys.OrderByDescending(p => p.Length).ToArray();
+        foreach (var current in _byPath.Values.ToArray())
+        {
+            var full = Full(current.Path);
+            var dependencies = TextFiles.Contains(System.IO.Path.GetExtension(full))
+                ? ReadDependencies(full, current.Path, paths)
+                : [];
+            var updated = current with { Dependencies = dependencies };
+            _byPath[current.Path] = updated;
+            _byId[current.Id] = updated;
+            WriteMeta(full, updated);
+        }
+
+        foreach (var asset in _byId.Values)
+            foreach (var dependency in asset.Dependencies)
+            {
+                if (!_usedBy.TryGetValue(dependency, out var users)) _usedBy[dependency] = users = [];
+                users.Add(asset.Id);
+            }
+    }
+
+    public AssetRecord? Find(Guid id) => _byId.GetValueOrDefault(id);
+    public AssetRecord? Find(string projectPath) => _byPath.GetValueOrDefault(Normalize(projectPath));
+    public string? PathOf(Guid id) => Find(id)?.Path;
+    public Guid? IdOf(string projectPath) => Find(projectPath)?.Id;
+
+    public IReadOnlyList<AssetRecord> DependenciesOf(Guid id) => Find(id) is { } asset
+        ? [.. asset.Dependencies.Select(Find).OfType<AssetRecord>()]
+        : [];
+
+    public IReadOnlyList<AssetRecord> UsedBy(Guid id) => _usedBy.TryGetValue(id, out var users)
+        ? [.. users.Select(Find).OfType<AssetRecord>().OrderBy(a => a.Path, StringComparer.Ordinal)]
+        : [];
+
+    /// <summary>Moves a file's sidecar after the file itself has been moved. Folders already carry their sidecars.</summary>
+    public static void MoveSidecar(string source, string destination)
+    {
+        var from = MetaPath(source);
+        if (!File.Exists(from)) return;
+        var to = MetaPath(destination);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+        File.Move(from, to);
+    }
+
+    /// <summary>Sidecars must not be copied: a duplicate is a new asset and receives a new id on refresh.</summary>
+    public static bool IsMeta(string path) => path.EndsWith(MetaExtension, StringComparison.OrdinalIgnoreCase);
+    public static string MetaPath(string assetPath) => assetPath + MetaExtension;
+
+    List<Guid> ReadDependencies(string file, string ownPath, IReadOnlyList<string> candidates)
+    {
+        string text;
+        try { text = File.ReadAllText(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+
+        var ids = new HashSet<Guid>();
+        foreach (var path in candidates)
+        {
+            if (path.Equals(ownPath, StringComparison.OrdinalIgnoreCase) || !_byPath.TryGetValue(path, out var target)) continue;
+            if (ContainsPath(text, path) || ContainsGuid(text, target.Id)) ids.Add(target.Id);
+        }
+        return [.. ids.Order()];
+    }
+
+    static bool ContainsPath(string text, string path) =>
+        Regex.IsMatch(text, $@"(?<![A-Za-z0-9_./-]){Regex.Escape(path)}(?![A-Za-z0-9_./-])", RegexOptions.CultureInvariant);
+
+    static bool ContainsGuid(string text, Guid id) =>
+        text.Contains(id.ToString("N"), StringComparison.OrdinalIgnoreCase) || text.Contains(id.ToString("D"), StringComparison.OrdinalIgnoreCase);
+
+    MetaFile? ReadMeta(string asset)
+    {
+        try
+        {
+            var path = MetaPath(asset);
+            return File.Exists(path) ? JsonSerializer.Deserialize<MetaFile>(File.ReadAllText(path), Json) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    static void WriteMeta(string asset, AssetRecord record)
+    {
+        var meta = new MetaFile(record.Id.ToString("N"), record.Importer, [.. record.Dependencies.Select(id => id.ToString("N"))]);
+        var path = MetaPath(asset);
+        var contents = JsonSerializer.Serialize(meta, Json) + "\n";
+        try
+        {
+            if (!File.Exists(path) || File.ReadAllText(path) != contents) File.WriteAllText(path, contents);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static string ImporterFor(string file) => System.IO.Path.GetExtension(file).TrimStart('.').ToLowerInvariant() switch
+    {
+        "png" or "jpg" or "jpeg" or "tga" or "bmp" or "gif" => "texture",
+        "wav" or "ogg" or "mp3" => "audio",
+        "fbx" or "obj" or "gltf" or "glb" => "model",
+        "cs" => "script",
+        "scene" => "scene",
+        "prefab" => "prefab",
+        "shader" => "shader",
+        var extension when extension.Length > 0 => extension,
+        _ => "file",
+    };
+
+    string Relative(string full) => Normalize(System.IO.Path.GetRelativePath(Root, full));
+    string Full(string relative) => System.IO.Path.Combine(Root, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    static string Normalize(string path) => path.Replace('\\', '/').TrimStart('/');
+
+    sealed record MetaFile(string Guid, string Importer, List<string> Dependencies);
+}

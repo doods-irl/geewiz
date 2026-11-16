@@ -132,7 +132,11 @@ public static partial class ProjectFiles
         try
         {
             if (isFolder) Directory.Move(path, target);
-            else File.Move(path, target);
+            else
+            {
+                File.Move(path, target);
+                AssetDatabase.MoveSidecar(path, target);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -186,7 +190,7 @@ public static partial class ProjectFiles
         static void CopyFolder(string from, string to)
         {
             Directory.CreateDirectory(to);
-            foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            foreach (var file in Directory.GetFiles(from).Where(f => !AssetDatabase.IsMeta(f))) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
             foreach (var sub in Directory.GetDirectories(from)) CopyFolder(sub, Path.Combine(to, Path.GetFileName(sub)));
         }
     }
@@ -215,7 +219,12 @@ public static partial class ProjectFiles
             for (var n = 2; File.Exists(target) || Directory.Exists(target); n++)
                 target = Path.Combine(trash, $"{Path.GetFileNameWithoutExtension(name)} {n}{Path.GetExtension(name)}");
             if (isFolder) Directory.Move(path, target);
-            else File.Move(path, target);
+            else
+            {
+                File.Move(path, target);
+                var meta = AssetDatabase.MetaPath(path);
+                if (File.Exists(meta)) File.Move(meta, AssetDatabase.MetaPath(target));
+            }
 
             if (!OperatingSystem.IsMacOS() && TrashFolder is null)
             {

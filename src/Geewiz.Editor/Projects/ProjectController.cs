@@ -99,6 +99,8 @@ public sealed class ProjectController
         Physics.Settings = PhysicsSettings.Load(session.Root);
         GraphicsSettings.Current = GraphicsSettings.Load(session.Root);
         Input.Settings = InputSettings.Load(session.Root);
+        var assets = new AssetDatabase(session.Root);
+        assets.Refresh();
         _scripts.OpenProject(session.Root);
         _editor.Preferences.Set(CurrentPreference, session.Location);
         _editor.Preferences.Remove(LegacyPreference);

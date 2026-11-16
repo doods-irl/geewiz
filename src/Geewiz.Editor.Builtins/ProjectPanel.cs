@@ -37,7 +37,7 @@ public sealed class DirectoryCache(TimeSpan maxAge)
     static bool Visible(string path)
     {
         var name = Path.GetFileName(path);
-        return !Hidden.Contains(name) && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+        return !Hidden.Contains(name) && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && !AssetDatabase.IsMeta(name);
     }
 }
 
@@ -600,7 +600,11 @@ public sealed class ProjectPanel : EditorPanel
         try
         {
             if (isFolder) Directory.Move(source, destination);
-            else File.Move(source, destination);
+            else
+            {
+                File.Move(source, destination);
+                AssetDatabase.MoveSidecar(source, destination);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
