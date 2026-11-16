@@ -203,7 +203,7 @@ public sealed class ProjectController
     {
         if (Current is not { } project || _editor.Project.Root is not { } root) return;
         _editor.Scenes.SaveIfNeeded();
-        var start = _editor.Scenes.Path;
+        var start = BuildSettings.Load(root).StartScene ?? _editor.Scenes.Path;
         var outputRoot = Path.Combine(project.IsArchive ? Path.GetDirectoryName(project.Location)! : project.Location, "Builds");
         try
         {

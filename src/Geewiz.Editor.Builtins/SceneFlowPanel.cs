@@ -11,9 +11,26 @@ public static class ScenePresentation
     public static Vector4 Color(SceneKind kind) => kind switch { SceneKind.Menu => new(.35f,.82f,.58f,1), SceneKind.Loading => new(.95f,.68f,.25f,1), _ => new(.38f,.64f,1,1) };
 }
 
-public enum SceneFlowNodeType { Scene, Menu, Button }
+public enum SceneFlowNodeType { Entry, Scene, Menu, Button }
 public sealed record SceneFlowNode(string Path, string Name, SceneKind Kind, Vector2 Position) { public SceneFlowNodeType Type { get; init; } public string? Scene { get; init; } }
 public sealed record SceneFlowEdge(string Source, string Target, string? Via, SceneLinkTrigger Trigger) { public string? Id { get; init; } public bool MenuOnly { get; init; } }
+
+static class FlowEntrypoint
+{
+    sealed class Data { public string? StartScene { get; set; } }
+    static readonly System.Text.Json.JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+    public static string? Load(string root)
+    {
+        var path=Path.Combine(root,"ProjectSettings/Build.json");
+        try{return File.Exists(path)?System.Text.Json.JsonSerializer.Deserialize<Data>(File.ReadAllText(path),Json)?.StartScene:null;}
+        catch(Exception e) when(e is IOException or System.Text.Json.JsonException){Log.Warning($"Couldn't read the game entrypoint: {e.Message}");return null;}
+    }
+    public static void Save(string root,string scene)
+    {
+        var path=Path.Combine(root,"ProjectSettings/Build.json");Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path,System.Text.Json.JsonSerializer.Serialize(new Data{StartScene=scene},Json)+"\n");
+    }
+}
 
 public static class SceneFlowGraph
 {
@@ -21,6 +38,9 @@ public static class SceneFlowGraph
     {
         var entries=ProjectScenes.List(editor); var nodes=new List<SceneFlowNode>(); var edges=new List<SceneFlowEdge>();
         var rows=new Dictionary<SceneKind,int>(); if(editor.Project.Root is not { } root) return(nodes,edges);
+        var start=FlowEntrypoint.Load(root);
+        nodes.Add(new("$entry","Game Start",SceneKind.Menu,new Vector2(-260,0)){Type=SceneFlowNodeType.Entry});
+        if(!string.IsNullOrWhiteSpace(start)) edges.Add(new("$entry",start,null,SceneLinkTrigger.OnStart){Id="ENTRY"});
         foreach(var entry in entries.OrderBy(s=>s.Kind).ThenBy(s=>s.Name,StringComparer.OrdinalIgnoreCase))
         {
             var row=rows.GetValueOrDefault(entry.Kind); rows[entry.Kind]=row+1;
@@ -63,16 +83,20 @@ public static class SceneFlowGraph
 [Panel("Scene & Menu Flow",Id="geewiz.sceneFlow",Zone=DockZone.Center,Menu="Window/Scene & Menu Flow",MenuOrder=18,Width=980,Height=680)]
 public sealed class SceneFlowPanel:EditorPanel
 {
-    readonly NodeCanvasState _canvas=new(); string? _scene,_loading,_destination,_from,_to,_via; string _menu="Main",_button="Button",_targetMenu="",_routeId="1"; int _trigger=(int)SceneLinkTrigger.OnClick;
+    readonly NodeCanvasState _canvas=new(); string? _entry,_scene,_loading,_destination,_from,_to,_via; string _menu="Main",_button="Button",_targetMenu="",_routeId="1"; int _trigger=(int)SceneLinkTrigger.OnClick;
     protected override void OnGui(Gui gui)
     {
         if(Editor.Project.Root is null){gui.Paragraph("Open a project to see its scene and menu flow.",TextTone.Muted);return;}
         var(nodes,edges)=SceneFlowGraph.Read(Editor,gui.AvailableWidth);
         gui.Text("SCENE",TextTone.Accent);gui.SameLine();gui.Text("→ MENU → BUTTON",TextTone.Success);gui.SameLine();gui.Text("→ ID → LOADING → SCENE",TextTone.Warning);
         gui.Tooltip("Drag nodes. Pan forever in any direction with middle/right drag; scroll to zoom around the pointer.");
-        var canvasNodes=nodes.Select(n=>new NodeCanvasNode(n.Path,$"{(n.Type==SceneFlowNodeType.Scene?ScenePresentation.Symbol(n.Kind):n.Type==SceneFlowNodeType.Menu?"▤":"▹")}  {n.Name}",n.Position){Subtitle=n.Type==SceneFlowNodeType.Scene?ScenePresentation.Label(n.Kind):n.Type.ToString().ToUpperInvariant(),Color=n.Type==SceneFlowNodeType.Scene?ScenePresentation.Color(n.Kind):ScenePresentation.Color(SceneKind.Menu)}).ToList();
+        var canvasNodes=nodes.Select(n=>new NodeCanvasNode(n.Path,$"{(n.Type==SceneFlowNodeType.Entry?"▶":n.Type==SceneFlowNodeType.Scene?ScenePresentation.Symbol(n.Kind):n.Type==SceneFlowNodeType.Menu?"▤":"▹")}  {n.Name}",n.Position){Subtitle=n.Type==SceneFlowNodeType.Scene?ScenePresentation.Label(n.Kind):n.Type.ToString().ToUpperInvariant(),Color=n.Type==SceneFlowNodeType.Entry?new Vector4(.9f,.35f,.7f,1):n.Type==SceneFlowNodeType.Scene?ScenePresentation.Color(n.Kind):ScenePresentation.Color(SceneKind.Menu)}).ToList();
         var canvasEdges=edges.Select(e=>new NodeCanvasEdge(Key(nodes,e.Source),Key(nodes,e.Target),e.Id is null?null:"ID "+e.Id,e.MenuOnly?ScenePresentation.Color(SceneKind.Menu):e.Id is not null||e.Via is not null?ScenePresentation.Color(SceneKind.Loading):null)).ToList();
         NodeCanvas.Draw(gui,"##sceneFlowGraph",MathF.Max(300,gui.AvailableSize.Y*.56f),_canvas,canvasNodes,canvasEdges);
+        gui.Separator();gui.Heading("Game entrypoint");
+        _entry??=FlowEntrypoint.Load(Editor.Project.Root!);
+        using(gui.LabelsOnLeft(.22f))ProjectScenes.Picker(gui,Editor,"First scene",ref _entry,"Choose the scene loaded when the game starts");
+        using(gui.Disabled(string.IsNullOrWhiteSpace(_entry)))if(gui.Button("Set Game Entrypoint"))SetEntrypoint();
         gui.Separator();gui.Heading("Add menu or button decision");
         using(gui.LabelsOnLeft(.22f)){ProjectScenes.Picker(gui,Editor,"Scene",ref _scene,"Choose scene");gui.TextField("Menu ID",ref _menu,64);gui.TextField("Button",ref _button,64);gui.TextField("Menu target",ref _targetMenu,64);gui.TextField("Route ID",ref _routeId,64);ProjectScenes.Picker(gui,Editor,"Loading",ref _loading,"For cross-scene buttons",SceneKind.Loading);ProjectScenes.Picker(gui,Editor,"Destination",ref _destination,"Scene loaded for this route");}
         using(gui.Disabled(string.IsNullOrWhiteSpace(_scene)||string.IsNullOrWhiteSpace(_menu))){if(gui.Button("Add Menu"))AddMenu();gui.SameLine();if(gui.Button("Add Button Decision"))AddButton();}
@@ -83,6 +107,7 @@ public sealed class SceneFlowPanel:EditorPanel
         }
     }
     static string Key(IReadOnlyList<SceneFlowNode> nodes,string value)=>nodes.FirstOrDefault(n=>n.Path==value||n.Name.Equals(value,StringComparison.OrdinalIgnoreCase))?.Path??value;
+    void SetEntrypoint(){if(Editor.Project.Root is not { } root||string.IsNullOrWhiteSpace(_entry))return;FlowEntrypoint.Save(root,_entry);Log.Info($"Game entrypoint set to {_entry}.");}
     Scene? LoadSelected(out string full){full="";if(_scene is null||Editor.Project.Root is not { } root)return null;var entry=ProjectScenes.List(Editor).FirstOrDefault(s=>s.Name==_scene||s.Path==_scene);if(entry is null)return null;full=Path.Combine(root,entry.Path);return SceneFile.Load(full);}
     void AddMenu(){var scene=LoadSelected(out var full);if(scene is null)return;var canvas=scene.All().FirstOrDefault(e=>e.Get<Canvas>() is not null)??scene.Create("Canvas");if(canvas.Get<Canvas>() is null)canvas.Add(new Canvas());var menu=scene.Create(_menu.Trim(),canvas);menu.Add(new UIMenu{Id=_menu.Trim(),StartVisible=!scene.All().Any(e=>e.Get<UIMenu>() is not null)});menu.Add(new UIPanel{Size=new Vector2(720,620)});SceneFile.Save(scene,full);AssetUsage.Refresh();}
     void AddButton()

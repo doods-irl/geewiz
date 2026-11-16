@@ -1033,14 +1033,11 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         ImGui.PopID();
         _canvasHovered = ImGui.IsItemHovered();
         _canvasActive = ImGui.IsItemActive();
-        // Dear ImGui scrolls the containing window before widgets run. Give that wheel movement back when
-        // this canvas owns the pointer; CanvasInteraction consumes it as zoom instead.
+        // Dear ImGui scrolls the containing window before widgets run. Restore the exact offset from the
+        // preceding hovered frame; CanvasInteraction still consumes the captured wheel as zoom.
         var io = ImGui.GetIO();
-        if (_canvasHovered && io.MouseWheel != 0)
-        {
-            var step = MathF.Min(5 * ImGui.GetFontSize(), .67f * ImGui.GetWindowHeight());
-            ImGui.SetScrollY(ImGui.GetScrollY() + io.MouseWheel * step);
-        }
+        if (_canvasHovered && io.MouseWheel != 0 && _canvasScroll.TryGetValue(id, out var beforeWheel)) ImGui.SetScrollY(beforeWheel);
+        else if (io.MouseWheel == 0) _canvasScroll[id] = ImGui.GetScrollY();
         ImGui.GetWindowDrawList().AddRectFilled(origin, origin + new Vector2(width, height), ImGui.GetColorU32(new Vector4(0.07f, 0.075f, 0.085f, 1f)), 4f);
         _overlayOrigin = origin;
         _overlayMax = origin + new Vector2(width, height);
@@ -1048,6 +1045,7 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     }
 
     bool _canvasHovered, _canvasActive;
+    readonly Dictionary<string, float> _canvasScroll = [];
 
     public override Vector2? CanvasPointer
     {

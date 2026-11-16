@@ -77,6 +77,18 @@ public class SceneFlowTests : IDisposable
     }
 
     [Fact]
+    public void Graph_ShowsTheConfiguredGameEntrypoint()
+    {
+        Save(new Scene { Name = "Title", Kind = SceneKind.Menu });
+        new BuildSettings { StartScene = "Assets/Scenes/Title.scene" }.Save(_root);
+
+        var (nodes, edges) = SceneFlowGraph.Read(_editor);
+
+        Assert.Contains(nodes, n => n is { Path: "$entry", Type: SceneFlowNodeType.Entry });
+        Assert.Contains(edges, e => e is { Source: "$entry", Target: "Assets/Scenes/Title.scene", Id: "ENTRY" });
+    }
+
+    [Fact]
     public void InfiniteNodeCanvas_PansZoomsAndTransformsBothDirections()
     {
         var state = new NodeCanvasState();
