@@ -3,8 +3,8 @@ using ImGuiNET;
 
 namespace Geewiz.Editor.Host.Commands;
 
-/// <summary>Searchable list of every command (Cmd/Ctrl+Shift+P). Arrow keys move, Enter runs, Esc closes.</summary>
-public sealed class CommandPalette(ICommandRegistry commands, Action<string> enqueue)
+/// <summary>Searchable commands and project assets (Cmd/Ctrl+Shift+P). Arrow keys move, Enter opens, Esc closes.</summary>
+public sealed class CommandPalette(ICommandRegistry commands, Action<string> enqueue, Func<string?> projectRoot, Action<string> openAsset)
 {
     const string PopupId = "##CommandPalette";
     const int MaxVisibleRows = 12;
@@ -13,6 +13,7 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
     bool _openRequested;
     string _query = "";
     int _selected;
+    List<string> _assets = [];
 
     public void Open() => _openRequested = true;
 
@@ -23,6 +24,7 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
             _openRequested = false;
             _query = "";
             _selected = 0;
+            _assets = PaletteSearch.AssetsIn(projectRoot());
             ImGui.OpenPopup(PopupId);
         }
 
@@ -35,10 +37,10 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
 
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         ImGui.SetNextItemWidth(-1);
-        var submitted = ImGui.InputTextWithHint("##query", "Type a command...", ref _query, 128, ImGuiInputTextFlags.EnterReturnsTrue);
+        var submitted = ImGui.InputTextWithHint("##query", "Type a command or asset…  (> commands only)", ref _query, 128, ImGuiInputTextFlags.EnterReturnsTrue);
         if (ImGui.IsItemEdited()) _selected = 0;
 
-        var results = CommandSearch.Filter(commands.All, _query);
+        var results = PaletteSearch.Filter(commands.All, _assets, _query);
         if (results.Count > 0)
         {
             if (ImGui.IsKeyPressed(ImGuiKey.DownArrow)) _selected = (_selected + 1) % results.Count;
@@ -48,41 +50,43 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
 
         if (ImGui.IsKeyPressed(ImGuiKey.Escape)) ImGui.CloseCurrentPopup();
 
-        string? chosen = null;
-        if (submitted && results.Count > 0 && results[_selected].IsEnabled) chosen = results[_selected].Id;
+        PaletteResult? picked = null;
+        if (submitted && results.Count > 0 && results[_selected].IsEnabled) picked = results[_selected];
 
         var rowHeight = ImGui.GetTextLineHeightWithSpacing();
         var listHeight = Math.Clamp(results.Count, 1, MaxVisibleRows) * rowHeight + ImGui.GetStyle().WindowPadding.Y;
         if (ImGui.BeginChild("##results", new Vector2(0, listHeight)))
         {
-            if (results.Count == 0) ImGui.TextDisabled("No matching commands");
+            if (results.Count == 0) ImGui.TextDisabled("No matching commands or assets");
 
             for (var i = 0; i < results.Count; i++)
             {
-                var command = results[i];
-                var enabled = command.IsEnabled;
+                var result = results[i];
+                var enabled = result.IsEnabled;
                 var isSelected = i == _selected;
 
                 if (!enabled) ImGui.BeginDisabled();
-                if (ImGui.Selectable($"{command.Label}##{command.Id}", isSelected)) chosen = command.Id;
+                var id = result.Command?.Id ?? result.AssetPath;
+                if (ImGui.Selectable($"{result.Label}##{id}", isSelected)) picked = result;
                 if (!enabled) ImGui.EndDisabled();
                 if (isSelected && (ImGui.IsKeyPressed(ImGuiKey.DownArrow) || ImGui.IsKeyPressed(ImGuiKey.UpArrow)))
                     ImGui.SetScrollHereY();
 
-                if (command.Shortcut is { } shortcut)
+                var detail = result.Command?.Shortcut?.ToDisplayString(_mac) ?? result.Detail;
+                if (detail is not null)
                 {
-                    var text = shortcut.ToDisplayString(_mac);
-                    ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(text).X);
-                    ImGui.TextDisabled(text);
+                    ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(detail).X);
+                    ImGui.TextDisabled(detail);
                 }
             }
         }
         ImGui.EndChild();
 
-        if (chosen is not null)
+        if (picked is not null)
         {
             ImGui.CloseCurrentPopup();
-            enqueue(chosen); // run next frame, outside this popup's ID scope
+            if (picked.Command is { } command) enqueue(command.Id); // run next frame, outside this popup's ID scope
+            else if (picked.AssetPath is { } asset) openAsset(asset);
         }
 
         ImGui.EndPopup();

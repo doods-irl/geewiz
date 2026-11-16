@@ -81,7 +81,7 @@ public sealed class EditorShell
         _projects = new ProjectController(_editor, _scripts, window, options.SettingsDirectory, _gui);
         _store = new WorkspaceStore(options.SettingsDirectory);
         _menu = new MenuBar(_editor.Commands, Execute);
-        _palette = new CommandPalette(_editor.Commands, Enqueue);
+        _palette = new CommandPalette(_editor.Commands, Enqueue, () => _editor.Project.Root, OpenAssetFromPalette);
         _saveLayoutDialog = new SaveLayoutDialog(_store, SaveLayout);
         _toolbar = new PlayToolbar(_editor.PlayMode, _editor.Commands, Execute);
         _ = new ShortcutRouter(_editor.Commands, input, Enqueue)
@@ -143,6 +143,22 @@ public sealed class EditorShell
 
     /// <summary>Queues a command to run at the start of the next frame.</summary>
     public void Enqueue(string commandId) => _pendingCommands.Enqueue(commandId);
+
+    void OpenAssetFromPalette(string relative)
+    {
+        if (_editor.Project.Root is not { } root) return;
+        var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(path)) return;
+        if (path.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase)) _editor.Scenes.Open(relative);
+        else if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) Builtins.CodePanel.Open(_editor, path, 1, 1);
+        else
+        {
+            _editor.Selection.Select(new Builtins.ProjectItem(path));
+            var inspector = _editor.Panels.OpenPanels.FirstOrDefault(panel => panel.Descriptor.Id == "geewiz.inspector")
+                ?? _editor.Panels.Open("geewiz.inspector");
+            _editor.Panels.Focus(inspector);
+        }
+    }
 
     void Execute(string commandId)
     {

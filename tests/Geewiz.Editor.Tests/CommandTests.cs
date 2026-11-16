@@ -146,6 +146,28 @@ public class CommandRegistryTests
     }
 
     [Fact]
+    public void PaletteSearch_CombinesCommandsAndAssets_WithCommandOnlyPrefix()
+    {
+        var commands = new[] { Cmd("Build: Game"), Cmd("Edit: Settings") };
+        var assets = new[] { "Assets/Scenes/Main Menu.scene", "Assets/Textures/Brick.png" };
+
+        Assert.Equal("Assets/Textures/Brick.png", PaletteSearch.Filter(commands, assets, "brick").Single().AssetPath);
+        Assert.Equal("Build: Game", PaletteSearch.Filter(commands, assets, "bld").First().Command!.Label);
+        Assert.All(PaletteSearch.Filter(commands, assets, "> b"), result => Assert.NotNull(result.Command));
+        Assert.DoesNotContain(PaletteSearch.Filter(commands, assets, ""), result => result.AssetPath is not null);
+    }
+
+    [Fact]
+    public void PaletteAssetInventory_UsesProjectPaths_AndHidesMetadata()
+    {
+        using var dir = new TempDir();
+        dir.Write("Assets/Scripts/Player.cs", "");
+        dir.Write("Assets/Scripts/Player.cs.meta", "{}");
+
+        Assert.Equal(["Assets/Scripts/Player.cs"], PaletteSearch.AssetsIn(dir.Path));
+    }
+
+    [Fact]
     public void ShortcutTable_FirstRegistrationWins_AndUnknownKeysAreSkipped()
     {
         var a = new EditorCommand { Id = "a", Label = "a", Execute = () => { }, Shortcut = Shortcut.Parse("Cmd+K") };
