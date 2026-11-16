@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Engine-side hooks (advancing Time, feeding Input, registering scripts) are internal. -->
+    <InternalsVisibleTo Include="Geewiz.Editor" />
+    <InternalsVisibleTo Include="Geewiz.Editor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Geewiz.Core\Geewiz.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotRecast.Detour" Version="2026.3.1" />
+    <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
+    <PackageReference Include="JoltPhysicsSharp" Version="2.23.0" />
+    <PackageReference Include="NLayer" Version="3.0.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+  </ItemGroup>
+
+</Project>

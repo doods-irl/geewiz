@@ -1,0 +1,185 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Geewiz.Projects</name>
+    </assembly>
+    <members>
+        <member name="T:Geewiz.Projects.PackageFile">
+            <param name="Path">Relative to the project root, '/'-separated; where the file lands when imported.</param>
+        </member>
+        <member name="M:Geewiz.Projects.PackageFile.#ctor(System.String,System.Int64,System.String)">
+            <param name="Path">Relative to the project root, '/'-separated; where the file lands when imported.</param>
+        </member>
+        <member name="P:Geewiz.Projects.PackageFile.Path">
+            <summary>Relative to the project root, '/'-separated; where the file lands when imported.</summary>
+        </member>
+        <member name="T:Geewiz.Projects.PackageManifest">
+            <summary>package.json inside a .gwpkg.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.PackageManifest.SourceProject">
+            <summary>The project it was exported from, for information.</summary>
+        </member>
+        <member name="F:Geewiz.Projects.ImportStatus.New">
+            <summary>The file doesn't exist in the project yet.</summary>
+        </member>
+        <member name="F:Geewiz.Projects.ImportStatus.Changed">
+            <summary>The project has this file with different content; importing overwrites it.</summary>
+        </member>
+        <member name="F:Geewiz.Projects.ImportStatus.Identical">
+            <summary>The project already has exactly this file.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.ImportItem.IsEditorScript">
+            <summary>
+            Scripts run code: editor scripts (in an Editor folder) as soon as they're imported, game scripts in Play mode.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Projects.Package">
+            <summary>
+            .gwpkg: a bundle of project files to move between projects (the Geewiz take on a .unitypackage).
+            Files keep their project-relative paths, so importing puts them where they were.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.Package.ResolveSelection(System.String,System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            Expands <paramref name="selection"/> (files and folders, relative to the project) into the files a
+            package would contain: folders contribute every content file under them.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.Package.Export(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.String)">
+            <summary>Writes a .gwpkg with <paramref name="files"/> (from <see cref="M:Geewiz.Projects.Package.ResolveSelection(System.String,System.Collections.Generic.IEnumerable{System.String})"/>). Deterministic, like project archives.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.Package.PlanImport(System.String,System.String)">
+            <summary>What importing into <paramref name="projectRoot"/> would do to each file.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.Package.Import(System.String,System.String,System.Collections.Generic.IReadOnlySet{System.String})">
+            <summary>
+            Writes the chosen files (by package path) into the project. Each file is written to a temp file and
+            moved into place, and checked against the manifest's hash. Returns the number of files written.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Projects.ProjectArchive">
+            <summary>
+            The .geewiz single-file form of a project: a zip of the project folder's content.
+            Archives are deterministic: entries in ordinal path order, fixed timestamps, no OS metadata. Packing
+            the same content twice gives byte-identical files, so they don't churn in version control or sync tools.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Projects.ProjectArchive.FixedTimestamp">
+            <summary>All entries get this timestamp (zip can't store earlier than 1980).</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectArchive.Pack(System.String,System.String)">
+            <summary>Packs <paramref name="root"/> into <paramref name="zipPath"/>, replacing it atomically. Returns the zip's SHA-256.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectArchive.WriteZip(System.IO.Stream,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,System.Byte[]}})">
+            <summary>
+            Writes <paramref name="files"/> (relative to <paramref name="root"/>) under <paramref name="prefix"/> in
+            the archive, plus empty folder entries. project.json / package.json go first when present.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectArchive.Unpack(System.String,System.String)">
+            <summary>Extracts a .geewiz into <paramref name="destination"/> (which must be empty or missing).</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectArchive.CopyProject(System.String,System.String)">
+            <summary>Copies a project's content (not its .git, Library or build output) into a new folder.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectArchive.List(System.String)">
+            <summary>
+            A readable listing of a .geewiz or .gwpkg: one line per entry with size and a short content hash.
+            Used as a git "textconv" so diffs of committed archives show which files changed.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Projects.ProjectManifest">
+            <summary>project.json: marks a folder (or the root of a .geewiz) as a Geewiz project.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.ProjectManifest.Id">
+            <summary>Stable identity, so a copy or moved project is still recognisably the same project.</summary>
+        </member>
+        <member name="T:Geewiz.Projects.ProjectFiles">
+            <summary>Which files belong to a project, and content hashing that ignores timestamps.</summary>
+        </member>
+        <member name="F:Geewiz.Projects.ProjectFiles.ExcludedFolders">
+            <summary>Folders that are never project content: version control, build output, the local cache.</summary>
+        </member>
+        <member name="F:Geewiz.Projects.ProjectFiles.ExcludedFiles">
+            <summary>OS clutter and temp files that are never project content.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFiles.Enumerate(System.String)">
+            <summary>
+            Every content file under <paramref name="root"/>, as '/'-separated relative paths in ordinal order
+            (so archives and hashes come out identical on every machine).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFiles.EmptyFolders(System.String)">
+            <summary>Folders (relative, '/'-separated) that contain no content files, so archives can keep them.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFiles.ContentHash(System.String)">
+            <summary>
+            A hash of the project's content (paths and bytes, not timestamps). Equal hashes mean nothing to save.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFiles.SafeCombine(System.String,System.String)">
+            <summary>
+            Turns an archive entry path into a full path under <paramref name="root"/>, or null if it would escape
+            it ("../", absolute paths, drive letters): archives from elsewhere must not write outside the project.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Projects.ProjectFolders">
+            <summary>
+            The standard project layout, like Unity's:
+            <code>
+            MyGame/
+              project.json
+              Assets/            everything you add: scenes, scripts, prefabs, layouts...
+                Editor/          editor scripts (compiled into the editor, not the game)
+                Scenes/  Scripts/
+              ProjectSettings/   physics, graphics and input settings
+              Packages/          imported packages
+              Library/           derived files the editor can rebuild (not saved in .geewiz files or git)
+            </code>
+            </summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFolders.Create(System.String)">
+            <summary>Creates the standard folders for a new project.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.ProjectFolders.Upgrade(System.String)">
+            <summary>
+            Brings an existing project up to the current layout: an old root-level Editor/ moves into Assets/,
+            and the Assets and ProjectSettings folders are created if missing. Returns what changed, for the log.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Projects.WorkingCopy">
+            <summary>
+            An unpacked, editable copy of a .geewiz file. The editor works in the folder; <see cref="M:Geewiz.Projects.WorkingCopy.Save"/> packs it
+            back into the .geewiz. If the editor stops without saving, the next <see cref="M:Geewiz.Projects.WorkingCopy.Open(System.String,System.String)"/> recovers the changes
+            (or, if the .geewiz was changed elsewhere in the meantime, sets them aside instead of losing either).
+            </summary>
+        </member>
+        <member name="P:Geewiz.Projects.WorkingCopy.ArchivePath">
+            <summary>The .geewiz file.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.WorkingCopy.Directory">
+            <summary>The unpacked project the editor works in.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.WorkingCopy.Recovered">
+            <summary>Set when Open found unsaved changes from a previous session and kept them.</summary>
+        </member>
+        <member name="P:Geewiz.Projects.WorkingCopy.SetAsidePath">
+            <summary>Set when Open had to move unsaved changes aside because the .geewiz had changed; where they went.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.WorkingCopy.Open(System.String,System.String)">
+            <param name="cacheRoot">Where working copies live (e.g. the editor's settings folder / WorkingCopies).</param>
+        </member>
+        <member name="M:Geewiz.Projects.WorkingCopy.HasUnsavedChanges">
+            <summary>True when the folder's content differs from what was last saved into the .geewiz.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.WorkingCopy.Save">
+            <summary>Packs the working folder into the .geewiz (atomically). Returns false when there was nothing to save.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.WorkingCopy.Close">
+            <summary>Saves, then removes the working folder. If saving fails the folder is kept for recovery.</summary>
+        </member>
+        <member name="M:Geewiz.Projects.WorkingCopy.Dispose">
+            <summary>Releases the lock without saving or deleting (the next Open recovers any changes).</summary>
+        </member>
+    </members>
+</doc>

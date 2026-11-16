@@ -1,0 +1,1828 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Geewiz.Editor.Builtins</name>
+    </assembly>
+    <members>
+        <member name="T:Geewiz.Editor.Builtins.AnimatorInspector">
+            <summary>
+            The Animator's Inspector: its controller file (or a single clip to loop), speed and root motion, mistakes in the file; while editing a scrubber
+            to pose the model at any moment of a clip; while playing the state it is in and every parameter, to set by hand.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AssetSlots">
+            <summary>
+            Ready-made <see cref="T:Geewiz.Editor.SlotOptions"/> for the things a component can refer to: images, models, sounds, shaders, scenes and other
+            objects. Every slot in the Inspector is made from these, so they all look the same, show what they hold (images show the
+            image), take drops, and open the same searchable list.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Files(Geewiz.Editor.IEditorContext,System.Func{System.String,System.Boolean})">
+            <summary>Project files under Assets/ that <paramref name="match"/> accepts, as picker choices (name, then the folder it is in).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Image(Geewiz.Editor.IEditorContext,System.String,System.String,System.String)">
+            <summary>The slot for an image: the image itself, its size, and every image in the project to choose from.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.ImageToUse(Geewiz.Editor.IEditorContext,System.String,System.String,System.String)">
+            <summary>A slot that is only ever empty: what you give it (an image from the list or dropped) is acted on, not kept (importing a heightmap).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Controller(Geewiz.Editor.IEditorContext,System.String)">
+            <summary>An animation controller file (.animator), with what it holds or what is wrong with it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Domain(Geewiz.Editor.IEditorContext,System.String)">
+            <summary>A planning domain file (.htn) in the project, with what it holds, or what is wrong with it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Shader(Geewiz.Editor.IEditorContext,System.String,System.String,System.Boolean)">
+            <summary>A shader: built-in ones (named) and the project's .shader files. Not clearable (a renderer always has one).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Scene(Geewiz.Editor.IEditorContext,System.String,System.String,System.Nullable{Geewiz.SceneKind})">
+            <summary>A scene file in the project (optionally only of one kind).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Reveal(Geewiz.Editor.IEditorContext,System.String)">
+            <summary>Shows a project file in the Project panel (does nothing for built-ins).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.Object(Geewiz.Editor.IEditorContext,Geewiz.Entity,System.Func{Geewiz.Entity,System.Boolean},System.String)">
+            <summary>Another object in the open scene: drag one from the Hierarchy, or search the list (by name or path). <paramref name="filter"/> limits which objects fit.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetSlots.EntityOf(Geewiz.Editor.IEditorContext,System.String)">
+            <summary>The object a slot's chosen value (an id) means, or null.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AssetUsage">
+            <summary>What in a project refers to a file, and which files nothing refers to: the two questions Unity can't answer without a plugin.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AssetUsage.Use">
+            <summary>A file that refers to the asset, and how many times.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetUsage.Use.#ctor(System.String,System.Int32)">
+            <summary>A file that refers to the asset, and how many times.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetUsage.Refresh">
+            <summary>Forgets the files read, so the next question sees them as they are now.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetUsage.UsedBy(System.String,System.String)">
+            <summary>The files that refer to <paramref name="relative"/> (a project path such as <c>Assets/Sounds/Hum.wav</c>), most references first.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AssetUsage.Unused(System.String)">
+            <summary>Assets that nothing in the project refers to: images, models, sounds, shaders, prefabs and presets. Scenes and scripts are left out, since they are started by name, by the game or by hand.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AssetCommands">
+            <summary>Project-wide checks, in the Assets menu.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AudioPreview">
+            <summary>Listening to sound files in the editor: one preview at a time, evenly in your ears.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioPreview.Toggle(System.String,System.Single,System.Single,System.Boolean,System.String)">
+            <summary>Plays the file (or stops it, if it's the one playing). Does nothing where there's no sound system (tests).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioPreview.Draw(Geewiz.Editor.Gui,System.String,System.Single,System.Single,System.Boolean,System.String,System.Nullable{System.Single})">
+            <summary>
+            The sound's waveform (click to listen from there; a white line follows the playing position), a Play / Stop button and the position,
+            its length, rate and loudness, and warnings: clipping, silence at either end, a loop that clicks. <paramref name="liveTime"/> is the
+            position of a source that is playing in the game, if any.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioPreview.DrawReport(Geewiz.Editor.Gui,Geewiz.AudioClip,System.Boolean)">
+            <summary>The sound's measurements and what is wrong with it, if anything.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AudioSourceInspector">
+            <summary>The Audio Source's Inspector: the sound, then how it plays and how it fades with distance.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioSourceInspector.DrawHeard(Geewiz.Editor.Gui,Geewiz.AudioSource)">
+            <summary>How loud it is heard before distance: its volume, its bus, and the master volume multiplied.</summary>
+            <summary>What is heard, when the bus or master volume changes it (and nothing when they leave it as set).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioSourceInspector.DrawRange(Geewiz.Editor.Gui,Geewiz.Editor.Builtins.AudioReading)">
+            <summary>Where the listener stands in the source's range, in a sentence.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioSourceInspector.DrawBus(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.AudioSource)">
+            <summary>The bus, chosen from the project's mixer (and kept if it's since been renamed or removed, with a warning).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.WaveformPeaks">
+            <summary>A sound's shape: for each of a number of equal slices of it, and each channel, the lowest and highest sample (-1..1).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.WaveformPeaks.#ctor(System.Int32,System.Int32,System.Single[][],System.Single[][])">
+            <summary>A sound's shape: for each of a number of equal slices of it, and each channel, the lowest and highest sample (-1..1).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.WaveformPeaks.Reduce(System.Int32,System.Int32)">
+            <summary>The same shape in <paramref name="columns"/> slices (fewer or equal to what it has): each the extremes of the slices it covers.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AudioStats">
+            <summary>What measuring a sound found.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioStats.#ctor(System.Single,System.Single,System.Int32,System.Single,System.Single,System.Single)">
+            <summary>What measuring a sound found.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.AudioStats.SilenceThreshold">
+            <summary>Samples this close to nothing count as silence.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AudioWaveform">
+            <summary>The pure parts of the audio Inspector: a sound's waveform and measurements (cached per clip), how pitch and volume change what you hear, and where a listener is.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.LoopJump(Geewiz.AudioClip)">
+            <summary>How big a jump there is where the end of the sound meets its start, 0..2: a loop with a jump clicks.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.Db(System.Single)">
+            <summary>Decibels relative to full scale (0 dB is the loudest a sound can be): -inf for silence is written as -90.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.Semitones(System.Single)">
+            <summary>Semitones a pitch multiplier moves the sound by (2× is 12 up).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.PitchText(System.Single,System.Single)">
+            <summary>What a pitch does, in words: "1.5× faster and 7 semitones higher: 3 s becomes 2 s."</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.Effective(Geewiz.AudioSource,Geewiz.AudioSettings)">
+            <summary>How loud a source is heard before distance: its volume, the bus's, and the master (a muted bus is 0).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.TimeAt(System.Single,System.Single,System.Single)">
+            <summary>The time in a sound under x pixels from a waveform's left edge, <paramref name="width"/> wide.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.Clock(System.Single)">
+            <summary>"0:07.3" style: minutes, seconds and tenths.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.ChannelsText(Geewiz.AudioClip)">
+            <summary>"Stereo", "Mono".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioWaveform.RateText(System.Int32)">
+            <summary>"44.1 kHz".</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.AudioReading">
+            <summary>Where a positional sound's source and listener are, and how loud it is there.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioReading.#ctor(System.Numerics.Vector3,System.Single,System.Single)">
+            <summary>Where a positional sound's source and listener are, and how loud it is there.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.AudioReading.Of(Geewiz.AudioSource,Geewiz.Scene)">
+            <summary>The listener's place relative to the source, seen from above (x right, z down), and how loud it hears the source.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.CameraInspector">
+            <summary>The Camera's Inspector: how wide it sees (with a drawing of the view and what lens that is), what it shows behind things, and the clip planes.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CameraInspector.LensName(System.Single)">
+            <summary>Lenses worth naming, as the angle they see top to bottom (a full-frame camera).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.CharacterControllerInspector">
+            <summary>The Character Controller's Inspector: its capsule and how it climbs, and a prompt for the physics parts that let objects react to it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.CodeDocuments">
+            <summary>
+            Open text documents, shared by everything that edits files (the Code window and the Inspector), so the
+            same file shows the same edits wherever it's open.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodeDocuments.Get(System.String)">
+            <summary>The document for a file, loading it the first time. Null (and logged) if it can't be read.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodeDocuments.Save(Geewiz.Editor.Text.CodeDocument)">
+            <summary>Saves a document and logs the result. Saved scripts recompile and hot reload on their own.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodeDocuments.Forget(Geewiz.Editor.Text.CodeDocument)">
+            <summary>Drops a document that nothing shows any more (unsaved edits are kept until saved).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodeDocuments.SaveAndClear">
+            <summary>Saves everything and forgets all documents (e.g. when the project changes).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodeDocuments.ReloadChangedFiles">
+            <summary>Picks up changes made to open files by other programs (only for documents without unsaved edits).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.CodeDocumentsLifecycle">
+            <summary>Saves open documents when the editor quits or the project changes, so edits are never lost.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.CodePanel">
+            <summary>
+            A VS Code-style tabbed code window: one tab per open file, a breadcrumb, the editor, and a blue status bar
+            (cursor position, indentation, encoding, line endings, language). Floats over the editor by default and can
+            be docked like any panel.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.CodePanel.Open(Geewiz.Editor.IEditorContext,System.String,System.Int32,System.Int32)">
+            <summary>Opens a file in the Code window (opening the window if needed) at a 1-based line and column.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ColliderInspector">
+            <summary>The Collider's Inspector: its shape, then only the sizes that shape uses.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ComponentMenu">
+            <summary>
+            The menu that opens when you right-click a component's title in the Inspector: reset it, take it away, move it up or down,
+            copy its values to another component of the same kind, and (the part that makes the editor yours) edit the Inspector that
+            draws it, which is an ordinary file in the project.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ComponentMenu._copiedKind">
+            <summary>Values copied with Copy Component: the kind it came from (by name, so nothing here keeps a reloaded script alive) and each field.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ComponentMenu.Outcome">
+            <summary>What the menu did that changes the list of components, so the Inspector redraws after it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.Draw(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Component)">
+            <summary>Draws the menu for the title just drawn. Call it from the header's callback.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.DrawKeep(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Entity,System.Func{System.Boolean},System.String)">
+            <summary>
+            The items for Play mode, where everything is thrown away on Stop: keep this one thing, or all of the object. Shared by the component menus
+            and the Transform's. <paramref name="keepThis"/> says whether it could be kept.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.EditInspector(Geewiz.Editor.IEditorContext,System.Type)">
+            <summary>Opens the project's Inspector file for a component type, making it from the editor's own first if there isn't one.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.Neighbour(Geewiz.Entity,System.Int32,System.Int32)">
+            <summary>The index of the visible component next to this one in a direction, or -1.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.Reset(Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Component)">
+            <summary>Puts a component back to how a new one starts (it stays on, in the same place in the list).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.Replace(Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Component,Geewiz.Component,System.String)">
+            <summary>Puts <paramref name="fresh"/> where <paramref name="component"/> is in the entity's list, as one undo step.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ComponentMenu.Copyable(System.Type)">
+            <summary>The fields a copy carries: everything the default list could edit.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.FileLink">
+            <param name="Line">1-based.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.FileLink.#ctor(System.String,System.Int32,System.Int32)">
+            <param name="Line">1-based.</param>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.FileLink.Line">
+            <summary>1-based.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ConsoleLinks.DiagnosticPattern">
+            <remarks>
+            Pattern:<br/>
+            <code>(?&lt;file&gt;(?:[A-Za-z]:)?[\\\\/][^\\s:()"]+?\\.cs)\\((?&lt;line&gt;\\d+),(?&lt;col&gt;\\d+)\\)</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ "file" capture group.<br/>
+                ○ Optional (greedy).<br/>
+                    ○ Match an ASCII letter.<br/>
+                    ○ Match ':'.<br/>
+                ○ Match a character in the set [/\\].<br/>
+                ○ Match a character in the set [^"():\s] lazily at least once.<br/>
+                ○ Match the string ".cs".<br/>
+            ○ Match '('.<br/>
+            ○ "line" capture group.<br/>
+                ○ Match a Unicode digit atomically at least once.<br/>
+            ○ Match ','.<br/>
+            ○ "col" capture group.<br/>
+                ○ Match a Unicode digit atomically at least once.<br/>
+            ○ Match ')'.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ConsoleLinks.StackFramePattern">
+            <remarks>
+            Pattern:<br/>
+            <code> in (?&lt;file&gt;(?:[A-Za-z]:)?[\\\\/][^\\s:"]+?\\.cs):line (?&lt;line&gt;\\d+)</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match the string " in ".<br/>
+            ○ "file" capture group.<br/>
+                ○ Optional (greedy).<br/>
+                    ○ Match an ASCII letter.<br/>
+                    ○ Match ':'.<br/>
+                ○ Match a character in the set [/\\].<br/>
+                ○ Match a character in the set [^":\s] lazily at least once.<br/>
+                ○ Match the string ".cs".<br/>
+            ○ Match the string ":line ".<br/>
+            ○ "line" capture group.<br/>
+                ○ Match a Unicode digit atomically at least once.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ConsoleLinks.Parse(System.String)">
+            <summary>Source locations mentioned in a log message, in order, without duplicates.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ConsoleReport">
+            <summary>Log entries as text to paste into a bug report or chat: everything needed to find the problem.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ConsoleReport.Format(Geewiz.Core.LogEntry,System.String)">
+            <summary>One entry in full: level, time, where it came from (editor, system, project) and the whole message.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ConsoleReport.Format(System.Collections.Generic.IEnumerable{Geewiz.Core.LogEntry},System.String)">
+            <summary>Several entries, oldest first, one after another.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ConsolePanel">
+            <summary>The editor log, filterable by level and text. Select a message to see all of it and open the files it mentions.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.DebugDrawing">
+            <summary>Shows what scripts drew with <see cref="T:Geewiz.Debug"/> in a view: its lines in the 3D picture, and its labels over it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.DebugDrawing.DrawLines(Geewiz.Editor.IRenderContext,System.Numerics.Matrix4x4)">
+            <summary>Draws the lines (those that respect depth first, then those that go over everything).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.DebugDrawing.Project(System.Numerics.Vector3,System.Numerics.Matrix4x4,System.Numerics.Vector2)">
+            <summary>Where a world point lands in a view <paramref name="size"/> pixels across, or null when it's behind the camera or off the edge.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.DebugDrawing.DrawLabels(Geewiz.Editor.Gui,System.Numerics.Matrix4x4,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>Draws the labels over the view (<paramref name="scale"/> turns view pixels into panel pixels).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.EnvironmentPanel">
+            <summary>The open scene's sky, ambient light and fog (saved with the scene). Only the settings that apply are shown.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EnvironmentPanel.DrawPhysicalSky(Geewiz.Editor.Gui,Geewiz.EnvironmentSettings,System.Action{System.String,System.Nullable{System.Single},System.Nullable{System.Single}})">
+            <summary>The physical sky's layers: brightness, the planet, air, haze, ozone and the ground.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.GameViewPreset">
+            <summary>A target resolution or aspect for the Game view.</summary>
+            <param name="Aspect">Width/height to keep; null fills the panel.</param>
+            <param name="Resolution">Exact pixel size to render at (scaled to fit); null uses the panel's size.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GameViewPreset.#ctor(System.String,System.Nullable{System.Single},System.Nullable{System.Numerics.Vector2})">
+            <summary>A target resolution or aspect for the Game view.</summary>
+            <param name="Aspect">Width/height to keep; null fills the panel.</param>
+            <param name="Resolution">Exact pixel size to render at (scaled to fit); null uses the panel's size.</param>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.GameViewPreset.Aspect">
+            <summary>Width/height to keep; null fills the panel.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.GameViewPreset.Resolution">
+            <summary>Exact pixel size to render at (scaled to fit); null uses the panel's size.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.GameViewPanel">
+            <summary>The scene through its first active Camera, at a chosen resolution or aspect.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GameViewPanel.RenderScaleNow">
+            <summary>
+            How much of the window's pixels the game is drawn at: the project's Render Scale; and in a built game, less than that while it can't keep
+            up (adaptive resolution), so a heavy scene still runs smoothly.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GameViewPanel.DrawUI(Geewiz.Editor.Gui,Geewiz.Scene,Geewiz.Editor.ViewportInput,System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>
+            The scene's UI over the game: laid out in game pixels and drawn scaled to the panel. While playing, the
+            mouse works it (hover, press, click, drag). Selected UI elements get an outline.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.GameViewPanel.OverlayPainter">
+            <summary>Draws game UI with the Gui's overlay, scaling game pixels to the panel.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GameViewPanel.OverlayPainter.#ctor(Geewiz.Editor.Gui,System.Numerics.Vector2)">
+            <summary>Draws game UI with the Gui's overlay, scaling game pixels to the panel.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneCommands">
+            <summary>GameObject, Edit and File menu commands for scenes, declared like any extension's.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.Create(Geewiz.Editor.IEditorContext,System.String,System.Action{Geewiz.Entity})">
+            <summary>Creates an entity at the Scene view's pivot (undoable, selected afterwards).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreatePrimitive(Geewiz.Editor.IEditorContext,Geewiz.PrimitiveShape)">
+            <summary>A primitive with a collider to match (static scenery until it gets a Rigidbody).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.SceneCommands.Creators">
+            <summary>Everything the Hierarchy's Create menu offers.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateCanvas(Geewiz.Editor.IEditorContext)">
+            <summary>A Canvas: the root of a game UI (its UI elements go on children).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateUI``1(Geewiz.Editor.IEditorContext,System.String,System.Numerics.Vector2)">
+            <summary>
+            A UI element, under the selected UI object (or the scene's canvas; one is made if there isn't any),
+            centred, <paramref name="size"/> big. One undo step.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateCharacter(Geewiz.Editor.IEditorContext)">
+            <summary>A character: a capsule you can walk with a script, standing on its feet where the Scene view looks.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateTerrain(Geewiz.Editor.IEditorContext)">
+            <summary>A terrain of gentle hills, centred where the Scene view looks, with its lowest ground at the grid's level.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateParticles(Geewiz.Editor.IEditorContext,Geewiz.ParticlePreset)">
+            <summary>A particle system set up as a preset, a little above the ground (rain and snow high up, over the scene).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateAudioSource(Geewiz.Editor.IEditorContext)">
+            <summary>An empty Audio Source (drop a sound on its Clip slot).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateReflectionProbe(Geewiz.Editor.IEditorContext)">
+            <summary>A reflection probe a little above the ground, with a room-sized box.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateVolume(Geewiz.Editor.IEditorContext,System.Boolean)">
+            <summary>A post-processing volume with the usual starting look: filmic tonemapping and a little bloom.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneCommands.CreateMeshLight(Geewiz.Editor.IEditorContext)">
+            <summary>A sphere that glows: an Unlit warm shader to look lit, and a mesh light that lights its surroundings.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.HierarchyPanel">
+            <summary>The scene's entities as a tree. Click to select, Cmd/Ctrl-click to add to the selection, double-click to frame.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.HierarchyPanel.Dragging(Geewiz.Entity)">
+            <summary>What a drag of <paramref name="entity"/> moves: the whole selection if it's part of it, else just it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.HierarchyPanel.DropOnRow(System.String,Geewiz.Entity,Geewiz.Editor.DropPlacement)">
+            <summary>An object dropped on a row: on its top edge goes before it, bottom edge after it, middle inside it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.HierarchyPanel.RowMenu(Geewiz.Editor.Gui,Geewiz.Entity)">
+            <summary>Right-click on a row: make a child, duplicate, delete, unparent.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.HierarchyPanel.DrawActiveToggle(Geewiz.Editor.Gui,Geewiz.Entity)">
+            <summary>
+            The tickbox at the end of a row turns the object on and off (with its children), undoably. Ticking a
+            selected object sets every selected one.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.InspectorDiagrams">
+            <summary>
+            Small drawings that sit in an Inspector and show what a setting does, drawn on a <see cref="M:Geewiz.Editor.Gui.Canvas(System.String,System.Single)"/> so they
+            follow the values live: a spot light's cone, the slope and step a character climbs, a joint's turning range,
+            a collider's shape. The shapes are computed by pure functions, so they can be tested without a screen.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.SlopeEnd(System.Numerics.Vector2,System.Single,System.Single)">
+            <summary>The ramp's far end: a slope of <paramref name="degrees"/> rising to the right from <paramref name="start"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.Walkable(Geewiz.Editor.Gui,System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            A character on level ground, the steepest ramp it can walk up, and a step as tall as it can climb, all at the
+            same scale: so "0.35" and "45°" can be judged against the capsule instead of guessed.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.Arc(System.Numerics.Vector2,System.Single,System.Single,System.Single,System.Int32)">
+            <summary>Points on an arc from <paramref name="from"/> to <paramref name="to"/> degrees (counter-clockwise from the right), screen y down.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.Wedge(Geewiz.Editor.Gui,System.Numerics.Vector2,System.Single,System.Single,System.Single,System.Numerics.Vector4)">
+            <summary>A pie slice from <paramref name="from"/> to <paramref name="to"/> degrees, in convex pieces (a polygon fill needs them).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.HingeRange(Geewiz.Editor.Gui,System.Single,System.Single,System.Boolean)">
+            <summary>A hinge's allowed turn: the swing between the lower and upper limit around where it starts (the line at 0°).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.FocalLength(System.Single)">
+            <summary>The focal length (mm) of a full-frame camera (24 mm tall sensor) that sees <paramref name="verticalFov"/> degrees top to bottom.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.HorizontalFov(System.Single,System.Single)">
+            <summary>The angle seen left to right for a picture <paramref name="aspect"/> times wider than tall.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.RolloffPoints(Geewiz.AudioRolloff,System.Single,System.Single,Geewiz.Curve,System.Numerics.Vector2,System.Single,System.Int32)">
+            <summary>
+            The volume at distances from 0 to <paramref name="max"/> as points in a box of <paramref name="size"/> (1 at the top, 0 at the
+            bottom, left to right), using the same maths the sound uses.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorDiagrams.RolloffGraph(Geewiz.Editor.Gui,Geewiz.AudioRolloff,System.Single,System.Single,Geewiz.Curve,System.Nullable{System.Single})">
+            <summary>How loud a sound is at each distance: the curve of the chosen rolloff, with the minimum distance marked.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutItem">
+            <summary>One element of an Inspector layout. <see cref="P:Geewiz.Editor.Builtins.LayoutItem.Line"/> is the line in the source file.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutItem.#ctor(System.Int32)">
+            <summary>One element of an Inspector layout. <see cref="P:Geewiz.Editor.Builtins.LayoutItem.Line"/> is the line in the source file.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutField">
+            <summary>A field: <c>"Label" path slider 0..1 tooltip "text" readonly</c>. Path is <c>field</c> or <c>Component.member</c>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutField.#ctor(System.Int32,System.String,System.String,System.Nullable{System.Single},System.Nullable{System.Single},System.String,System.Boolean)">
+            <summary>A field: <c>"Label" path slider 0..1 tooltip "text" readonly</c>. Path is <c>field</c> or <c>Component.member</c>.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutTable">
+            <summary>A grid of <see cref="P:Geewiz.Editor.Builtins.LayoutTable.Columns"/> × <see cref="P:Geewiz.Editor.Builtins.LayoutTable.Rows"/>; null cells are empty.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutTable.#ctor(System.Int32,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem})">
+            <summary>A grid of <see cref="P:Geewiz.Editor.Builtins.LayoutTable.Columns"/> × <see cref="P:Geewiz.Editor.Builtins.LayoutTable.Rows"/>; null cells are empty.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutCall">
+            <summary><c>name(args)</c> before expansion: a built-in table or a template.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutCall.#ctor(System.Int32,System.String,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem})">
+            <summary><c>name(args)</c> before expansion: a built-in table or a template.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutProblem">
+            <summary>A problem found while expanding, shown where it happened.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutProblem.#ctor(System.Int32,System.String)">
+            <summary>A problem found while expanding, shown where it happened.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.InspectorLayout">
+            <summary>A parsed layout. <see cref="P:Geewiz.Editor.Builtins.InspectorLayout.Error"/> (with its line) means it couldn't be read, and the default display is used.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorLayout.#ctor(System.String,System.Boolean,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem},System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutTemplate},System.String,System.Int32)">
+            <summary>A parsed layout. <see cref="P:Geewiz.Editor.Builtins.InspectorLayout.Error"/> (with its line) means it couldn't be read, and the default display is used.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutParser">
+            <summary>Reads layout text into <see cref="T:Geewiz.Editor.Builtins.InspectorLayout"/>s.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutParser.TableName">
+            <remarks>
+            Pattern:<br/>
+            <code>^table(\\d+)x(\\d+)$</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ Match the string "table".<br/>
+            ○ 1st capture group.<br/>
+                ○ Match a Unicode digit atomically at least once.<br/>
+            ○ Match 'x'.<br/>
+            ○ 2nd capture group.<br/>
+                ○ Match a Unicode digit atomically at least once.<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutParser.Parse(System.String,System.String,System.Int32)">
+            <param name="firstLine">The file line where <paramref name="text"/> starts.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutParser.Expand(System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem},System.Collections.Generic.IReadOnlyDictionary{System.String,Geewiz.Editor.Builtins.LayoutTemplate})">
+            <summary>
+            Replaces table and template calls with what they stand for. Unknown names and wrong argument counts
+            become <see cref="T:Geewiz.Editor.Builtins.LayoutProblem"/>s in place, so the rest of the layout still shows.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutParser.Substitute(Geewiz.Editor.Builtins.LayoutItem,System.Collections.Generic.IReadOnlyDictionary{System.String,Geewiz.Editor.Builtins.LayoutItem})">
+            <summary>Puts call arguments in place of a template's parameters. A missing argument leaves nothing (an empty cell in tables).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.InspectorMember">
+            <param name="Writable">Can be edited: a non-readonly field, or a property with a public, non-init setter.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.InspectorMember.#ctor(System.String,System.Type,System.Reflection.MemberInfo,System.Boolean)">
+            <param name="Writable">Can be edited: a non-readonly field, or a property with a public, non-init setter.</param>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.InspectorMember.Writable">
+            <summary>Can be edited: a non-readonly field, or a property with a public, non-init setter.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.InspectorMember.Label">
+            <summary>What the Inspector shows; the member name unless set (game script fields get friendly labels).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.InspectorMember.Getter">
+            <summary>For values that aren't a field or property (e.g. a shader setting): how to read and write them.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.InspectorMember.Setter">
+            <inheritdoc cref="P:Geewiz.Editor.Builtins.InspectorMember.Getter"/>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ReflectionInspector">
+            <summary>Finds what the default inspector shows, and draws it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ReflectionInspector.Members(System.Type)">
+            <summary>
+            Public instance fields and readable properties (no indexers), in declaration order. Game scripts show
+            all their saved fields, public or not (except [Hide] ones), with friendly labels.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ReflectionInspector.Pretty(System.String)">
+            <summary>"jumpHeight" → "Jump Height", "_maxHP" → "Max HP", "speed2" → "Speed 2".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ReflectionInspector.Format(System.Object)">
+            <summary>A short, single-line rendering of a value for read-only display.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.FieldStyle">
+            <summary>How a field is presented. <see cref="F:Geewiz.Editor.Builtins.FieldStyle.Auto"/> picks by type; the others are templates for the cases they suit.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.FieldStyle.Auto">
+            <summary>By type: a slider when a range is given, a drag field for numbers, a dropdown for enums...</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.FieldStyle.Segmented">
+            <summary>An enum as a row of buttons (best for up to about six short names), so every choice is in view.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.MemberEditor">
+            <summary>
+            Draws editable fields for object members, turning each edit gesture (a drag, a typing session) into one
+            undo step. The change is applied live while dragging; the undo entry is recorded when the gesture ends.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.Reset">
+            <summary>Forgets in-progress gestures (call when the inspected object changes).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.MemberEditor.IsOverridden">
+            <summary>Marks fields that differ from somewhere else (prefab overrides): drawn bold, with a right-click revert.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.MemberEditor.Revert">
+            <summary>What "Revert" does for an overridden field.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.Draw(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.Object,Geewiz.Editor.Builtins.InspectorMember,System.String,System.Nullable{System.Single},System.Nullable{System.Single},Geewiz.Editor.Builtins.FieldStyle,System.Object,Geewiz.Editor.Builtins.MemberEditor.CustomWidget)">
+            <param name="label">Shown next to the field; defaults to the member name. Use "##id" to hide it.</param>
+            <param name="min">With <paramref name="max"/>: number fields become sliders over that range.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.DrawAll(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.Object,System.Func{Geewiz.Editor.Builtins.InspectorMember,System.Boolean})">
+            <summary>Draws every inspectable member of <paramref name="target"/> (optionally filtered).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.DrawRange(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.Object,Geewiz.Editor.Builtins.InspectorMember,Geewiz.Editor.Builtins.InspectorMember,System.String,System.Single,System.Single)">
+            <summary>
+            Two number members (a minimum and a maximum, a lower and an upper limit) on one two-handle slider, as one undo step per drag.
+            Both must be float properties or fields; otherwise they are drawn as two fields.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.MemberEditor.CustomWidget">
+            <summary>A widget the caller draws for a field (a segmented choice for a bool, say): edits the value and says whether it changed. The field keeps its undo and prefab marks.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.DrawToggleSegments(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.Object,Geewiz.Editor.Builtins.InspectorMember,System.String,System.String,System.String)">
+            <summary>A bool shown as a segmented choice between two named states (false first).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.EditCurve(Geewiz.Editor.Gui,System.String,System.Nullable{System.Single},System.Nullable{System.Single},System.Object@)">
+            <summary>A curve edited on a copy, so the old one stays intact for undo. A missing one starts as a straight rise.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MemberEditor.EditEntity(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.String,System.Object,Geewiz.Editor.Builtins.InspectorMember,System.Object@)">
+            <summary>A reference to another object in the scene: drag one from the Hierarchy or search the list (by name or path).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.WorldTransformView">
+            <summary>
+            A transform's world-space values as editable properties, so the Inspector (and undo) can work in global
+            coordinates whatever the entity's parents. One view per transform, so edit gestures stay matched.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.WorldTransformView.Rotation">
+            <summary>World rotation as Euler degrees.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.WorldTransformView.Scale">
+            <summary>Overall scale in the world (parents' scale included).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.EntityInspector">
+            <summary>The Inspector for scene entities: name, active, transform and components.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.EntityInspector.ComponentTypes">
+            <summary>Component types the Add Component menu offers.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.DrawLayer(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.Object@)">
+            <summary>The Layer dropdown: Default, the project's named layers, and the layer an object is on if that has no name.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.DrawBody(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Component,Geewiz.Editor.Builtins.MemberEditor)">
+            <summary>
+            A component's Inspector: the registered one for its type (a project's, else the editor's), a script's own layout, or the
+            list of its fields. A project's Inspector that throws is reported and replaced by the editor's, so a typo never leaves a hole.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.EntityInspector.ComponentDragKind">
+            <summary>Drag-and-drop kind for components and scripts (payload: the component or script name).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.DroppedComponent(Geewiz.Editor.Gui)">
+            <summary>A component dropped on the previous item: a built-in one by name, or a game script file (its class name).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.AddByName(Geewiz.Editor.IEditorContext,Geewiz.Entity,System.String)">
+            <summary>Adds a built-in component or a script by name (a drop from the Project panel); explains when it can't.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.DrawPrefabBar(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Editor.Builtins.MemberEditor)">
+            <summary>
+            For objects in a prefab instance: which prefab, how many changes, and Select / Apply / Revert / Unpack.
+            Also marks the member editor so fields the instance changed are drawn bold, with a right-click revert.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.SetOverrideMarks(Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Editor.Builtins.MemberEditor)">
+            <summary>Marks the member editor so fields this prefab instance changed are drawn bold, with a right-click revert.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.Reselect(Geewiz.Editor.IEditorContext,Geewiz.Entity)">
+            <summary>After an instance is rebuilt, its objects are new: select the one with the same id.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.OverrideKey(Geewiz.Entity,System.Object,Geewiz.Editor.Builtins.InspectorMember)">
+            <summary>Where a field lives in prefab overrides ("prefab entity id/components/Rigidbody/mass"), or null.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.NewComponent(Geewiz.Entity,System.Type)">
+            <summary>A new component for <paramref name="entity"/>; colliders are sized to wrap its mesh.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.SetEnabled(Geewiz.Editor.IEditorContext,Geewiz.Component,System.Boolean,System.String)">
+            <summary>Turns a component on or off without removing it (undoable).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.EntityInspector.AddableComponents(Geewiz.Entity)">
+            <summary>Built-in components and compiled game scripts the entity doesn't have yet.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.InspectorPanel">
+            <summary>Shows the selected object: entities get the entity inspector; IInspectable objects draw themselves; anything else lists its public members.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.JointInspector">
+            <summary>The Joint's Inspector: its kind, what it connects, then only the settings that kind uses.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ResolvedLayout">
+            <summary>A script's layout with its templates and tables expanded, ready to draw.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ResolvedLayout.#ctor(Geewiz.Editor.Builtins.InspectorLayout,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem})">
+            <summary>A script's layout with its templates and tables expanded, ready to draw.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ScriptLayouts">
+            <summary>
+            The parsed Inspector layouts of the current game build: each script's <c>layout { }</c> plus the
+            templates from .layout files (and from layout blocks). Re-parsed when <see cref="T:Geewiz.Editor.InspectorLayouts"/> changes;
+            problems are logged once per build.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LayoutRenderer">
+            <summary>Draws a script component the way its layout says.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.LayoutRenderer.OpenTabs">
+            <summary>The open tab of each tabs { } block, by file and line.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutRenderer.DrawGrid(Geewiz.Editor.Builtins.LayoutRenderer.Context,System.String,System.Int32,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.LayoutItem},System.Boolean)">
+            <summary>Rows and tables: cells left to right, then down. A labelled field shows "Label [field]".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LayoutRenderer.Resolve(Geewiz.Editor.Builtins.LayoutRenderer.Context,System.String,System.String@)">
+            <summary>
+            <c>field</c> is a field of the script; <c>Component.member</c> is a member of another component on the
+            same object (<c>Transform.position</c>, <c>MeshRenderer.color</c>, <c>Health.max</c>).
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.LightInspector">
+            <summary>The Light's Inspector: only the settings that apply to its kind, and shadow settings when shadows are on.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.LightInspector.DrawInSky(Geewiz.Editor.Gui,Geewiz.Light,System.Action{System.String,System.Nullable{System.Single},System.Nullable{System.Single}})">
+            <summary>How a directional light looks in the sky: its disc (sun or moon) and the glow around it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.MaterialPreview">
+            <summary>
+            A small picture of what a MeshRenderer looks like (its shape or model with its whole shader stack and textures), drawn by the real
+            renderer into a little scene of its own: the object slowly turning under a light. Redrawn every frame, so changing a setting shows at once.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MaterialPreview.Pixels">
+            <summary>The picture's size in pixels (shown smaller, so it stays crisp).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MaterialPreview.Fill">
+            <summary>How much of the picture the object fills (its largest side, as a share of the view).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.Copy(Geewiz.MeshRenderer,Geewiz.MeshRenderer)">
+            <summary>Copies what the renderer looks like onto the preview's own renderer (shape or model, the shader stack, settings and textures).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MaterialPreview.FitRadius">
+            <summary>
+            The radius (in view units) of the sphere the object is scaled to fit inside: the preview camera sits 3.4 away with a 30 degree view, so a sphere
+            of radius 3.4 × sin 15° ≈ 0.88 just fits; <see cref="F:Geewiz.Editor.Builtins.MaterialPreview.Fill"/> of that leaves a margin. A sphere, not a box, so a corner turning towards the camera isn't cut off.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.Framing(Geewiz.BoundingBox,System.Nullable{System.Single})">
+            <summary>The scale and (unrotated) offset that put an object of these <paramref name="bounds"/> in the middle of the view, its farthest point (<paramref name="radius"/> from the centre; by default its box's corner) inside <see cref="F:Geewiz.Editor.Builtins.MaterialPreview.FitRadius"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.RadiusOf(Geewiz.Mesh)">
+            <summary>The farthest any vertex of the mesh is from the middle of its bounds (cached per mesh).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.PositionFor(System.Numerics.Vector3,System.Single,System.Numerics.Quaternion)">
+            <summary>Where the object must sit so its middle stays at the origin while it turns: −(rotation applied to the scaled centre).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.ViewProjection">
+            <summary>The preview's camera: a little above, looking at the origin.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MaterialPreview.Draw(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.MeshRenderer,System.Single)">
+            <summary>Draws the preview in the Inspector, <paramref name="height"/> pixels tall and as wide as there is room for.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.MeshRendererInspector">
+            <summary>
+            The MeshRenderer's Inspector: its shape and shadow switches; then its shader stack: the base shader and
+            the layers drawn over it, each with a slot to pick one or drop a .shader onto, and its settings. Headers
+            drag up and down to reorder (whatever ends up first is the base) and have a right-click menu.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MeshRendererInspector.ShaderDragKind">
+            <summary>Drag-and-drop kind for shaders (payload: a built-in name or a project path).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.DroppedShader(Geewiz.Editor.Gui)">
+            <summary>A shader dropped on the previous item: a built-in one, or a project .shader file.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.DrawMesh(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.MeshRenderer,Geewiz.Editor.Builtins.MemberEditor,System.Collections.Generic.Dictionary{System.String,Geewiz.Editor.Builtins.InspectorMember})">
+            <summary>
+            What's drawn: a primitive shape, or a 3D model file dropped on the Model slot (from the Project panel), all of
+            it or one part.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.ShadowChoice(Geewiz.MeshRenderer)">
+            <summary>The two shadow switches as one choice: does it block light (cast), show shadows (receive), neither or both.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MeshRendererInspector.StackDragKind">
+            <summary>Drag-and-drop kind for reordering a renderer's shaders (payload: "renderer id:index").</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.DrawEntry(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.MeshRenderer,System.Int32,Geewiz.Editor.Builtins.MemberEditor)">
+            <summary>One shader in the stack: a header to drag, drop onto, switch on and off, or remove; then its slot and settings.</summary>
+            <returns>False when the stack was changed (moved or removed).</returns>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.DrawSettings(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.IShaderSettings,Geewiz.Editor.Builtins.MemberEditor,Geewiz.ShaderLayer)">
+            <summary>The slot, then the shader's description, problems, settings and buttons.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.SetShader(Geewiz.Editor.IEditorContext,Geewiz.IShaderSettings,System.String)">
+            <summary>Switches shader, keeping settings (shared names like Color carry over; the rest wait in case you switch back).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.MoveShader(Geewiz.Editor.IEditorContext,Geewiz.MeshRenderer,System.Int32,System.Int32)">
+            <summary>Moves a shader within the stack (0 is the base), undoably.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.RemoveEntry(Geewiz.Editor.IEditorContext,Geewiz.MeshRenderer,System.Int32)">
+            <summary>Removes a shader from the stack (the next one up becomes the base if the base goes), undoably.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.CopyShaderToAssets(Geewiz.Editor.IEditorContext,Geewiz.Shader)">
+            <summary>Copies a built-in shader into Assets/Shaders/ as "My Name.shader" to change; returns its reference.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.DrawTexture(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.IShaderSettings,Geewiz.ShaderProperty,Geewiz.Editor.Builtins.MemberEditor)">
+            <summary>A texture setting: a slot to drop an image on (× clears it), then its tiling and offset.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.TextureVector(Geewiz.ShaderProperty,System.Boolean)">
+            <summary>A texture's tiling (how many times it repeats) or offset, as an editable 2D value.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.MemberFor(Geewiz.ShaderProperty)">
+            <summary>A shader setting as something the member editor can draw, edit and undo (on any <see cref="T:Geewiz.IShaderSettings"/>).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.MeshRendererInspector.Store(Geewiz.IShaderSettings,Geewiz.ShaderProperty,System.Numerics.Vector4)">
+            <summary>Stores a setting; setting it back to the shader's default forgets it, so scenes only list what was changed.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.NavigationInspector">
+            <summary>The Inspectors for navigation: the surface that says what to bake and for which size of agent, and the agent that walks over it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.OutlineInspector">
+            <summary>The Outline's Inspector: ink settings with sensible ranges.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ParticlePreview">
+            <summary>
+            Plays the selected particle systems in the Scene view while you edit (not in Play mode, where the game runs them):
+            what you select plays, and is cleared when you select something else.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ParticlePreview.Tick(System.Collections.Generic.IEnumerable{Geewiz.Entity},System.Boolean,System.Nullable{System.Single})">
+            <summary>One editor frame. <paramref name="playing"/>: the game is running, so previews stop.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ParticleSystemInspector">
+            <summary>The Particle System's Inspector: preview buttons and presets, then what it emits, how particles live, and how they're drawn.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ParticleSystemInspector.DrawOverLife(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.ParticleSystem,Geewiz.Editor.Builtins.MemberEditor,System.Collections.Generic.Dictionary{System.String,Geewiz.Editor.Builtins.InspectorMember})">
+            <summary>
+            Size and colour over a particle's life as a curve and a gradient. Until one is edited the system uses the straight
+            blend (End Size, End Color from its preset), which is what the editor shows; editing makes it the system's own.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.PlannerInspector">
+            <summary>
+            The Planner's Inspector: which domain file it plans with and the goal, how it behaves, any mistakes in the file, and, while the game
+            runs, what it is doing: the plan with the current step marked, and the facts it is planning from.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.PrefabCommands">
+            <summary>Making prefabs from objects and placing instances, shared by the Hierarchy, Scene view and Project panel.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.PrefabCommands.EntityDragKind">
+            <summary>Drag-and-drop kind for objects dragged out of the Hierarchy (payload: the entity's id).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PrefabCommands.DroppedPrefab(Geewiz.Editor.Gui)">
+            <summary>A .prefab or a 3D model file (FBX, OBJ, glTF) dropped on the previous item (its project-relative path).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PrefabCommands.DroppedEntity(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext)">
+            <summary>An object dragged from the Hierarchy and dropped on the previous item.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PrefabCommands.Place(Geewiz.Editor.IEditorContext,System.String,Geewiz.Entity,System.Nullable{System.Numerics.Vector3})">
+            <summary>Places an instance of a prefab (undoable) under <paramref name="parent"/>, optionally at a world position.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PrefabCommands.PlaceModel(Geewiz.Editor.IEditorContext,System.String,Geewiz.Entity,System.Nullable{System.Numerics.Vector3})">
+            <summary>
+            Places a 3D model (undoable): one object drawing the whole model when it's a single mesh, else an object per
+            part, arranged as in the file, each drawing its part in its material's colour.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PrefabCommands.Create(Geewiz.Editor.IEditorContext,Geewiz.Entity,System.String)">
+            <summary>Saves an object as "Name.prefab" in <paramref name="folder"/> and links it to the new prefab.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.PresetEntry">
+            <summary>A preset the editor can offer: the editor's own, or a <c>.preset</c> file in the project (which replaces the editor's of the same name).</summary>
+            <param name="File">The project-relative path of the file; null for a built-in preset.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetEntry.#ctor(Geewiz.ComponentPreset,System.String)">
+            <summary>A preset the editor can offer: the editor's own, or a <c>.preset</c> file in the project (which replaces the editor's of the same name).</summary>
+            <param name="File">The project-relative path of the file; null for a built-in preset.</param>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.PresetEntry.File">
+            <summary>The project-relative path of the file; null for a built-in preset.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.PresetLibrary">
+            <summary>
+            Where presets live: the editor's own (ready-made particle effects) and <c>.preset</c> files anywhere under <c>Assets/</c>.
+            A project's preset for the same component and name replaces the editor's, so any of them can be changed by copying it into the project.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.PresetLibrary.Folder">
+            <summary>Where saved presets and copies of the editor's go: <c>Assets/Presets/{Component}/{Name}.preset</c>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.Refresh">
+            <summary>Forgets what was read, so the next look sees the files as they are now.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.ProjectFiles(Geewiz.Editor.IEditorContext)">
+            <summary>Every preset file in the project.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.For(Geewiz.Editor.IEditorContext,System.Type)">
+            <summary>The presets for a component type: the editor's, with the project's replacing those of the same name, then the project's other ones.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.Apply(Geewiz.Editor.IEditorContext,Geewiz.Entity,Geewiz.Component,Geewiz.ComponentPreset)">
+            <summary>Gives a component a preset's values (undoable). Settings the preset names that the component doesn't have are reported.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.Save(Geewiz.Editor.IEditorContext,Geewiz.Component)">
+            <summary>Saves a component's values as a new preset file, named after the component, and returns its path (null when there is no project).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.PresetLibrary.CopyToAssets(Geewiz.Editor.IEditorContext,Geewiz.ComponentPreset)">
+            <summary>Copies the editor's preset into the project, under its own name (so it replaces the editor's); an existing file is left as it is. Returns the path.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProfilerPanel">
+            <summary>
+            Where each frame's time and memory went. A chart of the last frames (taller is slower; click one to look at it), then the chosen frame as a tree of what ran
+            (with its own time, how many times, and memory allocated), as a list of the costliest things, or as a timeline. Pause on a spike to catch the frame that hitched,
+            copy a frame as text for a bug report, or save and open captures.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProfilerPanel._selected">
+            <summary>The frame being looked at (by number), or null to follow the newest.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectFiles">
+            <summary>
+            File operations behind the Project panel's menus: creating, renaming, duplicating and deleting (to the
+            Trash), keeping references working: shader paths in scenes, the open scene's file, and scripts' names.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.Identifier">
+            <remarks>
+            Pattern:<br/>
+            <code>^[A-Za-z_][A-Za-z0-9_]*$</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match if at the beginning of the string.<br/>
+            ○ Match a character in the set [A-Z_a-z].<br/>
+            ○ Match a character in the set [0-9A-Z_a-z] atomically any number of times.<br/>
+            ○ Match if at the end of the string or if before an ending newline.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.UniquePath(System.String,System.String,System.String,System.Boolean)">
+            <summary>"Name", "Name 2", "Name 3"... (or "Name2" for scripts, whose names must be C# names) not yet in <paramref name="folder"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.EditableName(System.String)">
+            <summary>The name shown and edited when renaming: files without their extension.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.CheckName(System.String,System.String,System.String)">
+            <summary>Why <paramref name="newName"/> can't be used, or null if it can.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.Rename(Geewiz.Editor.IEditorContext,System.String,System.String)">
+            <summary>Renames a file (keeping its extension) or folder; returns the new path, or null if it couldn't.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.Duplicate(System.String,System.String)">
+            <summary>A copy next to the original ("Name 2", or "Name2" for scripts, whose class-free copy gets the new name).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.ProjectFiles.TrashFolder">
+            <summary>Where Trash puts things instead of the system Trash (tests); null for the real one.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectFiles.Trash(System.String)">
+            <summary>Moves a file or folder to the system Trash (recoverable), or false with the reason logged.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.Icons">
+            <summary>The Project panel's tile icons: a picture per kind of file.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.Icons.For(System.String)">
+            <summary>By extension; game and editor scripts get different colours, shaders show their colour.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.Icons.ShaderColor(Geewiz.Shader)">
+            <summary>A shader's default Color, so its icon looks like it (opaque, so it shows on the tile).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectMoves">
+            <summary>Keeps references working when the Project panel moves files.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectMoves.UpdateReferences(Geewiz.Editor.IEditorContext,System.String,System.String,System.String)">
+            <summary>
+            After <paramref name="from"/> moved to <paramref name="to"/> (project-relative, with /): shader paths in
+            the open scene and in every .scene file under Assets/ follow, and so does the open scene's own path.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.DirectoryCache">
+            <summary>Folder listings, re-read at most once per <paramref name="maxAge"/> per folder.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.DirectoryCache.#ctor(System.TimeSpan)">
+            <summary>Folder listings, re-read at most once per <paramref name="maxAge"/> per folder.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.DirectoryCache.Invalidate">
+            <summary>Forgets every listing (after this editor moved files, so they show at once).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectItem">
+            <summary>A file or folder in the project, as put in the selection by the Project panel.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectItem.#ctor(System.String)">
+            <summary>A file or folder in the project, as put in the selection by the Project panel.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectItem.DrawModel(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext)">
+            <summary>A model file: what's in it, and how to use it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectItem.DrawUsedBy(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.String)">
+            <summary>What refers to this file. A closed section that reads nothing while it is closed.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectItem.DrawEditor(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext)">
+            <summary>Text files are edited right here; the same document is shared with the Code window.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectPanel">
+            <summary>
+            The project: a folder tree on the left (the project folder, with Assets first and the engine's Built in
+            things beside it) and the selected folder's contents on the right. Click to select and inspect;
+            double-click a folder to go into it, a scene to open it, a script to edit it. Files and built-in
+            shaders, components and scripts can be dragged onto the Inspector and Hierarchy.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.FileDragKind">
+            <summary>Drag-and-drop kind for project files and folders (payload: the project-relative path, with /).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.BuiltIn">
+            <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.BuiltInComponents">
+            <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.BuiltInScripts">
+            <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.BuiltInShaders">
+            <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectPanel.BuiltInPresets">
+            <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.TreeFolder(Geewiz.Editor.Gui,System.String,System.String,System.Boolean,System.Boolean)">
+            <summary>One folder in the tree; clicking shows it in the file view. Returns whether it's open (then call TreePop).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.NextTile(Geewiz.Editor.Gui)">
+            <summary>Starts the next tile: on the same row until the row is full.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.FolderMenu(Geewiz.Editor.Gui,System.String,System.String)">
+            <summary>The right-click menu of a folder (in the tree or the icon view).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.Created(System.String,System.Boolean)">
+            <summary>Shows a new file or folder selected (and, for new ones, ready to name).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.HandleKeys(Geewiz.Editor.Gui,System.String)">
+            <summary>F2 renames the selected file or folder; Delete (or Cmd+Backspace) moves it to the Trash.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.DrawSearchResults(Geewiz.Editor.Gui,System.String,System.String)">
+            <summary>Everything under <paramref name="folder"/> whose name contains the search text.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.AcceptMove(Geewiz.Editor.Gui,System.String)">
+            <summary>
+            Lets the previous item (a folder) take files and folders dropped on it (moving them there), and objects
+            dragged from the Hierarchy (saving them there as prefabs).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.Move(System.String,System.String)">
+            <summary>
+            Moves a file or folder into <paramref name="folder"/>, keeping what refers to it working: shader paths
+            in the open scene and in .scene files, and the open scene's own file. Scripts are found by name, so
+            they don't mind moving.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.IsGameScript(System.String)">
+            <summary>A .cs file under Assets/ outside any Editor folder (a project-relative path with /).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectPanel.Navigate(System.String)">
+            <summary>Shows a folder in the file view, opening the tree down to it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.BuiltInItem">
+            <summary>A built-in component, script or shader, as selected in the Project panel's Built in folder.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.BuiltInItem.#ctor(Geewiz.Editor.Builtins.BuiltInKind,System.String)">
+            <summary>A built-in component, script or shader, as selected in the Project panel's Built in folder.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectSettingsPanel">
+            <summary>The open project's settings (physics, input, graphics), saved to ProjectSettings/ as they change.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProjectSettingsPanel._listening">
+            <summary>Waiting for a key: (action, binding, part of a composite binding; -1 adds a new binding).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.SaveChanges(System.String)">
+            <summary>Saves whichever settings changed (edits, undo, redo), and notices settings replaced by a project switch.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.DrawLayers(Geewiz.Editor.Gui,Geewiz.PhysicsSettings)">
+            <summary>Names for layers 1 to 31 (an object is on one of 32, and "Default" is 0), and which pairs of them collide.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.DrawCascadeBar(Geewiz.Editor.Gui,System.Single[])">
+            <summary>Each cascade's share of the shadow distance, e.g. "1: 0–7%  ·  2: 7–20%  ·  …".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.DrawAction(Geewiz.Editor.Gui,Geewiz.InputSettings,Geewiz.InputAction)">
+            <returns>False when the action list changed.</returns>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.DrawBinding(Geewiz.Editor.Gui,Geewiz.InputSettings,Geewiz.InputAction,System.Int32)">
+            <returns>False when the bindings changed.</returns>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.Listen(Geewiz.Editor.Gui)">
+            <summary>While listening: the next key or gamepad button pressed becomes the binding (or that part of it).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectSettingsPanel.Change(System.String,System.Action{Geewiz.InputSettings},System.Boolean)">
+            <summary>Changes the input settings undoably: the whole set is snapshotted before and after.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProbeObject">
+            <summary>A shiny object near a probe, and how much of the probe it reflects.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeObject.#ctor(System.Numerics.Vector3,System.Single,System.String)">
+            <summary>A shiny object near a probe, and how much of the probe it reflects.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProbePlan">
+            <summary>A probe's box and what is in and around it, for the Inspector's drawing.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbePlan.#ctor(System.Numerics.Vector3,System.Numerics.Vector3,System.Single,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Numerics.Vector3,System.Numerics.Vector3}},System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.ProbeObject})">
+            <summary>A probe's box and what is in and around it, for the Inspector's drawing.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.ProbePlan.Counts">
+            <summary>Objects well inside the box, those fading at its edge, and those outside.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProbeFrame">
+            <summary>Maps world points into one of the two panes (from above, or from the side) of the probe drawing.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeFrame.#ctor(System.Numerics.Vector2,System.Single,System.Numerics.Vector2,System.Boolean)">
+            <summary>Maps world points into one of the two panes (from above, or from the side) of the probe drawing.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeFrame.ToPane(System.Numerics.Vector3)">
+            <summary>A world point in the pane: from above x runs right and z down; from the side x runs right and y up.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProbeDiagrams">
+            <summary>The pure parts of the Reflection Probe Inspector: the plan, the drawing's frame, the six capture views, memory and cost.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.Plan(Geewiz.ReflectionProbe,Geewiz.Scene)">
+            <summary>The probe's box, the other probes' boxes, and every shiny (PBR) object within reach, with how much each reflects this probe. Reads only.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.Frame(Geewiz.Editor.Builtins.ProbePlan,System.Numerics.Vector2,System.Numerics.Vector2,System.Boolean,System.Single)">
+            <summary>The frame that fits the probe's box, with room round it, into a pane of <paramref name="pane"/> pixels at <paramref name="offset"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.FullStrength(Geewiz.Editor.Builtins.ProbePlan)">
+            <summary>The inner box where the probe is at full strength: the box less the blend distance on every side (empty when the blend is too big for the box).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.WeightColor(System.Single)">
+            <summary>A dot's colour by how much it reflects the probe: green (fully), amber (fading), grey (not at all).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.ProbeDiagrams.FaceNames">
+            <summary>What the six faces are called, in the order <see cref="M:Geewiz.Editor.Builtins.ProbeDiagrams.FaceViews(System.Numerics.Vector3,System.Single)"/> returns them.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.FaceViews(System.Numerics.Vector3,System.Single)">
+            <summary>The six views a probe captures, as a person would see them: left, front (towards -Z), right, back, up, down. A 90 degree square view each.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.CountsText(Geewiz.Editor.Builtins.ProbePlan)">
+            <summary>"3 shiny objects reflect it fully, 1 is fading at the box's edge, 5 are outside it."</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.Bytes(Geewiz.ProbeResolution)">
+            <summary>GPU memory a probe's cube takes: six faces of half-float RGBA, and the mip chain's third.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProbeDiagrams.BlendTooWide(Geewiz.ReflectionProbe)">
+            <summary>Whether the blend is wider than half the smallest side of the box, so no spot reaches full strength.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProbeCapturePreview">
+            <summary>What a probe sees: its six faces, drawn by the real renderer from the probe's position, on request and refreshed about once a second.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.ProbeCapturePreview.Redraws">
+            <summary>How many times the faces were drawn (for tests and diagnostics).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ReflectionProbeInspector">
+            <summary>
+            The Reflection Probe's Inspector: a plan of its box from above and from the side, with the shiny objects in and around it coloured by how much
+            they reflect it; its capture settings as choices with their cost; and, on request, the six views it actually sees.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ReflectionProbeInspector.DrawPlan(Geewiz.Editor.Gui,Geewiz.ReflectionProbe)">
+            <summary>The probe's box from above and from the side: the whole box faint, the full-strength core stronger, other probes' boxes thin, and the shiny objects as dots.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.RigidbodyInspector">
+            <summary>
+            The Rigidbody's Inspector: whether it falls and is pushed, or is moved by you; its settings; warnings for a missing collider or mass; and,
+            while playing, what it is doing.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.RigidbodyInspector.DrawLive(Geewiz.Editor.Gui,Geewiz.Rigidbody)">
+            <summary>What it is doing now (only while the game runs).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneIcons">
+            <summary>
+            Clickable icons in the Scene view for things you can't otherwise click on: cameras and lights. Each is
+            drawn where its object is, in a shape that says what it is (lights in their own colour), and clicking it
+            selects the object, ahead of any mesh behind it.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneIcons.Placed">
+            <summary>An icon on screen: whose, which, where (pixels in the view) and how far from the camera.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneIcons.Placed.#ctor(Geewiz.Entity,Geewiz.Editor.Builtins.SceneIcons.Kind,System.Numerics.Vector2,System.Single,System.Numerics.Vector4)">
+            <summary>An icon on screen: whose, which, where (pixels in the view) and how far from the camera.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.SceneIcons.HitRadius">
+            <summary>Clicks this close to an icon's middle (pixels) pick it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneIcons.Place(Geewiz.Scene,System.Numerics.Matrix4x4,System.Numerics.Vector2)">
+            <summary>Every visible icon, nearest last (so it draws on top).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneIcons.Pick(System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.SceneIcons.Placed},System.Numerics.Vector2)">
+            <summary>The object whose icon is under the mouse (the nearest to the camera, if several overlap), or null.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneIcons.Draw(Geewiz.Editor.Gui,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.SceneIcons.Placed},System.Collections.Generic.IReadOnlyCollection{Geewiz.Entity},System.Nullable{System.Numerics.Vector2})">
+            <summary>Draws the icons over the view: a dark disc, the glyph, and a ring when selected or hovered.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneView">
+            <summary>What a view shows of a scene, for <see cref="M:Geewiz.Editor.Builtins.SceneRenderer.Render(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.Builtins.SceneView@)"/>.</summary>
+            <param name="Background">Shown where there's no sky.</param>
+            <param name="PostProcessing">Apply the scene's volumes (exposure, bloom, tonemapping...).</param>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneView.#ctor(System.Numerics.Matrix4x4,System.Numerics.Vector4,System.Boolean,System.Boolean,System.Boolean,Geewiz.Antialiasing)">
+            <summary>What a view shows of a scene, for <see cref="M:Geewiz.Editor.Builtins.SceneRenderer.Render(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.Builtins.SceneView@)"/>.</summary>
+            <param name="Background">Shown where there's no sky.</param>
+            <param name="PostProcessing">Apply the scene's volumes (exposure, bloom, tonemapping...).</param>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.SceneView.Background">
+            <summary>Shown where there's no sky.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.SceneView.PostProcessing">
+            <summary>Apply the scene's volumes (exposure, bloom, tonemapping...).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneRenderer">
+            <summary>Draws a scene's meshes, and (for the Scene view) gizmos for cameras, lights and the selection.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.SceneRenderer.Seconds">
+            <summary>Seconds since the editor started: animated shaders and drifting clouds share it, so cloud shadows keep up with the clouds.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawMeshes(Geewiz.Editor.IRenderContext,Geewiz.Scene,System.Numerics.Matrix4x4,System.Boolean)">
+            <summary>
+            Every active MeshRenderer with its shader and then its layers, lit by the scene's first light. Opaque
+            objects first, then see-through ones from far to near so they blend over what's behind them.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.Render(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.Builtins.SceneView@)">
+            <summary>
+            A whole frame of a scene: background or sky, everything in it, then post-processing from the scene's
+            volumes (when any applies, the frame is drawn as light and finished at the end). Draw gizmos and grids after.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.RenderPreview(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.Builtins.SceneView@)">
+            <summary>
+            Draws a small scene made for a preview (a material ball in the Inspector) without disturbing the real scene's drawing: it doesn't count
+            as "a different scene" (which would forget the real one's reflections and history every frame) and takes no part in reflection captures.
+            Shiny surfaces therefore reflect a flat ambient colour in a preview.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawScene(Geewiz.Editor.IRenderContext,Geewiz.Scene,System.Numerics.Matrix4x4,System.Boolean,Geewiz.PostSettings)">
+            <summary>The scene's objects. With <paramref name="post"/>, drawn as light for post-processing to finish.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawParticles(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.RenderView)">
+            <summary>The particles of every active system that has some alive: far systems first, so they blend in order.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.LitTint(Geewiz.ParticleSystem,Geewiz.Editor.Lighting)">
+            <summary>What light does to a lit system's colours: its ambient and the main light, so smoke at night is dark.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.CameraAxes(System.Numerics.Matrix4x4)">
+            <summary>The camera's right and up directions in the world, from its view-projection.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawObjects(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.RenderView,System.Collections.Generic.IReadOnlyList{Geewiz.ReflectionProbe},System.Boolean)">
+            <summary>The scene's meshes: opaque ones first, then see-through ones from far to near. Each reflects the probe it's inside.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ProbeFor(System.Collections.Generic.IReadOnlyList{Geewiz.ReflectionProbe},System.Numerics.Vector3,System.Boolean)">
+            <summary>The reflections for something at <paramref name="position"/>: the probe it's most inside (if any) over the sky's.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ForgetReflectionCaptures">
+            <summary>Forgets what's been captured, so the sky and every probe are captured again next frame (tests, or after the GPU context is recreated).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.SceneRenderer.SkyRefreshMilliseconds">
+            <summary>How often the sky's reflection is refreshed (the sun moves, clouds drift), in milliseconds.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.SceneRenderer.ProbeCapturesPerFrame">
+            <summary>Probes captured in one frame at most: the rest wait their turn, so a scene full of probes doesn't stall.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.CaptureReflections(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.RenderView,System.Collections.Generic.IReadOnlyList{Geewiz.ReflectionProbe},Geewiz.Editor.SkyOutput)">
+            <summary>Captures the sky's reflection (when it's due) and each probe that wants refreshing. True when the sky's reflection exists.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.CollectSolids(Geewiz.Scene,System.Numerics.Vector3)">
+            <summary>
+            The scene's solid objects with their ink settings (every solid object takes part so lines are hidden behind
+            it), and whether any has an Outline.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ShaderInk(Geewiz.MeshRenderer)">
+            <summary>The ink settings of a renderer whose shader draws outlines (<c>options { outline on }</c>), or null when it has none or its width is 0.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawSky(Geewiz.Editor.IRenderContext,Geewiz.Scene,System.Numerics.Matrix4x4,Geewiz.Editor.SkyOutput)">
+            <summary>The scene's sky (from Window > Environment), with the main light as its sun.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.RenderShadows(Geewiz.Editor.IRenderContext,Geewiz.Scene,System.Numerics.Matrix4x4,System.Numerics.Vector3)">
+            <summary>
+            The main directional light's shadow, if it casts one: cascades (Project Settings > Graphics) fitted to
+            what the camera sees, up to the light's shadow distance; opaque renderers with Cast Shadows on block light.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ShadowFor(Geewiz.Light,System.Numerics.Matrix4x4,Geewiz.GraphicsSettings)">
+            <summary>
+            All-around shadow maps for the point, spot, area and mesh lights that cast shadows: drawn from each light's
+            centre, with everything that blocks light except the light's own object.
+            </summary>
+            <summary>The cascades and look of a directional light's shadow seen through a camera.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ShaderOf(Geewiz.IShaderSettings)">
+            <summary>A base shader or layer's shader, or the magenta error shader when it can't be found or read.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.Draw(Geewiz.Editor.IRenderContext,Geewiz.MeshRenderer,Geewiz.Shader,System.Numerics.Matrix4x4,Geewiz.Editor.RenderView@)">
+            <summary>The base shader, then each enabled layer over it (same geometry, so layers pass the depth test exactly where the base is).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.DrawGizmos(Geewiz.Editor.IRenderContext,Geewiz.Scene,System.Collections.Generic.IEnumerable{Geewiz.Entity},System.Numerics.Matrix4x4)">
+            <summary>Wireframe hints for things with no mesh (cameras, lights) and an outline around selected entities.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddLocalLight(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity,Geewiz.Light,System.Boolean)">
+            <summary>A point light: a small star (and its range when selected). A spot light: its cone.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddColliders(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>Wireframes of an entity's colliders, in their real (scaled) shapes: green, faint for triggers.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddProbe(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A reflection probe's box (world axes), the fading edge inside it, and a small diamond at its centre.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddCharacter(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A character controller's capsule (always upright), and its step height as a ring at its feet.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddSkeleton(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A selected animated object's bones (in the pose it is in now) as lines from each joint to its parent, with a small cross at each joint.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddNavigation(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A selected surface's baked ground (the preview, or the game's while playing) as polygon outlines, and a selected agent's path.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddParticleShape(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>Where a selected particle system's particles are born: its ball, cone, box or disc.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddSound(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A positional sound's reach: a ring at its full-volume distance and a fainter one where it goes silent.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddVolume(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>A local volume's box, and (fainter) how far outside it still reaches.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.AddJoints(System.Collections.Generic.List{Geewiz.Editor.ColoredVertex},Geewiz.Entity)">
+            <summary>Joints: a line from the anchor to the other end, the hinge or slide axis, and a small cross at the anchor.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.ScreenRay(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Matrix4x4)">
+            <summary>The world-space ray under a point in a viewport (pixels from its top-left).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.Pick(Geewiz.Scene,Geewiz.Ray)">
+            <summary>The nearest active entity with a mesh under the ray, or null.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneRenderer.WorldBounds(Geewiz.Entity)">
+            <summary>World-space box around an entity's mesh (or a small box at its position).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.ProjectScenes">
+            <summary>The project's scenes, with their kinds (read from the files, re-read when they change).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.ProjectScenes.Picker(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,System.String,System.String@,System.String,System.Nullable{Geewiz.SceneKind})">
+            <summary>A slot for a scene (optionally only one kind of them), searchable, with scene files droppable on it. True when changed. The value is the scene's name.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneSettingsPanel">
+            <summary>The open scene's own settings: what kind of scene it is, and how a loading scene behaves.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneLinkInspector">
+            <summary>The Scene Link's Inspector: pick the scene (and a loading scene) from the project's scenes.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.OrbitCamera">
+            <summary>
+            An orbit camera around a target point. Immutable; <see cref="M:Geewiz.Editor.Builtins.OrbitCamera.Apply(Geewiz.Editor.ViewportInput,System.Single)"/> returns the moved camera.
+            Angles are in degrees; Y is up.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.OrbitCamera.#ctor(System.Numerics.Vector3,System.Single,System.Single,System.Single)">
+            <summary>
+            An orbit camera around a target point. Immutable; <see cref="M:Geewiz.Editor.Builtins.OrbitCamera.Apply(Geewiz.Editor.ViewportInput,System.Single)"/> returns the moved camera.
+            Angles are in degrees; Y is up.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.OrbitCamera.Apply(Geewiz.Editor.ViewportInput,System.Single)">
+            <summary>
+            Left- or right-drag orbits, Shift+drag (either button) or middle-drag pans, scroll zooms.
+            <paramref name="viewportHeight"/> (logical pixels) makes panning track the cursor.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneGrid">
+            <summary>Line geometry for the scene grid and axis gizmo.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneGrid.Build(System.Boolean)">
+            <summary>
+            Lines on the XZ plane, one unit apart (brighter every 10), split into short segments so they fade out
+            towards the edge. With <paramref name="coloredAxes"/>, the X and Z axes are drawn red and blue.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneGrid.Axes(System.Single)">
+            <summary>A small XYZ gizmo at the origin; the Y line is the one the grid can't show.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.SceneViewPanel">
+            <summary>The scene being edited, seen through an orbit camera. Click an object to select it.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.SceneViewPanel.Pivot">
+            <summary>Where the most recently drawn Scene view is looking: new objects are created here.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneViewPanel.FrameSelected">
+            <summary>Moves the camera to look at the selected entities.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.SceneViewPanel.PreviewWidth">
+            <summary>The widest a camera preview gets, in pixels.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneViewPanel.DrawCameraPreview(Geewiz.Editor.Gui,Geewiz.Scene,System.Collections.Generic.List{Geewiz.Entity},System.Numerics.Vector2,System.Single)">
+            <summary>What the selected camera sees, in the bottom-right corner (like Unity's camera preview).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.SceneViewPanel.DetectClick(Geewiz.Editor.ViewportInput)">
+            <summary>A left press and release on the viewport without dragging (drags orbit instead).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TerrainTools">
+            <summary>
+            Sculpting and painting in the Scene view: with Edit Terrain on, dragging on the selected terrain applies the brush
+            (right-drag still orbits, Shift pans). A whole stroke is one undo step.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Builtins.TerrainTools.Active">
+            <summary>Edit Terrain is on: dragging in the Scene view works the brush.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainTools.Hover(Geewiz.Editor.Gui,System.Collections.Generic.IEnumerable{Geewiz.Entity},System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Matrix4x4)">
+            <summary>The terrain under the mouse, if Edit Terrain is on and a terrain is selected; draws the brush ring.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainTools.Stroke(Geewiz.Editor.IEditorContext,System.Nullable{System.ValueTuple{Geewiz.Terrain,System.Numerics.Vector3}},System.Boolean,System.Boolean)">
+            <summary>Called every frame with the mouse state. Returns true while the brush has the mouse (so the view doesn't orbit or pick).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainTools.Cancel(Geewiz.Editor.IEditorContext)">
+            <summary>Stops editing (the terrain was deselected).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TerrainInspector">
+            <summary>
+            The Terrain's Inspector: a map of the ground and its paint, the brushes with a picture of how each stroke falls off, the four
+            layers as cards that show their coverage (and pick what to paint), and previews of "Generate Hills" and "Auto Paint" before they're applied.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainInspector.CellText(Geewiz.Terrain)">
+            <summary>How far apart the ground's grid points are, for the Resolution row.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainInspector.DrawLayerCard(Geewiz.Editor.Gui,Geewiz.TerrainLayer,System.Single)">
+            <summary>One layer's row: its look (image or colour), name, and how much of the ground it covers.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainInspector.CoverageText(System.Single)">
+            <summary>"62%", or "under 1%" when it's there but tiny, or "none".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainInspector.Change(Geewiz.Editor.IEditorContext,Geewiz.Terrain,System.String,System.Action)">
+            <summary>Runs a change to the ground as one undo step.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.MapView">
+            <summary>What the Terrain Inspector's map shows.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MapView.Both">
+            <summary>The painted ground, lit from the side so hills show.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MapView.Paint">
+            <summary>The paint only, flat.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.MapView.Height">
+            <summary>Height as colour (blue low, white high), lit from the side.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TerrainMap">
+            <summary>
+            A top-down picture of a terrain for its Inspector: heights lit like a hill-shaded map, blended with the colour of each layer
+            painted there. It's drawn on the CPU from the terrain's own data, so what it shows is exactly the ground and paint, and it
+            can also preview a change (new hills, an auto-paint) on a scratch copy before it is applied.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.TerrainMap.Resolution">
+            <summary>Pixels along each side of the map.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Image(Geewiz.Terrain,Geewiz.Editor.Builtins.MapView)">
+            <summary>The map of the terrain as it is now. Redrawn only when the ground, the paint or the layers' looks changed.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Hills(Geewiz.Terrain,System.Int32,System.Single,System.Int32,System.Single)">
+            <summary>The ground that "Generate Hills" would make with these settings, drawn as height.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.AutoPaint(Geewiz.Terrain,System.Single,System.Single,System.Single)">
+            <summary>The terrain as "Auto Paint" with these settings would leave it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Pixels(Geewiz.Terrain,System.Int32,Geewiz.Editor.Builtins.MapView)">
+            <summary>The map as RGBA bytes, <paramref name="size"/> pixels square, top row first (the terrain's -Z edge).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Shade(System.Single,System.Single,System.Numerics.Vector3)">
+            <summary>How lit ground that slopes <paramref name="dx"/> and <paramref name="dz"/> (metres of rise per metre) is: 0.8 flat, brighter facing the light.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.HeightColor(System.Single)">
+            <summary>Height from 0 (low) to 1 (high) as a colour: deep blue, green, tan, white.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Tint(Geewiz.TerrainLayer)">
+            <summary>A layer's look from far away: its colour times the average colour of its image, if it has one.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainMap.Fit(System.Numerics.Vector2,System.Numerics.Vector3,System.Single)">
+            <summary>Where the map goes in a box <paramref name="box"/> big: as large as fits, in the terrain's proportions, centred with a margin.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TerrainRenderer">
+            <summary>Draws terrains: chunk by chunk, each at a detail level for its distance, skipping the ones out of view.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.In(Geewiz.Scene)">
+            <summary>The terrains in a scene that are on.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.Draw(Geewiz.Editor.IRenderContext,Geewiz.Scene,Geewiz.Editor.RenderView)">
+            <summary>Draws every terrain with the Terrain shader.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.Settings(Geewiz.Shader,Geewiz.Terrain)">
+            <summary>The terrain shader's values and textures for a terrain's layers and paint.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.Visible(Geewiz.Terrain,System.Numerics.Matrix4x4,System.Int32,System.Int32,System.Numerics.Matrix4x4)">
+            <summary>False when the chunk's box is wholly outside one side of the view.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.AddCasters(System.Collections.Generic.List{Geewiz.Editor.ShadowCaster},Geewiz.Scene,System.Numerics.Vector3,System.Nullable{System.Numerics.Vector3},System.Single)">
+            <summary>Terrain pieces that block light (at a middling detail level). With a light position and range, only those it can reach.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.AddSolids(System.Collections.Generic.List{Geewiz.Editor.OutlineObject},Geewiz.Scene,System.Numerics.Vector3,System.Int32@)">
+            <summary>Terrain pieces as solid (un-inked) objects, for what needs every surface's depth: ambient occlusion and volumetric fog.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TerrainRenderer.Pick(Geewiz.Scene,Geewiz.Ray)">
+            <summary>The nearest terrain a ray hits: the object, and how far.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TransformSpace">
+            <summary>Whether move and rotate handles follow the world axes or the selected object's own axes.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.GizmoMath">
+            <summary>Projection and intersection helpers for the gizmo (pure math, so it can be tested).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GizmoMath.TryProject(System.Numerics.Vector3,System.Numerics.Matrix4x4,System.Numerics.Vector2,System.Numerics.Vector2@)">
+            <summary>World point to viewport pixels (top-left origin). False when the point is behind the camera.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GizmoMath.InsideConvex(System.Numerics.Vector2,System.ReadOnlySpan{System.Numerics.Vector2})">
+            <summary>True when <paramref name="point"/> is inside the convex polygon (corners in order, either winding).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GizmoMath.ClosestOnLine(Geewiz.Ray,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>
+            The parameter along a line (point + t·direction, direction normalized) closest to a ray, or NaN when
+            they're nearly parallel (dragging along an axis that points at the camera).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GizmoMath.SignedAngle(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>Angle from <paramref name="from"/> to <paramref name="to"/> around <paramref name="axis"/>, in radians (right-handed).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.GizmoMath.Perpendiculars(System.Numerics.Vector3)">
+            <summary>Two unit vectors perpendicular to <paramref name="axis"/> and to each other.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TransformGizmo">
+            <summary>
+            Move / rotate / scale handles for the selected entities, drawn as a 2D overlay on the Scene view.
+            One instance per Scene view; it remembers the drag in progress. Each drag is one undo step.
+            Holding Cmd/Ctrl snaps: 1 unit, 15°, or 0.1 scale.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformGizmo.Update(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Editor.ViewportInput,System.Numerics.Vector2,System.Numerics.Vector3,System.Numerics.Matrix4x4,Geewiz.Editor.Builtins.TransformTool,Geewiz.Editor.Builtins.TransformSpace)">
+            <summary>
+            Draws the handles and handles dragging them. Returns true when the gizmo owns the left mouse button
+            this frame (over a handle, or dragging one), so the view shouldn't also orbit or pick.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformGizmo.HandleWorldLength(System.Numerics.Vector3,System.Numerics.Vector3,System.Numerics.Matrix4x4,System.Numerics.Vector2)">
+            <summary>How long the handles are in world units at <paramref name="pivot"/>, so they're <see cref="F:Geewiz.Editor.Builtins.TransformGizmo.HandleLength"/> pixels on screen.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformGizmo.Cancel">
+            <summary>Abandons a drag (e.g. the selection vanished), putting things back as they were.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.TransformInspector">
+            <summary>
+            The Transform's Inspector: Position, Rotation and Scale (local, or global through <see cref="T:Geewiz.Editor.Builtins.WorldTransformView"/>) each with a button that
+            resets it, a switch that keeps the scale in proportion, a drawing of which way the object is turned, and where it sits in its parent.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformInspector.KeepProportions(System.Numerics.Vector3,System.Numerics.Vector3)">
+            <summary>
+            A scale edit that keeps proportions: whichever axis moved, the others follow by the same factor (an axis that was 0 sets them all
+            to the new value). Unchanged edits pass through.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformInspector.Row(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Editor.Builtins.MemberEditor,System.Object,Geewiz.Editor.Builtins.InspectorMember,System.String,System.Numerics.Vector3,System.String,System.String,System.Boolean)">
+            <summary>One vector: its fields, then a small button that puts it back to <paramref name="normal"/> (greyed when it is already).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.TransformInspector.DrawWhere(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Entity,System.Object,System.Collections.Generic.Dictionary{System.String,Geewiz.Editor.Builtins.InspectorMember})">
+            <summary>Where it sits: inside which object (with a way to select it), and a button that resets everything at once.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.UIRect">
+            <summary>A rectangle in UI pixels (at the reference size), top-left and size.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIRect.#ctor(System.Numerics.Vector2,System.Numerics.Vector2)">
+            <summary>A rectangle in UI pixels (at the reference size), top-left and size.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.UILayoutPreview">
+            <summary>Where an element sits in its parent, worked out the way the game lays it out (<see cref="M:Geewiz.UISystem.Place(Geewiz.UIElement,System.Numerics.Vector2,System.Numerics.Vector2,System.Single)"/>), for the Inspector's drawing.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UILayoutPreview.#ctor(System.Numerics.Vector2,Geewiz.Editor.Builtins.UIRect,Geewiz.Editor.Builtins.UIRect,System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.UIRect},System.Collections.Generic.IReadOnlyList{Geewiz.Editor.Builtins.UIRect})">
+            <summary>Where an element sits in its parent, worked out the way the game lays it out (<see cref="M:Geewiz.UISystem.Place(Geewiz.UIElement,System.Numerics.Vector2,System.Numerics.Vector2,System.Single)"/>), for the Inspector's drawing.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.UIDiagrams">
+            <summary>The pure parts of the UI Inspectors: layouts, anchor changes, the grids, the button's methods, the canvas scale. Kept apart from the drawing so they can be tested.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Pivot(Geewiz.UIAnchor)">
+            <summary>The 3×3 pivot of an anchor: (0, 0) top-left to (1, 1) bottom-right. Stretch has none (the middle).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Builtins.UIDiagrams.Grid">
+            <summary>The nine anchors by row then column (Stretch isn't one of them).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.ReferenceScreen(Geewiz.Canvas)">
+            <summary>The screen the drawing is laid out for: the canvas's reference size (or 1080 high when sizes are plain pixels), 16:9.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Preview(Geewiz.UIElement)">
+            <summary>
+            The element, its parent's rectangle, its siblings and its children, laid out on the reference screen. Null when it isn't
+            under a Canvas (then the game doesn't draw it). Changes nothing.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Fit(System.Numerics.Vector2,System.Numerics.Vector2,System.Single)">
+            <summary>Where <paramref name="inner"/> goes inside a box of <paramref name="box"/> pixels, as large as fits in the parent's proportions, centred, with a margin.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.AnchorAt(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2,System.Single,System.Single)">
+            <summary>The anchor whose dot is nearest <paramref name="point"/> and within <paramref name="reach"/> pixels (dots at the parent's corners, edge middles and centre, drawn at <paramref name="min"/> with <paramref name="scale"/>).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Reanchor(Geewiz.UIElement,Geewiz.UIAnchor,System.Boolean,System.Numerics.Vector2)">
+            <summary>
+            What an element's anchor and offset become when it's anchored to <paramref name="anchor"/>: at the anchor itself (offset 0), or,
+            with <paramref name="keepPlace"/>, kept where it is on screen (the offset takes up the difference).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.CellAt(System.Numerics.Vector2,System.Numerics.Vector2,System.Single)">
+            <summary>The cell (column, row; each 0..2) of a 3×3 grid of <paramref name="cell"/>-pixel squares at <paramref name="origin"/> that <paramref name="point"/> is in, or null.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Describe(Geewiz.UIAnchor)">
+            <summary>The anchor's name in words: "Top right", "Stretch".</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.Place(Geewiz.Editor.Builtins.UILayoutPreview,Geewiz.UIElement)">
+            <summary>A line saying where the element is on the reference screen.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIDiagrams.ButtonMethods(Geewiz.UIButton)">
+            <summary>
+            The methods a button could call: on the scripts of its target (or its own object) that take nothing or the button, apart from
+            the engine's own callbacks (Update, Start, ...). Sorted by name.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.UIInspector">
+            <summary>
+            The Inspectors of game UI: Canvas and the elements (Panel, Text, Button, Slider, Toggle). Each element shows a drawing of where it sits
+            in its parent (click a dot to anchor it there), a live picture of how it looks, and its settings. Text gets an alignment grid, a Button a
+            picker for the method it calls, and a Canvas shows what its scale mode does on common screens.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIInspector.SetLayout(Geewiz.Editor.IEditorContext,Geewiz.UIElement,System.String,Geewiz.UIAnchor,System.Numerics.Vector2)">
+            <summary>Sets an element's anchor and offset together, as one undo step.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIInspector.DrawLayoutPreview(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.UIElement,Geewiz.Editor.Builtins.UILayoutPreview)">
+            <summary>The parent as a box with a dot at each anchor point; the element in it; its siblings and children faint. Click a dot to anchor there (Shift: keep it where it is).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.UIInspector.DrawAlignment(Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.UIText)">
+            <summary>A 3×3 grid of where text sits in its box; click a square.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.VolumeDiagrams">
+            <summary>
+            Live previews for a Volume's effects, worked out with the same sums the renderer uses (<see cref="T:Geewiz.PostSettings"/>): a test card
+            run through the effects, the tonemapper's curve, the bloom's threshold, where the focus blur starts, how fog builds with distance.
+            The point lists are pure functions so they can be tested; the drawing methods put them on a <see cref="M:Geewiz.Editor.Gui.Canvas(System.String,System.Single)"/>.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.CardLight(System.Int32,System.Int32)">
+            <summary>
+            The light a test-card square is "drawn" with: row 0 is greys from dark to over-bright (a stop apart in steps), row 1 vivid
+            colours, row 2 the same dimmer, row 3 pale tones.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.Card(Geewiz.PostSettings)">
+            <summary>The card as the picture would show it: every square's colour after the effects (vignette by where the square is).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.LookCard(Geewiz.Editor.Gui,Geewiz.PostSettings)">
+            <summary>A test card, greys and colours, shown the way this Volume's effects make it look.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.VolumeDiagrams.Plot">
+            <summary>A box for a plot: the area inside the margins, mapping 0..1 on both axes (y up) to pixels.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.Plot.#ctor(System.Numerics.Vector2,System.Single)">
+            <summary>A box for a plot: the area inside the margins, mapping 0..1 on both axes (y up) to pixels.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.FocusPoints(System.Single,System.Single,System.Numerics.Vector2,System.Single,System.Int32)">
+            <summary>How blurred things are (0..1 of the blur size) at distances from 0 to <see cref="M:Geewiz.Editor.Builtins.VolumeDiagrams.FocusReach(System.Single,System.Single)"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.FocusReach(System.Single,System.Single)">
+            <summary>How far the focus plot reaches along the distance axis (metres).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.FogPoints(Geewiz.PostSettings,System.Numerics.Vector2,System.Single,System.Int32)">
+            <summary>How much of the picture is fog at distances from 0 to the fog's maximum distance.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeDiagrams.FogHalfway(Geewiz.PostSettings)">
+            <summary>Metres until half the view is fog (looking level at the fog's full density), or null for none within <see cref="F:Geewiz.PostSettings.FogMaxDistance"/>.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Builtins.VolumeInspector">
+            <summary>
+            The Volume's Inspector: where it applies, then one foldout per effect with a tick to turn it on and, where it helps, a plot of what the
+            settings mean (where the focus is sharp, how fog builds with distance). A test card showing what the effects do to a picture is in a
+            closed Preview section.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Builtins.VolumeInspector.EffectsOf(Geewiz.Volume)">
+            <summary>Every effect on the volume (to tell whether any is ticked).</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.DiagnosticPattern_0">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the DiagnosticPattern method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.DiagnosticPattern_0.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StackFramePattern_1">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the StackFramePattern method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.StackFramePattern_1.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StackFramePattern_1.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StackFramePattern_1.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.TableName_2">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the TableName method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.TableName_2.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.TableName_2.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.TableName_2.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Identifier_3">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the Identifier method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Identifier_3.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Identifier_3.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Identifier_3.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Utilities">
+            <summary>Helper methods used by generated <see cref="T:System.Text.RegularExpressions.Regex"/>-derived implementations.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout">
+            <summary>Default timeout value set in <see cref="T:System.AppContext"/>, or <see cref="F:System.Text.RegularExpressions.Regex.InfiniteMatchTimeout"/> if none was set.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_hasTimeout">
+            <summary>Whether <see cref="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout"/> is non-infinite.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Utilities.StackPush(System.Int32[]@,System.Int32@,System.Int32,System.Int32)">
+            <summary>Pushes 2 values onto the backtracking stack.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_asciiWordChars">
+            <summary>Supports searching for characters in or not in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz".</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_ascii_800000FEFFFF17FEFFFF07">
+            <summary>Supports searching for characters in or not in "/ABCDEFGHIJKLMNOPQRSTUVWXYZ\\abcdefghijklmnopqrstuvwxyz".</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString_AB409CDB02F04F931016B2E8D1FA45116DFDB724C761F8D38C94D90EDBB71B49">
+            <summary>Supports searching for the string " in ".</summary>
+        </member>
+    </members>
+</doc>

@@ -1,0 +1,12 @@
+#!/bin/bash
+# An app started from Finder has a bare PATH, so look for .NET in the usual places.
+BASE="$(cd "$(dirname "$0")/../../.." && pwd)"
+for candidate in "$(command -v dotnet)" "$DOTNET_ROOT/dotnet" "$HOME/.dotnet/dotnet" /usr/local/share/dotnet/dotnet /opt/homebrew/bin/dotnet /usr/local/bin/dotnet; do
+  if [ -n "$candidate" ] && [ -x "$candidate" ]; then DOTNET="$candidate"; break; fi
+done
+if [ -z "$DOTNET" ]; then
+  osascript -e 'display dialog "This game needs the .NET 10 runtime. Download it from https://dotnet.microsoft.com/download" buttons {"OK"} with icon caution'
+  exit 1
+fi
+export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink "$DOTNET" || echo "$DOTNET")")}"
+exec "$DOTNET" "$BASE/Engine/Geewiz.Editor.dll" --player "$BASE/Game"

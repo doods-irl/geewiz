@@ -1,0 +1,8 @@
+// Inspector layout templates any script's layout can use.
+
+template vitals(current, max) {
+    group "Vitals" {
+        "Health" current slider 0..100 tooltip "Hit points right now"
+        "Max" max
+    }
+}

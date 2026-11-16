@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The editor's standard panels (Scene, Game, Console, Project, Inspector), written as an extension:
+       this project can only see the public API, which is what keeps that API sufficient. -->
+
+  <PropertyGroup>
+    <RootNamespace>Geewiz.Editor.Builtins</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The Inspectors' own source travels with the editor, so "Edit Inspector" can copy one into a project. -->
+  <ItemGroup>
+    <EmbeddedResource Include="*Inspector.cs;SceneSettingsPanel.cs" LogicalName="inspectors/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Geewiz.Core\Geewiz.Core.csproj" />
+    <ProjectReference Include="..\Geewiz.Editor.Api\Geewiz.Editor.Api.csproj" />
+  </ItemGroup>
+
+</Project>

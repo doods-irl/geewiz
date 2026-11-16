@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Public API extensions build against. Deliberately has no UI-library dependency. -->
+    <RootNamespace>Geewiz.Editor</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Geewiz.Core\Geewiz.Core.csproj" />
+    <ProjectReference Include="..\Geewiz.Runtime\Geewiz.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Geewiz.Editor" />
+    <InternalsVisibleTo Include="Geewiz.Editor.Tests" />
+  </ItemGroup>
+
+</Project>

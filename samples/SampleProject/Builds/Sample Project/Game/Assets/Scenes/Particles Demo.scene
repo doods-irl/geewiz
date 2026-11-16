@@ -1,0 +1,1142 @@
+{
+  "format": 1,
+  "name": "Particles Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 19.4,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.35,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "eeee2dd8-b32c-5995-92ca-e2a88d03db7a",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.4,
+          "z": 10
+        },
+        "rotation": {
+          "x": -9,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 65,
+          "nearClip": 0.05,
+          "farClip": 500,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "FXAA"
+        },
+        {
+          "type": "Script",
+          "script": "Walker",
+          "fields": {
+            "walkSpeed": 4,
+            "turnSpeed": 90
+          }
+        },
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Fixed",
+            "compensation": 0,
+            "minimum": -3,
+            "maximum": 3,
+            "speed": 2,
+            "active": false
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.7,
+            "threshold": 1,
+            "scatter": 0.7,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "intensity": 1,
+            "radius": 0.6,
+            "active": false
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "83d4eddb-e8a7-58ef-baba-0586aa4169f1",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -2.7957075,
+          "y": 239.04428,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.95,
+            "z": 0.85,
+            "w": 1
+          },
+          "intensity": 1.4,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.85,
+          "shadowResolution": "High",
+          "shadowDistance": 30,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5774b199-559b-5dda-a08f-1a2f9cf7ad54",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 1,
+          "z": 4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.08,
+              0.08,
+              0.09,
+              1
+            ],
+            "Metallic": [
+              0
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": -0.05,
+            "z": 0
+          },
+          "size": {
+            "x": 10,
+            "y": 0.1,
+            "z": 10
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ec4a7e8c-d7c0-4753-a4bf-a60aa7b8de88",
+      "name": "Fire",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 40,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Cone",
+          "shapeRadius": 0.25,
+          "shapeAngle": 8,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 0.6,
+          "lifetimeMax": 1.1,
+          "speedMin": 0.8,
+          "speedMax": 1.6,
+          "sizeMin": 0.5,
+          "sizeMax": 0.9,
+          "startColor": {
+            "x": 1,
+            "y": 0.65,
+            "z": 0.15,
+            "w": 1
+          },
+          "startColor2": {
+            "x": 1,
+            "y": 0.35,
+            "z": 0.05,
+            "w": 1
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": -40,
+          "spinMax": 40,
+          "endSize": 0.3,
+          "endColor": {
+            "x": 0.6,
+            "y": 0.05,
+            "z": 0,
+            "w": 0
+          },
+          "fadeIn": 0.08,
+          "gravity": -0.15,
+          "drag": 0.4,
+          "turbulence": 1.2,
+          "turbulenceScale": 1.2,
+          "blend": "Additive",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 1.6,
+          "lit": false,
+          "sizeOverLife": {
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.5,
+                "linear": false
+              },
+              {
+                "time": 0.25,
+                "value": 1.0,
+                "linear": false
+              },
+              {
+                "time": 1,
+                "value": 0.3,
+                "linear": false
+              }
+            ]
+          },
+          "colorOverLife": {
+            "stops": [
+              {
+                "position": 0,
+                "color": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              {
+                "position": 0.35,
+                "color": {
+                  "x": 1,
+                  "y": 0.75,
+                  "z": 0.4,
+                  "w": 1
+                }
+              },
+              {
+                "position": 0.7,
+                "color": {
+                  "x": 0.55,
+                  "y": 0.2,
+                  "z": 0.15,
+                  "w": 0.7
+                }
+              },
+              {
+                "position": 1,
+                "color": {
+                  "x": 0.25,
+                  "y": 0.15,
+                  "z": 0.15,
+                  "w": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ecf60c7b-bb99-47db-a87c-8f2851f03c17",
+      "name": "Smoke",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 1.2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 12,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Cone",
+          "shapeRadius": 0.3,
+          "shapeAngle": 12,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 2.5,
+          "lifetimeMax": 4,
+          "speedMin": 0.4,
+          "speedMax": 0.8,
+          "sizeMin": 0.6,
+          "sizeMax": 1,
+          "startColor": {
+            "x": 0.45,
+            "y": 0.45,
+            "z": 0.47,
+            "w": 0.55
+          },
+          "startColor2": {
+            "x": 0.3,
+            "y": 0.3,
+            "z": 0.32,
+            "w": 0.5
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": -20,
+          "spinMax": 20,
+          "endSize": 3,
+          "endColor": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.52,
+            "w": 0
+          },
+          "fadeIn": 0.15,
+          "gravity": -0.05,
+          "drag": 0.3,
+          "turbulence": 0.8,
+          "turbulenceScale": 0.8,
+          "blend": "Alpha",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 1,
+          "lit": true,
+          "sizeOverLife": {
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.4,
+                "linear": false
+              },
+              {
+                "time": 0.35,
+                "value": 1.4,
+                "linear": false
+              },
+              {
+                "time": 1,
+                "value": 3,
+                "linear": false
+              }
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "82ed2bb1-c96f-43ad-94d0-21cc7e1875de",
+      "name": "Sparks",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 25,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Cone",
+          "shapeRadius": 0.05,
+          "shapeAngle": 35,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 0.6,
+          "lifetimeMax": 1.2,
+          "speedMin": 3,
+          "speedMax": 6,
+          "sizeMin": 0.05,
+          "sizeMax": 0.1,
+          "startColor": {
+            "x": 1,
+            "y": 0.85,
+            "z": 0.4,
+            "w": 1
+          },
+          "startColor2": {
+            "x": 1,
+            "y": 0.6,
+            "z": 0.2,
+            "w": 1
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": 0,
+          "spinMax": 0,
+          "endSize": 1,
+          "endColor": {
+            "x": 1,
+            "y": 0.3,
+            "z": 0.05,
+            "w": 0
+          },
+          "fadeIn": 0,
+          "gravity": 1,
+          "drag": 0.1,
+          "turbulence": 0,
+          "turbulenceScale": 1,
+          "blend": "Additive",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Stretched",
+          "stretch": 0.08,
+          "intensity": 2.5,
+          "lit": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "44f4b014-43e3-4d9f-96e4-720558984a49",
+      "name": "Explosion",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 2.5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 0,
+          "burstCount": 60,
+          "burstTime": 0,
+          "shape": "Sphere",
+          "shapeRadius": 0.2,
+          "shapeAngle": 25,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 0.5,
+          "lifetimeMax": 1.1,
+          "speedMin": 3,
+          "speedMax": 9,
+          "sizeMin": 0.6,
+          "sizeMax": 1.2,
+          "startColor": {
+            "x": 1,
+            "y": 0.7,
+            "z": 0.25,
+            "w": 1
+          },
+          "startColor2": {
+            "x": 1,
+            "y": 0.45,
+            "z": 0.1,
+            "w": 1
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": 0,
+          "spinMax": 0,
+          "endSize": 2.2,
+          "endColor": {
+            "x": 0.25,
+            "y": 0.1,
+            "z": 0.05,
+            "w": 0
+          },
+          "fadeIn": 0,
+          "gravity": 0,
+          "drag": 2.2,
+          "turbulence": 0.5,
+          "turbulenceScale": 1,
+          "blend": "Additive",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 1.8,
+          "lit": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0fb3a2d4-f587-4bac-b06a-f73936a42b03",
+      "name": "Magic",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0.8,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 30,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Sphere",
+          "shapeRadius": 0.5,
+          "shapeAngle": 25,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 1.2,
+          "lifetimeMax": 2,
+          "speedMin": 0.3,
+          "speedMax": 0.9,
+          "sizeMin": 0.08,
+          "sizeMax": 0.16,
+          "startColor": {
+            "x": 0.5,
+            "y": 0.7,
+            "z": 1,
+            "w": 1
+          },
+          "startColor2": {
+            "x": 0.9,
+            "y": 0.5,
+            "z": 1,
+            "w": 1
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": 0,
+          "spinMax": 0,
+          "endSize": 0.2,
+          "endColor": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 0
+          },
+          "fadeIn": 0.15,
+          "gravity": -0.1,
+          "drag": 0,
+          "turbulence": 1.5,
+          "turbulenceScale": 1.5,
+          "blend": "Additive",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 2.5,
+          "lit": false,
+          "sizeOverLife": {
+            "keys": [
+              {
+                "time": 0,
+                "value": 0,
+                "linear": false
+              },
+              {
+                "time": 0.5,
+                "value": 1.6,
+                "linear": false
+              },
+              {
+                "time": 1,
+                "value": 0,
+                "linear": false
+              }
+            ]
+          },
+          "colorOverLife": {
+            "stops": [
+              {
+                "position": 0,
+                "color": {
+                  "x": 1,
+                  "y": 0.6,
+                  "z": 0.9,
+                  "w": 1
+                }
+              },
+              {
+                "position": 0.5,
+                "color": {
+                  "x": 0.6,
+                  "y": 0.9,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              {
+                "position": 1,
+                "color": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 0.7,
+                  "w": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "800d4b51-cafa-494c-82b5-834a9d0cca36",
+      "name": "Fountain",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 120,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Cone",
+          "shapeRadius": 0.05,
+          "shapeAngle": 10,
+          "shapeSize": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "lifetimeMin": 1.6,
+          "lifetimeMax": 2,
+          "speedMin": 5,
+          "speedMax": 6.5,
+          "sizeMin": 0.06,
+          "sizeMax": 0.1,
+          "startColor": {
+            "x": 0.6,
+            "y": 0.8,
+            "z": 1,
+            "w": 0.8
+          },
+          "startColor2": {
+            "x": 0.7,
+            "y": 0.85,
+            "z": 1,
+            "w": 0.7
+          },
+          "rotationMin": 0,
+          "rotationMax": 0,
+          "spinMin": 0,
+          "spinMax": 0,
+          "endSize": 1,
+          "endColor": {
+            "x": 0.8,
+            "y": 0.9,
+            "z": 1,
+            "w": 0
+          },
+          "fadeIn": 0,
+          "gravity": 1,
+          "drag": 0,
+          "turbulence": 0,
+          "turbulenceScale": 1,
+          "blend": "Alpha",
+          "sprite": "Circle",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 1,
+          "lit": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "804a682a-91d1-48b0-bc09-35db0edaeca0",
+      "name": "Snow",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 6,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "ParticleSystem",
+          "duration": 5,
+          "loop": true,
+          "playOnAwake": true,
+          "prewarm": false,
+          "playbackSpeed": 1,
+          "maxParticles": 1000,
+          "seed": 0,
+          "destroyWhenFinished": false,
+          "space": "World",
+          "rate": 120,
+          "burstCount": 0,
+          "burstTime": 0,
+          "shape": "Box",
+          "shapeRadius": 0.3,
+          "shapeAngle": 25,
+          "shapeSize": {
+            "x": 16,
+            "y": 0.1,
+            "z": 16
+          },
+          "lifetimeMin": 6,
+          "lifetimeMax": 9,
+          "speedMin": 0,
+          "speedMax": 0,
+          "sizeMin": 0.05,
+          "sizeMax": 0.1,
+          "startColor": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 0.9
+          },
+          "startColor2": {
+            "x": 0.9,
+            "y": 0.95,
+            "z": 1,
+            "w": 0.8
+          },
+          "rotationMin": 0,
+          "rotationMax": 360,
+          "spinMin": -30,
+          "spinMax": 30,
+          "endSize": 1,
+          "endColor": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 0.6
+          },
+          "fadeIn": 0.05,
+          "gravity": 0.04,
+          "drag": 0.5,
+          "turbulence": 0.6,
+          "turbulenceScale": 0.7,
+          "blend": "Alpha",
+          "sprite": "Soft",
+          "texture": null,
+          "columns": 1,
+          "rows": 1,
+          "animateFrames": true,
+          "facing": "Billboard",
+          "stretch": 0.1,
+          "intensity": 1,
+          "lit": false
+        }
+      ],
+      "children": []
+    }
+  ]
+}

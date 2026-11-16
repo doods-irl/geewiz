@@ -1,0 +1,360 @@
+using System.Numerics;
+using Geewiz.Core;
+using Geewiz.Editor.Text;
+using ImGuiNET;
+
+namespace Geewiz.Editor.Host;
+
+/// <summary>
+/// The code editor behind <see cref="Gui.CodeEditor"/>, drawn with ImGui's draw list in VS Code's Dark+ colours.
+/// One instance per editor on screen (keyed by ImGui id), holding highlighting caches and mouse state.
+/// </summary>
+sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> setClipboard)
+{
+    // VS Code Dark+.
+    static readonly Vector4 Background = Rgb(0x1E1E1E);
+    static readonly Vector4 LineNumber = Rgb(0x858585);
+    static readonly Vector4 ActiveLineNumber = Rgb(0xC6C6C6);
+    static readonly Vector4 CurrentLineBorder = Rgb(0x282828);
+    static readonly Vector4 SelectionColor = Rgb(0x264F78);
+    static readonly Vector4 InactiveSelection = Rgb(0x3A3D41);
+    static readonly Vector4 CaretColor = Rgb(0xAEAFAD);
+    static readonly Vector4 IndentGuide = Rgb(0x404040);
+
+    static readonly Dictionary<TokenKind, Vector4> TokenColors = new()
+    {
+        [TokenKind.Text] = Rgb(0xD4D4D4),
+        [TokenKind.Keyword] = Rgb(0x569CD6),
+        [TokenKind.ControlKeyword] = Rgb(0xC586C0),
+        [TokenKind.Type] = Rgb(0x4EC9B0),
+        [TokenKind.Variable] = Rgb(0x9CDCFE),
+        [TokenKind.Function] = Rgb(0xDCDCAA),
+        [TokenKind.String] = Rgb(0xCE9178),
+        [TokenKind.Escape] = Rgb(0xD7BA7D),
+        [TokenKind.Number] = Rgb(0xB5CEA8),
+        [TokenKind.Comment] = Rgb(0x6A9955),
+        [TokenKind.Preprocessor] = Rgb(0xC586C0),
+        [TokenKind.Punctuation] = Rgb(0xD4D4D4),
+        [TokenKind.Property] = Rgb(0x9CDCFE),
+        [TokenKind.Constant] = Rgb(0x569CD6),
+        [TokenKind.Tag] = Rgb(0x569CD6),
+        [TokenKind.AttributeName] = Rgb(0x9CDCFE),
+        [TokenKind.Heading] = Rgb(0x569CD6),
+        [TokenKind.Emphasis] = Rgb(0x569CD6),
+        [TokenKind.Link] = Rgb(0x3794FF),
+    };
+
+    static Vector4 Rgb(uint hex) => new(((hex >> 16) & 0xFF) / 255f, ((hex >> 8) & 0xFF) / 255f, (hex & 0xFF) / 255f, 1f);
+
+    const float GutterPadding = 18f;
+    const int TabWidth = CodeDocument.IndentSize;
+
+    CodeDocument? _document;
+    int _highlightedVersion = -1;
+    List<Token>[] _tokens = [];
+    int[] _indentLevels = [];
+    int _widestLine;
+    bool _dragging;
+    double _lastActivity;
+
+    readonly bool _mac = OperatingSystem.IsMacOS();
+
+    /// <summary>Suggestions, signature help and hover tips for the document being edited.</summary>
+    readonly CodeAssist _assist = new(() => CodeIntelligence.Provider);
+
+    public void Draw(string id, CodeDocument document, Vector2 size, Action? onSave)
+    {
+        if (!ReferenceEquals(document, _document))
+        {
+            _document = document;
+            _highlightedVersion = -1;
+            _assist.Reset();
+        }
+        if (_highlightedVersion != document.Version) Rehighlight(document);
+
+        var available = ImGui.GetContentRegionAvail();
+        if (size.X <= 0) size.X = available.X;
+        if (size.Y <= 0) size.Y = available.Y;
+
+        EditorFonts.PushMono();
+        var charWidth = ImGui.CalcTextSize("M").X;
+        var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
+        var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
+
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Background);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.BeginChild(id, size, ImGuiChildFlags.None,
+            ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.NoNavInputs | ImGuiWindowFlags.NoMove);
+
+        var focused = ImGui.IsWindowFocused();
+        var origin = ImGui.GetWindowPos();
+        var scroll = new Vector2(ImGui.GetScrollX(), ImGui.GetScrollY());
+        var viewSize = ImGui.GetWindowSize();
+        var textLeft = origin.X + gutterWidth - scroll.X;
+
+        // Scrollable extent: every line, plus room to scroll the last one up a bit.
+        ImGui.Dummy(new Vector2(gutterWidth + (_widestLine + 4) * charWidth, document.LineCount * lineHeight + viewSize.Y * 0.4f));
+
+        if (focused) HandleKeyboard(document, onSave, (int)(viewSize.Y / lineHeight));
+        else
+        {
+            _assist.HideSuggestions();
+            _assist.Receive(document);
+        }
+        HandleMouse(document, origin, scroll, gutterWidth, charWidth, lineHeight, viewSize);
+        if (document.ScrollToCursorRequested) ScrollToCursor(document, scroll, viewSize, gutterWidth, charWidth, lineHeight);
+        if (_highlightedVersion != document.Version) Rehighlight(document);
+
+        DrawContent(document, origin, scroll, viewSize, textLeft, gutterWidth, charWidth, lineHeight, focused);
+        DrawAssist(document, origin, scroll, viewSize, textLeft, charWidth, lineHeight);
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
+        EditorFonts.PopMono();
+    }
+
+    static int Digits(int n) => Math.Max(2, n.ToString().Length);
+
+    void Rehighlight(CodeDocument document)
+    {
+        _tokens = SyntaxHighlighter.Highlight(document.Language, document.Lines);
+        _highlightedVersion = document.Version;
+        _widestLine = document.Lines.Count == 0 ? 0 : document.Lines.Max(l => VisualColumn(l, l.Length));
+
+        // Indent guides: empty lines borrow the smaller indentation of their neighbours.
+        var lines = document.Lines;
+        _indentLevels = new int[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
+            _indentLevels[i] = lines[i].Trim().Length == 0 ? -1 : VisualColumn(lines[i], CodeDocument.Indentation(lines[i]).Length) / TabWidth;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (_indentLevels[i] >= 0) continue;
+            int before = 0, after = 0;
+            for (var j = i - 1; j >= 0; j--) if (_indentLevels[j] >= 0) { before = _indentLevels[j]; break; }
+            for (var j = i + 1; j < lines.Count; j++) if (_indentLevels[j] >= 0) { after = _indentLevels[j]; break; }
+            _indentLevels[i] = -1 - Math.Min(before, after); // negative marks "borrowed"
+        }
+    }
+
+    /// <summary>Screen column of a character index, expanding tabs.</summary>
+    static int VisualColumn(string line, int column)
+    {
+        var visual = 0;
+        for (var i = 0; i < column && i < line.Length; i++) visual += line[i] == '\t' ? TabWidth - visual % TabWidth : 1;
+        return visual;
+    }
+
+    static int ColumnFromVisual(string line, float visual)
+    {
+        var current = 0;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var width = line[i] == '\t' ? TabWidth - current % TabWidth : 1;
+            if (visual < current + width / 2f) return i;
+            current += width;
+        }
+        return line.Length;
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    void DrawContent(CodeDocument document, Vector2 origin, Vector2 scroll, Vector2 viewSize, float textLeft,
+        float gutterWidth, float charWidth, float lineHeight, bool focused)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var lines = document.Lines;
+        var first = Math.Max(0, (int)(scroll.Y / lineHeight));
+        var last = Math.Min(lines.Count - 1, first + (int)(viewSize.Y / lineHeight) + 1);
+        var (selectionStart, selectionEnd) = document.Selection;
+        var hasSelection = document.HasSelection;
+        var textTop = (ImGui.GetTextLineHeight() is var h ? (lineHeight - h) / 2 : 0);
+
+        // Text area, clipped so it never draws over the gutter.
+        draw.PushClipRect(origin with { X = origin.X + gutterWidth }, origin + viewSize, true);
+        for (var line = first; line <= last; line++)
+        {
+            var y = origin.Y + line * lineHeight - scroll.Y;
+            var text = lines[line];
+
+            if (line == document.Cursor.Line && !hasSelection)
+                draw.AddRect(new Vector2(origin.X + gutterWidth, y), new Vector2(origin.X + viewSize.X, y + lineHeight), ImGui.GetColorU32(CurrentLineBorder), 0, ImDrawFlags.None, 2f);
+
+            if (hasSelection && line >= selectionStart.Line && line <= selectionEnd.Line)
+            {
+                var from = line == selectionStart.Line ? VisualColumn(text, selectionStart.Column) : 0;
+                var to = line == selectionEnd.Line ? VisualColumn(text, selectionEnd.Column) : VisualColumn(text, text.Length) + 1; // +1 shows the newline
+                draw.AddRectFilled(new Vector2(textLeft + from * charWidth, y), new Vector2(textLeft + to * charWidth, y + lineHeight),
+                    ImGui.GetColorU32(focused ? SelectionColor : InactiveSelection));
+            }
+
+            var guides = Math.Abs(_indentLevels[line] < 0 ? _indentLevels[line] + 1 : _indentLevels[line]);
+            for (var level = 1; level < guides + (_indentLevels[line] < 0 ? 1 : 0); level++)
+            {
+                var x = textLeft + level * TabWidth * charWidth;
+                draw.AddLine(new Vector2(x, y), new Vector2(x, y + lineHeight), ImGui.GetColorU32(IndentGuide));
+            }
+
+            foreach (var token in _tokens[line])
+            {
+                if (token.Length <= 0 || token.Start >= text.Length) continue;
+                var piece = text.Substring(token.Start, Math.Min(token.Length, text.Length - token.Start)).Replace("\t", new string(' ', TabWidth));
+                var x = textLeft + VisualColumn(text, token.Start) * charWidth;
+                draw.AddText(new Vector2(x, y + textTop), ImGui.GetColorU32(TokenColors[token.Kind]), piece);
+            }
+        }
+
+        // Caret: solid while typing, blinking when idle (VS Code's rhythm).
+        var now = ImGui.GetTime();
+        if (focused && (now - _lastActivity < 0.5 || (now % 1.1) < 0.6))
+        {
+            var cursor = document.Cursor;
+            var x = textLeft + VisualColumn(lines[cursor.Line], cursor.Column) * charWidth;
+            var y = origin.Y + cursor.Line * lineHeight - scroll.Y;
+            draw.AddRectFilled(new Vector2(x, y + 1), new Vector2(x + 2, y + lineHeight - 1), ImGui.GetColorU32(CaretColor));
+        }
+        draw.PopClipRect();
+
+        // Gutter: line numbers, fixed while scrolling sideways.
+        draw.PushClipRect(origin, new Vector2(origin.X + gutterWidth, origin.Y + viewSize.Y), true);
+        draw.AddRectFilled(origin, new Vector2(origin.X + gutterWidth, origin.Y + viewSize.Y), ImGui.GetColorU32(Background));
+        for (var line = first; line <= last; line++)
+        {
+            var label = (line + 1).ToString();
+            var y = origin.Y + line * lineHeight - scroll.Y + textTop;
+            var x = origin.X + gutterWidth - GutterPadding - label.Length * charWidth;
+            draw.AddText(new Vector2(x, y), ImGui.GetColorU32(line == document.Cursor.Line ? ActiveLineNumber : LineNumber), label);
+        }
+        draw.PopClipRect();
+    }
+
+    void ScrollToCursor(CodeDocument document, Vector2 scroll, Vector2 viewSize, float gutterWidth, float charWidth, float lineHeight)
+    {
+        document.ScrollToCursorRequested = false;
+        var cursor = document.Cursor;
+        var top = cursor.Line * lineHeight;
+        var margin = lineHeight * 2;
+        if (top - margin < scroll.Y) ImGui.SetScrollY(MathF.Max(0, top - margin));
+        else if (top + lineHeight + margin > scroll.Y + viewSize.Y - 14) ImGui.SetScrollY(top + lineHeight + margin - viewSize.Y + 14);
+
+        var x = VisualColumn(document.Lines[cursor.Line], cursor.Column) * charWidth;
+        var width = viewSize.X - gutterWidth - 20;
+        if (x < scroll.X) ImGui.SetScrollX(MathF.Max(0, x - charWidth * 4));
+        else if (x > scroll.X + width) ImGui.SetScrollX(x - width + charWidth * 4);
+    }
+
+    // ---------------------------------------------------------------- mouse
+
+    void HandleMouse(CodeDocument document, Vector2 origin, Vector2 scroll, float gutterWidth, float charWidth, float lineHeight, Vector2 viewSize)
+    {
+        var mouse = ImGui.GetMousePos();
+        var contentMax = origin + ImGui.GetWindowContentRegionMax(); // excludes scrollbars
+        var inside = mouse.X >= origin.X && mouse.Y >= origin.Y && mouse.X < contentMax.X && mouse.Y < contentMax.Y;
+        var hovered = ImGui.IsWindowHovered() && inside;
+
+        if (hovered && mouse.X > origin.X + gutterWidth) ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
+
+        TextPosition HitTest()
+        {
+            var line = Math.Clamp((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight), 0, document.LineCount - 1);
+            var visual = (mouse.X - origin.X - gutterWidth + scroll.X) / charWidth;
+            return new TextPosition(line, ColumnFromVisual(document.Lines[line], visual));
+        }
+
+        TrackHover(document, mouse, hovered, origin, scroll, gutterWidth, charWidth, lineHeight);
+
+        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ClickList(document, mouse)) return;
+        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            var io = ImGui.GetIO();
+            var position = HitTest();
+            _lastActivity = ImGui.GetTime();
+            if (mouse.X < origin.X + gutterWidth)
+            {
+                // Clicking a line number selects the whole line.
+                document.SetCursor(new TextPosition(position.Line, 0));
+                document.SetCursor(new TextPosition(position.Line + 1, 0), extendSelection: true);
+                if (position.Line == document.LineCount - 1) document.Move(CursorMove.LineEnd, extendSelection: true);
+            }
+            else if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) document.SelectWord(position);
+            else document.SetCursor(position, extendSelection: io.KeyShift);
+            _dragging = !ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+        }
+        else if (_dragging && ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            var position = HitTest();
+            if (position != document.Cursor) document.SetCursor(position, extendSelection: true);
+        }
+        else if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            _dragging = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- keyboard
+
+    void HandleKeyboard(CodeDocument document, Action? onSave, int pageLines)
+    {
+        var io = ImGui.GetIO();
+        // Tell ImGui (and the editor's global shortcuts) that keys belong to this text editor.
+        io.WantTextInput = true;
+        io.WantCaptureKeyboard = true;
+
+        var primary = _mac ? io.KeySuper : io.KeyCtrl;
+        var shift = io.KeyShift;
+        var wordModifier = _mac ? io.KeyAlt : io.KeyCtrl;
+        var before = document.Version;
+        var cursorBefore = (document.Cursor, document.Anchor);
+
+        bool Pressed(ImGuiKey key) => ImGui.IsKeyPressed(key, repeat: true);
+
+        // An open suggestion list takes the keys that move through it and accept from it.
+        var listKey = _assist.Completion is null ? null : (AssistKey?)(
+            Pressed(ImGuiKey.UpArrow) ? AssistKey.Up : Pressed(ImGuiKey.DownArrow) ? AssistKey.Down
+            : Pressed(ImGuiKey.PageUp) ? AssistKey.PageUp : Pressed(ImGuiKey.PageDown) ? AssistKey.PageDown
+            : Pressed(ImGuiKey.Enter) || Pressed(ImGuiKey.KeypadEnter) ? AssistKey.Enter
+            : Pressed(ImGuiKey.Tab) && !shift ? AssistKey.Tab : null);
+        var escape = Pressed(ImGuiKey.Escape);
+        var handledByList = listKey is { } key && !primary && _assist.HandleKey(document, key)
+            || escape && _assist.HandleKey(document, AssistKey.Escape);
+        var invoke = io.KeyCtrl && Pressed(ImGuiKey.Space);
+        char? typedChar = null;
+
+        if (handledByList || invoke) { }
+        else if (primary && Pressed(ImGuiKey.Z)) { if (shift) document.Redo(); else document.Undo(); }
+        else if (primary && Pressed(ImGuiKey.Y)) document.Redo();
+        else if (primary && Pressed(ImGuiKey.A)) document.SelectAll();
+        else if (primary && Pressed(ImGuiKey.C)) { if (document.HasSelection) setClipboard(document.SelectedText); }
+        else if (primary && Pressed(ImGuiKey.X)) { if (document.HasSelection) { setClipboard(document.SelectedText); document.Backspace(); } }
+        else if (primary && Pressed(ImGuiKey.V)) { var text = getClipboard(); if (text.Length > 0) document.Paste(text); }
+        else if (primary && Pressed(ImGuiKey.S)) onSave?.Invoke();
+        else if (primary && Pressed(ImGuiKey.Slash)) document.ToggleLineComment();
+        else if (Pressed(ImGuiKey.LeftArrow)) document.Move(primary && _mac ? CursorMove.LineStart : wordModifier ? CursorMove.WordLeft : CursorMove.Left, shift);
+        else if (Pressed(ImGuiKey.RightArrow)) document.Move(primary && _mac ? CursorMove.LineEnd : wordModifier ? CursorMove.WordRight : CursorMove.Right, shift);
+        else if (Pressed(ImGuiKey.UpArrow)) document.Move(primary ? CursorMove.DocumentStart : CursorMove.Up, shift);
+        else if (Pressed(ImGuiKey.DownArrow)) document.Move(primary ? CursorMove.DocumentEnd : CursorMove.Down, shift);
+        else if (Pressed(ImGuiKey.Home)) document.Move(primary ? CursorMove.DocumentStart : CursorMove.LineStart, shift);
+        else if (Pressed(ImGuiKey.End)) document.Move(primary ? CursorMove.DocumentEnd : CursorMove.LineEnd, shift);
+        else if (Pressed(ImGuiKey.PageUp)) document.Move(CursorMove.PageUp, shift, pageLines);
+        else if (Pressed(ImGuiKey.PageDown)) document.Move(CursorMove.PageDown, shift, pageLines);
+        else if (Pressed(ImGuiKey.Backspace)) document.Backspace(word: wordModifier);
+        else if (Pressed(ImGuiKey.Delete)) document.Delete(word: wordModifier);
+        else if (Pressed(ImGuiKey.Enter) || Pressed(ImGuiKey.KeypadEnter)) document.NewLine();
+        else if (Pressed(ImGuiKey.Tab)) { if (shift) document.Outdent(); else document.Indent(); }
+        else if (Pressed(ImGuiKey.Escape)) document.SetCursor(document.Cursor);
+
+        // Typed characters (not while Cmd/Ctrl is held: those are shortcuts).
+        if (!primary)
+        {
+            var queue = io.InputQueueCharacters;
+            for (var i = 0; i < queue.Size; i++)
+            {
+                var c = (char)queue[i];
+                if (c >= ' ' && c != 127) { document.Type(c.ToString()); typedChar = c; }
+            }
+        }
+        _assist.Update(document, typedChar, invoke);
+
+        if (document.Version != before || (document.Cursor, document.Anchor) != cursorBefore) _lastActivity = ImGui.GetTime();
+    }
+}

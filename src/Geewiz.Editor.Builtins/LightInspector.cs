@@ -1,0 +1,76 @@
+namespace Geewiz.Editor.Builtins;
+
+/// <summary>The Light's Inspector: only the settings that apply to its kind, and shadow settings when shadows are on.</summary>
+public static class LightInspector
+{
+    [ComponentInspector(typeof(Light))]
+    public static void Draw(Gui gui, IEditorContext editor, Light light, MemberEditor members)
+    {
+        var all = ReflectionInspector.Members(typeof(Light)).ToDictionary(m => m.Name);
+        void Field(string name, float? min = null, float? max = null, FieldStyle style = FieldStyle.Auto) => members.Draw(gui, editor, light, all[name], min: min, max: max, style: style);
+
+        Field(nameof(Light.Kind), style: FieldStyle.Segmented);
+        Field(nameof(Light.Color));
+        Field(nameof(Light.Intensity), 0, 8);
+        if (light.Kind != LightType.Directional) Field(nameof(Light.Range), 0.1f, 100);
+        if (light.Kind == LightType.Spot)
+        {
+            Field(nameof(Light.SpotAngle), 1, 179);
+        }
+        if (light.Kind is LightType.Point or LightType.Spot) Field(nameof(Light.Radius), 0, 2);
+        if (light.Kind == LightType.Area) Field(nameof(Light.AreaSize));
+        if (light.Kind == LightType.Mesh && light.Entity?.Get<MeshRenderer>() is null)
+            gui.Callout("A mesh light shines from this object's MeshRenderer, and there isn't one: a 1 m sphere is used.", TextTone.Warning);
+
+        var environment = editor.Scenes.Active.Environment;
+        if (light.Kind == LightType.Directional && light.Entity?.Scene == editor.Scenes.Active)
+        {
+            if (environment.SunFromTimeOfDay)
+                gui.Text($"Turned by the time of day ({environment.TimeOfDay:0.##} h) in Window > Environment.", TextTone.Accent);
+        }
+
+        if (light.Kind == LightType.Directional) DrawInSky(gui, light, (n, lo, hi) => Field(n, lo, hi));
+
+        Field(nameof(Light.Shadows));
+        if (light.Shadows == ShadowMode.None) return;
+        Field(nameof(Light.ShadowStrength), 0, 1);
+        Field(nameof(Light.ShadowResolution));
+        if (light.Kind == LightType.Directional)
+        {
+            Field(nameof(Light.ShadowDistance), 5, 500);
+        }
+        Field(nameof(Light.ShadowBias), 0, 0.5f);
+
+        var scene = editor.Scenes.Active;
+        if (light.Kind == LightType.Directional)
+        {
+            if (Lighting.ShadowCaster(scene) is { } caster && caster != light)
+                gui.Callout("Only the first directional light casts shadows; this one doesn't.", TextTone.Warning);
+        }
+        else
+        {
+            if (light.Shadows == ShadowMode.Soft) Field(nameof(Light.ShadowBlur), 0, 6);
+            var shadowed = Lighting.From(scene).Locals.Where(l => l.ShadowIndex >= 0).Select(l => l.Entity).ToList();
+            if (light.Entity is { } entity && !shadowed.Contains(entity.Id))
+                gui.Callout($"Only {Lighting.MaxLocalShadows} point, spot, area or mesh lights cast shadows at once; this one doesn't.", TextTone.Warning);
+        }
+    }
+
+    /// <summary>How a directional light looks in the sky: its disc (sun or moon) and the glow around it.</summary>
+    static void DrawInSky(Gui gui, Light light, Action<string, float?, float?> field)
+    {
+        void Field(string name, float? min = null, float? max = null) => field(name, min, max);
+        if (!gui.Section("In Sky##sky")) return;
+        using var indent = gui.Indent();
+        Field(nameof(Light.ShowInSky));
+        if (!light.ShowInSky) return;
+        Field(nameof(Light.AngularDiameter), 0.1f, 20);
+        Field(nameof(Light.SurfaceTint));
+        Field(nameof(Light.SurfaceBrightness), 0, 4);
+        Field(nameof(Light.LimbDarkening), 0, 1);
+        Field(nameof(Light.FlareSize), 0.5f, 90);
+        Field(nameof(Light.FlareFalloff), 0.5f, 32);
+        Field(nameof(Light.FlareTint));
+        Field(nameof(Light.FlareStrength), 0, 2);
+    }
+}

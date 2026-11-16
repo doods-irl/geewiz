@@ -1,0 +1,226 @@
+using System.Reflection;
+using System.Text.Json;
+using Geewiz.Core;
+
+namespace Geewiz.Editor.Host;
+
+/// <summary>What a built game needs to know: which scene it starts in (ProjectSettings/Build.json).</summary>
+public sealed class BuildSettings
+{
+    public const string File = "ProjectSettings/Build.json";
+
+    /// <summary>A project-relative scene path, e.g. "Assets/Scenes/Title.scene". Empty: the project's Main scene.</summary>
+    public string? StartScene { get; set; }
+
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public static BuildSettings Load(string projectRoot)
+    {
+        var path = Path.Combine(projectRoot, File);
+        try { return System.IO.File.Exists(path) ? JsonSerializer.Deserialize<BuildSettings>(System.IO.File.ReadAllText(path), Json) ?? new() : new(); }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            Log.Warning($"Couldn't read {File} ({e.Message}); starting in the Main scene.");
+            return new BuildSettings();
+        }
+    }
+
+    public void Save(string projectRoot)
+    {
+        var path = Path.Combine(projectRoot, File);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        System.IO.File.WriteAllText(path, JsonSerializer.Serialize(this, Json) + "\n");
+    }
+}
+
+/// <summary>
+/// File > Build Game: a folder that runs the game full-window without the editor: a copy of the engine, a copy of the project
+/// (without editor scripts), and launchers. It needs the .NET runtime on the machine that plays it.
+/// </summary>
+public static class GameBuilder
+{
+    /// <summary>Written into a build folder, so a later build knows it may replace it.</summary>
+    public const string Marker = ".geewiz-build";
+
+    /// <summary>Folders of the project that aren't part of the game.</summary>
+    static readonly string[] Skipped = ["Builds", ".git", "Library", "obj", "bin", "Assets/Editor"];
+
+    /// <summary>A name that's safe as a folder (and launcher) name.</summary>
+    public static string SafeName(string name)
+    {
+        var cleaned = new string(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is '/' or '\\' ? ' ' : c).ToArray()).Trim();
+        return cleaned.Length == 0 ? "Game" : cleaned;
+    }
+
+    /// <summary>
+    /// Makes <c>{outputRoot}/{name}/</c>: <c>Engine/</c>, <c>Game/</c>, launchers and a README. Returns that folder.
+    /// <paramref name="engineDirectory"/> is the folder holding the running engine (default: where this program is).
+    /// </summary>
+    public static string Build(string projectRoot, string name, string? startScene, string outputRoot, string? engineDirectory = null)
+    {
+        name = SafeName(name);
+        var engine = engineDirectory ?? AppContext.BaseDirectory;
+        var folder = Path.GetFullPath(Path.Combine(outputRoot, name));
+        if (IsInside(folder, Path.GetFullPath(projectRoot))) throw new InvalidOperationException("The build folder can't contain the project.");
+
+        if (Directory.Exists(folder))
+        {
+            if (!File.Exists(Path.Combine(folder, Marker)) && Directory.EnumerateFileSystemEntries(folder).Any())
+                throw new InvalidOperationException($"{folder} exists and isn't a Geewiz build, so it was left alone. Move or rename it.");
+            Directory.Delete(folder, recursive: true);
+        }
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, Marker), "A game built by Geewiz. Building again replaces this folder.\n");
+
+        CopyEngine(engine, Path.Combine(folder, "Engine"));
+        var game = Path.Combine(folder, "Game");
+        CopyProject(projectRoot, game);
+        new BuildSettings { StartScene = startScene }.Save(game);
+
+        var dll = (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll";
+        WriteLaunchers(folder, name, dll);
+        return folder;
+    }
+
+    static bool IsInside(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        return !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+    }
+
+    static void CopyEngine(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+            if (!file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var directory in Directory.EnumerateDirectories(from))
+        {
+            var name = Path.GetFileName(directory);
+            if (name is "Extensions") continue; // editor add-ons aren't part of a game
+            if (name.StartsWith("android-", StringComparison.Ordinal)) continue; // phone builds of the native libraries (physics) aren't used on a desktop
+            CopyEngine(directory, Path.Combine(to, name));
+        }
+    }
+
+    static void CopyProject(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(from, file).Replace('\\', '/');
+            if (Skipped.Any(s => relative.StartsWith(s + "/", StringComparison.Ordinal))) continue;
+            if (relative.StartsWith('.') || relative.Contains("/.", StringComparison.Ordinal)) continue; // hidden files (.DS_Store, .gitignore)
+            var target = Path.Combine(to, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+    }
+
+    /// <summary>The program and arguments that run a build from its folder (the same .NET that's running now, else "dotnet").</summary>
+    public static (string File, string[] Arguments) LaunchCommand(string folder, string? dotnet = null)
+    {
+        dotnet ??= Environment.ProcessPath is { } self && Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? self : "dotnet";
+        var dll = (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll";
+        return (dotnet, [Path.Combine(folder, "Engine", dll), "--player", Path.Combine(folder, "Game")]);
+    }
+
+    /// <summary>
+    /// Starts a built game, and shows what it prints in the Console (prefixed "game"), so a game that won't start says why.
+    /// Returns the running process.
+    /// </summary>
+    public static System.Diagnostics.Process Run(string folder)
+    {
+        var (file, arguments) = LaunchCommand(folder);
+        var start = new System.Diagnostics.ProcessStartInfo(file) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("The game didn't start.");
+        process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Info($"game: {e.Data}"); };
+        process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Error($"game: {e.Data}"); };
+        process.EnableRaisingEvents = true;
+        process.Exited += (_, _) => Log.Info($"The game closed (exit code {process.ExitCode}).");
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        Log.Info($"Running {Path.GetFileName(folder)}...");
+        return process;
+    }
+
+    /// <summary>
+    /// A double-clickable macOS app next to Engine/ and Game/ (no Terminal window): it finds .NET, and says so if it can't.
+    /// Keep it in the build folder with them.
+    /// </summary>
+    static void WriteMacApp(string folder, string name, string dll)
+    {
+        var contents = Path.Combine(folder, $"{name}.app", "Contents");
+        Directory.CreateDirectory(Path.Combine(contents, "MacOS"));
+        var identifier = "com.geewiz.game." + new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        File.WriteAllText(Path.Combine(contents, "Info.plist"), $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>CFBundleName</key><string>{System.Security.SecurityElement.Escape(name)}</string>
+              <key>CFBundleDisplayName</key><string>{System.Security.SecurityElement.Escape(name)}</string>
+              <key>CFBundleExecutable</key><string>launch</string>
+              <key>CFBundleIdentifier</key><string>{identifier}</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+              <key>CFBundleVersion</key><string>1.0</string>
+              <key>LSMinimumSystemVersion</key><string>11.0</string>
+              <key>NSHighResolutionCapable</key><true/>
+            </dict>
+            </plist>
+            """);
+        var launcher = Path.Combine(contents, "MacOS", "launch");
+        File.WriteAllText(launcher, $$"""
+            #!/bin/bash
+            # An app started from Finder has a bare PATH, so look for .NET in the usual places.
+            BASE="$(cd "$(dirname "$0")/../../.." && pwd)"
+            for candidate in "$(command -v dotnet)" "$DOTNET_ROOT/dotnet" "$HOME/.dotnet/dotnet" /usr/local/share/dotnet/dotnet /opt/homebrew/bin/dotnet /usr/local/bin/dotnet; do
+              if [ -n "$candidate" ] && [ -x "$candidate" ]; then DOTNET="$candidate"; break; fi
+            done
+            if [ -z "$DOTNET" ]; then
+              osascript -e 'display dialog "This game needs the .NET 10 runtime. Download it from https://dotnet.microsoft.com/download" buttons {"OK"} with icon caution'
+              exit 1
+            fi
+            export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink "$DOTNET" || echo "$DOTNET")")}"
+            exec "$DOTNET" "$BASE/Engine/{{dll}}" --player "$BASE/Game"
+            """.Replace("\r\n", "\n") + "\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    static void WriteLaunchers(string folder, string name, string dll)
+    {
+        WriteMacApp(folder, name, dll);
+        var mac = Path.Combine(folder, $"Play {name}.command");
+        File.WriteAllText(mac, $"""
+            #!/bin/bash
+            cd "$(dirname "$0")"
+            if ! command -v dotnet >/dev/null 2>&1; then
+              echo "This game needs the .NET 10 runtime: https://dotnet.microsoft.com/download"
+              read -n 1 -s -r -p "Press any key to close."
+              exit 1
+            fi
+            exec dotnet "Engine/{dll}" --player "Game"
+            """.Replace("\r\n", "\n") + "\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(mac, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+        File.WriteAllText(Path.Combine(folder, $"Play {name}.bat"), $"@echo off\r\ncd /d \"%~dp0\"\r\ndotnet \"Engine\\{dll}\" --player \"Game\"\r\nif errorlevel 1 pause\r\n");
+
+        File.WriteAllText(Path.Combine(folder, "README.txt"), $"""
+            {name}
+
+            To play: double-click "{name}.app" (macOS), "Play {name}.command" (macOS, Linux) or "Play {name}.bat" (Windows).
+            It needs the .NET 10 runtime (https://dotnet.microsoft.com/download).
+
+            Engine/ is the Geewiz engine and Game/ is the game's assets. Keep them together; the folder can be moved or zipped.
+            """);
+    }
+}
+
+/// <summary>When a player starts the game.</summary>
+public static class PlayerMode
+{
+    /// <summary>Once a project is open and its scripts have been compiled (not while they still are).</summary>
+    public static bool ReadyToStart(bool projectOpen, bool scriptsKnown, bool scriptsBusy) => projectOpen && scriptsKnown && !scriptsBusy;
+}

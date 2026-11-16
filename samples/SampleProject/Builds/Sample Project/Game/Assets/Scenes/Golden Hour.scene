@@ -1,0 +1,1021 @@
+{
+  "format": 1,
+  "name": "Golden Hour",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 5,
+    "airHeight": 7.229,
+    "haze": 2.374,
+    "hazeHeight": 1.779,
+    "hazeForwardScattering": 0.386,
+    "ozone": 3.899,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.411,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 60,
+    "clouds": true,
+    "cloudCoverage": 0.604,
+    "cloudDensity": 0.688,
+    "cloudBase": 1547.872,
+    "cloudThickness": 1585.045,
+    "cloudSize": 5000,
+    "cloudDetail": 1,
+    "cloudSilverLining": 0.9,
+    "windDirection": 30,
+    "windSpeed": 100,
+    "cloudShadows": true,
+    "cloudShadowStrength": 1,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 18.679,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.5,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "4e179cc5-27df-5e95-af18-8dea02076b4c",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 2.2,
+          "z": 14
+        },
+        "rotation": {
+          "x": -4,
+          "y": 28,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 3000,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        },
+        {
+          "type": "Script",
+          "script": "DayCycle",
+          "fields": {
+            "hoursPerSecond": 0.25
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "54bb8b92-2c53-5752-88a7-4405cac0c91d",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -9.58734,
+          "y": 246.32198,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "intensity": 0.673,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.925,
+          "shadowResolution": "High",
+          "shadowDistance": 200,
+          "shadowBias": 0.106,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 9.874,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 4,
+          "limbDarkening": 0.294,
+          "flareSize": 10,
+          "flareFalloff": 16.6,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.596
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0984f30b-4781-5225-bafd-604c3e9486eb",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -150
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 600,
+          "y": 1,
+          "z": 600
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.55,
+              0.5,
+              0.42,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2dd89bcc-6a1e-56ed-9ed2-95a17420c62d",
+      "name": "Monolith 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -10,
+          "y": 2.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "988f1bc9-f313-5a7b-86ea-69f63b841772",
+      "name": "Monolith 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3.475517,
+          "y": 2.5,
+          "z": -13.506706
+        },
+        "rotation": {
+          "x": 0,
+          "y": 23,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2f5adf12-2917-58a2-9fc5-1042a43102df",
+      "name": "Monolith 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 7.233192,
+          "y": 2.5,
+          "z": -13.675419
+        },
+        "rotation": {
+          "x": 0,
+          "y": 46,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e636b61f-91cf-5b0f-b114-25d5b438893d",
+      "name": "Monolith 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 18.295977,
+          "y": 2.5,
+          "z": -6.351194
+        },
+        "rotation": {
+          "x": 0,
+          "y": 69,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "7be3c488-456e-55b2-ab83-4683b96f8eda",
+      "name": "Monolith 5",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 25.058516,
+          "y": 2.5,
+          "z": 8.1792755
+        },
+        "rotation": {
+          "x": 0,
+          "y": 92,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "31110e8b-c92a-50cd-962f-6e511dab061d",
+      "name": "Monolith 6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 23.457148,
+          "y": 2.5,
+          "z": 27.011465
+        },
+        "rotation": {
+          "x": 0,
+          "y": 115,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "37cf2f9f-0050-5999-b7a0-c4006ff8fa4c",
+      "name": "Monolith 7",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 11.368994,
+          "y": 2.5,
+          "z": 45.203606
+        },
+        "rotation": {
+          "x": 0,
+          "y": 138,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "cc4f6c20-e7c3-52da-82ef-6b09f594dd4e",
+      "name": "Monolith 8",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -10.479213,
+          "y": 2.5,
+          "z": 56.997986
+        },
+        "rotation": {
+          "x": 0,
+          "y": 161,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2bc4091e-b573-5cff-98a8-f81c953b9677",
+      "name": "Monolith 9",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -38.32131,
+          "y": 2.5,
+          "z": 57.39254
+        },
+        "rotation": {
+          "x": 0,
+          "y": 184,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1654c820-3525-5879-984f-172a8e124f5e",
+      "name": "Monolith 10",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -65.98529,
+          "y": 2.5,
+          "z": 43.66517
+        },
+        "rotation": {
+          "x": 0,
+          "y": 207,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "080b8237-2dad-52d5-a748-f6764d8f6a30",
+      "name": "Monolith 11",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -86.24735,
+          "y": 2.5,
+          "z": 16.442072
+        },
+        "rotation": {
+          "x": 0,
+          "y": 230,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "192f0bcd-b010-5389-b552-32ddf8bdc012",
+      "name": "Monolith 12",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -92.61176,
+          "y": 2.5,
+          "z": -20.007423
+        },
+        "rotation": {
+          "x": 0,
+          "y": 253,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "611bc57b-1442-5d31-85c5-f16045fa3e6a",
+      "name": "Monolith 13",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -81.09433,
+          "y": 2.5,
+          "z": -58.391743
+        },
+        "rotation": {
+          "x": 0,
+          "y": 276,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "21ac21b9-f656-58d0-af48-080ad47985ca",
+      "name": "Monolith 14",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -51.556637,
+          "y": 2.5,
+          "z": -89.8557
+        },
+        "rotation": {
+          "x": 0,
+          "y": 299,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.85,
+              0.82,
+              0.78,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f414b0e9-5f01-55e0-806f-780faa0d4427",
+      "name": "Sphere",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 1,
+          "z": 6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "Assets/SM_Veh_Car_Damaged_01.fbx",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.9,
+              0.9,
+              0.9,
+              1
+            ]
+          },
+          "textures": {
+            "Texture": "Assets/Textures/PolygonWar_Texture_01_A.png"
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8ce6e5e5-bec3-58d6-b32e-01f695789fd0",
+      "name": "Arch Left",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 3,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 6,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.8,
+              0.75,
+              0.7,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f4dd6b70-3fdf-5591-b537-690941846bf3",
+      "name": "Arch Right",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 3,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 6,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.8,
+              0.75,
+              0.7,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e263e665-e458-528c-9276-b2d70369e297",
+      "name": "Arch Top",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5.5,
+          "y": 6.5,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 6,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.8,
+              0.75,
+              0.7,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4eb62c14-3b1a-4e6f-8318-6cd9f158e55a",
+      "name": "Entity",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 1,
+          "z": 6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": []
+    }
+  ]
+}

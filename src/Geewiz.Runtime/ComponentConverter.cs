@@ -1,0 +1,209 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Geewiz.Core;
+
+namespace Geewiz;
+
+/// <summary>
+/// Reads and writes components in .scene files:
+/// <code>
+/// { "type": "MeshRenderer", "shape": "Cube", ... }                       built-in component
+/// { "type": "Script", "script": "Spinner", "fields": { "speed": 90 } }   game script
+/// </code>
+/// Scripts are found by name in <see cref="ScriptTypes"/>; when one isn't available (not compiled yet, or
+/// has errors) it loads as a <see cref="MissingScript"/> that keeps its fields, so nothing is lost.
+/// Entity references in script fields are saved as the entity's id and resolved after loading.
+/// </summary>
+public sealed class ComponentConverter : JsonConverter<Component>
+{
+    static readonly Dictionary<string, Type> BuiltIn = new(StringComparer.Ordinal)
+    {
+        ["MeshRenderer"] = typeof(MeshRenderer),
+        ["Camera"] = typeof(Camera),
+        ["Light"] = typeof(Light),
+        ["Rigidbody"] = typeof(Rigidbody),
+        ["Collider"] = typeof(Collider),
+        ["Joint"] = typeof(Joint),
+        ["Outline"] = typeof(Outline),
+        ["SceneLink"] = typeof(SceneLink),
+        ["Volume"] = typeof(Volume),
+        ["ReflectionProbe"] = typeof(ReflectionProbe),
+        ["ParticleSystem"] = typeof(ParticleSystem),
+        ["Terrain"] = typeof(Terrain),
+        ["CharacterController"] = typeof(CharacterController),
+        ["Planner"] = typeof(Planner),
+        ["NavMeshSurface"] = typeof(NavMeshSurface),
+        ["NavAgent"] = typeof(NavAgent),
+        ["Animator"] = typeof(Animator),
+        ["AudioSource"] = typeof(AudioSource),
+        ["AudioListener"] = typeof(AudioListener),
+        ["PrefabInstance"] = typeof(PrefabInstance),
+        ["Canvas"] = typeof(Canvas),
+        ["UIPanel"] = typeof(UIPanel),
+        ["UIText"] = typeof(UIText),
+        ["UIButton"] = typeof(UIButton),
+        ["UISlider"] = typeof(UISlider),
+        ["UIToggle"] = typeof(UIToggle),
+    };
+
+    /// <summary>Entity fields waiting for their target to be loaded (resolved by <see cref="ResolveEntityReferences"/>).</summary>
+    [ThreadStatic] static List<(Script Script, FieldInfo Field, Guid Id)>? _pending;
+
+    static readonly HashSet<string> Unsaveable = [];
+
+    public static void RegisterBuiltIn(string name, Type type) => BuiltIn[name] = type;
+
+    public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(Component);
+
+    public override Component Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var json = document.RootElement;
+        var type = json.TryGetProperty("type", out var t) ? t.GetString() : null;
+
+        if (type == "Script")
+        {
+            var name = json.TryGetProperty("script", out var n) ? n.GetString() ?? "" : "";
+            var fields = json.TryGetProperty("fields", out var f) ? f.Clone() : default;
+            Component script = ScriptTypes.Find(name) is { } scriptType ? ReadScript(scriptType, fields, options) : new MissingScript(name, fields);
+            if (json.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) script.Enabled = false;
+            return script;
+        }
+
+        // Before Collider had a Shape, each shape was its own component.
+        if (type is "BoxCollider" or "SphereCollider" or "CapsuleCollider")
+        {
+            var collider = json.Deserialize<Collider>(options)!;
+            collider.Shape = type switch { "SphereCollider" => ColliderShape.Sphere, "CapsuleCollider" => ColliderShape.Capsule, _ => ColliderShape.Box };
+            return collider;
+        }
+
+        if (type is not null && BuiltIn.TryGetValue(type, out var builtIn))
+            return (Component)json.Deserialize(builtIn, options)!;
+
+        throw new JsonException($"Unknown component type \"{type}\".");
+    }
+
+    static Script ReadScript(Type type, JsonElement fields, JsonSerializerOptions options)
+    {
+        var script = (Script)Activator.CreateInstance(type)!;
+        ReadFields(script, fields, options);
+        return script;
+    }
+
+    /// <summary>
+    /// Fills in <paramref name="target"/>'s saved fields (a script's, or a data asset's) from <paramref name="fields"/>, an object of name → value.
+    /// Fields that aren't there keep their defaults; entity fields are matched up later (<see cref="ResolveEntityReferences"/>).
+    /// </summary>
+    internal static void ReadFields(object target, JsonElement fields, JsonSerializerOptions options)
+    {
+        if (fields.ValueKind != JsonValueKind.Object) return;
+        var type = target.GetType();
+
+        foreach (var field in ScriptTypes.Fields(type))
+        {
+            if (!fields.TryGetProperty(field.Name, out var value)) continue; // new field: keeps its default
+            try
+            {
+                if (field.FieldType == typeof(Entity))
+                {
+                    if (target is Script script && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id))
+                        (_pending ??= []).Add((script, field, id));
+                }
+                else
+                {
+                    field.SetValue(target, value.Deserialize(field.FieldType, options));
+                }
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
+            {
+                // The field's type changed since it was saved: keep the default.
+                Log.Warning($"{type.Name}.{field.Name}: couldn't read the saved value ({e.Message}); using the default.");
+            }
+        }
+    }
+
+    /// <summary>Writes <paramref name="source"/>'s fields as properties of the object being written (the other half of <see cref="ReadFields"/>).</summary>
+    internal static void WriteFields(Utf8JsonWriter writer, object source, JsonSerializerOptions options)
+    {
+        var type = source.GetType();
+        foreach (var field in ScriptTypes.Fields(type))
+        {
+            if (field.FieldType == typeof(Routine)) continue; // what's running isn't saved
+            var fieldValue = field.GetValue(source);
+            if (field.FieldType == typeof(Entity))
+            {
+                if (source is not Script) continue; // only objects in a scene can point at one
+                writer.WritePropertyName(field.Name);
+                if (fieldValue is Entity target) writer.WriteStringValue(target.Id.ToString());
+                else writer.WriteNullValue();
+                continue;
+            }
+
+            // Values that can't be saved (delegates, cycles...) are skipped rather than failing the whole scene.
+            JsonElement element;
+            try
+            {
+                element = JsonSerializer.SerializeToElement(fieldValue, field.FieldType, options);
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
+            {
+                if (Unsaveable.Add($"{type.FullName}.{field.Name}"))
+                    Log.Warning($"{type.Name}.{field.Name} can't be saved ({e.Message}); mark it [NonSerialized] to keep it out of the file.");
+                continue;
+            }
+            writer.WritePropertyName(field.Name);
+            element.WriteTo(writer);
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, Component value, JsonSerializerOptions options)
+    {
+        switch (value)
+        {
+            case MissingScript missing:
+                writer.WriteStartObject();
+                writer.WriteString("type", "Script");
+                writer.WriteString("script", missing.ScriptName);
+                if (!missing.Enabled) writer.WriteBoolean("enabled", false);
+                if (missing.Fields.ValueKind == JsonValueKind.Object)
+                {
+                    writer.WritePropertyName("fields");
+                    missing.Fields.WriteTo(writer);
+                }
+                writer.WriteEndObject();
+                return;
+
+            case Script script:
+                writer.WriteStartObject();
+                writer.WriteString("type", "Script");
+                writer.WriteString("script", script.GetType().Name);
+                if (!script.Enabled) writer.WriteBoolean("enabled", false);
+                writer.WritePropertyName("fields");
+                writer.WriteStartObject();
+                WriteFields(writer, script, options);
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+                return;
+
+            default:
+                var name = BuiltIn.FirstOrDefault(p => p.Value == value.GetType()).Key
+                    ?? throw new JsonException($"{value.GetType().Name} isn't a known component type.");
+                writer.WriteStartObject();
+                writer.WriteString("type", name);
+                using (var body = JsonSerializer.SerializeToDocument(value, value.GetType(), options))
+                    foreach (var property in body.RootElement.EnumerateObject()) property.WriteTo(writer);
+                writer.WriteEndObject();
+                return;
+        }
+    }
+
+    /// <summary>Points entity fields read since the last call at their targets in <paramref name="scene"/> (missing ones stay null).</summary>
+    public static void ResolveEntityReferences(Scene scene)
+    {
+        if (_pending is not { Count: > 0 } pending) return;
+        foreach (var (script, field, id) in pending) field.SetValue(script, scene.Find(id));
+        pending.Clear();
+    }
+}

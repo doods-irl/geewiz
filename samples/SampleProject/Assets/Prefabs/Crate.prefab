@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "root": {
+    "id": "7c717de2-8219-51de-87f8-03e75460502a",
+    "name": "Crate",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Cube",
+        "shader": "Lit",
+        "properties": {
+          "Color": [
+            0.72,
+            0.52,
+            0.33,
+            1
+          ]
+        }
+      },
+      {
+        "type": "Collider",
+        "shape": "Box",
+        "center": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "isTrigger": false,
+        "friction": 0.5,
+        "bounciness": 0,
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "type": "Rigidbody",
+        "mass": 1,
+        "useGravity": true,
+        "isKinematic": false,
+        "drag": 0,
+        "angularDrag": 0.05,
+        "freezeRotation": false
+      }
+    ],
+    "children": []
+  }
+}

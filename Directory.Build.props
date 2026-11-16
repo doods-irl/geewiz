@@ -1,0 +1,12 @@
+<Project>
+  <!-- Shared settings for every project in the solution. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- The engine's XML comments go next to its assemblies: the code editor shows them in completion lists and hover tips. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1574;CS1584;CS1587;CS1570;CS1571;CS1572;CS1580;CS1581;CS1589;CS1711;CS1712;CS0419;CS1734</NoWarn>
+  </PropertyGroup>
+</Project>

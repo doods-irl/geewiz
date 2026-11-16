@@ -1,0 +1,232 @@
+{
+  "format": 1,
+  "name": "Loading",
+  "kind": "Loading",
+  "loading": {
+    "target": "Physics Playground",
+    "minimumSeconds": 1.5,
+    "continue": "Automatically",
+    "fadeSeconds": 0.35,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Color",
+    "skyColor": {
+      "x": 0.06,
+      "y": 0.07,
+      "z": 0.1,
+      "w": 1
+    },
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.4,
+      "y": 0.4,
+      "z": 0.45,
+      "w": 1
+    },
+    "ambientIntensity": 1
+  },
+  "roots": [
+    {
+      "id": "2169b102-41af-5e62-89ee-883172087a9a",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -8,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 500
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "30148763-abd6-56f0-9ffe-956a75cdcef6",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -45,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "color": {
+            "x": 1,
+            "y": 0.97,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1.1,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "bfe7b440-c11f-531e-8ebb-01b35fa92ed0",
+      "name": "Spinner",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.4,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 0.6,
+          "z": 0.6
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "Cel",
+          "properties": {
+            "Color": [
+              0.4,
+              0.7,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Outline",
+          "width": 2.5,
+          "color": {
+            "x": 0.9,
+            "y": 0.95,
+            "z": 1,
+            "w": 1
+          }
+        },
+        {
+          "type": "Script",
+          "script": "Spinner",
+          "fields": {}
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ec1d42f8-005c-5a56-ab2d-122c069449a0",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": [
+        {
+          "id": "86b5f653-4617-55fb-af59-15cab05c66b0",
+          "name": "Label",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "Loading\u2026",
+              "fontSize": 44,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -90
+              },
+              "size": {
+                "x": 800,
+                "y": 80
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

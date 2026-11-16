@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Project files on disk: the folder and .geewiz forms, working copies, and .gwpkg packages. No UI. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Geewiz.Core\Geewiz.Core.csproj" />
+  </ItemGroup>
+
+</Project>

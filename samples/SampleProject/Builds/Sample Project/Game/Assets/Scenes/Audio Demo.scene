@@ -1,0 +1,340 @@
+{
+  "format": 1,
+  "name": "Audio Demo",
+  "environment": {
+    "sky": "Physical",
+    "exposure": 0,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 14,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "ambient": "Sky",
+    "ambientIntensity": 0.35,
+    "fog": "Off"
+  },
+  "roots": [
+    {
+      "id": "eeee2dd8-b32c-5995-92ca-e2a88d03db7a",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.7,
+          "z": 6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 65,
+          "nearClip": 0.05,
+          "farClip": 500,
+          "antialiasing": "FXAA"
+        },
+        {
+          "type": "AudioListener"
+        },
+        {
+          "type": "Script",
+          "script": "Walker",
+          "fields": {
+            "walkSpeed": 4,
+            "turnSpeed": 90
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "83d4eddb-e8a7-58ef-baba-0586aa4169f1",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": 25,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "color": {
+            "x": 1,
+            "y": 0.95,
+            "z": 0.85,
+            "w": 1
+          },
+          "intensity": 1.4,
+          "shadows": "Soft",
+          "shadowDistance": 30
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5774b199-559b-5dda-a08f-1a2f9cf7ad54",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 1,
+          "z": 4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.08,
+              0.08,
+              0.09,
+              1
+            ],
+            "Metallic": [
+              0
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "size": {
+            "x": 10,
+            "y": 0.1,
+            "z": 10
+          },
+          "center": {
+            "x": 0,
+            "y": -0.05,
+            "z": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6315680-fa87-5aea-8127-1c00049d5ff8",
+      "name": "Hum Beacon",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -7,
+          "y": 0.75,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1.5,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.9,
+              0.35,
+              0.3,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.6
+            ]
+          }
+        },
+        {
+          "type": "AudioSource",
+          "clip": "Assets/Sounds/Hum.wav",
+          "loop": true,
+          "playOnAwake": true,
+          "spatial": true,
+          "pitch": 1.0,
+          "minDistance": 1.5,
+          "maxDistance": 16,
+          "bus": "Effects"
+        },
+        {
+          "type": "Script",
+          "script": "Spinner",
+          "fields": {
+            "speed": 60,
+            "spin": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b775fda5-e472-51fe-981b-29f6f59cd267",
+      "name": "Pulse Beacon",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": 0.75,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1.5,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.3,
+              0.55,
+              0.95,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.6
+            ]
+          }
+        },
+        {
+          "type": "AudioSource",
+          "clip": "Assets/Sounds/Thump.wav",
+          "loop": true,
+          "playOnAwake": true,
+          "spatial": true,
+          "pitch": 0.8,
+          "minDistance": 1.5,
+          "maxDistance": 16,
+          "bus": "Effects",
+          "rolloff": "Custom",
+          "rolloffCurve": {
+            "keys": [
+              {
+                "time": 0,
+                "value": 1,
+                "linear": false
+              },
+              {
+                "time": 0.35,
+                "value": 0.9,
+                "linear": false
+              },
+              {
+                "time": 0.55,
+                "value": 0.2,
+                "linear": false
+              },
+              {
+                "time": 1,
+                "value": 0,
+                "linear": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "Script",
+          "script": "Spinner",
+          "fields": {
+            "speed": 60,
+            "spin": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8364acbf-b95c-58d3-abda-ec81c1351b98",
+      "name": "Music",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "AudioSource",
+          "clip": "Assets/Sounds/Music.wav",
+          "loop": true,
+          "playOnAwake": true,
+          "spatial": false,
+          "volume": 0.8,
+          "bus": "Music"
+        }
+      ],
+      "children": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A sample editor extension. Build it, then load bin/Debug/net10.0/HelloExtension.dll from
+       Window > Extensions, or pass that path to the editor with the extension flag (see README). -->
+
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <RootNamespace>HelloExtension</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Private=false: the editor supplies these at runtime, so they aren't copied next to the extension. -->
+    <ProjectReference Include="..\..\src\Geewiz.Editor.Api\Geewiz.Editor.Api.csproj" Private="false" />
+    <ProjectReference Include="..\..\src\Geewiz.Core\Geewiz.Core.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>

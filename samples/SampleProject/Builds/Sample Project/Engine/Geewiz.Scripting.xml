@@ -1,0 +1,152 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Geewiz.Scripting</name>
+    </assembly>
+    <members>
+        <member name="T:Geewiz.Scripting.LayoutSource">
+            <summary>A script's <c>layout { ... }</c> block, lifted out before compiling.</summary>
+            <param name="ScriptName">The script it designs; null for a .layout file of shared templates.</param>
+            <param name="Line">1-based line where <paramref name="Text"/> starts, for error messages.</param>
+        </member>
+        <member name="M:Geewiz.Scripting.LayoutSource.#ctor(System.String,System.String,System.String,System.Int32)">
+            <summary>A script's <c>layout { ... }</c> block, lifted out before compiling.</summary>
+            <param name="ScriptName">The script it designs; null for a .layout file of shared templates.</param>
+            <param name="Line">1-based line where <paramref name="Text"/> starts, for error messages.</param>
+        </member>
+        <member name="P:Geewiz.Scripting.LayoutSource.ScriptName">
+            <summary>The script it designs; null for a .layout file of shared templates.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.LayoutSource.Line">
+            <summary>1-based line where <paramref name="Text"/> starts, for error messages.</summary>
+        </member>
+        <member name="T:Geewiz.Scripting.GameScriptSource">
+            <summary>
+            Turns a game script file into compilable C#:
+            <list type="bullet">
+            <item>A <c>layout { }</c> block (the Inspector design) is cut out and returned separately; its lines are
+            blanked rather than removed, so line numbers stay right.</item>
+            <item>A file with only fields and methods (no class) is wrapped in
+            <c>public sealed partial class FileName : Geewiz.Script</c>, with <c>#line</c> directives so compile errors
+            point at the original lines.</item>
+            <item>Files that declare their own classes compile unchanged.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="F:Geewiz.Scripting.GameScriptSource.LayoutExtension">
+            <summary>Files of shared Inspector layout templates.</summary>
+        </member>
+        <member name="T:Geewiz.Scripting.GameScriptSource.Prepared">
+            <param name="ClassFree">The file had no class of its own and was wrapped in one named after the file.</param>
+            <param name="Locate">For wrapped files: where a position of the original file (0-based line and column) is in <paramref name="Code"/>.</param>
+            <param name="BodyStart">For wrapped files: the offset in <paramref name="Code"/> where the original file's text begins (what comes before is the wrapper).</param>
+        </member>
+        <member name="M:Geewiz.Scripting.GameScriptSource.Prepared.#ctor(System.String,Geewiz.Scripting.LayoutSource,System.String,System.Boolean,System.Func{System.Int32,System.Int32,System.Int32},System.Int32)">
+            <param name="ClassFree">The file had no class of its own and was wrapped in one named after the file.</param>
+            <param name="Locate">For wrapped files: where a position of the original file (0-based line and column) is in <paramref name="Code"/>.</param>
+            <param name="BodyStart">For wrapped files: the offset in <paramref name="Code"/> where the original file's text begins (what comes before is the wrapper).</param>
+        </member>
+        <member name="P:Geewiz.Scripting.GameScriptSource.Prepared.ClassFree">
+            <summary>The file had no class of its own and was wrapped in one named after the file.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.GameScriptSource.Prepared.Locate">
+            <summary>For wrapped files: where a position of the original file (0-based line and column) is in <paramref name="Code"/>.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.GameScriptSource.Prepared.BodyStart">
+            <summary>For wrapped files: the offset in <paramref name="Code"/> where the original file's text begins (what comes before is the wrapper).</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.GameScriptSource.ExtractLayout(System.String,System.String,System.String)">
+            <summary>Finds a top-level <c>layout { ... }</c> (a line starting with "layout"), cuts it out keeping newlines.</summary>
+        </member>
+        <member name="T:Geewiz.Scripting.ScriptDiagnostic">
+            <param name="File">Absolute path, or null for problems not tied to a file.</param>
+            <param name="Line">1-based.</param>
+            <param name="Column">1-based.</param>
+        </member>
+        <member name="M:Geewiz.Scripting.ScriptDiagnostic.#ctor(Geewiz.Scripting.ScriptSeverity,System.String,System.String,System.String,System.Int32,System.Int32)">
+            <param name="File">Absolute path, or null for problems not tied to a file.</param>
+            <param name="Line">1-based.</param>
+            <param name="Column">1-based.</param>
+        </member>
+        <member name="P:Geewiz.Scripting.ScriptDiagnostic.File">
+            <summary>Absolute path, or null for problems not tied to a file.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.ScriptDiagnostic.Line">
+            <summary>1-based.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.ScriptDiagnostic.Column">
+            <summary>1-based.</summary>
+        </member>
+        <member name="F:Geewiz.Scripting.ScriptKind.Editor">
+            <summary>Editor scripts (Assets/Editor): see the editor API; classes as normal C#.</summary>
+        </member>
+        <member name="F:Geewiz.Scripting.ScriptKind.Game">
+            <summary>Game scripts: see only Geewiz.Runtime; files without a class become Script components.</summary>
+        </member>
+        <member name="T:Geewiz.Scripting.CompileResult">
+            <summary>Image and Pdb are set only when Success is true. Layouts are game scripts' Inspector designs.</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.CompileResult.#ctor(System.Boolean,System.Byte[],System.Byte[],System.Collections.Generic.IReadOnlyList{Geewiz.Scripting.ScriptDiagnostic},System.TimeSpan,System.Collections.Generic.IReadOnlyList{Geewiz.Scripting.LayoutSource})">
+            <summary>Image and Pdb are set only when Success is true. Layouts are game scripts' Inspector designs.</summary>
+        </member>
+        <member name="T:Geewiz.Scripting.ScriptCompiler">
+            <summary>
+            Compiles C# source files into an in-memory assembly with Roslyn. Scripts can use the .NET runtime
+            libraries plus the assemblies passed to the constructor (the editor API), and nothing else from the
+            editor process, so they depend on the same public surface as extension DLLs.
+            </summary>
+            <remarks>Thread-safe: compiles may run on background threads, concurrently.</remarks>
+        </member>
+        <member name="F:Geewiz.Scripting.ScriptCompiler.GlobalUsings">
+            <summary>The usings every editor script gets without writing them, like an SDK project's implicit usings.</summary>
+        </member>
+        <member name="F:Geewiz.Scripting.ScriptCompiler.GameGlobalUsings">
+            <summary>Game scripts' implicit usings: the runtime and the everyday .NET namespaces, nothing from the editor.</summary>
+        </member>
+        <member name="F:Geewiz.Scripting.ScriptCompiler._sees">
+            <summary>Names of the assemblies handed in, so a using for a namespace is only added when its assembly is there.</summary>
+        </member>
+        <member name="P:Geewiz.Scripting.ScriptCompiler.GameCompilationOptions">
+            <summary>
+            Game scripts: no nullable annotations to learn, and no "never assigned / never used" warnings for
+            fields, since the Inspector and scene files set them.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Scripting.ScriptCompiler.#ctor(System.Collections.Generic.IEnumerable{System.String},Geewiz.Scripting.ScriptKind)">
+            <param name="apiAssemblyPaths">Engine assemblies scripts may use, e.g. Geewiz.Runtime.dll (and Geewiz.Editor.Api.dll for editor scripts).</param>
+        </member>
+        <member name="M:Geewiz.Scripting.ScriptCompiler.Compile(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Threading.CancellationToken)">
+            <summary>Compiles <paramref name="files"/>. Unreadable files are reported as errors, not thrown.</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.ScriptCompiler.BuildReferences(System.String[])">
+            <summary>
+            The shared .NET framework (the assemblies next to System.Private.CoreLib) plus the editor API.
+            App-local assemblies (Roslyn, ImGui, Silk.NET, the editor host) are deliberately left out.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Scripting.XmlDocFile">
+            <summary>
+            An assembly's XML comment file (the .xml the compiler writes next to a .dll), read on first use: the
+            framework's files are megabytes, and most sessions only ever look up a few members.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Scripting.XmlDocFile.#ctor(System.String)">
+            <summary>
+            An assembly's XML comment file (the .xml the compiler writes next to a .dll), read on first use: the
+            framework's files are megabytes, and most sessions only ever look up a few members.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Scripting.XmlDocs">
+            <summary>Turns a member's XML comment into the plain text the editor shows.</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.XmlDocs.Summary(Microsoft.CodeAnalysis.ISymbol)">
+            <summary>The summary, then (when present) what it returns; null when the member has no comment.</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.XmlDocs.Parameter(Microsoft.CodeAnalysis.ISymbol,System.String)">
+            <summary>What the member's comment says about a parameter, or null.</summary>
+        </member>
+        <member name="M:Geewiz.Scripting.XmlDocs.ShortName(System.String)">
+            <summary>"M:Geewiz.Entity.Move(System.Numerics.Vector3)" → "Entity.Move"; "T:Geewiz.Script" → "Script".</summary>
+        </member>
+    </members>
+</doc>

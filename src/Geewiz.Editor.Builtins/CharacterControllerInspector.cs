@@ -1,0 +1,46 @@
+using System.Numerics;
+
+namespace Geewiz.Editor.Builtins;
+
+/// <summary>The Character Controller's Inspector: its capsule and how it climbs, and a prompt for the physics parts that let objects react to it.</summary>
+public static class CharacterControllerInspector
+{
+    [ComponentInspector(typeof(CharacterController))]
+    public static void Draw(Gui gui, IEditorContext editor, CharacterController controller, MemberEditor members)
+    {
+        var all = ReflectionInspector.Members(typeof(CharacterController)).ToDictionary(m => m.Name);
+        void Field(string name, float? min = null, float? max = null) => members.Draw(gui, editor, controller, all[name], min: min, max: max);
+
+        Field(nameof(CharacterController.Height), 0.3f, 5);
+        Field(nameof(CharacterController.Radius), 0.05f, 2);
+        Field(nameof(CharacterController.Center));
+        Field(nameof(CharacterController.SlopeLimit), 0, 89);
+        gui.Tooltip("The steepest ground it can walk up. Steeper slopes are slid down, like walls");
+        Field(nameof(CharacterController.StepHeight), 0, 1);
+        gui.Tooltip("How tall a ledge or stair it can step up onto");
+        Field(nameof(CharacterController.SkinWidth), 0.001f, 0.1f);
+        Field(nameof(CharacterController.SnapToGround));
+        InspectorDiagrams.Walkable(gui, controller.Height, controller.Radius, controller.SlopeLimit, controller.StepHeight);
+
+        var entity = controller.Entity!;
+        if (controller.Height < 2 * controller.Radius) gui.Callout("The height must be at least twice the radius (the capsule's two round ends).", TextTone.Warning);
+        if (entity.Get<Collider>() is null || entity.Get<Rigidbody>() is not { IsKinematic: true })
+        {
+            gui.Callout("The controller moves itself and is stopped by solid things. For physics objects to be pushed by it, " +
+                "it also needs a capsule Collider and a kinematic Rigidbody.");
+            if (gui.Button("Add Collider and Rigidbody##character"))
+            {
+                if (entity.Get<Collider>() is null)
+                    editor.Scenes.AddComponent(entity, new Collider { Shape = ColliderShape.Capsule, Radius = controller.Radius, Height = controller.Height, Center = controller.Center });
+                if (entity.Get<Rigidbody>() is null) editor.Scenes.AddComponent(entity, new Rigidbody { IsKinematic = true });
+                else if (entity.Get<Rigidbody>() is { } body && !body.IsKinematic) body.IsKinematic = true;
+            }
+            gui.Tooltip("Adds a capsule that fits the controller, and a kinematic Rigidbody (moved by the controller, pushing others)");
+        }
+        gui.Paragraph("From a script: Get<CharacterController>().SimpleMove(velocity) each frame walks (with gravity); Jump(speed) jumps.", TextTone.Muted);
+
+        if (editor.PlayMode.State != PlayState.Editing)
+            gui.Text($"{(controller.IsGrounded ? "On the ground" : "In the air")} · {new Vector2(controller.Velocity.X, controller.Velocity.Z).Length():0.0} m/s sideways"
+                + (controller.Flags.HasFlag(ControllerFlags.Sides) ? " · against a wall" : ""), TextTone.Muted);
+    }
+}

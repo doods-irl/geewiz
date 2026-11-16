@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Geewiz.Core</name>
+    </assembly>
+    <members>
+        <member name="T:Geewiz.Core.Delegates">
+            <summary>Helpers for dropping delegates that belong to an assembly being unloaded.</summary>
+        </member>
+        <member name="M:Geewiz.Core.Delegates.IsOwnedBy(System.Delegate,System.Reflection.Assembly)">
+            <summary>True when <paramref name="d"/>'s code or target object comes from <paramref name="assembly"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Core.Delegates.Without``1(``0,System.Reflection.Assembly)">
+            <summary><paramref name="multicast"/> minus every handler owned by <paramref name="assembly"/>.</summary>
+        </member>
+        <member name="T:Geewiz.Core.LogEntry">
+            <param name="Id">Increases by one per entry, across Clear().</param>
+        </member>
+        <member name="M:Geewiz.Core.LogEntry.#ctor(System.Int64,System.DateTime,Geewiz.Core.LogLevel,System.String)">
+            <param name="Id">Increases by one per entry, across Clear().</param>
+        </member>
+        <member name="P:Geewiz.Core.LogEntry.Id">
+            <summary>Increases by one per entry, across Clear().</summary>
+        </member>
+        <member name="T:Geewiz.Core.Log">
+            <summary>
+            The editor log. Writes to stdout and keeps the most recent entries in memory for the Console panel.
+            Thread-safe. Readers poll <see cref="P:Geewiz.Core.Log.Version"/> instead of subscribing, so nothing holds on to them.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Core.Log.Version">
+            <summary>Changes whenever entries are added or cleared.</summary>
+        </member>
+        <member name="M:Geewiz.Core.Log.CopyTo(System.Collections.Generic.List{Geewiz.Core.LogEntry})">
+            <summary>Copies the kept entries, oldest first, into <paramref name="into"/> (replacing its contents).</summary>
+        </member>
+    </members>
+</doc>

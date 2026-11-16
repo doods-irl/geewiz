@@ -1,0 +1,503 @@
+{
+  "format": 1,
+  "name": "Title",
+  "kind": "Menu",
+  "loading": {
+    "target": null,
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.2,
+      "y": 0.25,
+      "z": 0.5,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.95,
+      "y": 0.6,
+      "z": 0.45,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.5,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "5acf80e6-cc64-50c6-9bf5-507e9ec0071b",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -8,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 500,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e2b3b62e-f770-5a0e-8b11-87d6889df398",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -45,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.97,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1.1,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.85,
+          "shadowResolution": "High",
+          "shadowDistance": 40,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6f0f4312-4190-51e7-8c08-428a8f9a0dcf",
+      "name": "Logo",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.6,
+          "z": 0
+        },
+        "rotation": {
+          "x": 20,
+          "y": 30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 1.2,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Cel",
+          "properties": {
+            "Color": [
+              0.95,
+              0.65,
+              0.25,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Outline",
+          "color": {
+            "x": 0.05,
+            "y": 0.05,
+            "z": 0.07,
+            "w": 1
+          },
+          "width": 3,
+          "strength": 1,
+          "innerLines": true,
+          "creaseAngle": 40,
+          "depthSensitivity": 0.5,
+          "thinWithDistance": true
+        },
+        {
+          "type": "Script",
+          "script": "Spinner",
+          "fields": {
+            "speed": 90,
+            "spin": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "caf1d877-3b22-5919-94c4-22a0232cf92d",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": [
+        {
+          "id": "375cf0b9-b055-5ba3-ab3b-0fda72e3ef99",
+          "name": "Title Text",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "GEEWIZ SAMPLES",
+              "fontSize": 72,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 60
+              },
+              "size": {
+                "x": 1200,
+                "y": 120
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3f029d36-1853-5669-ba6b-94c3401daa24",
+          "name": "Play",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "Play",
+              "fontSize": 34,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 14,
+              "interactable": true,
+              "method": "",
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -200
+              },
+              "size": {
+                "x": 360,
+                "y": 72
+              },
+              "margin": 0
+            },
+            {
+              "type": "SceneLink",
+              "target": "Physics Playground",
+              "via": "Loading",
+              "when": "OnClick",
+              "delay": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f6b72699-aa7f-533b-94a2-81cde7b973ad",
+          "name": "Golden Hour",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "Golden Hour",
+              "fontSize": 34,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 14,
+              "interactable": true,
+              "method": "",
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -110
+              },
+              "size": {
+                "x": 360,
+                "y": 72
+              },
+              "margin": 0
+            },
+            {
+              "type": "SceneLink",
+              "target": "Golden Hour",
+              "via": "Loading",
+              "when": "OnClick",
+              "delay": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

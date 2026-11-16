@@ -1,0 +1,423 @@
+using System.Reflection;
+using Geewiz.Core;
+
+namespace Geewiz.Editor.Host.Services;
+
+/// <summary>
+/// Owns the edited scene: which file it is, whether it needs saving, and undoable entity operations.
+/// Any change to the undo history marks the scene dirty (edits, undos and redos all change the scene).
+/// </summary>
+public sealed class SceneService : IScenes
+{
+    public const string DefaultFolder = "Assets/Scenes";
+
+    readonly UndoStack _undo;
+    readonly ISelection _selection;
+    readonly IProject _project;
+    Scene _scene = Scene.CreateDefault("Main");
+    Scene? _playOriginal; // while playing: the scene being edited (Active is the running copy)
+    bool _quiet; // replacing the scene clears undo history; that isn't an edit
+    readonly List<(string Name, Action Apply, Action Revert)> _kept = []; // changes to keep from Play mode: already applied to the edited scene; undoable once Play ends
+
+    public SceneService(UndoStack undo, ISelection selection, IProject project)
+    {
+        _undo = undo;
+        _selection = selection;
+        _project = project;
+        _undo.Changed += () =>
+        {
+            if (!_quiet) HasUnsavedChanges = true;
+        };
+    }
+
+    public Scene Active => _scene;
+
+    /// <summary>The scene as edited: during Play mode, the one Stop returns to (Active is the running copy).</summary>
+    public Scene Edited => _playOriginal ?? _scene;
+
+    public bool IsPlaying => _playOriginal is not null;
+
+    /// <summary>Play mode: show and run <paramref name="copy"/> while the edited scene waits untouched.</summary>
+    internal void EnterPlay(Scene copy)
+    {
+        _playOriginal = _scene;
+        _scene = copy;
+    }
+
+    /// <summary>Play mode: the game moved to another scene; show it (Stop still returns to the edited one).</summary>
+    internal void SwapPlay(Scene scene)
+    {
+        if (_playOriginal is null) return;
+        _scene = scene;
+    }
+
+    /// <summary>Back to the edited scene, with its unsaved-changes flag as it was before Play (unless changes were kept from it).</summary>
+    internal void ExitPlay(bool hadUnsavedChanges)
+    {
+        if (_playOriginal is null) return;
+        _scene = _playOriginal;
+        _playOriginal = null;
+        HasUnsavedChanges = hadUnsavedChanges;
+        if (_kept.Count == 0) return;
+
+        var kept = _kept.ToList();
+        _kept.Clear();
+        // They were applied as they were kept; this makes them one undo step (running them again changes nothing) and the scene changed.
+        _undo.Execute(new UndoableAction(kept.Count == 1 ? kept[0].Name : $"Keep {kept.Count} Changes from Play Mode",
+            () => { foreach (var step in kept) step.Apply(); },
+            () => { foreach (var step in Enumerable.Reverse(kept)) step.Revert(); }));
+    }
+
+    // ---------------------------------------------------------------- keeping what was changed in Play mode
+
+    Entity? Counterpart(Entity running) => _playOriginal?.Find(running.Id);
+
+    public bool KeepPlayTransform(Entity running)
+    {
+        if (Counterpart(running) is not { } target) return false;
+        Keep($"Keep {running.Name}'s Transform", TransformStep(running, target));
+        return true;
+    }
+
+    public bool KeepPlayComponent(Entity running, Component component)
+    {
+        if (Counterpart(running) is not { } target || !running.Components.Contains(component)) return false;
+        Keep($"Keep {component.GetType().Name} on {running.Name}", ComponentStep(component, target));
+        return true;
+    }
+
+    public bool KeepPlayObject(Entity running)
+    {
+        if (Counterpart(running) is not { } target) return false;
+        var steps = new List<(Action Apply, Action Revert)> { TransformStep(running, target), EntityStep(running, target) };
+        steps.AddRange(running.Components.Where(c => c is not PrefabInstance).Select(c => ComponentStep(c, target)));
+        Keep($"Keep Changes to {running.Name}", [.. steps]);
+        return true;
+    }
+
+    void Keep(string name, params (Action Apply, Action Revert)[] steps)
+    {
+        foreach (var (apply, _) in steps) apply();
+        var all = steps.ToArray();
+        _kept.Add((name, () => { foreach (var s in all) s.Apply(); }, () => { foreach (var s in Enumerable.Reverse(all)) s.Revert(); }));
+    }
+
+    static (Action Apply, Action Revert) TransformStep(Entity running, Entity target)
+    {
+        var after = (running.Transform.Position, running.Transform.Rotation, running.Transform.Scale);
+        var before = (target.Transform.Position, target.Transform.Rotation, target.Transform.Scale);
+        static void Set(Entity e, (System.Numerics.Vector3 P, System.Numerics.Vector3 R, System.Numerics.Vector3 S) v) => (e.Transform.Position, e.Transform.Rotation, e.Transform.Scale) = v;
+        return (() => Set(target, after), () => Set(target, before));
+    }
+
+    static (Action Apply, Action Revert) EntityStep(Entity running, Entity target)
+    {
+        var after = (running.Name, running.Active);
+        var before = (target.Name, target.Active);
+        return (() => (target.Name, target.Active) = after, () => (target.Name, target.Active) = before);
+    }
+
+    /// <summary>The target's component of the same kind takes the running one's values (or the target gets one if it has none).</summary>
+    (Action Apply, Action Revert) ComponentStep(Component running, Entity target)
+    {
+        var scene = _playOriginal!;
+        var old = target.Components.FirstOrDefault(c => c.GetType() == running.GetType());
+        var fresh = SceneFile.CopyComponent(running, scene);
+
+        void Put(Component? put, Component? taken)
+        {
+            var at = taken is null ? -1 : target.Components.IndexOf(taken);
+            if (taken is not null) target.Remove(taken);
+            if (put is null) return;
+            target.Add(put);
+            if (at >= 0) { target.Components.Remove(put); target.Components.Insert(Math.Min(at, target.Components.Count), put); }
+        }
+        return (() => Put(fresh, target.Components.FirstOrDefault(c => c.GetType() == running.GetType())), () => Put(old, fresh));
+    }
+    public string? Path { get; private set; }
+    public bool HasUnsavedChanges { get; private set; }
+    public event Action? Changed;
+
+    /// <summary>
+    /// Loads the project's main scene: Assets/Scenes/Main.scene, else the first .scene under Assets/,
+    /// else a new one (saved there on the first save). With no project, a scratch scene.
+    /// </summary>
+    public void LoadForProject()
+    {
+        if (_project.Root is not { } root)
+        {
+            Replace(Scene.CreateDefault("Main"), path: null, dirty: false);
+            return;
+        }
+
+        var main = $"{DefaultFolder}/Main{SceneFile.Extension}";
+        var candidate = File.Exists(Absolute(root, main)) ? main : FindFirstScene(root);
+        if (candidate is null || !TryLoad(root, candidate))
+            Replace(Scene.CreateDefault("Main"), path: null, dirty: true); // a fresh project gets a scene to save
+    }
+
+    static string? FindFirstScene(string root)
+    {
+        var assets = System.IO.Path.Combine(root, "Assets");
+        if (!Directory.Exists(assets)) return null;
+        var first = Directory.EnumerateFiles(assets, "*" + SceneFile.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal).FirstOrDefault();
+        return first is null ? null : System.IO.Path.GetRelativePath(root, first).Replace('\\', '/');
+    }
+
+    public void New()
+    {
+        if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return; }
+        SaveIfNeeded();
+        Replace(Scene.CreateDefault(), path: null, dirty: false);
+        Log.Info("New scene.");
+    }
+
+    public bool Open(string projectRelativePath)
+    {
+        if (_project.Root is not { } root) return false;
+        if (projectRelativePath == Path) return true;
+        if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
+        SaveIfNeeded();
+        return TryLoad(root, projectRelativePath);
+    }
+
+    bool TryLoad(string root, string relative)
+    {
+        try
+        {
+            var scene = SceneFile.Load(Absolute(root, relative));
+            Replace(scene, relative, dirty: false);
+            Log.Info($"Opened scene {relative}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            Log.Error($"Couldn't open scene {relative}: {e.Message}");
+            return false;
+        }
+    }
+
+    public bool Save()
+    {
+        if (_project.Root is not { } root)
+        {
+            Log.Warning("Open or create a project to save scenes into.");
+            return false;
+        }
+
+        Path ??= UniquePath(root, Edited.Name);
+        try
+        {
+            SceneFile.Save(Edited, Absolute(root, Path)); // never the running Play-mode copy
+            HasUnsavedChanges = false;
+            Log.Info($"Saved scene {Path}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Couldn't save scene {Path}: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Saves if there's something to save and somewhere to save it (used before switching scenes or projects, and on quit).</summary>
+    public void SaveIfNeeded()
+    {
+        if (HasUnsavedChanges && _project.Root is not null) Save();
+    }
+
+    public void MarkDirty() => HasUnsavedChanges = true;
+
+    public void FileMoved(string fromRelative, string toRelative)
+    {
+        if (Path is null) return;
+        if (Path == fromRelative) Path = toRelative;
+        else if (Path.StartsWith(fromRelative + "/", StringComparison.Ordinal)) Path = toRelative + Path[fromRelative.Length..];
+    }
+
+    static string UniquePath(string root, string name)
+    {
+        var safe = string.Concat(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '_' : c)).Trim();
+        if (safe.Length == 0) safe = "Untitled";
+        var path = $"{DefaultFolder}/{safe}{SceneFile.Extension}";
+        for (var n = 2; File.Exists(Absolute(root, path)); n++) path = $"{DefaultFolder}/{safe} {n}{SceneFile.Extension}";
+        return path;
+    }
+
+    static string Absolute(string root, string relative) => System.IO.Path.Combine(root, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+
+    void Replace(Scene scene, string? path, bool dirty)
+    {
+        _quiet = true;
+        try
+        {
+            _selection.Clear();
+            _undo.Clear(); // history refers to the old scene's entities
+        }
+        finally
+        {
+            _quiet = false;
+        }
+        _scene = scene;
+        Path = path;
+        HasUnsavedChanges = dirty;
+        try { Changed?.Invoke(); }
+        catch (Exception e) { Log.Error($"Scene Changed handler failed: {e}"); }
+    }
+
+    // ---------------------------------------------------------------- undoable editing
+
+    public Entity CreateEntity(string name, Entity? parent = null, Action<Entity>? setup = null)
+    {
+        var scene = _scene;
+        var entity = new Entity { Name = name };
+        setup?.Invoke(entity);
+        _undo.Execute(new UndoableAction($"Create {name}", () => scene.Attach(entity, parent), () => scene.Detach(entity)));
+        _selection.Select(entity);
+        return entity;
+    }
+
+    public Entity AddEntity(Entity entity, Entity? parent = null)
+    {
+        var scene = _scene;
+        _undo.Execute(new UndoableAction($"Add {entity.Name}",
+            () =>
+            {
+                scene.Attach(entity, parent);
+                ComponentConverter.ResolveEntityReferences(scene);
+            },
+            () => scene.Detach(entity)));
+        _selection.Select(entity);
+        return entity;
+    }
+
+    public void Delete(IEnumerable<Entity> entities)
+    {
+        var scene = _scene;
+        var targets = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (targets.Count == 0) return;
+
+        _selection.Clear();
+        var places = new Dictionary<Entity, (Entity? Parent, int Index)>();
+        _undo.Execute(new UndoableAction(
+            targets.Count == 1 ? $"Delete {targets[0].Name}" : $"Delete {targets.Count} Objects",
+            () =>
+            {
+                foreach (var entity in targets) places[entity] = scene.Detach(entity);
+            },
+            () =>
+            {
+                // Re-insert in reverse so earlier indices are still valid.
+                for (var i = targets.Count - 1; i >= 0; i--)
+                {
+                    var (parent, index) = places[targets[i]];
+                    scene.Attach(targets[i], parent, index);
+                }
+            }));
+    }
+
+    public IReadOnlyList<Entity> Duplicate(IEnumerable<Entity> entities)
+    {
+        var scene = _scene;
+        var originals = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (originals.Count == 0) return [];
+
+        var copies = originals.Select(SceneFile.Clone).ToList();
+        _undo.Execute(new UndoableAction(
+            originals.Count == 1 ? $"Duplicate {originals[0].Name}" : $"Duplicate {originals.Count} Objects",
+            () =>
+            {
+                for (var i = 0; i < originals.Count; i++)
+                {
+                    var original = originals[i];
+                    var siblings = original.Parent?.Children ?? scene.Roots;
+                    scene.Attach(copies[i], original.Parent, siblings.IndexOf(original) + 1);
+                }
+            },
+            () =>
+            {
+                foreach (var copy in copies) scene.Detach(copy);
+            }));
+        _selection.Select(copies);
+        return copies;
+    }
+
+    public bool SetParent(IEnumerable<Entity> entities, Entity? parent, Entity? insertBefore = null)
+    {
+        var scene = _scene;
+        var moving = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (moving.Count == 0) return false;
+        for (var p = parent; p is not null; p = p.Parent)
+            if (moving.Contains(p)) return false; // into itself or its own child
+        if (insertBefore is not null && (moving.Contains(insertBefore) || insertBefore.Parent != parent)) insertBefore = null;
+        if (moving.All(e => e.Parent == parent) && insertBefore is null && moving.All(e => (parent?.Children ?? scene.Roots).IndexOf(e) >= (parent?.Children ?? scene.Roots).Count - moving.Count))
+            return false; // already there
+
+        var before = moving.Select(e => (Entity: e, e.Parent, Index: (e.Parent?.Children ?? scene.Roots).IndexOf(e), e.Transform.Position, e.Transform.Rotation, e.Transform.Scale)).ToList();
+        var name = moving.Count == 1 ? (parent is null ? $"Unparent {moving[0].Name}" : $"Parent {moving[0].Name} to {parent.Name}") : $"Move {moving.Count} Objects";
+        _undo.Execute(new UndoableAction(name,
+            () =>
+            {
+                var worlds = moving.ToDictionary(e => e, e => e.Transform.WorldMatrix());
+                foreach (var e in moving) scene.Detach(e);
+                var siblings = parent?.Children ?? scene.Roots;
+                var index = insertBefore is null ? siblings.Count : siblings.IndexOf(insertBefore);
+                foreach (var e in moving)
+                {
+                    scene.Attach(e, parent, index++);
+                    KeepWorld(e, worlds[e]);
+                }
+            },
+            () =>
+            {
+                foreach (var e in moving) scene.Detach(e);
+                foreach (var (e, oldParent, oldIndex, position, rotation, scale) in before.OrderBy(b => b.Index))
+                {
+                    scene.Attach(e, oldParent, oldIndex);
+                    (e.Transform.Position, e.Transform.Rotation, e.Transform.Scale) = (position, rotation, scale);
+                }
+            }));
+        return true;
+    }
+
+    /// <summary>Sets an entity's local transform so its world transform is <paramref name="world"/> under its (new) parent.</summary>
+    static void KeepWorld(Entity entity, System.Numerics.Matrix4x4 world)
+    {
+        var parentWorld = entity.Parent?.Transform.WorldMatrix() ?? System.Numerics.Matrix4x4.Identity;
+        if (!System.Numerics.Matrix4x4.Invert(parentWorld, out var inverse)) return;
+        if (!System.Numerics.Matrix4x4.Decompose(world * inverse, out var scale, out var rotation, out var position)) return;
+        entity.Transform.Position = position;
+        entity.Transform.Rotation = Transform.ToEulerDegrees(rotation);
+        entity.Transform.Scale = scale;
+    }
+
+    public void AddComponent(Entity entity, Component component) =>
+        _undo.Execute(new UndoableAction($"Add {component.GetType().Name}", () => entity.Add(component), () => entity.Remove(component)));
+
+    public void RemoveComponent(Entity entity, Component component)
+    {
+        var index = entity.Components.IndexOf(component);
+        _undo.Execute(new UndoableAction($"Remove {component.GetType().Name}",
+            () => entity.Remove(component),
+            () =>
+            {
+                entity.Add(component);
+                entity.Components.Remove(component);
+                entity.Components.Insert(Math.Min(index, entity.Components.Count), component);
+            }));
+    }
+
+    /// <summary>Drops entities whose ancestor is also in the set (acting on the ancestor covers them).</summary>
+    static IEnumerable<Entity> TopMost(IEnumerable<Entity> entities)
+    {
+        var set = entities.ToHashSet();
+        return set.Where(e =>
+        {
+            for (var p = e.Parent; p is not null; p = p.Parent)
+                if (set.Contains(p)) return false;
+            return true;
+        }).OrderBy(e => e.Scene!.All().ToList().IndexOf(e));
+    }
+
+    internal void ReleaseAssembly(Assembly assembly) => Changed = Delegates.Without(Changed, assembly);
+}

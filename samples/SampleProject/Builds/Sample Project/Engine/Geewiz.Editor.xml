@@ -1,0 +1,1237 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Geewiz.Editor</name>
+    </assembly>
+    <members>
+        <member name="T:Geewiz.Editor.Host.Audio.OpenAlAudioBackend">
+            <summary>
+            Plays the engine's sounds through OpenAL (macOS's built-in one, or OpenAL Soft elsewhere). The engine does its own
+            volume and distance fading; OpenAL is only asked to pan sounds by where they are and mix them to the speakers.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Audio.OpenAlAudioBackend.DeviceName">
+            <summary>The sound device's name, for the log.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Audio.OpenAlAudioBackend.TryCreate(System.String@)">
+            <summary>Opens the default sound device, or says why it can't (no OpenAL, no device).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Audio.OpenAlAudioBackend.BufferOf(Geewiz.AudioClip)">
+            <summary>The clip's samples uploaded to OpenAL (once; freed when the clip is no longer used).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.CommandPalette">
+            <summary>Searchable list of every command (Cmd/Ctrl+Shift+P). Arrow keys move, Enter runs, Esc closes.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.CommandPalette.#ctor(Geewiz.Editor.ICommandRegistry,System.Action{System.String})">
+            <summary>Searchable list of every command (Cmd/Ctrl+Shift+P). Arrow keys move, Enter runs, Esc closes.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.CommandRegistry.ReleaseAssembly(System.Reflection.Assembly)">
+            <summary>Drops Changed handlers that belong to an unloading extension.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.CommandSearch">
+            <summary>Fuzzy matching for the command palette.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.CommandSearch.Filter(System.Collections.Generic.IEnumerable{Geewiz.Editor.EditorCommand},System.String)">
+            <summary>
+            Commands whose label contains the query's characters in order, best matches first.
+            An empty query returns every palette command alphabetically.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.CommandSearch.Score(System.String,System.String)">
+            <summary>
+            0 when <paramref name="query"/> is not a case-insensitive subsequence of <paramref name="text"/>.
+            Otherwise higher for consecutive runs and matches at word starts. Spaces in the query are ignored.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.MenuBar">
+            <summary>Draws the main menu from the command registry. Rebuilt only when commands change.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.MenuNode">
+            <summary>A node in the main menu: either a submenu (has children) or an item (has a command).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.MenuNode.#ctor(System.String)">
+            <summary>A node in the main menu: either a submenu (has children) or an item (has a command).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.MenuTree">
+            <summary>Turns command <see cref="P:Geewiz.Editor.EditorCommand.MenuPath"/>s into an ordered menu tree.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Commands.ShortcutRouter">
+            <summary>
+            Turns key presses into command invocations. Presses are queued and run at the start of the next
+            frame, so commands always execute inside an ImGui frame.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Commands.ShortcutRouter.LeavePlainKeysToGame">
+            <summary>When true (Play mode), shortcuts without Cmd/Ctrl/Alt are left to the game (W, A, S, D, F...).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Commands.ShortcutRouter.BuildTable(System.Collections.Generic.IEnumerable{Geewiz.Editor.EditorCommand})">
+            <summary>Shortcut → command id. Logs conflicts and unknown key names; the first registration wins.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorApp">
+            <summary>
+            Owns the OS window, the OpenGL context, input and the ImGui backend, and drives the frame loop.
+            Everything the user sees is drawn by <see cref="T:Geewiz.Editor.Host.EditorShell"/>.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorApp.StartAudio">
+            <summary>Opens the sound device for the games and previews of this thread (silent if there's none, or GEEWIZ_NO_AUDIO is set).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorContext">
+            <summary>The shared editor services. Extensions see them through their own <see cref="T:Geewiz.Editor.Host.Extensions.ExtensionScope"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorContext.#ctor(System.String,Geewiz.Editor.IGraphics)">
+            <param name="settingsDirectory">Where preferences.json lives; null keeps preferences in memory (tests).</param>
+            <param name="graphics">The GPU backend; null renders nothing (tests).</param>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorContext.IsPlayer">
+            <summary>Running as a built game's player (see <see cref="P:Geewiz.Editor.Host.EditorOptions.Player"/>).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorContext.Core">
+            <summary>Scope for registrations made by the editor itself.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorContext.ReleaseAssembly(System.Reflection.Assembly)">
+            <summary>Removes every reference the shared services hold into an unloading extension's assembly.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorFonts">
+            <summary>
+            The editor's fonts: Figtree Regular (default) and SemiBold (headings), from Google Fonts.
+            Glyphs are rasterized at the display's pixel density and scaled back down, so text is sharp on Retina.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.EditorFonts.Size">
+            <summary>Text size in logical (point) pixels.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.EditorFonts.MonoSize">
+            <summary>Code size in logical pixels (VS Code's default is 12-14).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorFonts.Mono">
+            <summary>The code font: the platform's VS Code default (Menlo, Consolas) or ImGui's built-in monospace font.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorFonts.Game">
+            <summary>Large text for game UI (drawn at any size; rasterized big so headings stay crisp).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.EditorFonts.GameSize">
+            <summary>The size <see cref="P:Geewiz.Editor.Host.EditorFonts.Game"/> is rasterized at, before the screen's density.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorFonts.Loaded">
+            <summary>True once Figtree loaded; otherwise ImGui's built-in font is used.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorFonts.Load(System.Single)">
+            <summary>
+            Adds the fonts to ImGui's atlas. Call before the atlas texture is built (in ImGuiController's
+            configure callback). <paramref name="pixelDensity"/> is framebuffer pixels per window point (2 on Retina).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorFonts.PushSemiBold">
+            <summary>Draws with SemiBold until the returned scope is disposed (no-op if Figtree didn't load).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorOptions">
+            <summary>
+            Command-line options. Apart from --extension and --project, these are dev/test hooks:
+            <list type="bullet">
+            <item><c>--extension FILE.dll</c>: load an extension DLL (repeatable).</item>
+            <item><c>--project PATH</c> (or just <c>PATH</c>): open a project folder or .geewiz file.</item>
+            <item><c>--settings-dir DIR</c>: use DIR instead of the user's settings (workspace, layouts).</item>
+            <item><c>--player</c>: run the project as a game (what built games use).</item>
+            <item><c>--exec id[,id...]</c>: run commands; repeat the flag for later steps (each ~10 frames apart).</item>
+            <item><c>--capture FILE.bmp</c>: after the steps, save a screenshot of the editor and exit.</item>
+            </list>
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorOptions.Player">
+            <summary>Run as a game: no editor chrome, just the game filling the window, started at once. What File > Build Game's launchers use.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorOptions.SaveWorkspaceOnExit">
+            <summary>Captures never overwrite the user's own workspace; with --settings-dir they save there.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorShell">
+            <summary>
+            The editor's chrome and orchestration: menu bar, dockspace, status bar, panels, command palette,
+            shortcuts and workspace/layout persistence.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.EditorShell.IsSettling">
+            <summary>True while scripts are waiting to compile or compiling (used to time --exec and --capture).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.LoadStartupExtensions(Geewiz.Editor.Host.EditorOptions)">
+            <summary>
+            Extensions from --extension flags, from {settings}/Extensions/{Name}/{Name}.dll, and DLLs previously
+            loaded from the Extensions panel. Loaded before the workspace is restored so their panels reopen.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.Defer(System.Action)">
+            <summary>Runs an action at the start of the next frame (e.g. unloading an extension from a button).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.Enqueue(System.String)">
+            <summary>Queues a command to run at the start of the next frame.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.InitializeWorkspace">
+            <summary>Called once ImGui exists, before its first frame: restores the last session or the default layout.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.PlayerTick">
+            <summary>
+            A player starts the game once its scripts are compiled, and closes the window when the game ends (Game.Quit).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.DrawDockspace">
+            <summary>A borderless host window filling the space between the toolbar and the status bar (the whole window, in a player).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.EditorShell.RefreshLayoutCommands">
+            <summary>One Load and one Delete command per saved layout file.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.EditorTheme">
+            <summary>A neutral dark theme. Kept separate so it can become user-configurable later.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionState.Failed">
+            <summary>The file couldn't be loaded at all.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionState.Unloading">
+            <summary>Unloaded; waiting for the garbage collector to release its memory.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionState.Leaked">
+            <summary>Unloaded, but something still references it, so its memory can't be released.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionKind.Builtin">
+            <summary>Part of the editor itself; can't be unloaded.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionKind.Dll">
+            <summary>A prebuilt extension DLL.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Extensions.ExtensionKind.Script">
+            <summary>Compiled in the editor from a project's scripts; managed by the script host.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Extensions.LoadedExtension.Path">
+            <summary>The DLL (for Dll) or the script folder (for Script); null for built-in code.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Extensions.LoadedExtension.Commands">
+            <summary>Command and panel ids it contributed (kept after unloading, for display).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ExtensionHost">
+            <summary>
+            Loads extension assemblies, registers what they contribute, and unloads them again: each DLL gets
+            its own collectible AssemblyLoadContext, and unloading removes its commands, panels (keeping their
+            [Persist] state for when it comes back), event handlers, selection entries and undo history that
+            reference it, then checks the memory is actually released.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.#ctor(Geewiz.Editor.Host.EditorContext)">
+            <summary>
+            Loads extension assemblies, registers what they contribute, and unloads them again: each DLL gets
+            its own collectible AssemblyLoadContext, and unloading removes its commands, panels (keeping their
+            [Persist] state for when it comes back), event handlers, selection entries and undo history that
+            reference it, then checks the memory is actually released.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.LoadFile(System.String)">
+            <summary>Loads an extension DLL. A file that is already loaded is returned as-is.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.LoadScript(System.String,System.String,System.Byte[],System.Byte[],Geewiz.Editor.Host.Extensions.LoadedExtension)">
+            <summary>
+            Loads a compiled script assembly from memory, first unloading <paramref name="replacing"/> (the
+            previous build of the same scripts) so its open panels come back with their [Persist] state.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.Reload(Geewiz.Editor.Host.Extensions.LoadedExtension)">
+            <summary>Unloads and loads the extension's file again (picking up a rebuilt DLL).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.Remove(Geewiz.Editor.Host.Extensions.LoadedExtension)">
+            <summary>Forgets an extension that isn't loaded.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionHost.Tick">
+            <summary>Call once per frame: nudges the GC for extensions that are unloading and reports the outcome.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ExtensionLoadContext">
+            <summary>
+            Collectible load context for one extension. The editor's own assemblies (and anything else already
+            loaded by the host) are shared, so API types match; a DLL extension's private dependencies load here.
+            Files are read into memory so the DLL can be rebuilt while it's loaded.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionLoadContext.ForScript(System.String)">
+            <summary>Scripts have no private dependencies: everything they reference is shared with the host.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ScanResult">
+            <summary>What an assembly contributes, found through [Panel], [MenuItem] and IEditorExtension.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Extensions.ScanResult.Errors">
+            <summary>Problems with individual members. They're skipped; the rest of the assembly still loads.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ScannedInspector">
+            <summary>An [ComponentInspector] method, ready to call.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ScannedInspector.#ctor(System.Type,System.Action{Geewiz.Editor.Gui,Geewiz.Editor.IEditorContext,Geewiz.Component,System.Object},System.Reflection.MethodInfo)">
+            <summary>An [ComponentInspector] method, ready to call.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionScanner.Scan(System.Reflection.Assembly,Geewiz.Editor.IEditorContext)">
+            <param name="editor">Passed to [MenuItem] methods that take an IEditorContext.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionScanner.Scan(System.Collections.Generic.IEnumerable{System.Type},Geewiz.Editor.IEditorContext,System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Scans specific types; used by tests and by <see cref="M:Geewiz.Editor.Host.Extensions.ExtensionScanner.Scan(System.Reflection.Assembly,Geewiz.Editor.IEditorContext)"/>.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ExtensionScope">
+            <summary>
+            One extension's view of the editor. It forwards to the shared services but records every command and
+            panel the extension registers, so unloading can remove exactly those.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Extensions.ExtensionScope.Assembly">
+            <summary>The extension's assembly; null for the editor core.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Extensions.ExtensionScope.Json">
+            <summary>
+            Serializer options used for this extension's [Persist] fields and preferences. Per-extension so the
+            metadata cache dies with the extension instead of pinning its types.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionScope.ReleaseResources">
+            <summary>Frees GPU resources the extension created and didn't dispose.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.ExtensionScope.ScopedGraphics">
+            <summary>Tracks render textures so they're freed when the extension unloads.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.ExtensionScope.ScopedGraphics.#ctor(Geewiz.Editor.IGraphics)">
+            <summary>Tracks render textures so they're freed when the extension unloads.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.InspectorSources">
+            <summary>
+            Copies the editor's own Inspectors into a project as ordinary editor scripts, so any of them can be changed. A copy starts with a line naming
+            the class it came from and a fingerprint of that class, which is how the editor notices the built-in one has changed since.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.#ctor(Geewiz.Editor.IEditorContext)">
+            <summary>
+            Copies the editor's own Inspectors into a project as ordinary editor scripts, so any of them can be changed. A copy starts with a line naming
+            the class it came from and a fingerprint of that class, which is how the editor notices the built-in one has changed since.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.InspectorSources.BuiltinClass">
+            <summary>A class from the editor's source: what to copy, and the usings it needs.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.BuiltinClass.#ctor(System.String,System.String,System.String,System.String)">
+            <summary>A class from the editor's source: what to copy, and the usings it needs.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.StampPattern">
+            <remarks>
+            Pattern:<br/>
+            <code>geewiz-inspector:\\s*(?&lt;class&gt;\\w+)\\s+(?&lt;hash&gt;[0-9a-f]+)</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match the string "geewiz-inspector:".<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ "class" capture group.<br/>
+                ○ Match a word character atomically at least once.<br/>
+            ○ Match a whitespace character atomically at least once.<br/>
+            ○ "hash" capture group.<br/>
+                ○ Match a lowercase hexadecimal digit atomically at least once.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.Compose(System.Type,Geewiz.Editor.Host.Extensions.InspectorSources.BuiltinClass)">
+            <summary>The text of a project Inspector for <paramref name="component"/>: the editor's, or a starting point when the editor has none.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.Source(System.Type)">
+            <summary>The class in the editor's source that draws this component type.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.InspectorSources.Fingerprint(System.String)">
+            <summary>A short fingerprint of a class's code that ignores spacing, so only real changes show.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Extensions.PersistSerializer">
+            <summary>Reads and writes a panel's [Persist] fields as JSON.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Extensions.PersistSerializer.PersistedFields(System.Type)">
+            <summary>[Persist] instance fields, including private ones declared on base classes.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.FrameCapture">
+            <summary>
+            Dev/test hook: <c>--capture out.bmp</c> renders a few frames, saves the framebuffer and quits.
+            Lets the editor UI be checked without screen-recording permissions or a human looking at it.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.FrameCapture.SaveBmp(Silk.NET.OpenGL.GL,System.Int32,System.Int32,System.String)">
+            <summary>Reads the current back buffer and writes it as a 32-bit BMP.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Game.GameRuntime">
+            <summary>
+            Connects game scripts to the editor: swaps the scene's script components to each new build (hot reload),
+            and runs the game in Play mode on a copy of the scene, restoring the edited scene, its undo history and
+            selection on Stop.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.ShowPanel(System.String)">
+            <summary>Brings a panel's tab to the front (opening it if it was closed).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.OnSceneChanged(Geewiz.Scene)">
+            <summary>The game moved to another scene: show it in the editor (Stop still goes back to the edited scene).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.FeedInput">
+            <summary>
+            The frame's input for the game. The mouse is in game pixels (the Game view's top-left is 0,0); while the
+            cursor is locked it sits in the middle of the game and only its movement counts. Escape unlocks it.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.WindowMouse">
+            <summary>The mouse in editor-window coordinates (unbounded while the cursor is locked).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.ApplyCursor(System.Boolean)">
+            <summary>Hides or locks the system pointer as the game asks (hidden only while it's over the game).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.Poll">
+            <summary>
+            Every editor frame: notes which key or gamepad button just went down (in edit mode too), for tools
+            such as Project Settings' "press a key to bind".
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.GameRuntime.ReadDevices(System.Boolean)">
+            <summary>What the keyboard, mouse and first connected gamepad are doing now, as control values.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Game.PrefabSync">
+            <summary>
+            Keeps prefab instances in the open scene up to date: when a prefab file changes (Apply from a copy, or an
+            edit outside the editor), every instance is rebuilt from the new prefab, keeping its own changes.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.PrefabSync.#ctor(Geewiz.Editor.Host.EditorContext)">
+            <summary>
+            Keeps prefab instances in the open scene up to date: when a prefab file changes (Apply from a copy, or an
+            edit outside the editor), every instance is rebuilt from the new prefab, keeping its own changes.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.PrefabSync.Tick">
+            <summary>Called every frame; looks at most a few times a second. Not while playing (that scene is a throwaway copy).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Game.PrefabSync.Reselect(Geewiz.Scene)">
+            <summary>Rebuilt instances have new objects (with the same ids): point the selection at them.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Graphics.GlGraphics">
+            <summary><see cref="T:Geewiz.Editor.IGraphics"/> on OpenGL 3.3 core: framebuffer-backed render textures and a line shader.</summary>
+            <summary>
+            Depth of field: each pixel's blur radius comes from how far its surface is from the focus; the pixel is blurred by gathering
+            neighbours in a disc of that size, skipping neighbours that are sharper and nearer than the disc reaches (so a sharp
+            foreground doesn't smear over a blurred background, and a blurred one still spreads over what's behind it).
+            </summary>
+            <summary>
+            Volumetric fog: for each pixel (at half size), steps along the ray from the camera to the first surface (or the fog's
+            reach) and adds up the light scattered towards the camera by the air: the sun (with its shadows, so objects cast shafts
+            of light), the sky's ambient light and point and spot lights. The result is laid over the frame's light before bloom
+            and exposure, so bright shafts glow.
+            </summary>
+            <summary>
+            Post-processing: finishes a frame drawn as light (linear, brighter than white allowed) into the picture.
+            In order: ambient occlusion, exposure (fixed or adapting), bloom, vignette, white balance and colour
+            adjustments, tonemapping, film grain, then anti-aliasing.
+            </summary>
+            <summary>
+            Reflections: cube maps of the sky (slot 0) and of reflection probes (slots 1 and up), mipmapped so rough
+            surfaces read blurrier levels, and the screen-space reflection inputs (what's on screen, and last frame's picture).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.#ctor(Silk.NET.OpenGL.GL)">
+            <summary><see cref="T:Geewiz.Editor.IGraphics"/> on OpenGL 3.3 core: framebuffer-backed render textures and a line shader.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.GpuMesh.Version">
+            <summary>Which version of an animated mesh's vertices is in the buffer.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader">
+            <summary>A compiled surface shader and where its uniforms are.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader.#ctor(Geewiz.Shader,System.UInt32,Silk.NET.OpenGL.GL)">
+            <summary>A compiled surface shader and where its uniforms are.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader.UsesReflections">
+            <summary>The shader reflects the sky, probes and screen (it calls PBR or SkyReflection).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BindLocalShadowMaps(Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader)">
+            <summary>The cube maps are on texture units 2–5 (0 is ImGui's, 1 the main shadow map); unused ones get a 1×1 stand-in.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BeginLocalShadows">
+            <summary>Forgets last frame's local shadow maps (each view renders its own).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.SkyFragmentShader">
+            <summary>
+            The sky's light (pass 1, at reduced resolution): the gradient, flat colour or physical atmosphere, with
+            volumetric clouds over it. Alpha is how much the clouds let through, so suns and moons hide behind them.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.SkyCompositeShader">
+            <summary>
+            Pass 2, full resolution: the sky stretched to the view, with suns and moons (sharp, behind the clouds), then
+            turned into display colours for a physical sky.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.SkyTarget(System.Int32,System.Int32)">
+            <summary>A reduced-resolution HDR target for the sky, one per size in use (the Scene and Game views differ).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.FirstTextureUnit">
+            <summary>Shader textures use units 11–15 (below are ImGui, shadows, clouds, the sky and ink lines).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics.MaxTextures">
+            <summary>Shader textures use units 11–15 (below are ImGui, shadows, clouds, the sky and ink lines).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.InterfaceTextureOf(Geewiz.Texture)">
+            <summary>The GPU texture id of an image, for showing it in the editor's own interface (slots show what they hold).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.GpuTextureOf(Geewiz.Texture)">
+            <summary>The GPU copy of an image, refreshed if its pixels changed since (painted terrain).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BindTextures(Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader,System.ReadOnlySpan{System.Numerics.Vector4},System.ReadOnlySpan{System.String})">
+            <summary>Binds a shader's textures: each one's image, or a 1×1 stand-in in its fallback colour.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.RenderSurfaces(Geewiz.Editor.RenderView@,System.ReadOnlySpan{Geewiz.Editor.OutlineObject},System.Int32,System.Int32)">
+            <summary>Draws every solid surface's normal, depth and ink settings into the ink target (once per frame and size).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BeginFrame">
+            <summary>A new frame: last frame's surfaces pass is out of date.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BindCloudNoise(System.Boolean)">
+            <summary>The cloud noise on its texture unit: the real 3D noise while clouds are on, a 1×1×1 stand-in otherwise.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.SetCloudUniforms(System.UInt32,System.Nullable{Geewiz.Editor.CloudView},System.Single)">
+            <summary>The clouds' shape uniforms (shared GLSL), on whichever program is in use.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.AssignSamplerUnits(System.UInt32,Geewiz.Shader)">
+            <summary>
+            Points a surface program's samplers at their texture units once, when it's linked, so none is ever left on
+            unit 0 or pointing at a texture of the wrong kind.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.EnsureShadowTexture(System.Int32)">
+            <summary>The main light's cascades: one depth layer each, in a texture array (all the same size).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.InShadowBox(Geewiz.Editor.ShadowCaster@,System.Numerics.Matrix4x4@)">
+            <summary>
+            Whether a caster's bounding sphere overlaps a cascade's box side to side, or lies in front of its far end
+            (anything between the box and the light still casts into it).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.TryLink(System.String,System.String,System.String@)">
+            <summary>Compiles and links; 0 with the GPU's messages when that fails.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.GpuOf(Geewiz.Mesh)">
+            <summary>The GPU copy of a mesh, uploaded on first use and refreshed when an animation has moved its vertices.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.RenderDepthOfField(Geewiz.PostSettings,System.UInt32,Geewiz.Editor.Host.Graphics.GlGraphics.PostTargets,System.Int32,System.Int32)">
+            <summary>Blurs the frame's light (the scene texture) by distance from the focus, in place.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.RenderFog(Geewiz.PostSettings,Geewiz.Editor.RenderView@,System.UInt32,Geewiz.Editor.Host.Graphics.GlGraphics.PostTargets,System.Int32,System.Int32)">
+            <summary>Lays fog over the frame's light (the scene texture): lit fog added, and what's behind dimmed by the fog in front.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.ResetHistory">
+            <summary>A different scene is starting: nothing of the last one may show through (reflections read last frame's picture).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Graphics.GlGraphics._ssr">
+            <summary>What the next screen-space reflection draws read: normals and depth, last frame's light, and how to reproject it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.CaptureProbe(System.Int32,System.Numerics.Vector3,System.Int32,System.Single,System.Action{System.Numerics.Matrix4x4})">
+            <summary>Captures the six directions around a point into a slot's cube, then builds its mipmaps.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.BlackCube">
+            <summary>A black 1×1 cube, for reflection slots with nothing in them (so every sampler always has a cube).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.SetReflectionUniforms(Geewiz.Editor.Host.Graphics.GlGraphics.GpuShader,Geewiz.Editor.RenderView@)">
+            <summary>The reflections a shader that asks for them reads: the sky's cube, a probe's over it, and screen-space inputs.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlGraphics.PrepareScreenReflections(Geewiz.Editor.RenderView@,System.ReadOnlySpan{Geewiz.Editor.OutlineObject},Geewiz.PostSettings)">
+            <summary>Draws normals and depth for the frame's solid meshes and remembers where last frame's light is, for screen-space reflections.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Graphics.GlRenderTexture">
+            <summary>A colour texture + depth buffer attached to a framebuffer.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Graphics.GlRenderTexture.#ctor(Geewiz.Editor.Host.Graphics.GlGraphics)">
+            <summary>A colour texture + depth buffer attached to a framebuffer.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Graphics.NullGraphics">
+            <summary>Headless stand-in (tests, or before a GL context exists): renders nothing.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.CodeEditorWidget">
+            <summary>
+            The code editor behind <see cref="M:Geewiz.Editor.Gui.CodeEditor(System.String,Geewiz.Editor.Text.CodeDocument,System.Numerics.Vector2,System.Action)"/>, drawn with ImGui's draw list in VS Code's Dark+ colours.
+            One instance per editor on screen (keyed by ImGui id), holding highlighting caches and mouse state.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.CodeEditorWidget.#ctor(System.Func{System.String},System.Action{System.String})">
+            <summary>
+            The code editor behind <see cref="M:Geewiz.Editor.Gui.CodeEditor(System.String,Geewiz.Editor.Text.CodeDocument,System.Numerics.Vector2,System.Action)"/>, drawn with ImGui's draw list in VS Code's Dark+ colours.
+            One instance per editor on screen (keyed by ImGui id), holding highlighting caches and mouse state.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.CodeEditorWidget.VisualColumn(System.String,System.Int32)">
+            <summary>Screen column of a character index, expanding tabs.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.DragCursor">
+            <summary>
+            While you drag a number to change it, the pointer is hidden and held still (the drag is read from its movement),
+            and when you let go it's exactly where you pressed.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.DragCursor.#ctor(System.Action{System.Boolean},System.Action{System.Numerics.Vector2})">
+            <summary>
+            While you drag a number to change it, the pointer is hidden and held still (the drag is read from its movement),
+            and when you let go it's exactly where you pressed.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.DragCursor.Held">
+            <summary>The pointer is hidden and held right now.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.DragCursor.Threshold">
+            <summary>How far the mouse must move with the button down before it counts as a drag (a plain click types the value instead).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.DragCursor.Update(System.Boolean,System.Boolean,System.Numerics.Vector2)">
+            <summary>
+            Once a frame (and after each drag widget). <paramref name="dragging"/>: the widget under the press is being dragged.
+            <paramref name="pressedAt"/>: where the button went down.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.DragCursor.Release">
+            <summary>Gives the pointer back, at the spot the press began.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.IconPainter">
+            <summary>Draws tile icons with ImGui's draw list: simple flat shapes, so no image files are needed.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.ImGuiGui">
+            <summary>The <see cref="T:Geewiz.Editor.Gui"/> facade implemented with Dear ImGui.</summary>
+            <param name="getClipboard">The system clipboard (ImGui's own is per-process on macOS).</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.#ctor(System.Func{System.String},System.Action{System.String},System.Func{Geewiz.Editor.KeyModifiers},System.Action{System.Boolean},System.Action{System.Numerics.Vector2},System.Func{Geewiz.Texture,System.IntPtr})">
+            <summary>The <see cref="T:Geewiz.Editor.Gui"/> facade implemented with Dear ImGui.</summary>
+            <param name="getClipboard">The system clipboard (ImGui's own is per-process on macOS).</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.EndFrame">
+            <summary>Every frame: gives the pointer back once the button is up, even if the widget isn't drawn any more.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.AfterDrag(System.Boolean)">
+            <summary>After a drag widget: once it's being dragged, the pointer is hidden and the field is lit up.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.BeforeSlider(System.UInt32)">
+            <summary>Before a slider: if the last click on it was a plain click, it turns into a text box for typing the value.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.AfterSlider(System.UInt32,System.Boolean)">
+            <summary>
+            After a slider. A press that doesn't move leaves the value alone (a click types, a drag slides); letting go of such a
+            click makes the slider a text box next frame. Returns whether the value changed.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.DragComponents(System.String,System.Span{System.Single},System.Single)">
+            <summary>
+            A row of drag fields side by side (X, Y, Z), each its own widget, so the one being dragged is the one that lights up
+            and hides the pointer.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.TintAxis(System.Int32)">
+            <summary>A thin coloured edge on the left of the last item (one axis of a vector).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.ToneColor(Geewiz.Editor.TextTone)">
+            <summary>The colour a tone draws in (text tones, and the accent of callouts and meters).</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui._rangeHandle">
+            <summary>Which handle of a range slider is being dragged (0 low, 1 high), while one is.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui.DevOpenPicker">
+            <summary>Dev/test: GEEWIZ_OPEN_PICKER=Label opens the picker of the slot with that label once, so a capture can show it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.DrawPicker(Geewiz.Editor.SlotOptions,System.Numerics.Vector2,System.Single,System.Boolean)">
+            <summary>The searchable list that opens under a slot: a search box (focused), then matching choices; Enter takes the first.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui.OpenMenu">
+            <summary>Dev/test: the first context menu with this id opens by itself (beside its item), so a capture can show it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.Left(System.String)">
+            <summary>
+            In LabelsOnLeft mode, draws the visible part of <paramref name="label"/> on the left, moves to the
+            field column and returns an id-only label for the widget. Otherwise returns the label unchanged.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui.CollapsedByDefault">
+            <summary>Dev/test: sections named in GEEWIZ_COLLAPSE (comma separated) start closed, so a capture can reach what's below them.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui.ExpandedByDefault">
+            <summary>Dev/test: sections named in GEEWIZ_EXPAND start open.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui.ScrollTo">
+            <summary>Dev/test: the section named in GEEWIZ_SCROLL_TO is scrolled to the top of its window once, so a capture can show what's far down.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ImGuiGui._editedItems">
+            <summary>Custom-drawn widgets (segments, range handles) that changed their value: they can't tell ImGui, so say it here when they let go.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ImGuiGui.FinishComposite(System.Boolean)">
+            <summary>Call right after a composite widget's last item (the one the caller sees as "previous item").</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Interop.ImGuiInternal">
+            <summary>
+            Bindings for the parts of imgui_internal.h that ImGui.NET doesn't wrap but cimgui exports:
+            the DockBuilder API (programmatic layouts) and error recovery (surviving a panel that throws mid-draw).
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Interop.ImGuiInternal.DockNodeFlagsDockSpace">
+            <summary>ImGuiDockNodeFlags_DockSpace (private flag in imgui_internal.h).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Interop.ImGuiInternal.NodeId(System.IntPtr)">
+            <summary>The id of a dock node, or 0 if it doesn't exist. ImGuiDockNode's first field is its ImGuiID.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Interop.ImGuiInternal.RecoverWindow(System.IntPtr)">
+            <summary>
+            After an exception inside <paramref name="window"/>'s Begin/End, pops whatever the failed code left
+            pushed (IDs, styles, trees, groups, child windows, popups) so the frame can continue.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Layout.DockLayout">
+            <summary>
+            Builds the default layout (center + optional left/right/bottom zones) with ImGui's DockBuilder
+            and resolves where a newly opened panel should dock.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Layout.DockLayout.Zones">
+            <summary>Zone → dock node id, saved with the workspace so panels opened later find their zone.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.DockLayout.BuildDefault(System.UInt32,System.Numerics.Vector2,System.Collections.Generic.IEnumerable{System.ValueTuple{System.String,Geewiz.Editor.DockZone}})">
+            <summary>
+            Replaces the dockspace's layout. Must run inside the dockspace host window, before ImGui.DockSpace().
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.DockLayout.ResolveTarget(Geewiz.Editor.DockZone)">
+            <summary>
+            The dock node a panel opening for the first time should join: its zone if that node still exists,
+            else the dockspace's central node. 0 means float.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Layout.SaveLayoutDialog">
+            <summary>Modal that asks for a layout name and saves the current workspace under it.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.SaveLayoutDialog.#ctor(Geewiz.Editor.Host.Layout.WorkspaceStore,System.Action{System.String})">
+            <summary>Modal that asks for a layout name and saves the current workspace under it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Layout.PanelState">
+            <param name="Data">The panel's [Persist] fields, if any.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.PanelState.#ctor(System.String,System.String,System.Collections.Generic.Dictionary{System.String,System.Text.Json.JsonElement})">
+            <param name="Data">The panel's [Persist] fields, if any.</param>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Layout.PanelState.Data">
+            <summary>The panel's [Persist] fields, if any.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Layout.WorkspaceState">
+            <summary>Everything needed to restore a workspace: which panels are open and how they are docked.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Layout.WorkspaceState.ImGuiIni">
+            <summary>ImGui's own ini text: window positions, sizes and the dock node tree.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Layout.WorkspaceState.KnownPanels">
+            <summary>
+            Every panel kind that existed when this was saved. Default panels added to the editor later (missing
+            here) are opened when the workspace is restored, so updates don't hide new panels. Null in older files.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Layout.WorkspaceStore">
+            <summary>
+            Reads and writes the session workspace (workspace.json) and named layouts (Layouts/*.json)
+            under the editor's settings directory.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.WorkspaceStore.#ctor(System.String)">
+            <summary>
+            Reads and writes the session workspace (workspace.json) and named layouts (Layouts/*.json)
+            under the editor's settings directory.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Layout.WorkspaceStore.ValidateLayoutName(System.String,System.String@)">
+            <summary>A trimmed name safe to use as a file name, or null with a reason why not.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.UndoHistoryPanel">
+            <summary>Lists the undo history; clicking an entry jumps the state to just after it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.UndoPlaygroundPanel">
+            <summary>Developer panel with a few undoable values, for exercising the undo stack by hand.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.UndoPlaygroundPanel.CounterStep">
+            <summary>Consecutive clicks in the same direction merge into one undo entry.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.UndoPlaygroundPanel.CounterStep.#ctor(Geewiz.Editor.Host.Panels.UndoPlaygroundPanel,System.Int32)">
+            <summary>Consecutive clicks in the same direction merge into one undo entry.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.ErrorTestPanel">
+            <summary>Developer panel that throws mid-draw with scopes open, to prove the editor survives it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.ExtensionsPanel">
+            <summary>
+            Lists loaded extensions and what they contribute; loads, reloads, unloads and forgets extension DLLs.
+            Registered from code (not [Panel]) because it needs the host's <see cref="T:Geewiz.Editor.Host.Extensions.ExtensionHost"/>.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.ExtensionsPanel.#ctor(Geewiz.Editor.Host.Extensions.ExtensionHost,System.Action{System.Action})">
+            <summary>
+            Lists loaded extensions and what they contribute; loads, reloads, unloads and forgets extension DLLs.
+            Registered from code (not [Panel]) because it needs the host's <see cref="T:Geewiz.Editor.Host.Extensions.ExtensionHost"/>.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Panels.ExtensionsPanel.UserPathsKey">
+            <summary>Preference holding DLL paths loaded from this panel, reloaded at startup.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.PanelManager">
+            <summary>
+            Tracks panel kinds and open panel instances, draws them as dockable ImGui windows,
+            and isolates the editor from panels that throw.
+            </summary>
+            <remarks>
+            Panels whose kind isn't registered (their extension isn't loaded) are kept as "dormant" state:
+            they're saved with the workspace and reopen, with their [Persist] fields, when the kind registers again.
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.#ctor(Geewiz.Editor.ICommandRegistry)">
+            <summary>
+            Tracks panel kinds and open panel instances, draws them as dockable ImGui windows,
+            and isolates the editor from panels that throw.
+            </summary>
+            <remarks>
+            Panels whose kind isn't registered (their extension isn't loaded) are kept as "dormant" state:
+            they're saved with the workspace and reopen, with their [Persist] fields, when the kind registers again.
+            </remarks>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.SetDefaultOwner(Geewiz.Editor.Host.Extensions.ExtensionScope)">
+            <summary>Owner for panels registered directly on the manager rather than through an extension scope.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.Unregister(System.String)">
+            <summary>
+            Removes a panel kind. Its open panels close, but their state is kept as dormant so they reopen
+            in place if the kind is registered again (e.g. when an extension reloads).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.Focus(Geewiz.Editor.EditorPanel)">
+            <summary>Brings the panel's tab to the front and focuses it on the next frame.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.Capture">
+            <summary>Open panels (with their [Persist] data) followed by dormant ones.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.Restore(System.Collections.Generic.IEnumerable{Geewiz.Editor.Host.Layout.PanelState})">
+            <summary>Replaces the open panels with <paramref name="panels"/>. Unknown kinds become dormant.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.OpenNewDefaults(System.Collections.Generic.IReadOnlyCollection{System.String})">
+            <summary>
+            Opens default panels that a saved workspace didn't know about (they were added to the editor since).
+            Returns their ids.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.OpenDefaults">
+            <summary>Opens every OpenByDefault panel (after closing everything and forgetting dormant panels).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.ReleaseAssembly(System.Reflection.Assembly)">
+            <summary>Drops Changed handlers that belong to an unloading extension.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.PanelManager.PanelName(Geewiz.Editor.EditorPanel)">
+            <summary>"Panel: Console" (made once per panel, so measuring doesn't allocate).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Panels.ScriptsPanel">
+            <summary>
+            The project's editor scripts: which folder is open, compile status per unit, errors (click to open
+            the file at the line), and buttons to create new scripts from templates.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Panels.ScriptsPanel.#ctor(Geewiz.Editor.Host.Scripting.ScriptHost,System.Action{System.String})">
+            <summary>
+            The project's editor scripts: which folder is open, compile status per unit, errors (click to open
+            the file at the line), and buttons to create new scripts from templates.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.PlayToolbar">
+            <summary>The strip under the menu bar with Play / Pause / Step, tinted while in play mode.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.PlayToolbar.#ctor(Geewiz.Editor.Host.Services.PlayModeService,Geewiz.Editor.ICommandRegistry,System.Action{System.String})">
+            <summary>The strip under the menu bar with Play / Pause / Step, tinted while in play mode.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.AssetImport">
+            <summary>Files dragged in from outside (Finder) are copied into the project's assets.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.AssetImport.TargetFolder(System.String,System.String)">
+            <summary>
+            Where dropped files go: the folder the Project panel is showing (if it's inside the project), else the project's
+            Assets folder (made if it's missing).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.AssetImport.Copy(System.String,System.String)">
+            <summary>
+            Copies a file, or a folder with everything in it, into <paramref name="folder"/>. An existing name is never
+            overwritten: the copy gets " 1", " 2"... added. Returns the new path, or null if it couldn't be copied.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.AssetImport.Import(System.Collections.Generic.IEnumerable{System.String},System.String,System.String)">
+            <summary>Imports each path into the folder, logging what happened. Returns the new paths.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Cli">
+            <summary>
+            Command-line tools that work without opening the editor window, for scripts, CI and git:
+            converting between the folder and .geewiz forms, listing archives (git diff textconv), and packages.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Cli.Run(System.Collections.Generic.IReadOnlyList{System.String},System.IO.TextWriter,System.IO.TextWriter)">
+            <returns>A process exit code.</returns>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Cli.SceneMergeAttributes">
+            <summary>The lines a project's <c>.gitattributes</c> needs for scene merging.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Cli.MergeDriverCommand">
+            <summary>The command git runs to merge a scene: this program, with the three files git hands it.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.BuildSettings">
+            <summary>What a built game needs to know: which scene it starts in (ProjectSettings/Build.json).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.BuildSettings.StartScene">
+            <summary>A project-relative scene path, e.g. "Assets/Scenes/Title.scene". Empty: the project's Main scene.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.GameBuilder">
+            <summary>
+            File > Build Game: a folder that runs the game full-window without the editor: a copy of the engine, a copy of the project
+            (without editor scripts), and launchers. It needs the .NET runtime on the machine that plays it.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.GameBuilder.Marker">
+            <summary>Written into a build folder, so a later build knows it may replace it.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.GameBuilder.Skipped">
+            <summary>Folders of the project that aren't part of the game.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.GameBuilder.SafeName(System.String)">
+            <summary>A name that's safe as a folder (and launcher) name.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.GameBuilder.Build(System.String,System.String,System.String,System.String,System.String)">
+            <summary>
+            Makes <c>{outputRoot}/{name}/</c>: <c>Engine/</c>, <c>Game/</c>, launchers and a README. Returns that folder.
+            <paramref name="engineDirectory"/> is the folder holding the running engine (default: where this program is).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.GameBuilder.LaunchCommand(System.String,System.String)">
+            <summary>The program and arguments that run a build from its folder (the same .NET that's running now, else "dotnet").</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.GameBuilder.Run(System.String)">
+            <summary>
+            Starts a built game, and shows what it prints in the Console (prefixed "game"), so a game that won't start says why.
+            Returns the running process.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.GameBuilder.WriteMacApp(System.String,System.String,System.String)">
+            <summary>
+            A double-clickable macOS app next to Engine/ and Game/ (no Terminal window): it finds .NET, and says so if it can't.
+            Keep it in the build folder with them.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.PlayerMode">
+            <summary>When a player starts the game.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.PlayerMode.ReadyToStart(System.Boolean,System.Boolean,System.Boolean)">
+            <summary>Once a project is open and its scripts have been compiled (not while they still are).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.NativeDialogs">
+            <summary>
+            The OS's own file and folder pickers (macOS, via AppleScript), run off the main thread so the editor
+            keeps drawing. Elsewhere <see cref="P:Geewiz.Editor.Host.NativeDialogs.IsSupported"/> is false and dialogs fall back to typed paths.
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.PathField">
+            <summary>A path text field with an optional "Browse…" button backed by <see cref="T:Geewiz.Editor.Host.NativeDialogs"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.PathField.#ctor(System.String)">
+            <summary>A path text field with an optional "Browse…" button backed by <see cref="T:Geewiz.Editor.Host.NativeDialogs"/>.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.PathField.Draw(Geewiz.Editor.Gui,System.ValueTuple{System.String,System.Func{System.Threading.Tasks.Task{System.String}}}[])">
+            <param name="browse">Pickers to offer, e.g. ("File…", () => NativeDialogs.ChooseFile(...)).</param>
+        </member>
+        <member name="T:Geewiz.Editor.Host.PackagePanels">
+            <summary>Assets > Export Package... and Import Package...: moving bundles of files between projects as .gwpkg.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.PackagePanels.OpenImport(Geewiz.Editor.Host.EditorContext)">
+            <summary>Opens Import Package with a .gwpkg already loaded (e.g. one dropped on the window).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.ExportPackagePanel">
+            <summary>Pick files and folders from the project and write them to a .gwpkg.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.ImportPackagePanel">
+            <summary>Preview a .gwpkg against the project, choose files, import them.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.ProjectController">
+            <summary>
+            Owns the open project: File menu commands (New, Open, Open Recent, Save, Save a Copy, Close), their
+            dialogs, files dropped on the window, the window title, and handing the project to the script host.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.OpenStartupProject(System.String)">
+            <summary>Opens the project given on the command line, or else the last one.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.Open(System.String)">
+            <summary>Opens a project folder or .geewiz file, closing (and saving) the current one first.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.Shutdown">
+            <summary>On quit: saves a .geewiz project and releases it, keeping it as the project to reopen next time.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.HandleDrop(System.Collections.Generic.IEnumerable{System.String},System.Action{System.String})">
+            <summary>
+            Files dropped on the window: projects open, packages go to Import Package, and anything else is copied into
+            the folder the Project panel shows (models, images, sounds, scripts: whatever the project can use).
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.BuildGame(System.Boolean)">
+            <summary>Builds the open project into <c>Builds/{name}</c> beside it, starting in the scene being edited.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectController.DrawDialogs">
+            <summary>Draws whichever dialog is open. Call once per frame at the top level (not inside a window).</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.ProjectSession">
+            <summary>
+            The open project, in either form: a folder (edited in place, nothing to save) or a .geewiz file
+            (edited in an unpacked working copy and packed back on Save / Close).
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.ProjectSession.RecheckDelay">
+            <summary>How long to wait after a file change before re-checking for unsaved changes.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.ProjectSession.Location">
+            <summary>What the user opened: the project folder or the .geewiz file.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.ProjectSession.Root">
+            <summary>The folder the editor works in (the project folder, or the .geewiz's working copy).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.ProjectSession.HasUnsavedChanges">
+            <summary>Only .geewiz projects can have unsaved changes; folders are always saved.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectSession.Open(System.String,System.String)">
+            <param name="workingCopies">Where .geewiz files are unpacked while open.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectSession.Create(System.String,System.String,System.Boolean)">
+            <summary>Creates a new, empty project and returns its location (a folder or a .geewiz file).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectSession.Tick">
+            <summary>Call once per frame: re-checks for unsaved changes shortly after files change.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectSession.Save">
+            <summary>Packs a .geewiz project back into its file. Returns false for folders (always saved) or when nothing changed.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.ProjectSession.Close">
+            <summary>Saves (for .geewiz) and releases the project.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Scripting.CodeEditorLauncher">
+            <summary>Opens a source file in the user's code editor, at a line when the editor supports it.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.CodeEditorLauncher.CommandPreference">
+            <summary>
+            Preference: a command template like <c>code --goto {file}:{line}:{column}</c> or <c>rider --line {line} {file}</c>.
+            When unset, VS Code is used if its <c>code</c> command is on PATH, else the system's default app.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.CodeEditorLauncher.Reveal(System.String)">
+            <summary>Shows a file (selected in its folder) or a folder in Finder / Explorer / the file manager.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.ScriptUnitState.Pending">
+            <summary>Changed; waiting for edits to settle before compiling.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.ScriptUnitState.Ready">
+            <summary>Compiled and loaded.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.ScriptUnitState.Failed">
+            <summary>The last compile had errors; the previous good build (if any) is still loaded.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Scripting.ScriptUnit">
+            <summary>
+            A group of scripts compiled into one assembly: the files directly in Editor/, or one subfolder of it
+            (recursively). A compile error only blocks its own unit.
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Scripting.ScriptUnit.Name">
+            <summary>"Editor" for the root files, "Editor.Tools" for Editor/Tools/.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Scripting.ScriptUnit.Extension">
+            <summary>The loaded build, if one compiled successfully.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Scripting.ScriptHost">
+            <summary>
+            Watches a project's Editor/ folder, compiles its scripts with Roslyn on a background thread, and hot
+            reloads them through the <see cref="T:Geewiz.Editor.Host.Extensions.ExtensionHost"/> (so open panels keep their place and [Persist] state).
+            Call <see cref="M:Geewiz.Editor.Host.Scripting.ScriptHost.Tick"/> once per frame on the main thread.
+            </summary>
+            <param name="gameCompiler">Compiles game scripts (everything in Assets/ outside Editor folders) into one "Game" unit; null for none.</param>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptHost.#ctor(Geewiz.Editor.Host.Extensions.ExtensionHost,Geewiz.Scripting.ScriptCompiler,Geewiz.Scripting.ScriptCompiler)">
+            <summary>
+            Watches a project's Editor/ folder, compiles its scripts with Roslyn on a background thread, and hot
+            reloads them through the <see cref="T:Geewiz.Editor.Host.Extensions.ExtensionHost"/> (so open panels keep their place and [Persist] state).
+            Call <see cref="M:Geewiz.Editor.Host.Scripting.ScriptHost.Tick"/> once per frame on the main thread.
+            </summary>
+            <param name="gameCompiler">Compiles game scripts (everything in Assets/ outside Editor folders) into one "Game" unit; null for none.</param>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.ScriptHost.LayoutExtension">
+            <summary>Inspector layout template files, compiled (checked) with the game scripts.</summary>
+        </member>
+        <member name="E:Geewiz.Editor.Host.Scripting.ScriptHost.GameScriptsChanged">
+            <summary>
+            A new game build loaded (or, with null, the game scripts went away). The handler swaps the scene's
+            script components over to the new types; layouts are the scripts' Inspector designs.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Scripting.ScriptHost.EditorFolderName">
+            <summary>Name of the root unit (and prefix of subfolder units).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Scripting.ScriptHost.Debounce">
+            <summary>How long to wait after the last file change before compiling (editors often write in bursts).</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Scripting.ScriptHost.EditorFolder">
+            <summary>Assets/Editor/: editor scripts, compiled into the editor itself.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Scripting.ScriptHost.IsBusy">
+            <summary>True while any unit is waiting to compile or compiling.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptHost.OpenProject(System.String)">
+            <summary>Unloads the current project's scripts and starts watching and compiling <paramref name="root"/>'s.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptHost.RecompileAll">
+            <summary>Recompiles every unit (e.g. after changing something the watcher can't see).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptHost.Rescan">
+            <summary>Re-reads the folder structure; returns every unit that exists afterwards (all need compiling).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptHost.InAnyEditorFolder(System.String,System.String)">
+            <summary>Unity's rule: any folder named Editor holds editor code, not game code.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Scripting.ScriptTemplates">
+            <summary>Starter files for File > New Script.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptTemplates.ValidateClassName(System.String,System.String@)">
+            <summary>A valid C# class name, or null with a reason why not.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Scripting.ScriptTemplates.IsGame(Geewiz.Editor.Host.Scripting.ScriptTemplate)">
+            <summary>Game scripts go in Assets/Scripts; editor scripts in Assets/Editor.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SelectionService.ReleaseAssembly(System.Reflection.Assembly)">
+            <summary>Drops selected objects and handlers that belong to an unloading extension.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Services.PreferenceStore">
+            <summary>
+            Preferences stored as one JSON object in preferences.json (or only in memory when no path is given).
+            </summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Services.Preferences">
+            <summary>
+            <see cref="T:Geewiz.Editor.IPreferences"/> view of the store for one extension. Each extension serializes with its own
+            JsonSerializerOptions, because System.Text.Json caches type metadata per options instance and a shared
+            cache would keep unloaded extension types alive.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.Preferences.#ctor(Geewiz.Editor.Host.Services.PreferenceStore,System.Text.Json.JsonSerializerOptions)">
+            <summary>
+            <see cref="T:Geewiz.Editor.IPreferences"/> view of the store for one extension. Each extension serializes with its own
+            JsonSerializerOptions, because System.Text.Json caches type metadata per options instance and a shared
+            cache would keep unloaded extension types alive.
+            </summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Services.PlayModeService.StepSeconds">
+            <summary>The frame length used by Step.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.PlayModeService.Update(System.Double)">
+            <summary>Called once per editor frame: advances the simulation while Playing.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Services.ProjectService">
+            <summary><see cref="T:Geewiz.Editor.IProject"/> for the editor's current <see cref="T:Geewiz.Editor.Host.ProjectSession"/>.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Services.ProjectService.Session">
+            <summary>The open project; set by the project controller.</summary>
+        </member>
+        <member name="F:Geewiz.Editor.Host.Services.ProjectService.OpenExternallyPreference">
+            <summary>Preference: true sends "open file at line" to an external editor instead of the Code window.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Services.ProjectService.EditorCommand">
+            <summary>Reads the external code-editor command preference; set by the editor context.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Services.ProjectService.PreferExternal">
+            <summary>Reads <see cref="F:Geewiz.Editor.Host.Services.ProjectService.OpenExternallyPreference"/>; set by the editor context.</summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Services.ProjectService.OpenBuiltIn">
+            <summary>Opens a file in the built-in Code window; set by the shell once panels exist.</summary>
+        </member>
+        <member name="T:Geewiz.Editor.Host.Services.SceneService">
+            <summary>
+            Owns the edited scene: which file it is, whether it needs saving, and undoable entity operations.
+            Any change to the undo history marks the scene dirty (edits, undos and redos all change the scene).
+            </summary>
+        </member>
+        <member name="P:Geewiz.Editor.Host.Services.SceneService.Edited">
+            <summary>The scene as edited: during Play mode, the one Stop returns to (Active is the running copy).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.EnterPlay(Geewiz.Scene)">
+            <summary>Play mode: show and run <paramref name="copy"/> while the edited scene waits untouched.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.SwapPlay(Geewiz.Scene)">
+            <summary>Play mode: the game moved to another scene; show it (Stop still returns to the edited one).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.ExitPlay(System.Boolean)">
+            <summary>Back to the edited scene, with its unsaved-changes flag as it was before Play (unless changes were kept from it).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.ComponentStep(Geewiz.Component,Geewiz.Entity)">
+            <summary>The target's component of the same kind takes the running one's values (or the target gets one if it has none).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.LoadForProject">
+            <summary>
+            Loads the project's main scene: Assets/Scenes/Main.scene, else the first .scene under Assets/,
+            else a new one (saved there on the first save). With no project, a scratch scene.
+            </summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.SaveIfNeeded">
+            <summary>Saves if there's something to save and somewhere to save it (used before switching scenes or projects, and on quit).</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.KeepWorld(Geewiz.Entity,System.Numerics.Matrix4x4)">
+            <summary>Sets an entity's local transform so its world transform is <paramref name="world"/> under its (new) parent.</summary>
+        </member>
+        <member name="M:Geewiz.Editor.Host.Services.SceneService.TopMost(System.Collections.Generic.IEnumerable{Geewiz.Entity})">
+            <summary>Drops entities whose ancestor is also in the set (acting on the ancestor covers them).</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StampPattern_0">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the StampPattern method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.StampPattern_0.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StampPattern_0.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.StampPattern_0.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Utilities">
+            <summary>Helper methods used by generated <see cref="T:System.Text.RegularExpressions.Regex"/>-derived implementations.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout">
+            <summary>Default timeout value set in <see cref="T:System.AppContext"/>, or <see cref="F:System.Text.RegularExpressions.Regex.InfiniteMatchTimeout"/> if none was set.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_hasTimeout">
+            <summary>Whether <see cref="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout"/> is non-infinite.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Utilities.IsWordChar(System.Char)">
+            <summary>Determines whether the character is part of the [\w] set.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.WordCategoriesMask">
+            <summary>Provides a mask of Unicode categories that combine to form [\w].</summary>
+        </member>
+        <member name="P:System.Text.RegularExpressions.Generated.Utilities.WordCharBitmap">
+            <summary>Gets a bitmap for whether each character 0 through 127 is in [\w]</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_asciiHexDigitsLower">
+            <summary>Supports searching for characters in or not in "0123456789abcdef".</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString_A3F4F3F70C04266FD7F0A7DA73341D49D50CBDFF4F9FE8B19902B14B53DD54BC">
+            <summary>Supports searching for the string "geewiz-inspector:".</summary>
+        </member>
+    </members>
+</doc>

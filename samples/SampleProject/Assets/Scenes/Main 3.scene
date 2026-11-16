@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "name": "Main",
+  "roots": [
+    {
+      "id": "ba432748-ac65-4ec8-98b9-b4fd65be19cc",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.1,
+          "z": 6
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3c53b0ea-2b3c-4982-a3ab-16988ca33ec0",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.7,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -94.9,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "color": {
+            "x": 1,
+            "y": 0.96,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ef02b2c9-179b-4489-a153-55b54430bab1",
+      "name": "Cube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "color": {
+            "x": 0.82,
+            "y": 0.82,
+            "z": 0.84,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

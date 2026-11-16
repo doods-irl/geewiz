@@ -1,0 +1,100 @@
+using System.Numerics;
+using Geewiz.Editor.Builtins;
+
+namespace Geewiz.Editor.Tests;
+
+public class ShadowCascadeTests
+{
+    static readonly Vector3 Sun = Vector3.Normalize(new Vector3(-0.4f, -1, -0.3f));
+
+    static Matrix4x4 CameraViewProjection(out Vector3 position, out Vector3 forward)
+    {
+        position = new Vector3(3, 4, 12);
+        forward = Vector3.Normalize(new Vector3(0.2f, -0.3f, -1));
+        var view = Matrix4x4.CreateLookAt(position, position + forward, Vector3.UnitY);
+        return view * Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(60), 16f / 9, 0.1f, 500);
+    }
+
+    [Fact]
+    public void CascadeEnds_StayInOrder_AndTheLastIsTheShadowDistance()
+    {
+        Assert.Equal([0.067f, 0.2f, 0.467f, 1f], new GraphicsSettings().CascadeEnds());
+        Assert.Equal([1f], new GraphicsSettings { ShadowCascades = 1 }.CascadeEnds());
+        Assert.Equal([1f], new GraphicsSettings { ShadowCascades = 0 }.CascadeEnds()); // clamped
+        var tangled = new GraphicsSettings { ShadowCascades = 3, CascadeSplit1 = 0.5f, CascadeSplit2 = 0.1f };
+        var ends = tangled.CascadeEnds();
+        Assert.True(ends[0] < ends[1] && ends[1] < ends[2], string.Join(", ", ends));
+    }
+
+    [Fact]
+    public void Cascades_EachCoverTheirSliceOfTheView_NearOnesSharper()
+    {
+        var viewProjection = CameraViewProjection(out var position, out var forward);
+        var ends = new[] { 4f, 12f, 28f, 60f };
+        var cascades = ShadowView.FitCascades(Sun, viewProjection, ends, 2048, bias: 0.05f);
+
+        Assert.Equal(4, cascades.Length);
+        for (var i = 1; i < 4; i++) Assert.True(cascades[i].TexelWorldSize > cascades[i - 1].TexelWorldSize * 1.5f);
+
+        // Points along the middle of the view land inside the cascade for their distance.
+        foreach (var (depth, index) in new[] { (2f, 0), (10f, 1), (20f, 2), (55f, 3) })
+        {
+            var point = position + forward * depth;
+            var clip = Vector4.Transform(new Vector4(point, 1), cascades[index].LightViewProjection);
+            var ndc = new Vector3(clip.X, clip.Y, clip.Z) / clip.W;
+            Assert.InRange(ndc.X, -1, 1);
+            Assert.InRange(ndc.Y, -1, 1);
+            Assert.InRange(ndc.Z, 0, 1);
+        }
+    }
+
+    [Fact]
+    public void Cascades_DontChangeSize_AsTheCameraTurns()
+    {
+        var a = ShadowView.FitCascades(Sun, CameraViewProjection(out _, out _), [5f, 20f], 1024, 0.05f);
+        var turned = Matrix4x4.CreateLookAt(new Vector3(-8, 2, 0), new Vector3(-8, 2, 0) + Vector3.UnitX, Vector3.UnitY)
+            * Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(60), 16f / 9, 0.1f, 500);
+        var b = ShadowView.FitCascades(Sun, turned, [5f, 20f], 1024, 0.05f);
+        Assert.Equal(a[0].TexelWorldSize, b[0].TexelWorldSize, 5);
+        Assert.Equal(a[1].TexelWorldSize, b[1].TexelWorldSize, 5);
+    }
+
+    [Fact]
+    public void ShadowFor_UsesTheProjectSettings()
+    {
+        var entity = new Entity { Name = "Sun" };
+        var light = new Light { Shadows = ShadowMode.Soft, ShadowDistance = 100, ShadowResolution = ShadowResolution.High };
+        entity.Add(light);
+        var settings = new GraphicsSettings { ShadowCascades = 2, CascadeSplit1 = 0.25f, CascadeBlend = 0.3f, ShadowFadeOut = 0.2f, SoftShadowFilter = ShadowFilter.High };
+
+        var shadow = SceneRenderer.ShadowFor(light, CameraViewProjection(out _, out _), settings);
+        Assert.Equal([25f, 100f], shadow.Cascades.Select(c => c.End));
+        Assert.Equal(0.3f, shadow.Blend);
+        Assert.Equal(80f, shadow.FadeStart, 3);
+        Assert.Equal(6, shadow.Taps);
+    }
+
+    [Fact]
+    public void FarLocalLights_GetSmallerShadowMaps()
+    {
+        var settings = new GraphicsSettings { LocalShadowLodDistance = 10 };
+        Assert.Equal(1024, settings.LocalShadowResolution(1024, 5));
+        Assert.Equal(512, settings.LocalShadowResolution(1024, 15));
+        Assert.Equal(256, settings.LocalShadowResolution(1024, 25));
+        Assert.Equal(64, settings.LocalShadowResolution(128, 100)); // never below 64
+        Assert.Equal(1024, new GraphicsSettings { LocalShadowLodDistance = 0 }.LocalShadowResolution(1024, 500));
+    }
+
+    [Fact]
+    public void GraphicsSettings_SaveAndLoad()
+    {
+        using var dir = new TempDir();
+        new GraphicsSettings { ShadowCascades = 2, SoftShadowFilter = ShadowFilter.Low, LocalShadowLodDistance = 7 }.Save(dir.Path);
+        var loaded = GraphicsSettings.Load(dir.Path);
+        Assert.Equal(2, loaded.ShadowCascades);
+        Assert.Equal(ShadowFilter.Low, loaded.SoftShadowFilter);
+        Assert.Equal(7, loaded.LocalShadowLodDistance);
+        Assert.Contains("\"softShadowFilter\": \"Low\"", File.ReadAllText(Path.Combine(dir.Path, GraphicsSettings.File)));
+        Assert.Equal(4, GraphicsSettings.Load(Path.Combine(dir.Path, "missing")).ShadowCascades);
+    }
+}

@@ -1,0 +1,124 @@
+using System.Numerics;
+using Geewiz.Editor.Builtins;
+using Geewiz.Editor.Host;
+using Geewiz.Editor.Host.Extensions;
+
+namespace Geewiz.Editor.Tests;
+
+public class ParentingTests
+{
+    static (EditorContext Editor, Entity A, Entity B, Entity C) Setup()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(HierarchyPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var a = editor.Scenes.CreateEntity("A");
+        a.Transform.Position = new Vector3(10, 0, 0);
+        a.Transform.Rotation = new Vector3(0, 90, 0);
+        a.Transform.Scale = new Vector3(2, 2, 2);
+        var b = editor.Scenes.CreateEntity("B");
+        b.Transform.Position = new Vector3(1, 2, 3);
+        var c = editor.Scenes.CreateEntity("C");
+        return (editor, a, b, c);
+    }
+
+    static bool Near(Vector3 x, Vector3 y) => Vector3.Distance(x, y) < 0.001f;
+
+    [Fact]
+    public void Parenting_KeepsTheWorldPosition_AndUndoes()
+    {
+        var (editor, a, b, _) = Setup();
+
+        Assert.True(editor.Scenes.SetParent([b], a));
+
+        Assert.Same(a, b.Parent);
+        Assert.True(Near(new Vector3(1, 2, 3), b.Transform.WorldPosition()), b.Transform.WorldPosition().ToString());
+        Assert.True(Near(Vector3.One, b.Transform.Scale * 2)); // local scale halves under a ×2 parent
+
+        editor.Undo.Undo();
+        Assert.Null(b.Parent);
+        Assert.Equal(new Vector3(1, 2, 3), b.Transform.Position);
+        Assert.Equal(1, editor.Scenes.Active.Roots.IndexOf(b)); // back in its place
+    }
+
+    [Fact]
+    public void NothingGoesInsideItself()
+    {
+        var (editor, a, b, _) = Setup();
+        editor.Scenes.SetParent([b], a);
+        Assert.False(editor.Scenes.SetParent([a], b));
+        Assert.False(editor.Scenes.SetParent([a], a));
+    }
+
+    [Fact]
+    public void HierarchyDrops_GoBeforeAfterOrInside()
+    {
+        var (editor, a, b, c) = Setup();
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        void Drop(Entity dragged, string onto, DropPlacement placement)
+        {
+            editor.Selection.Clear();
+            panel.OnGui(new FakeGui { Drop = { [PrefabCommands.EntityDragKind] = dragged.Id.ToString() }, DropOn = onto, DropPlacement = placement });
+        }
+
+        Drop(c, "A", DropPlacement.Before);
+        Assert.Equal([c, a, b], editor.Scenes.Active.Roots);
+
+        Drop(c, "B", DropPlacement.After);
+        Assert.Equal([a, b, c], editor.Scenes.Active.Roots);
+
+        Drop(c, "A", DropPlacement.Inside);
+        Assert.Same(a, c.Parent);
+
+        // Dropped on empty space (no row takes it): back to the top level.
+        panel.OnGui(new FakeGui { Drop = { [PrefabCommands.EntityDragKind] = c.Id.ToString() }, DropOn = "no row" });
+        Assert.Null(c.Parent);
+    }
+
+    [Fact]
+    public void RowTickboxes_TurnObjectsOnAndOff_Undoably()
+    {
+        var (editor, a, b, c) = Setup();
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+
+        panel.OnGui(new FakeGui { ToggleRows = { "B" } });
+        Assert.False(b.Active);
+        Assert.True(a.Active);
+        Assert.Contains("B (inactive)", Drawn(panel));
+
+        // Ticking a selected object sets every selected one.
+        editor.Selection.Select([a, c]);
+        panel.OnGui(new FakeGui { ToggleRows = { "A" } });
+        Assert.False(a.Active);
+        Assert.False(c.Active);
+
+        editor.Undo.Undo();
+        Assert.True(a.Active && c.Active);
+        editor.Undo.Undo();
+        Assert.True(b.Active);
+    }
+
+    static List<string> Drawn(EditorPanel panel)
+    {
+        var gui = new FakeGui();
+        panel.OnGui(gui);
+        return gui.Drawn;
+    }
+
+    [Fact]
+    public void RowMenu_Duplicates_AndUnparents()
+    {
+        var (editor, a, b, _) = Setup();
+        editor.Scenes.SetParent([b], a);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        var before = editor.Scenes.Active.All().Count();
+
+        panel.OnGui(new FakeGui { OpenContextMenus = { "##rowMenu" }, Click = { "Duplicate" } });
+        Assert.True(editor.Scenes.Active.All().Count() > before); // (the fake opens every row's menu at once)
+
+        while (editor.Scenes.Active.All().Count() > before) editor.Undo.Undo();
+        editor.Selection.Select(b);
+        Assert.True(editor.Scenes.SetParent([b], parent: null));
+        Assert.Null(b.Parent);
+    }
+}
