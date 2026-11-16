@@ -210,4 +210,41 @@ public class PrefabTests : IDisposable
         Assert.Equal(Path, Prefabs.FindByName("Enemy"));
         Assert.Null(Prefabs.FindByName("Dragon"));
     }
+
+    [Fact]
+    public void Variant_keeps_its_overrides_and_follows_its_base()
+    {
+        var (_, enemy) = MakePrefab();
+        var variant = Prefabs.Instantiate(Path)!;
+        variant.Name = "Fast Enemy";
+        variant.Get<Rigidbody>()!.Mass = 1;
+        const string variantPath = "Assets/Prefabs/Fast Enemy.prefab";
+        Prefabs.CreateVariant(variant, variantPath);
+
+        enemy.Get<MeshRenderer>()!.Color = new Vector4(1, 0, 0, 1);
+        enemy.Get<Rigidbody>()!.Mass = 4;
+        Prefabs.Apply(enemy);
+
+        var copy = Prefabs.Instantiate(variantPath)!;
+        Assert.Equal("Fast Enemy", copy.Name);
+        Assert.Equal(1, copy.Get<Rigidbody>()!.Mass);
+        Assert.Equal(new Vector4(1, 0, 0, 1), copy.Get<MeshRenderer>()!.Color);
+    }
+
+    [Fact]
+    public void Nested_prefab_links_survive_an_outer_prefab()
+    {
+        MakePrefab();
+        var scene = new Scene();
+        var camp = scene.Create("Camp");
+        var nested = Prefabs.Instantiate(Path)!;
+        scene.Attach(nested, camp);
+        const string campPath = "Assets/Prefabs/Camp.prefab";
+        Prefabs.Create(camp, campPath);
+
+        var copy = Prefabs.Instantiate(campPath)!;
+        var nestedCopy = copy.Children.Single();
+        Assert.Equal(Path, nestedCopy.Get<PrefabInstance>()!.Prefab);
+        Assert.NotNull(nestedCopy.PrefabId);
+    }
 }

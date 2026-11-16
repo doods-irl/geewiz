@@ -27,7 +27,7 @@ public sealed class PrefabInstance : Component
 /// <item>Instances follow their prefab: change the prefab and every instance changes, except the fields
 /// that instance overrides (changed itself).</item>
 /// <item>An instance's own additions (components or child objects the prefab doesn't have) are kept.</item>
-/// <item>No nesting yet: an instance inside a prefab is saved as plain objects.</item>
+/// <item>Nested instances keep their own links and refresh recursively. Variants store only their changes over a base prefab.</item>
 /// </list>
 /// </summary>
 public static class Prefabs
@@ -71,7 +71,17 @@ public static class Prefabs
             {
                 var file = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
                 if (file?["root"] is not JsonObject entity) throw new JsonException("No \"root\" entity.");
-                Files[path] = new Cached(entity, written, now, ++_versions);
+                var basePrefab = file["base"]?.GetValue<string>();
+                var isVariant = !string.IsNullOrWhiteSpace(basePrefab);
+                if (isVariant)
+                {
+                    if (Load(basePrefab!) is not var (baseRoot, _)) throw new JsonException($"The base prefab {basePrefab} couldn't be read.");
+                    var snapshot = FromNode((JsonObject)entity.DeepClone());
+                    var overrides = file["overrides"]?.Deserialize<Dictionary<string, JsonElement?>>(SceneFile.Options) ?? [];
+                    entity = ToNode(Rebuild(snapshot, baseRoot, overrides));
+                }
+                // Variants are deliberately re-resolved after the cache window: their own timestamp doesn't change when their base does.
+                Files[path] = new Cached(entity, isVariant ? DateTime.MinValue : written, now, ++_versions);
                 return ((JsonObject)entity.DeepClone(), _versions);
             }
             catch (Exception e) when (e is JsonException or IOException)
@@ -123,6 +133,29 @@ public static class Prefabs
         }
         Remap(node, ids); // references between its objects point at prefab ids in the file
         Write(reference, node);
+        source.Add(new PrefabInstance { Prefab = reference });
+    }
+
+    /// <summary>Creates a prefab variant whose file stores its changes over the instance's current prefab.</summary>
+    public static void CreateVariant(Entity source, string reference)
+    {
+        if (source.Get<PrefabInstance>() is not { } link || Load(link.Prefab) is not var (baseRoot, _))
+            throw new InvalidOperationException("A prefab variant must be made from a prefab instance.");
+        var overrides = Overrides(source, baseRoot);
+        var root = ToNode(source);
+        RemoveComponent(root, nameof(PrefabInstance));
+        var path = Path.Combine(ProjectRoot ?? throw new InvalidOperationException("No project is open."), reference.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var file = new JsonObject
+        {
+            ["format"] = 1,
+            ["base"] = link.Prefab,
+            ["overrides"] = JsonSerializer.SerializeToNode(overrides, SceneFile.Options),
+            ["root"] = root,
+        };
+        File.WriteAllText(path, file.ToJsonString(SceneFile.Options) + "\n");
+        lock (Files) Files.Remove(path);
+        source.Remove(link);
         source.Add(new PrefabInstance { Prefab = reference });
     }
 

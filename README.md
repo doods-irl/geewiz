@@ -400,8 +400,27 @@ A prefab is a saved object (with its children and components) that you can place
 - **Overrides are automatic.** Any field a copy changes is overridden: it's drawn bold, and right-click reverts just that field. Everything else keeps following the prefab, including changes made while a scene was closed (each copy's overrides are saved with the scene).
 - **A copy's own additions stay.** Components or child objects a copy adds, which the prefab doesn't have, are kept.
 - **References inside a prefab work.** A script field pointing at another object in the same prefab points at that copy's own object.
-- **Not yet:** prefabs inside prefabs, prefab variants, and editing a prefab on its own (edit a copy and Apply). Apply, Revert and Unpack aren't undoable.
+- **Nested prefabs:** a prefab instance can be a child of another prefab. Its own link is preserved, so it can be applied, reverted and refreshed independently.
+- **Prefab variants:** make a variant from an instance with `Prefabs.CreateVariant(instance, path)`. The variant file stores its base prefab plus only its overrides; base changes flow through unless the variant overrides that field.
+- **Not yet:** editing a prefab on its own (edit a copy and Apply). Apply, Revert and Unpack aren't undoable.
 - The sample's Physics Playground has five `Crate` copies and a "Heavy Crate" that overrides its name, size, colour and mass.
+
+## Decals and baked lighting
+
+- A `Decal` is a projected box with a texture, colour, opacity, size, angle fade and draw order. Use it for bullet marks, signs, leaks and surface detail without changing the receiving mesh.
+- `LightmapAsset` stores baked-lighting textures and each renderer's UV scale/offset. A scene-level `BakedLighting` component selects the set and whether realtime lighting remains mixed on top.
+- Lightmaps and decals are ordinary file/component data, so they survive scene copies, prefabs, builds and source control. Realtime sky, lights and shadows remain the default when no baked set is assigned.
+
+## Localization
+
+Localization tables are JSON files containing a default language and dictionaries by language code. `Localization.SetLanguage("mi")` switches immediately, with regional fallback (`fr-NZ` → `fr`), default-language fallback, missing-key fallback and named placeholders.
+
+```csharp
+Localization.Get("hud.score", ("score", 42));
+Localization.SetLanguage("de");
+```
+
+Add `LocalizedText` beside a `UIText` and set its key to update that label automatically. `LanguageChanged`, `AvailableLanguages`, `Load`, `Use` and `Get` support custom menus and non-UI text.
 
 ## Physics
 

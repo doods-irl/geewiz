@@ -381,7 +381,7 @@ public static class ScriptTypes
     internal static void Set(IEnumerable<Type> types)
     {
         var all = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
-        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
+        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(LightmapAsset)] = typeof(LightmapAsset) };
         foreach (var type in types)
         {
             if (type.IsAbstract) continue;
@@ -394,7 +394,7 @@ public static class ScriptTypes
         DataAssets.Clear(); // the loaded ones were made from the old classes
     }
 
-    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
+    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(LightmapAsset)] = typeof(LightmapAsset) };
 
     /// <summary>The project's data asset classes (everything that extends <see cref="DataAsset"/>), by name.</summary>
     public static IReadOnlyCollection<Type> DataTypes => _dataTypes.Values;
@@ -569,6 +569,7 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("Scripts: LateUpdate"))
             foreach (var script in scripts) Call(script, MethodsOf(script).LateUpdate, "LateUpdate");
         using (Profiler.Scope("UI")) UISystem.EndFrame(_scene); // scripts have seen this frame's clicks
+        LocalizedText.UpdateAll(_scene);
         Atmosphere.ApplySun(_scene); // scripts may have changed the time of day
         using (Profiler.Scope("Audio")) _audio.Update(_scene, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
 
