@@ -39,6 +39,7 @@ public sealed class ProjectController
     int _copyForm = 1;
     bool _openCopyAfterwards;
     string? _dialogError;
+    AssetChangeMonitor? _assetMonitor;
 
     public ProjectController(EditorContext editor, ScriptHost scripts, IWindow window, string settingsDirectory, Gui gui)
     {
@@ -81,6 +82,8 @@ public sealed class ProjectController
         }
 
         _editor.Scenes.SaveIfNeeded();
+        _assetMonitor?.Dispose();
+        _assetMonitor = null;
         Current?.Close();
         _editor.Project.Session = session;
         Shaders.ProjectRoot = session.Root;
@@ -99,9 +102,8 @@ public sealed class ProjectController
         Physics.Settings = PhysicsSettings.Load(session.Root);
         GraphicsSettings.Current = GraphicsSettings.Load(session.Root);
         Input.Settings = InputSettings.Load(session.Root);
-        var assets = new AssetDatabase(session.Root);
-        assets.Refresh();
-        new AssetPipeline(assets).ImportAll();
+        SynchronizeAssets(session.Root);
+        _assetMonitor = new AssetChangeMonitor(session.Root, () => SynchronizeAssets(session.Root));
         _scripts.OpenProject(session.Root);
         _editor.Preferences.Set(CurrentPreference, session.Location);
         _editor.Preferences.Remove(LegacyPreference);
@@ -115,6 +117,8 @@ public sealed class ProjectController
     public void Close()
     {
         if (Current is null) return;
+        _assetMonitor?.Dispose();
+        _assetMonitor = null;
         _editor.Scenes.SaveIfNeeded();
         Current.Close();
         _scripts.CloseProject();
@@ -143,6 +147,8 @@ public sealed class ProjectController
     /// <summary>On quit: saves a .geewiz project and releases it, keeping it as the project to reopen next time.</summary>
     public void Shutdown()
     {
+        _assetMonitor?.Dispose();
+        _assetMonitor = null;
         _editor.Scenes.SaveIfNeeded();
         Current?.Close();
         _editor.Project.Session = null;
@@ -151,8 +157,23 @@ public sealed class ProjectController
     public void Tick()
     {
         Current?.Tick();
+        _assetMonitor?.Tick();
         var title = Current is null ? "Geewiz" : $"{Current.Name}{(Current.HasUnsavedChanges ? " •" : "")} — Geewiz";
         if (title != _title) _window.Title = _title = title;
+    }
+
+    static void SynchronizeAssets(string root)
+    {
+        try
+        {
+            var results = new AssetPipeline(new AssetDatabase(root)).ImportAll();
+            foreach (var failed in results.Where(result => result.Status == AssetImportStatus.Failed))
+                Log.Error($"Couldn't import {failed.Path}: {failed.Error}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Couldn't synchronize changed assets: {e.Message}");
+        }
     }
 
     /// <summary>

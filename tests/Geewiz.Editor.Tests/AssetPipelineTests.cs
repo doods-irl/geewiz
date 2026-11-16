@@ -49,4 +49,23 @@ public class AssetPipelineTests
 
         Assert.DoesNotContain(Geewiz.Projects.ProjectFiles.Enumerate(dir.Path), path => path.StartsWith("Library/", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void RemovedAssets_PruneTheirCachedArtifacts()
+    {
+        using var dir = new TempDir();
+        var source = dir.Write("Assets/Old.txt", "old");
+        var database = new AssetDatabase(dir.Path);
+        var pipeline = new AssetPipeline(database);
+        var imported = Assert.Single(pipeline.ImportAll());
+        var artifact = Path.Combine(dir.Path, Assert.Single(imported.Artifacts));
+        Assert.True(File.Exists(artifact));
+
+        File.Delete(source);
+        File.Delete(AssetDatabase.MetaPath(source));
+        Assert.Empty(pipeline.ImportAll());
+
+        Assert.False(File.Exists(artifact));
+        Assert.Null(pipeline.ArtifactOf(imported.Id));
+    }
 }

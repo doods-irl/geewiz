@@ -35,9 +35,21 @@ public sealed class AssetPipeline
     public IReadOnlyList<AssetImportResult> ImportAll(bool force = false)
     {
         _database.Refresh();
+        PruneRemovedAssets();
         var results = _database.Assets.OrderBy(a => a.Path, StringComparer.Ordinal).Select(a => Import(a.Id, force)).ToArray();
         SaveState();
         return results;
+    }
+
+    void PruneRemovedAssets()
+    {
+        var live = _database.Assets.Select(asset => Key(asset.Id)).ToHashSet(StringComparer.Ordinal);
+        foreach (var removed in _state.Imports.Keys.Where(key => !live.Contains(key)).ToArray())
+        {
+            _state.Imports.Remove(removed);
+            var folder = System.IO.Path.Combine(_library, removed);
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Imports one asset. The default artifact is a byte-for-byte copy ready for typed importers to replace later.</summary>
