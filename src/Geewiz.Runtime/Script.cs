@@ -381,7 +381,7 @@ public static class ScriptTypes
     internal static void Set(IEnumerable<Type> types)
     {
         var all = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
-        var data = new Dictionary<string, Type>(StringComparer.Ordinal);
+        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
         foreach (var type in types)
         {
             if (type.IsAbstract) continue;
@@ -390,10 +390,11 @@ public static class ScriptTypes
         }
         _types = all;
         _dataTypes = data;
+        RuntimeConsole.RegisterAttributed(types);
         DataAssets.Clear(); // the loaded ones were made from the old classes
     }
 
-    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal);
+    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
 
     /// <summary>The project's data asset classes (everything that extends <see cref="DataAsset"/>), by name.</summary>
     public static IReadOnlyCollection<Type> DataTypes => _dataTypes.Values;
@@ -560,6 +561,7 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("AI: Planners")) Planner.UpdateAll(_scene, Time.Delta); // plans use the facts scripts just set; the actions they start run this frame
         using (Profiler.Scope("AI: Navigation")) NavAgent.UpdateAll(_scene, Time.Delta); // and agents walk where they were just told to
         using (Profiler.Scope("Animation")) Animator.UpdateAll(_scene, Time.Delta); // and animations play with the parameters scripts set and where agents moved
+        using (Profiler.Scope("Timelines")) Timeline.UpdateAll(_scene, Time.Delta);
         using (Profiler.Scope("Routines")) _routines.Tick(); // routines carry on after Update, like coroutines
         using (Profiler.Scope("Tweens")) _tweens.Tick(Time.Delta, Time.UnscaledDelta); // then tweens move things
         using (Profiler.Scope("Particles")) ParticleSystem.UpdateAll(_scene, Time.Delta);

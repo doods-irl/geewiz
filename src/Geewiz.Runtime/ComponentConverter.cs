@@ -36,6 +36,8 @@ public sealed class ComponentConverter : JsonConverter<Component>
         ["NavMeshSurface"] = typeof(NavMeshSurface),
         ["NavAgent"] = typeof(NavAgent),
         ["Animator"] = typeof(Animator),
+        ["Spline"] = typeof(Spline),
+        ["Timeline"] = typeof(Timeline),
         ["AudioSource"] = typeof(AudioSource),
         ["AudioListener"] = typeof(AudioListener),
         ["PrefabInstance"] = typeof(PrefabInstance),

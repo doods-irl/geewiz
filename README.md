@@ -870,6 +870,50 @@ void Update()
 - **If a script is missing or has errors,** its components keep their saved values and come back when it compiles.
 - **Game scripts only see .NET and `Geewiz.Runtime`,** never the editor.
 
+### Timelines and cutscenes
+
+A `Timeline` component plays a file-backed `TimelineAsset`. Tracks can animate an object's position, rotation or scale; a camera's field of view; a light's intensity; an audio source's volume; or move an object along a named `Spline`. Events play one-shot audio or call a method on an object's scripts.
+
+- Create a `TimelineAsset` data asset, add `TimelineTrack`, `TimelineKey` and `TimelineEvent` entries in its file, then assign it to a `Timeline` component.
+- The Timeline Inspector has play, pause, stop and a time scrubber. `PlayOnAwake`, `Loop` and `Speed` control runtime playback.
+- Spline tracks can turn the object along the rail with `FaceForward`, making camera dollies and rail movement one track.
+- Script methods called by events take no arguments. Timelines run after script `Update` and the Animator, before routines and tweens.
+
+### Splines
+
+Add a `Spline` component and give it local-space control points. It uses a smooth Catmull–Rom curve and can be open or closed.
+
+```csharp
+var rail = Find("Camera Rail").Get<Spline>();
+rail.Place(Entity, 0.5f, faceForward: true);
+var point = rail.Evaluate(0.75f);       // world position
+var direction = rail.Tangent(0.75f);   // world direction
+var nearest = rail.Closest(Position);  // 0..1
+var metres = rail.Length();
+```
+
+The same API works for roads, patrol routes and navigation hints; `Place` handles parent transforms and optional facing.
+
+### Runtime console
+
+Open **Window > Runtime Console** while playing to type commands and see scrollback. Commands support quoted arguments, history, `help`, `echo` and `clear`. Register one from a game script either explicitly or with an attribute:
+
+```csharp
+[ConsoleCommand("spawn", Help = "spawn <prefab> — create an object")]
+static string SpawnCommand(IReadOnlyList<string> args)
+{
+    // static commands are rediscovered safely after hot reload
+    return $"Spawning {args[0]}";
+}
+
+void Start()
+{
+    RuntimeConsole.Register("god", _ => invincible = !invincible, "god — toggle invincibility");
+}
+```
+
+`RuntimeConsole.Execute(...)`, `Output`, `History`, `Register` and `Unregister` are public, so a project can also build its own in-game console UI around the same command backend.
+
 ### Routines
 
 Routines are behaviour that runs over several frames (moving, fading, waiting), written as `async Routine` methods. They replace Unity's coroutines.
