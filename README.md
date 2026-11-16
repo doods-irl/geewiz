@@ -783,6 +783,7 @@ The default layout (Window > Layout > Reset to Default):
 - **Inspector** (right): the selected object. Objects can draw their own inspector by implementing `IInspectable`. Otherwise their public fields and properties are listed, and simple types are editable with undo.
 - **Console** (bottom): the log, filterable by level and text. Select a message to read all of it and open any `file.cs:line` it mentions. The message is selectable text: drag to highlight part of it and copy with Cmd/Ctrl+C. **Copy** (and right-click a row > Copy with Details) puts the whole message on the clipboard with the time, editor, system and project, ready for a bug report; **Copy All** copies everything shown.
 - **Scripts** (bottom): compile status of the project's editor scripts.
+- **Debugger** (Window > Debugger): shows the editor process id and whether a managed debugger is attached. It can add a VS Code CoreCLR attach configuration without replacing the project's other launch configurations.
 - **Play / Pause / Step** in the toolbar (Cmd+P, Cmd+Option+P, Cmd+Option+.). Play mode runs the game scripts and physics on a copy of the scene and tints the toolbar; the play state and frame/time are shown in the status bar and Game view. Extensions can react through `Editor.PlayMode`.
 
 The standard panels live in their own assembly, `Geewiz.Editor.Builtins`, which references only the public API. They're built exactly the way an extension would be.
@@ -805,6 +806,17 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
   - **For your own tools:** `CodeIntelligence.Provider` (an `ICodeIntelligence`) is what the editor asks; replace it to suggest for other languages or files. `CodeAssist` and `CompletionSession` are the editor's logic without any drawing.
   - **Not there yet:** error underlines as you type (errors show after saving, in the Scripts panel), rename and go-to-definition, completing method arguments or adding `using` lines, snippets, and suggestions inside `.layout` files and strings.
 - **External editor:** set the `geewiz.code.openExternally` preference to `true` to send "open at line" to VS Code or your `geewiz.scripts.editorCommand` instead.
+
+### Debugging scripts
+
+Game and editor scripts are emitted in debug mode with portable PDBs and loaded with those symbols, so a standard .NET debugger can debug the code that Geewiz compiles in-process.
+
+1. Open **Window > Debugger** and choose **Create Attach Configuration**. This adds **Attach to Geewiz Editor** to `.vscode/launch.json`; existing configurations are preserved.
+2. Open the project folder in VS Code with Microsoft's C# extension installed.
+3. Choose **Run > Start Debugging**, select **Attach to Geewiz Editor**, then pick the Geewiz process shown in the panel.
+4. Set breakpoints in the original `.cs` files. The debugger supplies continue/pause, step over/into/out, call stacks, locals, watches and exception breakpoints. **Break Now** in the panel pauses immediately after attachment.
+
+Saving still hot-reloads scripts while attached. Breakpoints are rebound to the newly loaded assembly; `requireExactSource` is disabled for this configuration so edited scripts can bind after recompilation.
 
 ## Game scripts
 
