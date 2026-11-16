@@ -6,6 +6,8 @@ namespace Geewiz.Editor.Builtins;
 /// <summary>GameObject, Edit and File menu commands for scenes, declared like any extension's.</summary>
 public static class SceneCommands
 {
+    public sealed record Creator(string Category, string Label, Action<IEditorContext> Create);
+
     /// <summary>Creates an entity at the Scene view's pivot (undoable, selected afterwards).</summary>
     public static Entity Create(IEditorContext editor, string name, Action<Entity>? setup = null) =>
         editor.Scenes.CreateEntity(name, parent: null, entity =>
@@ -55,23 +57,29 @@ public static class SceneCommands
         });
 
     /// <summary>Everything the Hierarchy's Create menu offers.</summary>
-    public static readonly (string Label, Action<IEditorContext> Create)[] Creators =
+    public static readonly Creator[] Creators =
     [
-        ("Empty", e => Create(e, "Entity")),
-        .. Enum.GetValues<PrimitiveShape>().Select(shape => (shape.ToString(), (Action<IEditorContext>)(e => CreatePrimitive(e, shape)))),
-        ("Camera", e => CreateCamera(e)),
-        ("Directional Light", e => CreateDirectionalLight(e)),
-        ("Point Light", e => CreatePointLight(e)),
-        ("Spot Light", e => CreateSpotLight(e)),
-        ("Area Light", e => CreateAreaLight(e)),
-        ("Glowing Sphere", e => CreateMeshLight(e)),
-        ("Global Volume", e => CreateVolume(e, global: true)),
-        ("Box Volume", e => CreateVolume(e, global: false)),
-        ("Reflection Probe", e => CreateReflectionProbe(e)),
-        ("Character", e => CreateCharacter(e)),
-        ("Terrain", e => CreateTerrain(e)),
-        ("Audio Source", e => CreateAudioSource(e)),
-        .. Enum.GetValues<ParticlePreset>().Select(p => ($"{p} Particles", (Action<IEditorContext>)(e => CreateParticles(e, p)))),
+        new("Basics", "Empty", e => Create(e, "Entity")),
+        new("Basics", "Camera", e => CreateCamera(e)),
+        .. Enum.GetValues<PrimitiveShape>().Select(shape => new Creator("3D", shape.ToString(), e => CreatePrimitive(e, shape))),
+        new("3D", "Character", e => CreateCharacter(e)),
+        new("3D", "Terrain", e => CreateTerrain(e)),
+        new("Lighting", "Directional Light", e => CreateDirectionalLight(e)),
+        new("Lighting", "Point Light", e => CreatePointLight(e)),
+        new("Lighting", "Spot Light", e => CreateSpotLight(e)),
+        new("Lighting", "Area Light", e => CreateAreaLight(e)),
+        new("Lighting", "Glowing Sphere", e => CreateMeshLight(e)),
+        new("Lighting", "Reflection Probe", e => CreateReflectionProbe(e)),
+        new("Volumes", "Global Volume", e => CreateVolume(e, global: true)),
+        new("Volumes", "Box Volume", e => CreateVolume(e, global: false)),
+        new("Audio", "Audio Source", e => CreateAudioSource(e)),
+        .. Enum.GetValues<ParticlePreset>().Select(p => new Creator("Effects", $"{p} Particles", e => CreateParticles(e, p))),
+        new("UI", "Canvas", e => CreateCanvas(e)),
+        new("UI", "Panel", e => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400))),
+        new("UI", "Text", e => CreateUI<UIText>(e, "Text", new Vector2(500, 80))),
+        new("UI", "Button", e => CreateUI<UIButton>(e, "Button", new Vector2(320, 80))),
+        new("UI", "Slider", e => CreateUI<UISlider>(e, "Slider", new Vector2(400, 24))),
+        new("UI", "Toggle", e => CreateUI<UIToggle>(e, "Toggle", new Vector2(320, 48))),
     ];
 
     [MenuItem("File/New Scene", Shortcut = "Cmd+N", Order = 20)]
@@ -282,7 +290,7 @@ public static class SceneCommands
 [Panel("Hierarchy", Id = "geewiz.hierarchy", Zone = DockZone.Left, OpenByDefault = true, MenuOrder = 9)]
 public sealed class HierarchyPanel : EditorPanel
 {
-    static readonly string[] CreateLabels = ["Create...", .. SceneCommands.Creators.Select(o => o.Label)];
+    static readonly string[] CreateLabels = ["Create…", .. SceneCommands.Creators.Select(o => $"{o.Category}  ›  {o.Label}")];
 
     protected override void OnGui(Gui gui)
     {
@@ -290,7 +298,7 @@ public sealed class HierarchyPanel : EditorPanel
         var scene = scenes.Active;
 
         var choice = 0;
-        gui.NextItemWidth(120);
+        gui.NextItemWidth(190);
         if (gui.Dropdown("##create", ref choice, CreateLabels) && choice > 0) SceneCommands.Creators[choice - 1].Create(Editor);
         gui.SameLine();
         var kind = scene.Kind == SceneKind.World ? "" : scene.Kind == SceneKind.Menu ? "  · menu" : "  · loading";

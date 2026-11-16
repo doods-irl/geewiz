@@ -306,6 +306,26 @@ public class ScenePanelTests
     }
 
     [Fact]
+    public void Hierarchy_CreateDropdown_IsGroupedAndIncludesEveryMajorKind()
+    {
+        var (editor, _) = Setup();
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        var gui = new FakeGui();
+        panel.OnGui(gui);
+        var options = gui.DropdownOptions[""];
+
+        Assert.Contains("3D  ›  Cube", options);
+        Assert.Contains("Lighting  ›  Point Light", options);
+        Assert.Contains("Effects  ›  Fire Particles", options);
+        Assert.Contains("UI  ›  Button", options);
+
+        var create = new FakeGui();
+        create.DropdownChoice[""] = Array.IndexOf(options.ToArray(), "UI  ›  Button");
+        panel.OnGui(create);
+        Assert.NotNull(editor.Scenes.Active.All().Single(entity => entity.Name == "Button").Parent!.Get<Canvas>());
+    }
+
+    [Fact]
     public void Hierarchy_SelectsOnClick_AndCmdClickAddsToTheSelection()
     {
         var (editor, _) = Setup();

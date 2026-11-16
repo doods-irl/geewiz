@@ -145,6 +145,8 @@ public class UITests
     [Fact]
     public void CreateMenu_MakesACanvas_ThenPutsElementsInIt()
     {
+        Assert.Contains(SceneCommands.Creators, creator => creator is { Category: "UI", Label: "Canvas" });
+        Assert.Contains(SceneCommands.Creators, creator => creator is { Category: "UI", Label: "Button" });
         var editor = new EditorContext();
         new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
         var button = SceneCommands.CreateUI<UIButton>(editor, "Button", new Vector2(320, 80));

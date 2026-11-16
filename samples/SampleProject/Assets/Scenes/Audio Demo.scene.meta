@@ -1,0 +1,10 @@
+{
+  "guid": "24f9bdcc02f9419f80755e975af56e57",
+  "importer": "scene",
+  "settings": {},
+  "dependencies": [
+    "ac7b23d2b49b4dce82bbd24b02a17f1a",
+    "d197eab4d99649af95cea6e000a57a3c",
+    "e1dfb226236f4cd8854947f670ef54ee"
+  ]
+}
