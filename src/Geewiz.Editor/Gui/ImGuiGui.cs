@@ -317,6 +317,27 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return changed;
     }
 
+    public override bool FlyoutDropdown(string label, string prompt, ref int selectedIndex, IReadOnlyList<FlyoutItem> options)
+    {
+        if (!ImGui.BeginCombo(Left(label), prompt)) return false;
+
+        var changed = false;
+        foreach (var group in options.Select(option => option.Group).Distinct(StringComparer.Ordinal))
+        {
+            if (!ImGui.BeginMenu(group)) continue;
+            for (var i = 0; i < options.Count; i++)
+            {
+                if (options[i].Group != group) continue;
+                if (!ImGui.MenuItem($"{options[i].Label}##{i}")) continue;
+                selectedIndex = i;
+                changed = true;
+            }
+            ImGui.EndMenu();
+        }
+        ImGui.EndCombo();
+        return changed;
+    }
+
     // ---------------------------------------------------------------- templates: segmented, range, meter, callout, canvas
 
     /// <summary>The colour a tone draws in (text tones, and the accent of callouts and meters).</summary>

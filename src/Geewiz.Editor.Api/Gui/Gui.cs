@@ -21,6 +21,9 @@ public readonly record struct Tab(string Label, bool Unsaved = false, string? To
 /// <summary>One choice in a slot's picker: <see cref="Value"/> is what gets assigned, <see cref="Label"/> what is listed, <see cref="Detail"/> a muted second text (a folder, a path).</summary>
 public sealed record PickerItem(string Value, string Label, string? Detail = null, Icon? Icon = null, string? Group = null);
 
+/// <summary>One item in a grouped dropdown: its group opens as a flyout containing the labelled item.</summary>
+public sealed record FlyoutItem(string Group, string Label);
+
 /// <summary>What a slot accepts when something is dragged onto it: payloads of <see cref="Kind"/> that <see cref="Accepts"/> says yes to.</summary>
 public readonly record struct SlotDrop(string Kind, Func<string, bool> Accepts);
 
@@ -140,6 +143,9 @@ public abstract class Gui
     public abstract bool ColorField(string label, ref Vector4 rgba, bool swatchOnly = false);
 
     public abstract bool Dropdown(string label, ref int selectedIndex, IReadOnlyList<string> options);
+
+    /// <summary>A dropdown whose top level contains groups and whose choices appear in group flyouts.</summary>
+    public abstract bool FlyoutDropdown(string label, string prompt, ref int selectedIndex, IReadOnlyList<FlyoutItem> options);
 
     /// <summary>
     /// A row of buttons, one per option, with the chosen one lit: for a handful of choices (a light's kind, a shape)

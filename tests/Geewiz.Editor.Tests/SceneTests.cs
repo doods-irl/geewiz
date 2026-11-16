@@ -312,15 +312,16 @@ public class ScenePanelTests
         var panel = editor.Panels.Open("geewiz.hierarchy");
         var gui = new FakeGui();
         panel.OnGui(gui);
-        var options = gui.DropdownOptions[""];
+        var options = gui.FlyoutOptions[""];
 
-        Assert.Contains("3D  ›  Cube", options);
-        Assert.Contains("Lighting  ›  Point Light", options);
-        Assert.Contains("Effects  ›  Fire Particles", options);
-        Assert.Contains("UI  ›  Button", options);
+        Assert.Contains(new FlyoutItem("3D", "Cube"), options);
+        Assert.Contains(new FlyoutItem("Lighting", "Point Light"), options);
+        Assert.Contains(new FlyoutItem("Effects", "Fire Particles"), options);
+        Assert.Contains(new FlyoutItem("UI", "Button"), options);
+        Assert.Equal(["Basics", "3D", "Lighting", "Volumes", "Audio", "Effects", "UI"], options.Select(option => option.Group).Distinct());
 
         var create = new FakeGui();
-        create.DropdownChoice[""] = Array.IndexOf(options.ToArray(), "UI  ›  Button");
+        create.FlyoutChoice[""] = Array.IndexOf(options.ToArray(), new FlyoutItem("UI", "Button"));
         panel.OnGui(create);
         Assert.NotNull(editor.Scenes.Active.All().Single(entity => entity.Name == "Button").Parent!.Get<Canvas>());
     }

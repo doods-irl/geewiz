@@ -130,6 +130,17 @@ public sealed class FakeGui : Gui
         return true;
     }
 
+    public Dictionary<string, IReadOnlyList<FlyoutItem>> FlyoutOptions { get; } = [];
+    public Dictionary<string, int> FlyoutChoice { get; } = [];
+    public override bool FlyoutDropdown(string label, string prompt, ref int selectedIndex, IReadOnlyList<FlyoutItem> options)
+    {
+        Item(label);
+        FlyoutOptions[Label(label)] = options;
+        if (!FlyoutChoice.TryGetValue(Label(label), out var choice)) return false;
+        selectedIndex = choice;
+        return true;
+    }
+
     /// <summary>Choices to "click" in <see cref="Segmented"/>, by label (the index to select); and what each showed.</summary>
     public Dictionary<string, int> Segments { get; } = [];
     public Dictionary<string, IReadOnlyList<string>> SegmentOptions { get; } = [];

@@ -290,16 +290,16 @@ public static class SceneCommands
 [Panel("Hierarchy", Id = "geewiz.hierarchy", Zone = DockZone.Left, OpenByDefault = true, MenuOrder = 9)]
 public sealed class HierarchyPanel : EditorPanel
 {
-    static readonly string[] CreateLabels = ["Create…", .. SceneCommands.Creators.Select(o => $"{o.Category}  ›  {o.Label}")];
+    static readonly FlyoutItem[] CreateItems = [.. SceneCommands.Creators.Select(o => new FlyoutItem(o.Category, o.Label))];
 
     protected override void OnGui(Gui gui)
     {
         var scenes = Editor.Scenes;
         var scene = scenes.Active;
 
-        var choice = 0;
-        gui.NextItemWidth(190);
-        if (gui.Dropdown("##create", ref choice, CreateLabels) && choice > 0) SceneCommands.Creators[choice - 1].Create(Editor);
+        var choice = -1;
+        gui.NextItemWidth(120);
+        if (gui.FlyoutDropdown("##create", "Create…", ref choice, CreateItems) && choice >= 0) SceneCommands.Creators[choice].Create(Editor);
         gui.SameLine();
         var kind = scene.Kind == SceneKind.World ? "" : scene.Kind == SceneKind.Menu ? "  · menu" : "  · loading";
         gui.Text($"{scene.Name}{kind}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : TextTone.Muted);
