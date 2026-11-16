@@ -160,6 +160,19 @@ public class UITests
     }
 
     [Fact]
+    public void SettingsMenuTemplate_BuildsBoundVideoGraphicsAndAudioMenus()
+    {
+        var editor = new EditorContext();
+        var canvas = SettingsMenuTemplate.Create(editor);
+        var scene = canvas.Scene!;
+        var menus = canvas.Children.Select(e => e.Get<UIMenu>()).OfType<UIMenu>().ToList();
+        Assert.Equal(["Settings", "Video", "Graphics", "Audio"], menus.Select(m => m.Id));
+        Assert.Contains(scene.All(), e => e.Get<UISettingBinding>()?.Setting == GameSetting.RenderScale);
+        Assert.Contains(scene.All(), e => e.Get<UISettingBinding>()?.Setting == GameSetting.MasterVolume);
+        Assert.All(scene.All().Select(e => e.Get<UIButton>()).OfType<UIButton>(), b => Assert.False(string.IsNullOrWhiteSpace(b.MenuTarget)));
+    }
+
+    [Fact]
     public void GameView_DrawsTheUI()
     {
         var editor = new EditorContext(graphics: null);

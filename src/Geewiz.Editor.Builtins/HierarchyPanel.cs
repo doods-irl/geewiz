@@ -80,6 +80,7 @@ public static class SceneCommands
         new("UI", "Button", e => CreateUI<UIButton>(e, "Button", new Vector2(320, 80))),
         new("UI", "Slider", e => CreateUI<UISlider>(e, "Slider", new Vector2(400, 24))),
         new("UI", "Toggle", e => CreateUI<UIToggle>(e, "Toggle", new Vector2(320, 48))),
+        new("UI", "Settings Menus", e => SettingsMenuTemplate.Create(e)),
     ];
 
     [MenuItem("File/New Scene", Shortcut = "Cmd+N", Order = 20)]
@@ -107,6 +108,7 @@ public static class SceneCommands
     [MenuItem("GameObject/UI/Button", Order = 303)] static void UIButton(IEditorContext e) => CreateUI<UIButton>(e, "Button", new Vector2(320, 80));
     [MenuItem("GameObject/UI/Slider", Order = 304)] static void UISlider(IEditorContext e) => CreateUI<UISlider>(e, "Slider", new Vector2(400, 24));
     [MenuItem("GameObject/UI/Toggle", Order = 305)] static void UIToggle(IEditorContext e) => CreateUI<UIToggle>(e, "Toggle", new Vector2(320, 48));
+    [MenuItem("GameObject/UI/Settings Menus", Order = 306)] static void UISettingsMenus(IEditorContext e) => SettingsMenuTemplate.Create(e);
 
     /// <summary>A Canvas: the root of a game UI (its UI elements go on children).</summary>
     public static Entity CreateCanvas(IEditorContext editor) =>

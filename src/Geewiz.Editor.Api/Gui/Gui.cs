@@ -213,6 +213,9 @@ public abstract class Gui
     /// </summary>
     public abstract Vector2? CanvasPointer { get; }
 
+    /// <summary>Mouse and wheel state over the last canvas, for reusable interactive diagrams and node editors.</summary>
+    public abstract CanvasInput CanvasInteraction { get; }
+
     /// <summary>
     /// A square, clickable tile with a drawn <paramref name="icon"/> and the label under it (shortened to fit,
     /// in full as a tooltip), for icon views like the Project panel's. Returns true when clicked; it's the

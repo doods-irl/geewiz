@@ -24,6 +24,9 @@ public sealed class LoadingSettings
     /// <summary>The scene to load when this one is started directly. When the game asks for a scene "via" this one, that scene is loaded instead.</summary>
     public string? Target { get; set; }
 
+    /// <summary>Named exits through this loading screen. A menu button supplies an ID; the loading screen resolves it to the scene to load.</summary>
+    public Dictionary<string, string> Routes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Show the loading screen at least this long (seconds), so it doesn't just flash.</summary>
     public float MinimumSeconds { get; set; } = 1f;
 
@@ -61,6 +64,9 @@ public sealed class SceneLink : Component
     /// <summary>A loading scene to show while <see cref="Target"/> loads (empty: straight there).</summary>
     public string? Via { get; set; }
 
+    /// <summary>When set with <see cref="Via"/>, use this named route from the loading scene instead of <see cref="Target"/>.</summary>
+    public string? TransitionId { get; set; }
+
     public SceneLinkTrigger When { get; set; } = SceneLinkTrigger.OnClick;
 
     /// <summary>On Start: seconds to wait first.</summary>
@@ -71,6 +77,7 @@ public sealed class SceneLink : Component
     /// <summary>Goes to the target scene now (from a script).</summary>
     public void Go()
     {
+        if (!string.IsNullOrWhiteSpace(TransitionId) && !string.IsNullOrWhiteSpace(Via)) { Game.LoadRoute(TransitionId, Via); return; }
         if (string.IsNullOrWhiteSpace(Target)) { Log.Warning($"The scene link on \"{Entity?.Name}\" has no target scene."); return; }
         Game.LoadScene(Target, string.IsNullOrWhiteSpace(Via) ? null : Via);
     }
@@ -84,6 +91,13 @@ public static class Game
     {
         if (GameSession.Current is { } session) session.Request(scene, via);
         else Log.Warning($"Scenes load while the game is playing; can't load {scene}.");
+    }
+
+    /// <summary>Shows a loading scene and follows one of its named routes to the destination scene.</summary>
+    public static void LoadRoute(string id, string loadingScene)
+    {
+        if (GameSession.Current is { } session) session.RequestRoute(id, loadingScene);
+        else Log.Warning($"Scene routes run while the game is playing; can't follow {id} through {loadingScene}.");
     }
 
     /// <summary>The scene running now.</summary>
@@ -167,6 +181,17 @@ public sealed class GameSession : IDisposable
     }
 
     internal void Request(string scene, string? via) => _request = (scene, via);
+
+    internal void RequestRoute(string id, string loadingScene)
+    {
+        var path = Resolve(loadingScene);
+        if (path is null) { Log.Error($"There's no loading scene called \"{loadingScene}\"."); return; }
+        var screen = SceneFile.Load(path);
+        if (screen.Kind != SceneKind.Loading) { Log.Error($"{loadingScene} is not a loading scene."); return; }
+        if (!screen.Loading.Routes.TryGetValue(id, out var target) || string.IsNullOrWhiteSpace(target))
+        { Log.Error($"The loading scene {screen.Name} has no route called \"{id}\"."); return; }
+        Request(target, loadingScene);
+    }
 
     internal void ContinueNow() => _continue = true;
 
@@ -288,6 +313,7 @@ public sealed class GameSession : IDisposable
     void Started(Scene scene)
     {
         if (scene.Kind == SceneKind.Menu) (Cursor.Visible, Cursor.Locked) = (true, false);
+        UIMenu.Start(scene);
         if (scene.Kind == SceneKind.Loading)
         {
             var target = _pendingTarget ?? (scene.Loading.Target is { } t ? Resolve(t) : null);
@@ -308,6 +334,8 @@ public sealed class GameSession : IDisposable
             if (!string.IsNullOrWhiteSpace(link.Via)) yield return link.Via!;
         }
         if (scene.Kind == SceneKind.Loading && !string.IsNullOrWhiteSpace(scene.Loading.Target)) yield return scene.Loading.Target!;
+        if (scene.Kind == SceneKind.Loading)
+            foreach (var target in scene.Loading.Routes.Values.Where(t => !string.IsNullOrWhiteSpace(t))) yield return target;
     }
 
     // ---------------------------------------------------------------- reading scenes

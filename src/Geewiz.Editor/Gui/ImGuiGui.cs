@@ -1047,6 +1047,19 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         }
     }
 
+    public override CanvasInput CanvasInteraction
+    {
+        get
+        {
+            var io = ImGui.GetIO();
+            var pointer = CanvasPointer;
+            var hovered = pointer is not null;
+            return new CanvasInput(hovered, pointer ?? Vector2.Zero, hovered ? io.MouseDelta : Vector2.Zero,
+                hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left), hovered && ImGui.IsMouseDown(ImGuiMouseButton.Right),
+                hovered && ImGui.IsMouseDown(ImGuiMouseButton.Middle), hovered ? io.MouseWheel : 0, Modifiers);
+        }
+    }
+
     public override bool CanvasButton(string id, float height, bool selected)
     {
         var width = MathF.Max(40, ImGui.GetContentRegionAvail().X);

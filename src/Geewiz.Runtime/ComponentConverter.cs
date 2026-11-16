@@ -45,11 +45,13 @@ public sealed class ComponentConverter : JsonConverter<Component>
         ["AudioListener"] = typeof(AudioListener),
         ["PrefabInstance"] = typeof(PrefabInstance),
         ["Canvas"] = typeof(Canvas),
+        ["UIMenu"] = typeof(UIMenu),
         ["UIPanel"] = typeof(UIPanel),
         ["UIText"] = typeof(UIText),
         ["UIButton"] = typeof(UIButton),
         ["UISlider"] = typeof(UISlider),
         ["UIToggle"] = typeof(UIToggle),
+        ["UISettingBinding"] = typeof(UISettingBinding),
     };
 
     /// <summary>Entity fields waiting for their target to be loaded (resolved by <see cref="ResolveEntityReferences"/>).</summary>

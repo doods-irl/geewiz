@@ -55,6 +55,41 @@ public class SceneFlowTests : IDisposable
     }
 
     [Fact]
+    public void Graph_CombinesMenusButtonsAndLoadingRouteIds()
+    {
+        var title = new Scene { Name = "Title", Kind = SceneKind.Menu };
+        var canvas = title.Create("Canvas"); canvas.Add(new Canvas());
+        var main = title.Create("Main", canvas); main.Add(new UIMenu { Id = "Main", StartVisible = true });
+        title.Create("Options", canvas).Add(new UIMenu { Id = "Options" });
+        title.Create("Options Button", main).Add(new UIButton { Text = "Options", MenuTarget = "Options" });
+        title.Create("Play Button", main).Add(new UIButton { Text = "Play", TransitionId = "1", LoadingScene = "Loading" });
+        Save(title);
+        Save(new Scene { Name = "Loading", Kind = SceneKind.Loading, Loading = new LoadingSettings { Routes = { ["1"] = "Level" } } });
+        Save(new Scene { Name = "Level", Kind = SceneKind.World });
+
+        var (nodes, edges) = SceneFlowGraph.Read(_editor);
+
+        Assert.Contains(nodes, n => n is { Name: "Main", Type: SceneFlowNodeType.Menu });
+        Assert.Contains(nodes, n => n is { Name: "Play", Type: SceneFlowNodeType.Button });
+        Assert.Contains(edges, e => e is { Id: "1", Target: "Loading" });
+        Assert.Contains(edges, e => e is { Id: "1", Source: "Loading", Target: "Level" });
+        Assert.Contains(edges, e => e.MenuOnly && e.Target.EndsWith("#menu:Options"));
+    }
+
+    [Fact]
+    public void InfiniteNodeCanvas_PansZoomsAndTransformsBothDirections()
+    {
+        var state = new NodeCanvasState();
+        var gui = new FakeGui { Interaction = new CanvasInput(true, new System.Numerics.Vector2(100), new System.Numerics.Vector2(-12, 9), false, false, true, 1, KeyModifiers.None) };
+        var node = new NodeCanvasNode("a", "A", new System.Numerics.Vector2(-500, 700));
+        NodeCanvas.Draw(gui, "nodes", 200, state, [node], []);
+        Assert.NotEqual(new System.Numerics.Vector2(24), state.Pan);
+        Assert.True(state.Zoom > 1);
+        var world = new System.Numerics.Vector2(-321, 654);
+        Assert.True(System.Numerics.Vector2.Distance(world, state.ScreenToWorld(state.WorldToScreen(world))) < .001f);
+    }
+
+    [Fact]
     public void Panel_AddsARealSceneLinkThroughAChosenLoadingScene()
     {
         Save(new Scene { Name = "Title", Kind = SceneKind.Menu });

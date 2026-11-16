@@ -35,6 +35,40 @@ public sealed class Canvas : Component
     public int Order { get; set; }
 }
 
+/// <summary>A named screen of controls inside a scene. Showing one menu hides the other menus under the same canvas.</summary>
+public sealed class UIMenu : Component
+{
+    public string Id { get; set; } = "Menu";
+    public bool StartVisible { get; set; }
+
+    public static bool Show(Scene? scene, string id)
+    {
+        if (scene is null || string.IsNullOrWhiteSpace(id)) return false;
+        var menus = scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().ToList();
+        var target = menus.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (target is null) { Core.Log.Warning($"There's no menu called \"{id}\" in {scene.Name}."); return false; }
+        var canvas = AncestorCanvas(target.Entity);
+        foreach (var menu in menus.Where(m => AncestorCanvas(m.Entity) == canvas)) menu.Entity!.Active = menu == target;
+        return true;
+    }
+
+    internal static void Start(Scene scene)
+    {
+        foreach (var group in scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().GroupBy(m => AncestorCanvas(m.Entity)))
+        {
+            var first = group.FirstOrDefault(m => m.StartVisible) ?? group.FirstOrDefault();
+            foreach (var menu in group) menu.Entity!.Active = menu == first;
+        }
+    }
+
+    static Entity? AncestorCanvas(Entity? entity)
+    {
+        for (var current = entity; current is not null; current = current.Parent)
+            if (current.Get<Canvas>() is not null) return current;
+        return null;
+    }
+}
+
 /// <summary>
 /// A rectangle of UI. Laid out inside its parent element (or the canvas): at <see cref="Anchor"/>, moved by
 /// <see cref="Offset"/> (right and down are positive), <see cref="Size"/> big. Stretch fills the parent,
@@ -115,6 +149,15 @@ public sealed class UIButton : UIElement
     /// <summary>A method (no parameters, or one UIButton) on <see cref="Target"/>'s scripts, called when clicked.</summary>
     public string Method { get; set; } = "";
 
+    /// <summary>Show this menu in the current scene when clicked. This does not load a scene.</summary>
+    public string MenuTarget { get; set; } = "";
+
+    /// <summary>A route ID declared by <see cref="LoadingScene"/>.</summary>
+    public string TransitionId { get; set; } = "";
+
+    /// <summary>The loading scene which resolves <see cref="TransitionId"/> to its destination.</summary>
+    public string LoadingScene { get; set; } = "";
+
     /// <summary>Clicked since scripts last ran.</summary>
     [JsonIgnore, Hide] public bool Clicked { get; internal set; }
 
@@ -159,6 +202,34 @@ public sealed class UIToggle : UIElement
     [JsonIgnore, Hide] public bool Changed { get; internal set; }
 
     internal override bool Interactive => Interactable;
+}
+
+/// <summary>A project setting controlled by a slider or toggle in a prebuilt settings menu.</summary>
+public enum GameSetting { MasterVolume, MusicVolume, EffectsVolume, RenderScale, AdaptiveResolution, ShadowCascades }
+
+/// <summary>Connects a UI slider or toggle to a live audio, video, or graphics setting.</summary>
+public sealed class UISettingBinding : Component
+{
+    public GameSetting Setting { get; set; }
+
+    public void Apply()
+    {
+        var slider = Entity?.Get<UISlider>();
+        var toggle = Entity?.Get<UIToggle>();
+        switch (Setting)
+        {
+            case GameSetting.MasterVolume when slider is not null: AudioSettings.Current.MasterVolume = slider.Value; break;
+            case GameSetting.MusicVolume when slider is not null:
+                if (AudioSettings.Current.Bus("Music") is { } music) music.Volume = slider.Value;
+                break;
+            case GameSetting.EffectsVolume when slider is not null:
+                if (AudioSettings.Current.Bus("Effects") is { } effects) effects.Volume = slider.Value;
+                break;
+            case GameSetting.RenderScale when slider is not null: GraphicsSettings.Current.RenderScale = Math.Clamp(slider.Value, .25f, 1); break;
+            case GameSetting.AdaptiveResolution when toggle is not null: GraphicsSettings.Current.AdaptiveResolution = toggle.IsOn; break;
+            case GameSetting.ShadowCascades when slider is not null: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(slider.Value), 1, 4); break;
+        }
+    }
 }
 
 /// <summary>What the engine draws UI with (the editor draws it over the Game view). Positions are screen pixels.</summary>
@@ -344,7 +415,7 @@ public static class UISystem
         if (_pressed is UISlider { Interactable: true } slider && down && pointer is { } at && slider.ScreenSize.X > 0)
         {
             var value = slider.Min + (slider.Max - slider.Min) * Math.Clamp((at.X - slider.ScreenPosition.X) / slider.ScreenSize.X, 0, 1);
-            if (value != slider.Value) (slider.Value, slider.Changed) = (value, true);
+            if (value != slider.Value) { (slider.Value, slider.Changed) = (value, true); slider.Entity?.Get<UISettingBinding>()?.Apply(); }
         }
         foreach (var button in elements.OfType<UIButton>()) button.Pressed = button == _pressed && button.Hovered && down;
 
@@ -357,11 +428,15 @@ public static class UISystem
                 {
                     case UIButton button:
                         button.Clicked = true;
+                        if (!string.IsNullOrWhiteSpace(button.MenuTarget)) UIMenu.Show(scene, button.MenuTarget);
+                        else if (!string.IsNullOrWhiteSpace(button.TransitionId) && !string.IsNullOrWhiteSpace(button.LoadingScene))
+                            Game.LoadRoute(button.TransitionId, button.LoadingScene);
                         Call(button);
                         break;
                     case UIToggle toggle:
                         toggle.IsOn = !toggle.IsOn;
                         toggle.Changed = true;
+                        toggle.Entity?.Get<UISettingBinding>()?.Apply();
                         break;
                 }
             }

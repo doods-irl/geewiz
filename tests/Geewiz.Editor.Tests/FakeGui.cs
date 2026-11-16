@@ -228,6 +228,8 @@ public sealed class FakeGui : Gui
     /// <summary>Where the "mouse" is inside the last canvas.</summary>
     public Vector2? Pointer { get; set; }
     public override Vector2? CanvasPointer => Pointer;
+    public CanvasInput Interaction { get; set; }
+    public override CanvasInput CanvasInteraction => Interaction with { Hovered = Interaction.Hovered || Pointer is not null, MousePosition = Pointer ?? Interaction.MousePosition };
     public override bool CanvasButton(string id, float height, bool selected)
     {
         CanvasButtons.Add((id, selected));
