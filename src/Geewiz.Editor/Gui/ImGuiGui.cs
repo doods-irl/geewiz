@@ -1029,13 +1029,25 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         var width = MathF.Max(40, ImGui.GetContentRegionAvail().X);
         var origin = ImGui.GetCursorScreenPos();
         ImGui.PushID(id);
-        ImGui.Dummy(new Vector2(width, height));
+        ImGui.InvisibleButton("##canvas", new Vector2(width, height), ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         ImGui.PopID();
+        _canvasHovered = ImGui.IsItemHovered();
+        _canvasActive = ImGui.IsItemActive();
+        // Dear ImGui scrolls the containing window before widgets run. Give that wheel movement back when
+        // this canvas owns the pointer; CanvasInteraction consumes it as zoom instead.
+        var io = ImGui.GetIO();
+        if (_canvasHovered && io.MouseWheel != 0)
+        {
+            var step = MathF.Min(5 * ImGui.GetFontSize(), .67f * ImGui.GetWindowHeight());
+            ImGui.SetScrollY(ImGui.GetScrollY() + io.MouseWheel * step);
+        }
         ImGui.GetWindowDrawList().AddRectFilled(origin, origin + new Vector2(width, height), ImGui.GetColorU32(new Vector4(0.07f, 0.075f, 0.085f, 1f)), 4f);
         _overlayOrigin = origin;
         _overlayMax = origin + new Vector2(width, height);
         return new Vector2(width, height);
     }
+
+    bool _canvasHovered, _canvasActive;
 
     public override Vector2? CanvasPointer
     {
@@ -1052,11 +1064,11 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         get
         {
             var io = ImGui.GetIO();
-            var pointer = CanvasPointer;
-            var hovered = pointer is not null;
-            return new CanvasInput(hovered, pointer ?? Vector2.Zero, hovered ? io.MouseDelta : Vector2.Zero,
-                hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left), hovered && ImGui.IsMouseDown(ImGuiMouseButton.Right),
-                hovered && ImGui.IsMouseDown(ImGuiMouseButton.Middle), hovered ? io.MouseWheel : 0, Modifiers);
+            var ownsPointer = _canvasHovered || _canvasActive;
+            var pointer = io.MousePos - _overlayOrigin;
+            return new CanvasInput(_canvasHovered, pointer, ownsPointer ? io.MouseDelta : Vector2.Zero,
+                _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Right),
+                _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle), _canvasHovered ? io.MouseWheel : 0, Modifiers);
         }
     }
 

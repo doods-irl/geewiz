@@ -90,6 +90,17 @@ public class SceneFlowTests : IDisposable
     }
 
     [Fact]
+    public void InfiniteNodeCanvas_LeftDragOnEmptySpacePansTheView()
+    {
+        var state = new NodeCanvasState();
+        var gui = new FakeGui { Interaction = new CanvasInput(true, new System.Numerics.Vector2(180), new System.Numerics.Vector2(14, -11), true, false, false, 0, KeyModifiers.None) };
+
+        NodeCanvas.Draw(gui, "nodes", 200, state, [new NodeCanvasNode("a", "A", System.Numerics.Vector2.Zero)], []);
+
+        Assert.Equal(new System.Numerics.Vector2(38, 13), state.Pan);
+    }
+
+    [Fact]
     public void Panel_AddsARealSceneLinkThroughAChosenLoadingScene()
     {
         Save(new Scene { Name = "Title", Kind = SceneKind.Menu });

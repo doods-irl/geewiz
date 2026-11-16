@@ -8,6 +8,7 @@ public sealed class NodeCanvasState
     public Vector2 Pan { get; set; } = new(24, 24);
     public float Zoom { get; set; } = 1;
     internal string? Dragging;
+    internal bool Panning;
     internal bool PreviousLeft;
 
     public Vector2 WorldToScreen(Vector2 world) => world * Zoom + Pan;
@@ -36,8 +37,8 @@ public sealed class NodeCanvasNode(string id, string title, Vector2 position)
 public sealed record NodeCanvasEdge(string From, string To, string? Label = null, Vector4? Color = null);
 
 /// <summary>
-/// Reusable infinite node surface: pan in any direction with middle/right drag, zoom around the pointer with the wheel,
-/// drag nodes with the left button, and render a world-space grid, ports, arrows and labelled edges.
+/// Reusable infinite node surface: drag empty space (or middle/right drag) to pan in any direction, zoom around the
+/// pointer with the wheel, drag nodes with the left button, and render a world-space grid, ports, arrows and labelled edges.
 /// </summary>
 public static class NodeCanvas
 {
@@ -55,10 +56,14 @@ public static class NodeCanvas
         DrawGrid(gui, state, size);
 
         if (input.Hovered && input.LeftDown && !state.PreviousLeft)
+        {
             state.Dragging = nodes.LastOrDefault(n => Contains(input.MousePosition, state.WorldToScreen(n.Position), n.Size * state.Zoom))?.Id;
+            state.Panning = state.Dragging is null;
+        }
+        if (input.LeftDown && state.Panning) state.Pan += input.MouseDelta;
         if (input.LeftDown && state.Dragging is { } dragging && nodes.FirstOrDefault(n => n.Id == dragging) is { } moving)
             moving.Position += input.MouseDelta / state.Zoom;
-        if (!input.LeftDown) state.Dragging = null;
+        if (!input.LeftDown) { state.Dragging = null; state.Panning = false; }
         state.PreviousLeft = input.LeftDown;
 
         foreach (var edge in edges)
