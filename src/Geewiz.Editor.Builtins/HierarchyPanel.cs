@@ -301,8 +301,8 @@ public sealed class HierarchyPanel : EditorPanel
         gui.NextItemWidth(120);
         if (gui.FlyoutDropdown("##create", "Create…", ref choice, CreateItems) && choice >= 0) SceneCommands.Creators[choice].Create(Editor);
         gui.SameLine();
-        var kind = scene.Kind == SceneKind.World ? "" : scene.Kind == SceneKind.Menu ? "  · menu" : "  · loading";
-        gui.Text($"{scene.Name}{kind}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : TextTone.Muted);
+        var role = $"{ScenePresentation.Symbol(scene.Kind)} {ScenePresentation.Label(scene.Kind)}";
+        gui.Text($"{role}  ·  {scene.Name}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : ScenePresentation.Tone(scene.Kind));
         gui.Tooltip("Window > Scene Settings: the scene's kind, and loading screen options");
         gui.Tooltip(scenes.Path is { } path ? $"{path}{(scenes.HasUnsavedChanges ? " (not saved: Cmd+S)" : "")}" : "Not saved yet (Cmd+S saves it in Assets/Scenes)");
 

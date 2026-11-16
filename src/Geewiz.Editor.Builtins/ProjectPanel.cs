@@ -449,7 +449,10 @@ public sealed class ProjectPanel : EditorPanel
     {
         var relative = Relative(root, file);
         NextTile(gui);
-        gui.Tile($"{Path.GetFileName(file)}##file:{file}", Icons.For(relative), _selectedPath == file, TileSize);
+        var icon = relative.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase)
+            ? Icons.ForScene(ProjectScenes.List(Editor).FirstOrDefault(scene => scene.Path == relative)?.Kind ?? SceneKind.World)
+            : Icons.For(relative);
+        gui.Tile($"{Path.GetFileName(file)}##file:{file}", icon, _selectedPath == file, TileSize);
         gui.DragSource(FileDragKind, relative, Path.GetFileName(file));
         if (gui.ContextMenu($"##menu:{file}"))
         {

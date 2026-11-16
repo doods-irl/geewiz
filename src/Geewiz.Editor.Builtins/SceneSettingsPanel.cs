@@ -65,7 +65,8 @@ public sealed class SceneSettingsPanel : EditorPanel
     protected override void OnGui(Gui gui)
     {
         var scene = Editor.Scenes.Active;
-        gui.Text($"For the scene {scene.Name}. Saved with it.", TextTone.Muted);
+        gui.Callout($"{ScenePresentation.Symbol(scene.Kind)}  {ScenePresentation.Label(scene.Kind)} SCENE  ·  {scene.Name}", ScenePresentation.Tone(scene.Kind));
+        gui.Text("Saved with the scene file.", TextTone.Muted);
         using var labels = gui.LabelsOnLeft(0.42f);
 
         var kind = (int)scene.Kind;

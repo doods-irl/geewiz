@@ -36,6 +36,8 @@ public static class Icons
         };
     }
 
+    public static Icon ForScene(SceneKind kind) => new(IconShape.Cube, ScenePresentation.Color(kind), ScenePresentation.Label(kind));
+
     public static Icon For(BuiltInItem item) => item.Kind switch
     {
         BuiltInKind.Component => new Icon(IconShape.Cube, BuiltInColor),
