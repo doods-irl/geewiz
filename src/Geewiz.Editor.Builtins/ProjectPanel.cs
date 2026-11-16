@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Geewiz.Core;
 namespace Geewiz.Editor.Builtins;
 
@@ -54,6 +55,10 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
     public bool IsText => TextExtensions.Contains(System.IO.Path.GetExtension(Path));
     public bool IsScene => Path.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase);
 
+    AssetDatabase? _assets;
+    AssetRecord? _asset;
+    long _assetReadAt;
+
     /// <summary>A model file: what's in it, and how to use it.</summary>
     void DrawModel(Gui gui, IEditorContext editor)
     {
@@ -95,6 +100,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
             var info = new FileInfo(Path);
             gui.LabeledValue("Size", FormatSize(info.Length));
             gui.LabeledValue("Modified", info.LastWriteTime.ToString("yyyy-MM-dd HH:mm"));
+            DrawAssetInfo(gui, editor);
             if (Models.IsModel(Path)) DrawModel(gui, editor);
             if (AudioClips.IsAudio(Path) && editor.Project.Root is { } audioRoot)
             {
@@ -138,6 +144,36 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
 
         if (!IsFolder && File.Exists(Path) && editor.Project.Root is { } usedRoot && IsInAssets(usedRoot)) DrawUsedBy(gui, editor, usedRoot);
         if (!IsFolder && IsText) DrawEditor(gui, editor);
+    }
+
+    void DrawAssetInfo(Gui gui, IEditorContext editor)
+    {
+        if (editor.Project.Root is not { } root || !IsInAssets(root)) return;
+        if (_assets is null || Stopwatch.GetElapsedTime(_assetReadAt).TotalSeconds >= 2)
+        {
+            _assets = new AssetDatabase(root);
+            _assets.Refresh();
+            _asset = _assets.Find(System.IO.Path.GetRelativePath(root, Path).Replace('\\', '/'));
+            _assetReadAt = Stopwatch.GetTimestamp();
+        }
+        if (_asset is not { } asset) return;
+
+        gui.LabeledValue("Asset ID", asset.Id.ToString("N"));
+        gui.LabeledValue("Importer", asset.Importer);
+        if (new AssetPipeline(_assets!).ArtifactOf(asset.Id) is { } artifact) gui.LabeledValue("Artifact", artifact);
+        if (gui.Button("Copy Asset ID")) gui.SetClipboard(asset.Id.ToString("N"));
+        gui.SameLine();
+        if (gui.Button("Reimport"))
+        {
+            var result = new AssetPipeline(_assets!).Import(asset.Id, force: true);
+            if (result.Status == AssetImportStatus.Failed) Log.Error($"Couldn't reimport {asset.Path}: {result.Error}");
+            else Log.Info($"Reimported {asset.Path}.");
+        }
+
+        if (asset.Dependencies.Count > 0 && gui.Section("Dependencies##assetDependencies", defaultOpen: false))
+            foreach (var dependency in _assets!.DependenciesOf(asset.Id))
+                if (gui.Button($"{dependency.Path}##dependency:{dependency.Id}"))
+                    editor.Selection.Select(new ProjectItem(System.IO.Path.Combine(root, dependency.Path)));
     }
 
     bool IsInAssets(string root) => System.IO.Path.GetRelativePath(root, Path).Replace('\\', '/').StartsWith("Assets/", StringComparison.Ordinal);

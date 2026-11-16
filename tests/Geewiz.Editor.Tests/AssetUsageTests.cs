@@ -121,6 +121,30 @@ public class AssetUsageTests : IDisposable
     }
 
     [Fact]
+    public void AssetInspector_ShowsStableIdentityImporterDependenciesAndReimport()
+    {
+        var item = new ProjectItem(Path.Combine(_root, "Assets/Scenes/Main.scene"));
+        var gui = new FakeGui { SectionsOpen = false };
+        gui.OpenSections.Add("Dependencies");
+        gui.Click.Add("Copy Asset ID");
+
+        item.OnInspectorGui(gui, _editor);
+
+        Assert.Contains(gui.Drawn, text => text.StartsWith("Asset ID: "));
+        Assert.Contains("Importer: scene", gui.Drawn);
+        Assert.Contains(gui.Drawn, text => text.Contains("Assets/Textures/Used.png"));
+        Assert.NotNull(gui.Clipboard);
+        Assert.Equal(32, gui.Clipboard!.Length);
+
+        var reimport = new FakeGui();
+        reimport.Click.Add("Reimport");
+        item.OnInspectorGui(reimport, _editor);
+        var after = new FakeGui();
+        item.OnInspectorGui(after, _editor);
+        Assert.Contains(after.Drawn, text => text.StartsWith("Artifact: Library/Artifacts/"));
+    }
+
+    [Fact]
     public void FindUnusedAssets_IsInTheAssetsMenu()
     {
         var command = _editor.Commands.All.Single(c => c.MenuPath == "Assets/Find Unused Assets");
