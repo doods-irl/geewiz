@@ -103,6 +103,27 @@ public static class AssetUsage
 /// <summary>Project-wide checks, in the Assets menu.</summary>
 public static class AssetCommands
 {
+    [MenuItem("Assets/Reimport Selected", Order = 80)]
+    static void ReimportSelected(IEditorContext editor)
+    {
+        if (editor.Project.Root is not { } root || editor.Selection.Active is not ProjectItem item || item.IsFolder)
+        {
+            Log.Warning("Select an asset to reimport.");
+            return;
+        }
+        var database = new AssetDatabase(root);
+        database.Refresh();
+        var relative = Path.GetRelativePath(root, item.Path).Replace('\\', '/');
+        if (database.IdOf(relative) is not { } id)
+        {
+            Log.Warning($"{relative} is not an asset.");
+            return;
+        }
+        var result = new AssetPipeline(database).Import(id, force: true);
+        if (result.Status == AssetImportStatus.Failed) Log.Error($"Couldn't reimport {relative}: {result.Error}");
+        else Log.Info($"Reimported {relative} to {string.Join(", ", result.Artifacts)}.");
+    }
+
     [MenuItem("Assets/Find Unused Assets", Order = 90)]
     static void FindUnused(IEditorContext editor)
     {

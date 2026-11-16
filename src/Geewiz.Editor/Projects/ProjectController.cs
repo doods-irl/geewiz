@@ -101,6 +101,7 @@ public sealed class ProjectController
         Input.Settings = InputSettings.Load(session.Root);
         var assets = new AssetDatabase(session.Root);
         assets.Refresh();
+        new AssetPipeline(assets).ImportAll();
         _scripts.OpenProject(session.Root);
         _editor.Preferences.Set(CurrentPreference, session.Location);
         _editor.Preferences.Remove(LegacyPreference);

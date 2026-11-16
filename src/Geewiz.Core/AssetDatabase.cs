@@ -4,7 +4,12 @@ using System.Text.RegularExpressions;
 namespace Geewiz.Core;
 
 /// <summary>A project asset's stable identity and the other assets its file refers to.</summary>
-public sealed record AssetRecord(Guid Id, string Path, string Importer, IReadOnlyList<Guid> Dependencies);
+public sealed record AssetRecord(
+    Guid Id,
+    string Path,
+    string Importer,
+    IReadOnlyDictionary<string, string> Settings,
+    IReadOnlyList<Guid> Dependencies);
 
 /// <summary>
 /// Stable identities for files under Assets/. Each asset has a small <c>.meta</c> sidecar; the database can
@@ -50,7 +55,7 @@ public sealed class AssetDatabase
             var path = Relative(file);
             var meta = ReadMeta(file);
             if (!Guid.TryParseExact(meta?.Guid, "N", out var id) || _byId.ContainsKey(id)) id = Guid.NewGuid();
-            var record = new AssetRecord(id, path, meta?.Importer ?? ImporterFor(file), []);
+            var record = new AssetRecord(id, path, meta?.Importer ?? ImporterFor(file), meta?.Settings ?? new Dictionary<string, string>(), []);
             _byId.Add(id, record);
             _byPath.Add(path, record);
         }
@@ -82,6 +87,17 @@ public sealed class AssetDatabase
     public AssetRecord? Find(string projectPath) => _byPath.GetValueOrDefault(Normalize(projectPath));
     public string? PathOf(Guid id) => Find(id)?.Path;
     public Guid? IdOf(string projectPath) => Find(projectPath)?.Id;
+
+    /// <summary>Updates importer settings in the sidecar. The next pipeline pass will reimport the asset.</summary>
+    public bool SetSettings(Guid id, IReadOnlyDictionary<string, string> settings)
+    {
+        if (Find(id) is not { } asset) return false;
+        var updated = asset with { Settings = new Dictionary<string, string>(settings, StringComparer.Ordinal) };
+        _byId[id] = updated;
+        _byPath[asset.Path] = updated;
+        WriteMeta(Full(asset.Path), updated);
+        return true;
+    }
 
     public IReadOnlyList<AssetRecord> DependenciesOf(Guid id) => Find(id) is { } asset
         ? [.. asset.Dependencies.Select(Find).OfType<AssetRecord>()]
@@ -138,7 +154,13 @@ public sealed class AssetDatabase
 
     static void WriteMeta(string asset, AssetRecord record)
     {
-        var meta = new MetaFile(record.Id.ToString("N"), record.Importer, [.. record.Dependencies.Select(id => id.ToString("N"))]);
+        var meta = new MetaFile
+        {
+            Guid = record.Id.ToString("N"),
+            Importer = record.Importer,
+            Settings = new SortedDictionary<string, string>(record.Settings.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal),
+            Dependencies = [.. record.Dependencies.Select(id => id.ToString("N"))],
+        };
         var path = MetaPath(asset);
         var contents = JsonSerializer.Serialize(meta, Json) + "\n";
         try
@@ -165,5 +187,11 @@ public sealed class AssetDatabase
     string Full(string relative) => System.IO.Path.Combine(Root, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
     static string Normalize(string path) => path.Replace('\\', '/').TrimStart('/');
 
-    sealed record MetaFile(string Guid, string Importer, List<string> Dependencies);
+    sealed class MetaFile
+    {
+        public string Guid { get; set; } = "";
+        public string Importer { get; set; } = "";
+        public IReadOnlyDictionary<string, string> Settings { get; set; } = new Dictionary<string, string>();
+        public List<string> Dependencies { get; set; } = [];
+    }
 }
