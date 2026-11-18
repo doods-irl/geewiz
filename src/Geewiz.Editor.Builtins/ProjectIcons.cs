@@ -26,6 +26,7 @@ public static class Icons
             ".png" or ".jpg" or ".jpeg" or ".tga" or ".bmp" or ".gif" or ".psd" => new Icon(IconShape.Page, Rgb(0.35f, 0.78f, 0.6f), "IMG"),
             ".wav" or ".ogg" or ".mp3" => new Icon(IconShape.Page, Rgb(0.86f, 0.42f, 0.62f), "SND"),
             ".animator" => new Icon(IconShape.Page, Rgb(0.95f, 0.55f, 0.4f), "ANI"),
+            ".asset" => new Icon(IconShape.Page, Rgb(0.92f, 0.78f, 0.35f), "DAT"),
             ".htn" => new Icon(IconShape.Page, Rgb(0.4f, 0.72f, 0.92f), "AI"),
             ".preset" => new Icon(IconShape.Page, Rgb(0.78f, 0.62f, 0.3f), "PRE"),
             ".layout" => new Icon(IconShape.Page, Rgb(0.25f, 0.65f, 0.6f), "UI"),
@@ -55,7 +56,7 @@ public static class ProjectMoves
 {
     /// <summary>
     /// After <paramref name="from"/> moved to <paramref name="to"/> (project-relative, with /): shader paths in
-    /// the open scene and in every .scene file under Assets/ follow, and so does the open scene's own path.
+    /// the open scene and in every scene, prefab and data asset file under Assets/ follow (and loaded data assets move with their files), and so does the open scene's own path.
     /// </summary>
     public static void UpdateReferences(IEditorContext editor, string root, string from, string to)
     {
@@ -69,10 +70,12 @@ public static class ProjectMoves
                 if (Moved(layer.Shader, from, to) is { } layerShader) layer.Shader = layerShader;
         }
         editor.Scenes.FileMoved(from, to);
+        DataAssets.Moved(from, to);
 
         var assets = Path.Combine(root, "Assets");
         if (!Directory.Exists(assets)) return;
-        foreach (var file in Directory.EnumerateFiles(assets, "*" + SceneFile.Extension, SearchOption.AllDirectories))
+        // Scenes, prefabs and data assets can all point at files by path.
+        foreach (var file in new[] { SceneFile.Extension, Prefabs.Extension, DataAssets.Extension }.SelectMany(e => Directory.EnumerateFiles(assets, "*" + e, SearchOption.AllDirectories)))
         {
             try
             {

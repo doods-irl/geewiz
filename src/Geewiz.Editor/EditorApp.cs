@@ -21,6 +21,7 @@ public sealed class EditorApp : IDisposable
     const int MaxSettlingFrames = 60 * 60; // don't wait on compiling scripts for more than ~a minute
 
     readonly EditorOptions _options;
+    readonly DevPointer _shellPointer = new();
     readonly IWindow _window;
     GL? _gl;
     IInputContext? _input;
@@ -57,14 +58,58 @@ public sealed class EditorApp : IDisposable
         _gl = _window.CreateOpenGL();
         _input = _window.CreateInput();
         StartAudio();
-        _shell = new EditorShell(_window, _input, _options, new Graphics.GlGraphics(_gl));
-        _imgui = new ImGuiController(_gl, _window, _input, ConfigureImGui);
+        _shell = new EditorShell(_window, _input, _options, new Graphics.GlGraphics(_gl)) { Pointer = _shellPointer };
+        // A scripted run (--exec) can take over the pointer; otherwise ImGui gets the real input as it is.
+        _imgui = new ImGuiController(_gl, _window, _options.ExecSteps.Count > 0 ? new DevInputContext(_input, _shellPointer) : _input, ConfigureImGui);
 
         Log.Info($"OpenGL {_gl.GetStringS(StringName.Version)} on {_gl.GetStringS(StringName.Renderer)}");
         _gl.GetInteger(GetPName.MaxTextureImageUnits, out var fragmentUnits);
         _gl.GetInteger(GetPName.MaxCombinedTextureImageUnits, out var combinedUnits);
                 if (combinedUnits < 20) Log.Warning("This GPU has fewer than 20 texture units: reflections and some shader textures may not draw.");
         Log.Info($"Settings directory: {_options.SettingsDirectory}");
+
+        // Scripts stopped at a breakpoint keep the editor alive through this loop.
+        ScriptDebugger.MainThreadId = Environment.CurrentManagedThreadId;
+        if (!_options.Player) ScriptDebugger.PauseLoop = RunWhilePaused;
+    }
+
+    bool _justResumed;
+
+    /// <summary>
+    /// The game stopped at a breakpoint, in the middle of a frame: draws the editor frame after frame (nothing in the game runs)
+    /// until the debugger is told to carry on, then opens a fresh frame for the rest of the one that was interrupted.
+    /// </summary>
+    void RunWhilePaused()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var last = clock.Elapsed;
+        while (ScriptDebugger.IsPaused && !_window.IsClosing)
+        {
+            _window.DoEvents();
+            var now = clock.Elapsed;
+            var delta = (float)Math.Clamp((now - last).TotalSeconds, 0.001, 0.1);
+            last = now;
+
+            _shellPointer.Tick();
+            _shell!.ApplyDevInput();
+            _imgui!.Update(delta); // starts the next frame (and finishes the empty one the game was running in)
+            _gl!.ClearColor(0.08f, 0.08f, 0.09f, 1f);
+            _gl.Clear(ClearBufferMask.ColorBufferBit);
+            _frame++; // the frame that was interrupted already ran its scripted step
+            RunScriptedSteps();
+            _shell.DrawPaused();
+            _imgui.Render();
+            CaptureIfDue();
+            _window.GLContext?.SwapBuffers();
+            Thread.Sleep(6);
+        }
+        if (_window.IsClosing)
+        {
+            ScriptDebugger.Continue(); // the window is going away: let the script finish
+            return;
+        }
+        _justResumed = true;
+        _imgui!.Update(1f / 60);
     }
 
     /// <summary>Opens the sound device for the games and previews of this thread (silent if there's none, or GEEWIZ_NO_AUDIO is set).</summary>
@@ -106,6 +151,7 @@ public sealed class EditorApp : IDisposable
 
     void OnRender(double deltaSeconds)
     {
+        if (_justResumed) { deltaSeconds = 1.0 / 60; _justResumed = false; } // the time spent stopped isn't game time
         var cpuStart = System.Diagnostics.Stopwatch.GetTimestamp();
         Profiler.BeginFrame(deltaSeconds);
         try { OnRenderFrame(deltaSeconds); }
@@ -123,6 +169,8 @@ public sealed class EditorApp : IDisposable
 
     void OnRenderFrame(double deltaSeconds)
     {
+        _shellPointer.Tick();
+        _shell!.ApplyDevInput();
         using (Profiler.Scope("ImGui: Update")) _imgui!.Update((float)deltaSeconds);
 
         _gl!.ClearColor(0.08f, 0.08f, 0.09f, 1f);

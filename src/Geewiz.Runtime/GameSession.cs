@@ -175,6 +175,7 @@ public sealed class GameSession : IDisposable
     public void Tick(float seconds)
     {
         Current = this;
+        UISettingBinding.SyncAll(Scene);
         Runner.Tick(seconds);
         CheckLinks();
         Advance(seconds);
@@ -332,6 +333,11 @@ public sealed class GameSession : IDisposable
         {
             if (!string.IsNullOrWhiteSpace(link.Target)) yield return link.Target;
             if (!string.IsNullOrWhiteSpace(link.Via)) yield return link.Via!;
+        }
+        foreach (var button in scene.All().SelectMany(e => e.Components.OfType<UIButton>()))
+        {
+            if (!string.IsNullOrWhiteSpace(button.SceneTarget)) yield return button.SceneTarget;
+            if (!string.IsNullOrWhiteSpace(button.LoadingScene)) yield return button.LoadingScene;
         }
         if (scene.Kind == SceneKind.Loading && !string.IsNullOrWhiteSpace(scene.Loading.Target)) yield return scene.Loading.Target!;
         if (scene.Kind == SceneKind.Loading)

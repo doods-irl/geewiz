@@ -28,6 +28,11 @@ public sealed class EditorShell
     readonly EditorContext _editor;
     readonly ExtensionHost _extensions;
     readonly ScriptHost _scripts;
+    bool _devKeyUp; // for the --exec key command
+    ImGuiKey? _devKey;
+
+    /// <summary>The pointer scripted runs (--exec mouse:x:y, down, up, wheel:n) steer.</summary>
+    internal DevPointer Pointer { get; init; } = new();
     readonly Game.GameRuntime _game;
     readonly Game.PrefabSync _prefabs;
     readonly ProjectController _projects;
@@ -74,7 +79,7 @@ public sealed class EditorShell
         // Game scripts (everything under Assets/ outside Editor folders) see only the runtime, never the editor.
         _scripts = new ScriptHost(_extensions,
             new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location, typeof(EditorPanel).Assembly.Location, typeof(Builtins.MemberEditor).Assembly.Location]),
-            new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location], ScriptKind.Game));
+            new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location], ScriptKind.Game) { Debuggable = !options.Player });
         Text.CodeIntelligence.Provider = _scripts.CodeIntelligence;
         _game = new Game.GameRuntime(_editor, _scripts, keyboard, input);
         _prefabs = new Game.PrefabSync(_editor);
@@ -87,8 +92,15 @@ public sealed class EditorShell
         _ = new ShortcutRouter(_editor.Commands, input, Enqueue)
         {
             // Keys belong to the game while playing, and to "press a key to bind" while it's listening.
-            LeavePlainKeysToGame = () => _editor.PlayMode.State == PlayState.Playing || InputDevices.Listening,
+            LeavePlainKeysToGame = () => (_editor.PlayMode.State == PlayState.Playing && !ScriptDebugger.IsPaused) || InputDevices.Listening,
         };
+
+        // Stopped at a breakpoint: show the line in the code editor.
+        if (!options.Player)
+            ScriptDebugger.Stopped += () =>
+            {
+                if (ScriptDebugger.Stop is { } stop) _editor.Project.OpenInCodeEditor(stop.Point.File, stop.Point.Line);
+            };
 
         RegisterBuiltinCommands();
         // The standard panels are an extension assembly built only against the public API.
@@ -142,6 +154,15 @@ public sealed class EditorShell
     public IEditorContext Editor => _editor;
 
     /// <summary>Queues a command to run at the start of the next frame.</summary>
+    /// <summary>Taps the key an --exec key command asked for (down this frame, up the next); called just before ImGui starts a frame.</summary>
+    public void ApplyDevInput()
+    {
+        var io = ImGui.GetIO();
+        if (_devKeyUp && _devKey is { } release) { io.AddKeyEvent(release, false); _devKey = null; _devKeyUp = false; }
+        else if (_devKey is { } tap) { io.AddKeyEvent(tap, true); _devKeyUp = true; }
+        CodeEditorWidget.DevPointer = Pointer.Position; // hovering in the code editor follows the same pointer
+    }
+
     public void Enqueue(string commandId) => _pendingCommands.Enqueue(commandId);
 
     void OpenAssetFromPalette(string relative)
@@ -185,6 +206,34 @@ public sealed class EditorShell
             else Log.Warning($"--exec {commandId}: there's no component called \"{typeName}\".");
             return;
         }
+        // Dev hooks for captures: "breakpoint:Assets/Scripts/A.cs:8" toggles a breakpoint, "open-panel:geewiz.debugger" opens a panel, "select-file:Assets/Items/Sword.asset" selects a project file as the Project panel would, "open-scene:Assets/Scenes/X.scene" opens a scene.
+        if (commandId.StartsWith("select-file:", StringComparison.Ordinal) && _editor.Project.Root is { } fileRoot)
+        {
+            _editor.Selection.Select(new Builtins.ProjectItem(Path.Combine(fileRoot, commandId["select-file:".Length..])));
+            return;
+        }
+        if (commandId.StartsWith("breakpoint:", StringComparison.Ordinal) && _editor.Project.Root is { } breakRoot)
+        {
+            var parts = commandId["breakpoint:".Length..].Split(':'); // "breakpoint:Assets/Scripts/A.cs:8" sets or removes one
+            Breakpoints.Toggle(Path.Combine(breakRoot, parts[0]), int.Parse(parts[1]));
+            return;
+        }
+        if (commandId.StartsWith("open-panel:", StringComparison.Ordinal))
+        {
+            _editor.Panels.Open(commandId["open-panel:".Length..]);
+            return;
+        }
+        if (commandId.StartsWith("close-panel:", StringComparison.Ordinal))
+        {
+            var panelId = commandId["close-panel:".Length..];
+            if (_editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == panelId) is { } open) _editor.Panels.Close(open);
+            return;
+        }
+        if (commandId.StartsWith("open-scene:", StringComparison.Ordinal))
+        {
+            _editor.Scenes.Open(commandId["open-scene:".Length..]);
+            return;
+        }
         // Dev hooks for captures of the code editor: "open-code:Assets/Scripts/A.cs:7:5" opens a file with the caret there (1-based),
         // "type:Maths." types into the focused editor like a keyboard would (~ stands for a comma, which --exec can't carry), "mouse:600:400" moves the pointer there.
         if (commandId.StartsWith("open-code:", StringComparison.Ordinal) && _editor.Project.Root is { } projectRoot)
@@ -198,12 +247,23 @@ public sealed class EditorShell
             foreach (var c in commandId["type:".Length..]) ImGui.GetIO().AddInputCharacter(c == '~' ? ',' : c);
             return;
         }
+        // Pointer and keys for captures: "mouse:x:y" moves the pointer there and keeps it there, "down" and "up" press and let go of the left button
+        // ("rdown"/"rup": the right), "wheel:-1" scrolls, "key:Delete" taps a key (Delete, F, Escape, A).
         if (commandId.StartsWith("mouse:", StringComparison.Ordinal))
         {
             var xy = commandId["mouse:".Length..].Split(':');
-            CodeEditorWidget.DevPointer = new Vector2(float.Parse(xy[0]), float.Parse(xy[1]));
+            Pointer.Position = new Vector2(float.Parse(xy[0]), float.Parse(xy[1]));
             return;
         }
+        switch (commandId)
+        {
+            case "down": Pointer.Left = true; return;
+            case "up": Pointer.Left = false; return;
+            case "rdown": Pointer.Right = true; return;
+            case "rup": Pointer.Right = false; return;
+        }
+        if (commandId.StartsWith("wheel:", StringComparison.Ordinal)) { (Pointer.Wheel, Pointer.WheelFrames) = (float.Parse(commandId["wheel:".Length..]), 1); return; }
+        if (commandId.StartsWith("key:", StringComparison.Ordinal) && Enum.TryParse<ImGuiKey>(commandId["key:".Length..], out var tapped)) { _devKey = tapped; return; }
         // Dev hook: "bake-nav" does what Bake does on every NavMeshSurface in the open scene (for captures).
         if (commandId == "bake-nav")
         {
@@ -308,6 +368,34 @@ public sealed class EditorShell
         _editor.Events.RaiseUpdate();
         _editor.PlayMode.Update(ImGui.GetIO().DeltaTime);
 
+        DrawInterface();
+    }
+
+    /// <summary>
+    /// A frame drawn while the game is stopped at a breakpoint (see <see cref="ScriptDebugger"/>): the editor works as usual, but nothing in the
+    /// game runs, and commands that would change what's playing wait until it carries on.
+    /// </summary>
+    public void DrawPaused()
+    {
+        _gui.EndFrame();
+        var waiting = new List<string>();
+        while (_pendingCommands.TryDequeue(out var id))
+        {
+            // The debugger's own commands run; so do the dev hooks (they all contain a colon). Anything else waits.
+            if (id.StartsWith("debug.", StringComparison.Ordinal) || id.Contains(':')) Execute(id);
+            else
+            {
+                waiting.Add(id);
+                // Stop or Play while stopped means "stop the game": let the stopped script end first.
+                if (id == "play.toggle") ScriptDebugger.Abort();
+            }
+        }
+        foreach (var id in waiting) _pendingCommands.Enqueue(id);
+        DrawInterface();
+    }
+
+    void DrawInterface()
+    {
         if (_options.Player) PlayerTick();
         else
         {
@@ -510,6 +598,16 @@ public sealed class EditorShell
             DynamicMenuLabel = () => play.State == PlayState.Editing ? "Play" : "Stop",
             Execute = () => { if (play.State == PlayState.Editing) play.Play(); else play.Stop(); },
         });
+        // The debugger's keys work while a script is stopped at a breakpoint.
+        void DebugCommand(string id, string label, string shortcut, int order, Action run) => commands.Register(new EditorCommand
+        {
+            Id = id, Label = label, MenuPath = "Edit/Debug/" + label.Replace("Debug: ", ""), MenuOrder = order,
+            Shortcut = Shortcut.Parse(shortcut), CanExecute = () => ScriptDebugger.IsPaused, Execute = run,
+        });
+        DebugCommand("debug.continue", "Debug: Continue", "F5", 110, ScriptDebugger.Continue);
+        DebugCommand("debug.stepOver", "Debug: Step Over", "F10", 111, ScriptDebugger.StepOver);
+        DebugCommand("debug.stepInto", "Debug: Step Into", "F11", 112, ScriptDebugger.StepInto);
+        DebugCommand("debug.stepOut", "Debug: Step Out", "Shift+F11", 113, ScriptDebugger.StepOut);
         commands.Register(new EditorCommand
         {
             Id = "play.pause", Label = "Play: Pause / Resume", MenuPath = "Edit/Pause", MenuOrder = 101,

@@ -30,10 +30,10 @@ public enum ScriptKind
     Game,
 }
 
-/// <summary>Image and Pdb are set only when Success is true. Layouts are game scripts' Inspector designs.</summary>
+/// <summary>Image and Pdb are set only when Success is true. Layouts are game scripts' Inspector designs; DebugPoints are the statements the debugger can stop at (a debug build).</summary>
 public sealed record CompileResult(
     bool Success, byte[]? Image, byte[]? Pdb, IReadOnlyList<ScriptDiagnostic> Diagnostics, TimeSpan Duration,
-    IReadOnlyList<LayoutSource>? Layouts = null)
+    IReadOnlyList<LayoutSource>? Layouts = null, IReadOnlyList<DebugPoint>? DebugPoints = null)
 {
     public int ErrorCount => Diagnostics.Count(d => d.Severity == ScriptSeverity.Error);
 }
@@ -60,6 +60,12 @@ public sealed class ScriptCompiler
     ];
 
     readonly ScriptKind _kind;
+
+    /// <summary>
+    /// Game scripts only: a call is added before each statement so the editor's debugger can stop there (see <see cref="ScriptInstrumenter"/>).
+    /// Off for built games and for anything else that compiles scripts.
+    /// </summary>
+    public bool Debuggable { get; init; }
 
     /// <summary>Names of the assemblies handed in, so a using for a namespace is only added when its assembly is there.</summary>
     readonly HashSet<string?> _sees;
@@ -181,6 +187,32 @@ public sealed class ScriptCompiler
         }
 
         var compilation = CSharpCompilation.Create(assemblyName, trees, _references.Value, _kind == ScriptKind.Game ? GameCompilationOptions : CompilationOptions);
+
+        var debugPoints = new List<DebugPoint>();
+        if (Debuggable && _kind == ScriptKind.Game && diagnostics.All(d => d.Severity != ScriptSeverity.Error))
+        {
+            // The debug build is tried first; if the compiler finds something wrong with it (its call placed badly) or the scripts have
+            // real errors, the plain build is compiled instead, which reports the errors as they are.
+            try
+            {
+                var debug = ScriptInstrumenter.Apply(compilation, ["<global usings>"], debugPoints);
+                using var debugImage = new MemoryStream();
+                using var debugPdb = new MemoryStream();
+                var debugEmit = debug.Emit(debugImage, debugPdb, options: EmitOptions, cancellationToken: cancellation);
+                if (debugEmit.Success)
+                {
+                    diagnostics.AddRange(debugEmit.Diagnostics
+                        .Where(d => d.Severity == DiagnosticSeverity.Warning && d.Id != "CS0162") // the calls make code after a return "unreachable"
+                        .Select(Convert).OrderBy(d => d.File, StringComparer.Ordinal).ThenBy(d => d.Line));
+                    return new CompileResult(true, debugImage.ToArray(), debugPdb.ToArray(), diagnostics, stopwatch.Elapsed, layouts, debugPoints);
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NullReferenceException)
+            {
+                Core.Log.Warning($"Script debugging is unavailable: couldn't prepare the scripts ({e.Message}).");
+            }
+            debugPoints.Clear();
+        }
 
         using var image = new MemoryStream();
         using var pdb = new MemoryStream();

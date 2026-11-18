@@ -1,0 +1,9 @@
+{
+  "type": "Weapon",
+  "fields": {
+    "title": "Hammer",
+    "damage": 30,
+    "cooldown": 1.5,
+    "description": "Slow, heavy, and sure."
+  }
+}

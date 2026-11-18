@@ -414,6 +414,15 @@ public abstract class Gui
     /// </summary>
     public abstract bool ContextMenu(string id, bool background = false);
 
+    /// <summary>Opens the popup menu called <paramref name="id"/> at the pointer, for code that decides when (a right-click that wasn't a drag, a link dropped on empty space).</summary>
+    public abstract void OpenPopup(string id);
+
+    /// <summary>
+    /// The popup menu <paramref name="id"/>, after <see cref="OpenPopup"/>. Returns true while it's open: draw
+    /// <see cref="MenuItem"/>s, then call <see cref="EndContextMenu"/>. It closes by itself when something is chosen or the user clicks away.
+    /// </summary>
+    public abstract bool Popup(string id);
+
     /// <summary>An entry in a context menu; returns true when chosen.</summary>
     public abstract bool MenuItem(string label, bool enabled = true, string? shortcut = null);
 

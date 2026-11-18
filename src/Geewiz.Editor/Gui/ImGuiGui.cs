@@ -1027,25 +1027,46 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     public override Vector2 Canvas(string id, float height)
     {
         var width = MathF.Max(40, ImGui.GetContentRegionAvail().X);
+        if (height <= 0) height = MathF.Max(80, ImGui.GetContentRegionAvail().Y); // 0: all the room that's left
         var origin = ImGui.GetCursorScreenPos();
         ImGui.PushID(id);
         ImGui.InvisibleButton("##canvas", new Vector2(width, height), ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         ImGui.PopID();
         _canvasHovered = ImGui.IsItemHovered();
         _canvasActive = ImGui.IsItemActive();
-        // Dear ImGui scrolls the containing window before widgets run. Restore the exact offset from the
-        // preceding hovered frame; CanvasInteraction still consumes the captured wheel as zoom.
+        // The wheel belongs to the canvas while the pointer is over it: without this the window under it scrolls as well.
+        Interop.ImGuiInternal.SetItemKeyOwner(ImGuiKey.MouseWheelY, 0);
+        Interop.ImGuiInternal.SetItemKeyOwner(ImGuiKey.MouseWheelX, 0);
+
         var io = ImGui.GetIO();
-        if (_canvasHovered && io.MouseWheel != 0 && _canvasScroll.TryGetValue(id, out var beforeWheel)) ImGui.SetScrollY(beforeWheel);
-        else if (io.MouseWheel == 0) _canvasScroll[id] = ImGui.GetScrollY();
+        _canvasLeftPressed = _canvasHovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+        _canvasRightPressed = _canvasHovered && ImGui.IsMouseClicked(ImGuiMouseButton.Right);
+        _canvasDoubleClicked = _canvasHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+        _canvasLeftReleased = ImGui.IsMouseReleased(ImGuiMouseButton.Left) && (_canvasWasActive || _canvasHovered);
+        _canvasRightReleased = ImGui.IsMouseReleased(ImGuiMouseButton.Right) && (_canvasWasActive || _canvasHovered);
+        _canvasWasActive = _canvasActive;
+
+        // Keys only while the pointer is over the canvas, and then they are the canvas's, not the editor's shortcuts.
+        _canvasKeys = CanvasKeys.None;
+        if (_canvasHovered || _canvasActive)
+        {
+            var primary = OperatingSystem.IsMacOS() ? io.KeySuper : io.KeyCtrl;
+            if (ImGui.IsKeyPressed(ImGuiKey.Delete, false) || ImGui.IsKeyPressed(ImGuiKey.Backspace, false)) _canvasKeys |= CanvasKeys.Delete;
+            if (primary && ImGui.IsKeyPressed(ImGuiKey.A, false)) _canvasKeys |= CanvasKeys.SelectAll;
+            if (!primary && !io.KeyShift && !io.KeyAlt && ImGui.IsKeyPressed(ImGuiKey.F, false)) _canvasKeys |= CanvasKeys.Frame;
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false)) _canvasKeys |= CanvasKeys.Cancel;
+            if (_canvasKeys != CanvasKeys.None) io.WantCaptureKeyboard = true;
+        }
+
         ImGui.GetWindowDrawList().AddRectFilled(origin, origin + new Vector2(width, height), ImGui.GetColorU32(new Vector4(0.07f, 0.075f, 0.085f, 1f)), 4f);
         _overlayOrigin = origin;
         _overlayMax = origin + new Vector2(width, height);
         return new Vector2(width, height);
     }
 
-    bool _canvasHovered, _canvasActive;
-    readonly Dictionary<string, float> _canvasScroll = [];
+    bool _canvasHovered, _canvasActive, _canvasWasActive;
+    bool _canvasLeftPressed, _canvasRightPressed, _canvasLeftReleased, _canvasRightReleased, _canvasDoubleClicked;
+    CanvasKeys _canvasKeys;
 
     public override Vector2? CanvasPointer
     {
@@ -1066,7 +1087,17 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
             var pointer = io.MousePos - _overlayOrigin;
             return new CanvasInput(_canvasHovered, pointer, ownsPointer ? io.MouseDelta : Vector2.Zero,
                 _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Right),
-                _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle), _canvasHovered ? io.MouseWheel : 0, Modifiers);
+                _canvasActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle), _canvasHovered ? io.MouseWheel : 0, Modifiers)
+            {
+                ScrollH = _canvasHovered ? io.MouseWheelH : 0,
+                LeftPressed = _canvasLeftPressed,
+                LeftReleased = _canvasLeftReleased,
+                RightPressed = _canvasRightPressed,
+                RightReleased = _canvasRightReleased,
+                LeftDoubleClicked = _canvasDoubleClicked,
+                SpaceHeld = (_canvasHovered || _canvasActive) && ImGui.IsKeyDown(ImGuiKey.Space),
+                Keys = _canvasKeys,
+            };
         }
     }
 
@@ -1383,6 +1414,10 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         ImGui.MenuItem(label, shortcut ?? "", false, enabled);
 
     public override void EndContextMenu() => ImGui.EndPopup();
+
+    public override void OpenPopup(string id) => ImGui.OpenPopup(id);
+
+    public override bool Popup(string id) => ImGui.BeginPopup(id);
 
     public override bool Menu(string label, bool enabled = true) => ImGui.BeginMenu(label, enabled);
 

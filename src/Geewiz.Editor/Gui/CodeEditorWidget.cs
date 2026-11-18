@@ -71,6 +71,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             _assist.Reset();
         }
         if (_highlightedVersion != document.Version) Rehighlight(document);
+        ReadDebugState(document);
 
         var available = ImGui.GetContentRegionAvail();
         if (size.X <= 0) size.X = available.X;
@@ -177,6 +178,9 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             var y = origin.Y + line * lineHeight - scroll.Y;
             var text = lines[line];
 
+            if (line + 1 == _stopLine)
+                draw.AddRectFilled(new Vector2(origin.X + gutterWidth, y), new Vector2(origin.X + viewSize.X, y + lineHeight), ImGui.GetColorU32(StoppedLine));
+
             if (line == document.Cursor.Line && !hasSelection)
                 draw.AddRect(new Vector2(origin.X + gutterWidth, y), new Vector2(origin.X + viewSize.X, y + lineHeight), ImGui.GetColorU32(CurrentLineBorder), 0, ImDrawFlags.None, 2f);
 
@@ -224,8 +228,49 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             var y = origin.Y + line * lineHeight - scroll.Y + textTop;
             var x = origin.X + gutterWidth - GutterPadding - label.Length * charWidth;
             draw.AddText(new Vector2(x, y), ImGui.GetColorU32(line == document.Cursor.Line ? ActiveLineNumber : LineNumber), label);
+            DrawBreakpointMark(draw, line + 1, new Vector2(origin.X + GutterPadding / 2f + 1f, origin.Y + line * lineHeight - scroll.Y + lineHeight / 2f));
         }
         draw.PopClipRect();
+    }
+
+    // ---------------------------------------------------------------- breakpoints
+
+    static readonly Vector4 BreakpointColor = Rgb(0xE51400);
+    static readonly Vector4 StoppedLine = new(1f, 0.85f, 0.2f, 0.16f);
+
+    /// <summary>Line numbers (1-based) with a breakpoint in the document being drawn, and the line the game is stopped on (0: none).</summary>
+    Dictionary<int, Breakpoint> _breakpoints = [];
+    int _stopLine;
+    int _hoverLine; // the line whose breakpoint area the mouse is over (1-based), for the faint preview dot
+
+    /// <summary>Whether this document can have breakpoints: a C# file of the open project.</summary>
+    static bool CanBreak(CodeDocument document) =>
+        document.Path is { } path && document.Language == CodeLanguage.CSharp && !Breakpoints.Relative(path).StartsWith("..", StringComparison.Ordinal)
+        && !System.IO.Path.IsPathRooted(Breakpoints.Relative(path));
+
+    void ReadDebugState(CodeDocument document)
+    {
+        _breakpoints = CanBreak(document) ? Breakpoints.In(document.Path!).ToDictionary(b => b.Line) : [];
+        _stopLine = ScriptDebugger.Stop is { } stop && document.Path is { } path
+            && string.Equals(System.IO.Path.GetFullPath(path), stop.Point.File, StringComparison.OrdinalIgnoreCase) ? stop.Point.Line : 0;
+    }
+
+    void DrawBreakpointMark(ImDrawListPtr draw, int line, Vector2 center)
+    {
+        if (line == _stopLine)
+        {
+            // The line the game is stopped at: an arrow.
+            draw.AddTriangleFilled(center + new Vector2(-4, -5), center + new Vector2(-4, 5), center + new Vector2(5, 0), ImGui.GetColorU32(Rgb(0xFFCC00)));
+            return;
+        }
+        if (_breakpoints.TryGetValue(line, out var breakpoint))
+        {
+            var bound = ScriptDebugger.Points.Count == 0 || ScriptDebugger.IsBound(breakpoint.File, line);
+            if (breakpoint.Enabled && bound) draw.AddCircleFilled(center, 5f, ImGui.GetColorU32(BreakpointColor));
+            else draw.AddCircle(center, 4.5f, ImGui.GetColorU32(breakpoint.Enabled ? BreakpointColor : LineNumber), 0, 1.5f); // switched off, or no code there
+        }
+        else if (line == _hoverLine)
+            draw.AddCircleFilled(center, 5f, ImGui.GetColorU32(BreakpointColor with { W = 0.3f }));
     }
 
     void ScrollToCursor(CodeDocument document, Vector2 scroll, Vector2 viewSize, float gutterWidth, float charWidth, float lineHeight)
@@ -253,6 +298,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var hovered = ImGui.IsWindowHovered() && inside;
 
         if (hovered && mouse.X > origin.X + gutterWidth) ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
+        _hoverLine = hovered && mouse.X < origin.X + GutterPadding && CanBreak(document)
+            ? Math.Clamp((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight), 0, document.LineCount - 1) + 1 : 0;
 
         TextPosition HitTest()
         {
@@ -269,7 +316,13 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             var io = ImGui.GetIO();
             var position = HitTest();
             _lastActivity = ImGui.GetTime();
-            if (mouse.X < origin.X + gutterWidth)
+            if (mouse.X < origin.X + GutterPadding && CanBreak(document))
+            {
+                // The strip at the left of the line numbers: a breakpoint.
+                Breakpoints.Toggle(document.Path!, position.Line + 1);
+                ReadDebugState(document);
+            }
+            else if (mouse.X < origin.X + gutterWidth)
             {
                 // Clicking a line number selects the whole line.
                 document.SetCursor(new TextPosition(position.Line, 0));

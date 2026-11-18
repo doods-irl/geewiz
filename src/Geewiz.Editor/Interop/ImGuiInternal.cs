@@ -45,6 +45,10 @@ internal static unsafe partial class ImGuiInternal
     [LibraryImport(Lib, EntryPoint = "igGetCurrentWindow")]
     public static partial nint GetCurrentWindow();
 
+    /// <summary>Makes the last item the owner of a key while it is hovered or active (the public one-argument overload isn't wrapped by ImGui.NET): a hovered canvas owns the mouse wheel, so the window behind it doesn't scroll.</summary>
+    [LibraryImport(Lib, EntryPoint = "igSetItemKeyOwner")]
+    public static partial void SetItemKeyOwner(ImGuiKey key, int flags);
+
     [LibraryImport(Lib, EntryPoint = "igClearIniSettings")]
     public static partial void ClearIniSettings();
 

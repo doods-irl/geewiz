@@ -102,6 +102,7 @@ public class GameScriptSourceTests
 /// load, hot reload keeping values, Play on a copy, Stop restoring the scene and undo history.
 /// One class so the static script registry isn't shared with tests running in parallel.
 /// </summary>
+[Collection("Prefabs")] // loading game builds sets the shared ScriptTypes and ScriptDebugger
 public class GameRuntimeTests
 {
     const string Spinner = """

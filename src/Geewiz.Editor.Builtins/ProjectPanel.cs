@@ -86,6 +86,42 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
             "Read in metres with Y up. A model with a skeleton or animations is placed as one object with an Animator.", TextTone.Muted);
     }
 
+    // The text each data asset's file had when the Inspector last wrote or read it, to tell edits from no change.
+    static readonly Dictionary<string, string> AssetText = new(StringComparer.Ordinal);
+    static readonly MemberEditor AssetMembers = new();
+
+    /// <summary>A data asset file: its class, and its fields to edit (saved to the file as they change).</summary>
+    void DrawDataAsset(Gui gui, IEditorContext editor)
+    {
+        gui.Space();
+        if (editor.Project.Root is not { } root) return;
+        var relative = System.IO.Path.GetRelativePath(root, Path).Replace('\\', '/');
+        if (DataAssets.Refresh(relative)) AssetText.Remove(relative); // changed from outside: what's shown is the new file
+        if (DataAssets.Load(relative) is not { } asset)
+        {
+            var typeName = DataAssets.TypeNameOf(relative);
+            gui.LabeledValue("Kind", typeName is null ? "Data asset" : $"Data asset · {typeName}");
+            gui.Text(typeName is null
+                ? "The file isn't a data asset (it should say {\"type\": ...})."
+                : $"There's no class called {typeName} (is its script saved and compiled?).", TextTone.Error);
+            return;
+        }
+
+        gui.LabeledValue("Kind", $"Data asset · {asset.GetType().Name}");
+        if (!AssetText.TryGetValue(relative, out var before)) AssetText[relative] = before = DataAssets.Serialize(asset);
+        AssetMembers.DrawAll(gui, editor, asset);
+
+        // Saved as it changes, by the same rule as the rest of the Inspector: no Save button.
+        var after = DataAssets.Serialize(asset);
+        if (after != before)
+        {
+            if (DataAssets.Save(asset, relative, out var error)) AssetText[relative] = after;
+            else Log.Error($"Couldn't save {relative}: {error}");
+        }
+        gui.Space();
+        if (gui.Button("Edit as Text")) editor.Project.OpenInCodeEditor(Path);
+    }
+
     public void OnInspectorGui(Gui gui, IEditorContext editor)
     {
         gui.Heading(System.IO.Path.GetFileName(Path));
@@ -143,6 +179,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
         if (gui.Button("Show in Finder")) editor.Project.Reveal(Path);
 
         if (!IsFolder && File.Exists(Path) && editor.Project.Root is { } usedRoot && IsInAssets(usedRoot)) DrawUsedBy(gui, editor, usedRoot);
+        if (!IsFolder && DataAssets.IsAsset(Path) && File.Exists(Path)) DrawDataAsset(gui, editor);
         if (!IsFolder && IsText) DrawEditor(gui, editor);
     }
 
@@ -486,6 +523,14 @@ public sealed class ProjectPanel : EditorPanel
         if (gui.MenuItem("New Script")) Created(ProjectFiles.NewGameScript(folder), rename: true);
         if (gui.MenuItem("New Shader")) Created(ProjectFiles.NewShader(folder), rename: true);
         if (gui.MenuItem("New Animator Controller")) Created(ProjectFiles.NewAnimator(folder), rename: true);
+        var dataTypes = ScriptTypes.DataTypes.OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
+        if (dataTypes.Count == 0) gui.MenuItem("New Data Asset (no class extends DataAsset yet)", enabled: false);
+        else if (gui.Menu("New Data Asset"))
+        {
+            foreach (var type in dataTypes)
+                if (gui.MenuItem(type.Name)) Created(ProjectFiles.NewDataAsset(folder, type), rename: true);
+            gui.EndMenu();
+        }
         if (gui.MenuItem("New AI Domain")) Created(ProjectFiles.NewDomain(folder), rename: true);
         if (gui.MenuItem("New Scene")) Created(ProjectFiles.NewScene(folder), rename: true);
     }

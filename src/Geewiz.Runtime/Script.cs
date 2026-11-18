@@ -516,6 +516,7 @@ public sealed class ScriptRunner : IDisposable
             var previous = CurrentScript;
             CurrentScript = script;
             try { info.Invoke(script, argument is null ? null : [argument]); }
+            catch (TargetInvocationException e) when (e.InnerException is DebugAbortException) { /* stopped from the debugger: the game is about to stop */ }
             catch (TargetInvocationException e) when (e.InnerException is { } error)
             {
                 Core.Log.Error($"{script.GetType().Name}.{method} on \"{entity.Name}\" threw: {error}");
@@ -624,6 +625,7 @@ public sealed class ScriptRunner : IDisposable
         {
             method.Invoke(script, null);
         }
+        catch (TargetInvocationException e) when (e.InnerException is DebugAbortException) { /* stopped from the debugger: the game is about to stop */ }
         catch (TargetInvocationException e) when (e.InnerException is { } error)
         {
             // Report each failing method once, not every frame.

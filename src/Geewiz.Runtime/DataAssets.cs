@@ -178,6 +178,23 @@ public static class DataAssets
         lock (Gate) Loaded.Clear();
     }
 
+    /// <summary>A file (or a folder, with everything in it) moved: the loaded assets under it keep working from their new paths.</summary>
+    public static void Moved(string from, string to)
+    {
+        lock (Gate)
+        {
+            foreach (var key in Loaded.Keys.ToList())
+            {
+                var renamed = key == from ? to : key.StartsWith(from + "/", StringComparison.Ordinal) ? to + key[from.Length..] : null;
+                if (renamed is null) continue;
+                var entry = Loaded[key];
+                Loaded.Remove(key);
+                entry.Asset.Path = renamed;
+                Loaded[renamed] = entry with { Stamp = StampOf(renamed) };
+            }
+        }
+    }
+
     /// <summary>Forgets one asset (its file was deleted or renamed).</summary>
     public static void Forget(string path)
     {

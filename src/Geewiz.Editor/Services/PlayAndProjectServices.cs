@@ -18,7 +18,11 @@ public sealed class PlayModeService : IPlayMode
 
     public void Play()
     {
-        if (State == PlayState.Editing) Reset();
+        if (State == PlayState.Editing)
+        {
+            Reset();
+            ScriptDebugger.ResetHitCounts();
+        }
         SetState(PlayState.Playing);
     }
 

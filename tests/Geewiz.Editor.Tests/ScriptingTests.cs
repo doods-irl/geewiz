@@ -95,6 +95,7 @@ public class ScriptCompilerTests
 /// Drives the real script host headlessly: compile, load, hot reload with [Persist] state, errors keeping
 /// the last good build, per-folder isolation, file watching, and memory release of replaced builds.
 /// </summary>
+[Collection("Prefabs")] // loading a game build sets the shared ScriptTypes and ScriptDebugger
 public class ScriptHostTests
 {
     const string CounterV1 = """

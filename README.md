@@ -182,6 +182,18 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 - **Preloading:** while a scene plays, the scenes it links to (and their loading screens) are read in the background, with their models, so changing scene is quick; a loading scene loads its target the same way.
 - **In the editor,** the Hierarchy and Scene view follow the game from scene to scene; Stop goes back to the scene you were editing.
 - The samples' **Title** menu goes to the Physics Playground or Golden Hour through the **Loading** scene.
+- **Menu buttons** can also go to a scene straight from the Inspector: a **UIButton**'s **Scene Target** (and **Loading Scene**, to show a loading screen while it loads) next to **Menu Target** (show another menu) and **Transition Id** (ask a loading screen for a named route). Scenes a button goes to are preloaded like links.
+
+### Scene & menu flow
+
+**Window > Scene & Menu Flow** draws how the game gets from place to place, and lets you change it by joining things up.
+
+- **What's in it:** **Game Start** (where play begins), every scene (green menus, blue game scenes, amber loading screens), and each scene's **menus** as their own nodes with a port for every button. Curves show what leads where: scene links (labelled "on start", "on click via Loading", and so on), a button showing a menu, a button going to a scene or asking a loading screen for a route, a loading screen's routes. A dashed amber curve goes through a loading screen; a dashed red one goes to a scene that doesn't exist (shown as a red "NO SUCH SCENE" node).
+- **Join things by dragging** from a dot on the right of a node to the dot on the left of another, from either end. While you drag, the places it can end light up and a refused one says why. What it does depends on the dots: **Game Start** to a scene sets the game's first scene; a scene's **go to** makes a Scene Link (starting as "on start": change it in the Inspector); a menu button to a menu shows it, to a scene loads it, to a loading screen makes a fresh route; a loading screen's **then load** or **route** dot to a scene says where it goes. Drop a link on empty space for a menu to make a new scene (or menu) right there and join it.
+- **Select and change:** click a node or a link and the **Inspector** shows it: a scene's kind, Open Scene, Set as Game Start, what reaches it and what it goes to, its menus and routes; a menu's name (buttons that show it follow a rename), whether it shows at start, its buttons (rename, remove, add); a link's trigger, delay and loading screen. **Delete** removes a selected link (it undoes what made it: the Scene Link component, the button's target, the route). With nothing selected the Inspector shows the first scene and the **problems**: no first scene, scenes the game never reaches, links to scenes that don't exist, loading screens with nowhere to go.
+- **Right-click** for what fits: new scenes on empty space; Open Scene, Set as Game Start, Add Menu or Add Route on a scene; Add Button on a menu; Delete Link on a link. Double-click a node to open its scene.
+- **Moving around:** the wheel zooms around the pointer (the panel never scrolls), middle or right drag (or Space and left drag) pans, **F** or **Frame All** shows everything, drag on empty space to box-select, drag nodes to arrange them (they snap to the grid; hold Option to move freely). A small map in the corner shows where you are; click it to jump. **Auto Layout** arranges the nodes left to right by how the game gets to them. Where you put nodes is kept in `ProjectSettings/SceneFlow.json` and nodes never move by themselves.
+- **Safe to use with scenes open:** the scene open in the editor is changed in memory (and marked unsaved, like any edit); other scenes are changed in their files.
 
 - **The runtime model is in `Geewiz.Runtime`** (namespace `Geewiz`: `Scene`, `Entity`, `Transform`, `MeshRenderer`, `Camera`, `Light`, `Primitives`, `SceneFile`). Editor code changes scenes through `Editor.Scenes` (`IScenes`) so edits are undoable.
 
@@ -828,14 +840,32 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
 
 ### Debugging scripts
 
-Game and editor scripts are emitted in debug mode with portable PDBs and loaded with those symbols, so a standard .NET debugger can debug the code that Geewiz compiles in-process.
+Game scripts can be debugged inside the editor: set a **breakpoint** on a line, press Play, and the game stops there. You see where it stopped, what the script's fields and variables hold, and the call stack, and you can step through the code line by line.
 
-1. Open **Window > Debugger** and choose **Create Attach Configuration**. This adds **Attach to Geewiz Editor** to `.vscode/launch.json`; existing configurations are preserved.
+1. **Set a breakpoint:** click the strip left of a line number in a script in the code editor: a red dot appears (click again to remove it). A grey ring means the line has no code (a blank line, a comment, a brace), so it never stops; a hollow red ring is a switched-off one.
+2. **Press Play.** When a breakpoint's line is reached, the game freezes mid-frame, the code editor opens at the line (a yellow arrow and a yellow line), and the **Debugger** panel (Window > Debugger) shows:
+   - **Variables:** `this` (open it for the script's own fields, and open those for what they hold: lists, other objects, data assets) and the local variables and parameters that have a value at that line.
+   - **Call stack:** the stopped method on top, the scripts that called it below (click one to go to its line), and the engine's own frames as one grey line.
+   - **Continue** (F5), **Step Over** (F10), **Step Into** (F11), **Step Out** (Shift+F11). A step stops at the next statement; stepping over a one-line loop body stops each time round it.
+3. **The editor works while the game is stopped:** look at the scene, the Inspector and the Hierarchy; open other scripts; change breakpoints. Press Stop (Cmd+P) and the stopped script ends and the game stops. Changing or deleting objects the stopped code is using can make it fail when it carries on, as in any debugger.
+4. **Breakpoints list** (in the panel): switch one off with its tick, set **after hits** to stop only from the Nth time the line is reached, remove one or all. They are saved with the project (`Library/breakpoints.json`) and kept when you edit and recompile.
+
+How it works, and what that means:
+- In the editor, game scripts are compiled with a small call in front of each statement (`DebugHook`). It costs a field read and an array lookup when nothing is armed, and does nothing at all in a built game (built games don't contain the calls). Compiling takes a little longer for it. Line numbers, errors and the `#line` mapping of scripts without a class are exactly as written; if the debug build can't be made, the plain build is used and the Debugger panel says the scripts aren't ready for debugging.
+- It stops on **statements**, not parts of a line: `if (x) Foo();` is one stop. Only the **main thread** stops (code in a background thread or a `Task` carries on); stack depth, which stepping uses, counts .NET frames, so stepping out of an `async` method or an iterator (`yield`) can land a line later than you'd expect.
+- Variables are shown at the moment of the stop and are **read-only** (no editing values, no watch expressions, no "evaluate this"), and only variables that already have a value on that line are listed. Editor scripts are not debuggable this way (use VS Code, below).
+- **Not there yet:** conditional breakpoints (use **after hits**, or an `if` in the script), pausing on exceptions, logpoints, stepping into the engine's own code, and editing code while stopped (edits compile after you continue).
+
+#### Attaching VS Code instead
+
+For everything the built-in debugger doesn't do (watches, expressions, exception breakpoints, editor scripts, engine code), Geewiz can be debugged by a standard .NET debugger. Game and editor scripts are emitted in debug mode with portable PDBs and loaded with those symbols, so a CoreCLR debugger can debug the code that Geewiz compiles in-process.
+
+1. In **Window > Debugger**, open **Attach VS Code instead** and choose **Create Attach Configuration**. This adds **Attach to Geewiz Editor** to `.vscode/launch.json`; existing configurations are preserved.
 2. Open the project folder in VS Code with Microsoft's C# extension installed.
 3. Choose **Run > Start Debugging**, select **Attach to Geewiz Editor**, then pick the Geewiz process shown in the panel.
 4. Set breakpoints in the original `.cs` files. The debugger supplies continue/pause, step over/into/out, call stacks, locals, watches and exception breakpoints. **Break Now** in the panel pauses immediately after attachment.
 
-Saving still hot-reloads scripts while attached. Breakpoints are rebound to the newly loaded assembly; `requireExactSource` is disabled for this configuration so edited scripts can bind after recompilation.
+Saving still hot-reloads scripts while attached. Breakpoints are rebound to the newly loaded assembly; `requireExactSource` is disabled for this configuration so edited scripts can bind after recompilation. The two work together: the built-in call before each statement doesn't get in VS Code's way.
 
 ## Game scripts
 
@@ -1032,6 +1062,59 @@ template vitals(current, max) {
 
 When an argument has its own label or modifiers, they win over the template's. Mistakes are reported with the file and line in the Console and in the Inspector. A layout with a syntax error falls back to the normal display; an unknown field shows a note in its place.
 
+### Inspector attributes
+
+Attributes on a script's fields change how they look in the Inspector, without a `layout { }` block. They affect only the editing: the value is saved and loaded the same.
+
+```csharp
+[Header("Movement")]
+[Range(0, 10), Tooltip("Metres per second")] float speed = 5;
+[Min(1)] int lives = 3;
+[Space] [ReadOnly] float distanceTravelled;
+[Multiline(4)] string notes = "";
+[InspectorName("Hit Points")] float hp = 100;
+```
+
+| Attribute | Effect |
+|---|---|
+| `[Range(min, max)]` | A number becomes a slider; its value stays inside the range. |
+| `[Min(x)]` | A number can't be set below `x` in the Inspector (it stays a plain field). |
+| `[Tooltip("...")]` | Shown when the mouse rests on the field. |
+| `[Header("...")]` | A bold heading above the field. |
+| `[Space]`, `[Space(16)]` | Space above the field. |
+| `[ReadOnly]` | Greyed out: you can't edit it in the Inspector (code still can). |
+| `[Multiline(n)]` | A text field becomes a box `n` lines tall. |
+| `[InspectorName("...")]` | The label, instead of the field's name made readable. |
+
+They work on game scripts, data assets (below) and any component with public fields. A layout's own `slider 0..10`, `tooltip "..."` and `readonly` win over an attribute on the same field.
+
+### Data assets
+
+A **data asset** is data that lives in its own file instead of on an object in a scene: item definitions, enemy stats, dialogue, tuning numbers. Write a class that extends `DataAsset` (in a game script file that declares a class), make as many `.asset` files of it as you like with **New Data Asset** in the Project panel's menu, and fill them in in the Inspector.
+
+```csharp
+// Assets/Scripts/Weapon.cs
+public class Weapon : DataAsset
+{
+    public string title = "Sword";
+    [Range(0, 360)] public float damage = 90;
+    [Min(0.1f)] public float cooldown = 0.5f;
+}
+
+// Assets/Scripts/Armed.cs: a script with a field of that class
+Weapon weapon;                           // pick a Weapon asset for it in the Inspector
+void Update() => Turn(0, weapon.damage * Time.Delta, 0);
+```
+
+- **The file** is plain JSON, `{"type": "Weapon", "fields": {"damage": 90}}`, so it reads well in git and can be edited as text (the Inspector's **Edit as Text**). Missing fields keep the class's defaults, unknown ones are ignored, and renaming a field in the class just means the old value is dropped on the next save.
+- **Selecting an `.asset`** in the Project panel shows its fields in the Inspector (attributes apply), and edits are saved to the file as you make them. A change made by another program shows up in the Inspector at once.
+- **A field of the class** shows a slot listing the project's `.asset` files of that class (and its subclasses); drop one on it or pick from the list. It is saved in the scene as the asset's path, so every object pointing at one file shares **one** object: change it in play and they all see it.
+- **From code:** `DataAssets.Load<Weapon>("Assets/Items/Sword.asset")`, `DataAssets.All<Weapon>()` for every one in the project, `DataAssets.Create(typeof(Weapon))` for a new one in memory and `DataAssets.Save(asset, "Assets/Items/New.asset", out var error)` to write it. `asset.Name` and `asset.Path` say which file it is. Override `OnLoaded()` to work out anything derived from the values (it runs after the file is read, and again when the file changes).
+- Renaming or moving the file updates the scenes, prefabs and other assets that point at it; a pointer to a file that's gone, or to an asset of another class, reads as empty.
+- A data asset's fields can be numbers, text, colours, vectors, enums, curves, gradients and other data assets, all editable in the Inspector; not scene objects (an asset is outside any scene).
+- **Not there yet:** editing lists in the Inspector (a list field is shown but read-only; edit the file as text), and shared base values that a data asset can override (use a field pointing at another asset).
+- The sample's **Data Demo** scene has two cubes turning at the speed of the `Sword` and `Hammer` assets in `Assets/Items/`.
+
 ### Inspector templates
 
 Built-in components and your own editor code share a small kit of reusable pieces, so an Inspector can show a setting the way it's best understood instead of as a row of numbers:
@@ -1042,7 +1125,8 @@ Built-in components and your own editor code share a small kit of reusable piece
 | `gui.RangeSlider(label, ref low, ref high, min, max)` | Two handles on one track, with both values shown. | Joint limits |
 | `gui.Meter(label, fraction, text, tone)` | A filled bar for read-outs. | A joint's strain in Play |
 | `gui.Callout(text, tone)` | A tinted box with a coloured edge: explanations and warnings that stand apart from fields. | Warnings and notes in most Inspectors |
-| `gui.Canvas(id, height)` | A full-width box to draw into with the `Overlay*` methods (coordinates start at its top-left), plus `OverlayPolygon` for seamless fills. | The diagrams below |
+| `NodeGraph.Draw(gui, id, height, state, nodes, links, options)` | A node graph: boxes with ports, curves between them, an endless surface to pan (middle/right drag, Space + drag) and zoom (wheel around the pointer, never scrolling the panel behind it), box and click selection, node dragging with snapping, dragging links from port to port with the valid ends lit and a reason shown for a refused one, a minimap, F to frame. It knows nothing about what the nodes mean: describe `GraphNode`s (title, icon, badge, input and output `GraphPort`s) and `GraphLink`s each frame, keep one `NodeGraphState` per graph (camera, selection, `Positions` to save), and act on the `NodeGraphResult`: `Connect`, `DroppedOnEmpty`, `DeleteLinks`/`DeleteNodes`, `Moved`, `Activated` (double-click), `Context` (right-click). `NodeGraphOptions.Validate` says which joins are allowed. Needs `gui.Canvas` with height 0 to fill the panel; `gui.OpenPopup(id)` / `gui.Popup(id)` open the menus it asks for. | Scene & Menu Flow |
+| `gui.Canvas(id, height)` | A full-width box (height 0: all the room left) to draw into with the `Overlay*` methods (coordinates start at its top-left), plus `OverlayPolygon` for seamless fills. | The diagrams below |
 | `InspectorDiagrams.Walkable / HingeRange` | Small live drawings of what the values mean where the Scene view can't show them: the slope and step a character can climb (to scale against its capsule), a hinge's swing. | Character Controller, Joint |
 | `TransformInspector` | A small button at the end of Position, Rotation and Scale that puts it back (0, 0, 1; greyed when it already is), **Keep proportions** (change one scale number and the others follow by the same factor), **Select Parent**, and **Reset All**. Resets are undoable and work in Global view too. | Transform |
 | `RigidbodyInspector` | A body is moved **By physics** or **By you** (kinematic), and only the settings that apply show; warnings for a missing collider or no mass; while playing, live speed and spin meters and whether it is asleep. | Rigidbody |

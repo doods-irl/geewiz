@@ -1,0 +1,191 @@
+{
+  "format": 1,
+  "name": "Data Demo",
+  "roots": [
+    {
+      "id": "61c469bd-a808-4301-9e91-8a0f2d99bc9f",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "603688b2-4b03-4fd3-ab45-63fbde6936fb",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "color": {
+            "x": 1,
+            "y": 0.96,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9b4fc8a4-3b60-41f6-930d-1ce8a85ee59b",
+      "name": "Plane",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": false,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4597b539-489e-4401-81e1-e348d76e61b8",
+      "name": "Sword Cube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.5,
+          "y": 1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Script",
+          "script": "Armed",
+          "fields": {
+            "weapon": "Assets/Items/Sword.asset"
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ef43ddf3-a2a7-43c7-9f57-8b88f11818bb",
+      "name": "Hammer Cube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Script",
+          "script": "Armed",
+          "fields": {
+            "weapon": "Assets/Items/Hammer.asset"
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

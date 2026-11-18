@@ -92,6 +92,9 @@ public sealed class ProjectController
         Textures.ProjectRoot = session.Root;
         AudioClips.ProjectRoot = session.Root;
         HtnDomains.ProjectRoot = session.Root;
+        DataAssets.ProjectRoot = session.Root;
+        DataAssets.Clear();
+        Breakpoints.ProjectRoot = session.Root;
         AnimatorControllers.ProjectRoot = session.Root;
         AnimatorControllers.Clear();
         HtnDomains.Clear();
@@ -128,6 +131,9 @@ public sealed class ProjectController
         Textures.ProjectRoot = null;
         AudioClips.ProjectRoot = null;
         HtnDomains.ProjectRoot = null;
+        DataAssets.ProjectRoot = null;
+        DataAssets.Clear();
+        Breakpoints.ProjectRoot = null;
         AnimatorControllers.ProjectRoot = null;
         AnimatorControllers.Clear();
         HtnDomains.Clear();

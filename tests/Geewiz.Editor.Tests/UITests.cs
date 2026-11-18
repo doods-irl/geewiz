@@ -173,6 +173,26 @@ public class UITests
     }
 
     [Fact]
+    public void SettingBinding_SyncsInitialAndInspectorValuesWithTheLiveGame()
+    {
+        AudioSettings.Current = new AudioSettings { MasterVolume = .35f };
+        var scene = new Scene { Name = "Settings" };
+        var entity = scene.Create("Master");
+        var slider = new UISlider { Value = 1 };
+        entity.Add(slider);
+        entity.Add(new UISettingBinding { Setting = GameSetting.MasterVolume });
+        using var game = new GameSession(scene);
+
+        game.Tick(0);
+        Assert.Equal(.35f, slider.Value);
+        slider.Value = .8f; // the Inspector changes this same live component during Play
+        game.Tick(0);
+
+        Assert.Equal(.8f, Audio.Master);
+        Assert.Equal(.8f, AudioSettings.Current.MasterVolume);
+    }
+
+    [Fact]
     public void GameView_DrawsTheUI()
     {
         var editor = new EditorContext(graphics: null);

@@ -152,10 +152,13 @@ public sealed class UIButton : UIElement
     /// <summary>Show this menu in the current scene when clicked. This does not load a scene.</summary>
     public string MenuTarget { get; set; } = "";
 
+    /// <summary>Go to this scene (its name or path) when clicked, through <see cref="LoadingScene"/> if one is set.</summary>
+    public string SceneTarget { get; set; } = "";
+
     /// <summary>A route ID declared by <see cref="LoadingScene"/>.</summary>
     public string TransitionId { get; set; } = "";
 
-    /// <summary>The loading scene which resolves <see cref="TransitionId"/> to its destination.</summary>
+    /// <summary>The loading scene shown while <see cref="SceneTarget"/> loads, or the one which resolves <see cref="TransitionId"/> to its destination.</summary>
     public string LoadingScene { get; set; } = "";
 
     /// <summary>Clicked since scripts last ran.</summary>
@@ -212,24 +215,76 @@ public sealed class UISettingBinding : Component
 {
     public GameSetting Setting { get; set; }
 
+    [JsonIgnore, Hide] bool _initialized;
+    [JsonIgnore, Hide] float _lastValue;
+    [JsonIgnore, Hide] bool _lastToggle;
+
+    /// <summary>
+    /// Keeps the control and engine setting in step both ways. Inspector edits during Play are control edits, while
+    /// script or engine changes flow back into the control. The first update always shows the live setting.
+    /// </summary>
+    internal void Sync()
+    {
+        var slider = Entity?.Get<UISlider>();
+        var toggle = Entity?.Get<UIToggle>();
+        if (slider is not null)
+        {
+            var setting = ReadValue();
+            if (!_initialized) slider.Value = setting;
+            else if (slider.Value != _lastValue) { Apply(); setting = ReadValue(); }
+            else if (setting != _lastValue) slider.Value = setting;
+            (_initialized, _lastValue) = (true, slider.Value);
+        }
+        else if (toggle is not null)
+        {
+            var setting = ReadToggle();
+            if (!_initialized) toggle.IsOn = setting;
+            else if (toggle.IsOn != _lastToggle) { Apply(); setting = ReadToggle(); }
+            else if (setting != _lastToggle) toggle.IsOn = setting;
+            (_initialized, _lastToggle) = (true, toggle.IsOn);
+        }
+    }
+
+    internal static void SyncAll(Scene scene)
+    {
+        foreach (var binding in scene.All().Select(e => e.Get<UISettingBinding>()).OfType<UISettingBinding>().Where(b => b.Enabled)) binding.Sync();
+    }
+
     public void Apply()
     {
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
         switch (Setting)
         {
-            case GameSetting.MasterVolume when slider is not null: AudioSettings.Current.MasterVolume = slider.Value; break;
+            case GameSetting.MasterVolume when slider is not null:
+                AudioSettings.Current.MasterVolume = slider.Value;
+                Audio.Master = slider.Value;
+                break;
             case GameSetting.MusicVolume when slider is not null:
                 if (AudioSettings.Current.Bus("Music") is { } music) music.Volume = slider.Value;
+                Audio.SetBusVolume("Music", slider.Value);
                 break;
             case GameSetting.EffectsVolume when slider is not null:
                 if (AudioSettings.Current.Bus("Effects") is { } effects) effects.Volume = slider.Value;
+                Audio.SetBusVolume("Effects", slider.Value);
                 break;
             case GameSetting.RenderScale when slider is not null: GraphicsSettings.Current.RenderScale = Math.Clamp(slider.Value, .25f, 1); break;
             case GameSetting.AdaptiveResolution when toggle is not null: GraphicsSettings.Current.AdaptiveResolution = toggle.IsOn; break;
             case GameSetting.ShadowCascades when slider is not null: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(slider.Value), 1, 4); break;
         }
     }
+
+    float ReadValue() => Setting switch
+    {
+        GameSetting.MasterVolume => Audio.Master,
+        GameSetting.MusicVolume => Audio.GetBusVolume("Music"),
+        GameSetting.EffectsVolume => Audio.GetBusVolume("Effects"),
+        GameSetting.RenderScale => GraphicsSettings.Current.RenderScale,
+        GameSetting.ShadowCascades => GraphicsSettings.Current.ShadowCascades,
+        _ => 0,
+    };
+
+    bool ReadToggle() => Setting == GameSetting.AdaptiveResolution && GraphicsSettings.Current.AdaptiveResolution;
 }
 
 /// <summary>What the engine draws UI with (the editor draws it over the Game view). Positions are screen pixels.</summary>
@@ -429,6 +484,8 @@ public static class UISystem
                     case UIButton button:
                         button.Clicked = true;
                         if (!string.IsNullOrWhiteSpace(button.MenuTarget)) UIMenu.Show(scene, button.MenuTarget);
+                        else if (!string.IsNullOrWhiteSpace(button.SceneTarget))
+                            Game.LoadScene(button.SceneTarget, string.IsNullOrWhiteSpace(button.LoadingScene) ? null : button.LoadingScene);
                         else if (!string.IsNullOrWhiteSpace(button.TransitionId) && !string.IsNullOrWhiteSpace(button.LoadingScene))
                             Game.LoadRoute(button.TransitionId, button.LoadingScene);
                         Call(button);

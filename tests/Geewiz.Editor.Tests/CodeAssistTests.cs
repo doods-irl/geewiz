@@ -403,6 +403,7 @@ public sealed class CodeAssistTests
 }
 
 /// <summary>The real thing: the project's scripts, asked through the script host.</summary>
+[Collection("Prefabs")] // its script host loads game builds, which set the shared ScriptTypes and ScriptDebugger
 public sealed class ScriptCodeIntelligenceTests : IDisposable
 {
     readonly TempDir _dir = new();

@@ -82,6 +82,23 @@ public static class AssetSlots
         };
     }
 
+    /// <summary>A data asset (<see cref="DataAsset"/> file) of class <paramref name="type"/>, with its path, or a note when it can't be read.</summary>
+    public static SlotOptions DataAsset(IEditorContext editor, Type type, DataAsset? current)
+    {
+        bool Fits(string file) => DataAssets.IsAsset(file) && DataAssets.TypeNameOf(file) is { } name && ScriptTypes.FindData(name) is { } found && type.IsAssignableFrom(found);
+        return new SlotOptions
+        {
+            Empty = $"None: drop a {type.Name} here",
+            Hint = current?.Path,
+            Icon = Icons.For("x.asset"),
+            Detail = current is null ? null : current.Path is null ? "Made in code: it has no file." : current.GetType() == type ? null : current.GetType().Name,
+            DetailTone = TextTone.Muted,
+            Drops = [FileDrop(Fits)],
+            DropHint = $"Drop the {type.Name} to use it",
+            Items = () => Files(editor, Fits),
+        };
+    }
+
     /// <summary>An animation controller file (.animator), with what it holds or what is wrong with it.</summary>
     public static SlotOptions Controller(IEditorContext editor, string? path)
     {

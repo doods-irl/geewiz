@@ -1,0 +1,9 @@
+{
+  "type": "Weapon",
+  "fields": {
+    "title": "Sword",
+    "damage": 90,
+    "cooldown": 0.5,
+    "description": "A balanced blade."
+  }
+}

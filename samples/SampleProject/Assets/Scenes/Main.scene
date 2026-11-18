@@ -1,6 +1,15 @@
 {
   "format": 1,
   "name": "Main",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
   "environment": {
     "sky": "Gradient",
     "skyTop": {
@@ -22,14 +31,55 @@
       "w": 1
     },
     "horizonSharpness": 2.5,
-    "sunDisc": true,
-    "sunSize": 2,
     "skyColor": {
       "x": 0.19,
       "y": 0.3,
       "z": 0.47,
       "w": 1
     },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
     "ambient": "Sky",
     "ambientColor": {
       "x": 0.22,
@@ -75,7 +125,7 @@
       "components": [
         {
           "type": "Camera",
-          "fieldOfView": 60,
+          "fieldOfView": 69.645,
           "nearClip": 0.1,
           "farClip": 1000,
           "clear": "Sky",
@@ -84,7 +134,8 @@
             "y": 0.3,
             "z": 0.47,
             "w": 1
-          }
+          },
+          "antialiasing": "None"
         }
       ],
       "children": []
@@ -123,11 +174,36 @@
           "intensity": 1,
           "range": 10,
           "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
           "shadows": "Soft",
           "shadowStrength": 0.85,
           "shadowResolution": "High",
           "shadowDistance": 40,
-          "shadowBias": 0.05
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
         }
       ],
       "children": []
@@ -172,19 +248,29 @@
         {
           "type": "Collider",
           "shape": "Box",
-          "size": {
-            "x": 10,
-            "y": 0.1,
-            "z": 10
-          },
           "center": {
             "x": 0,
             "y": -0.05,
             "z": 0
           },
+          "size": {
+            "x": 10,
+            "y": 0.1,
+            "z": 10
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
           "isTrigger": false,
           "friction": 0.5,
-          "bounciness": 0
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
         }
       ],
       "children": []
@@ -231,19 +317,29 @@
         {
           "type": "Collider",
           "shape": "Box",
-          "size": {
-            "x": 1,
-            "y": 1,
-            "z": 1
-          },
           "center": {
             "x": 0,
             "y": 0,
             "z": 0
           },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
           "isTrigger": false,
           "friction": 0.5,
-          "bounciness": 0
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
         }
       ],
       "children": []
@@ -290,19 +386,29 @@
         {
           "type": "Collider",
           "shape": "Box",
-          "size": {
-            "x": 1,
-            "y": 1,
-            "z": 1
-          },
           "center": {
             "x": 0,
             "y": 0,
             "z": 0
           },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
           "isTrigger": false,
           "friction": 0.5,
-          "bounciness": 0
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
         }
       ],
       "children": []

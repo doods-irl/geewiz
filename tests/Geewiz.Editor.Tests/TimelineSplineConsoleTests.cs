@@ -8,6 +8,7 @@ public sealed class CutsceneReceiver : Script
     void Arrive() => Calls++;
 }
 
+[Collection("Prefabs")] // ScriptTypes is shared
 public sealed class TimelineSplineConsoleTests : IDisposable
 {
     public TimelineSplineConsoleTests() => RuntimeConsole.Reset();

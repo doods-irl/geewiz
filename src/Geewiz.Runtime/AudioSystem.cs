@@ -436,7 +436,7 @@ public static class Audio
         set { if (System is { } s) s.Master = Math.Max(0, value); }
     }
 
-    public static float GetBusVolume(string bus) => System?.BusGain(bus) ?? 1;
+    public static float GetBusVolume(string bus) => System?.BusGain(bus) ?? AudioSettings.Current.Bus(bus)?.Volume ?? 1;
 
     /// <summary>Changes a bus's volume for this game (the project's setting is untouched).</summary>
     public static void SetBusVolume(string bus, float volume) => System?.SetBusVolume(bus, volume);

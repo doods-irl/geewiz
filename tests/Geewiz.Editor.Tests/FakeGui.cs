@@ -219,7 +219,7 @@ public sealed class FakeGui : Gui
 
     /// <summary>Canvases reserved (by id).</summary>
     public List<string> Canvases { get; } = [];
-    public override Vector2 Canvas(string id, float height) { Canvases.Add(id); return new Vector2(200, height); }
+    public override Vector2 Canvas(string id, float height) { Canvases.Add(id); return height <= 0 ? new Vector2(1000, 600) : new Vector2(200, height); } // 0: the room that's left
 
     /// <summary>Canvas buttons (by id) that get "clicked".</summary>
     public HashSet<string> CanvasClicks { get; } = [];
@@ -401,5 +401,12 @@ public sealed class FakeGui : Gui
     public override bool ItemDeactivatedAfterEdit => EndGestures;
     /// <summary>Tooltips given, in order.</summary>
     public List<string> Tooltips { get; } = [];
+    /// <summary>Popups opened with <see cref="OpenPopup"/>, in order.</summary>
+    public List<string> OpenedPopups { get; } = [];
+    /// <summary>Popups that are showing (set one to draw its menu items).</summary>
+    public HashSet<string> ShownPopups { get; } = [];
+    public override void OpenPopup(string id) { OpenedPopups.Add(id); ShownPopups.Add(id); }
+    public override bool Popup(string id) => ShownPopups.Contains(id);
+
     public override void Tooltip(string text) => Tooltips.Add(text);
 }

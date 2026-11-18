@@ -27,7 +27,7 @@ public sealed class AssetDatabase
 
     static readonly HashSet<string> TextFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".animator", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".shader", ".txt", ".xml", ".yaml", ".yml",
+        ".animator", ".asset", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".shader", ".txt", ".xml", ".yaml", ".yml",
     };
 
     readonly Dictionary<Guid, AssetRecord> _byId = [];

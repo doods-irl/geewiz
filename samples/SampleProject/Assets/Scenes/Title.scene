@@ -4,6 +4,7 @@
   "kind": "Menu",
   "loading": {
     "target": null,
+    "routes": {},
     "minimumSeconds": 1,
     "continue": "Automatically",
     "fadeSeconds": 0.3,
@@ -402,6 +403,9 @@
               "cornerRadius": 14,
               "interactable": true,
               "method": "",
+              "menuTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
               "anchor": "Bottom",
               "offset": {
                 "x": 0,
@@ -417,6 +421,7 @@
               "type": "SceneLink",
               "target": "Physics Playground",
               "via": "Loading",
+              "transitionId": null,
               "when": "OnClick",
               "delay": 0
             }
@@ -476,6 +481,9 @@
               "cornerRadius": 14,
               "interactable": true,
               "method": "",
+              "menuTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
               "anchor": "Bottom",
               "offset": {
                 "x": 0,
@@ -491,11 +499,1325 @@
               "type": "SceneLink",
               "target": "Golden Hour",
               "via": "Loading",
+              "transitionId": null,
               "when": "OnClick",
               "delay": 0
             }
           ],
           "children": []
+        }
+      ]
+    },
+    {
+      "id": "c9dd885f-1ee9-4f3c-aa0a-15896dac69a9",
+      "name": "Settings Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": [
+        {
+          "id": "f4887a8f-0b3c-49b1-afb9-f965cf454279",
+          "name": "Settings",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Settings",
+              "startVisible": true
+            },
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.1,
+                "y": 0.12,
+                "z": 0.16,
+                "w": 0.85
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 720,
+                "y": 620
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "1256eadb-92cf-4a2b-b8c8-355d9a5156f6",
+              "name": "Video",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Video",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Video",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "eac021de-ec11-49a2-92da-34cfbdb28a78",
+              "name": "Graphics",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Graphics",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Graphics",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "3fbdd60d-2ed9-4a56-8e53-e466c4278ed7",
+              "name": "Audio",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Audio",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Audio",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "8b64a6d8-61f4-4e9b-9611-461d05a1a8c7",
+          "name": "Video",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Video",
+              "startVisible": false
+            },
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.1,
+                "y": 0.12,
+                "z": 0.16,
+                "w": 0.85
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 720,
+                "y": 620
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "7c77d41c-18d8-4fb0-8ca2-18cb17d69788",
+              "name": "Render Scale Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Render Scale",
+                  "fontSize": 26,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -90
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 42
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "886dcd6e-ace9-495a-bafa-d35dba803a7a",
+              "name": "Render Scale",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0.25,
+                  "max": 1,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -45
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 28
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "RenderScale"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "ac9d041e-4004-4e03-87bb-9f9863a319a0",
+              "name": "Adaptive Resolution",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIToggle",
+                  "isOn": true,
+                  "label": "Adaptive Resolution",
+                  "fontSize": 30,
+                  "boxColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.9
+                  },
+                  "checkColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 25
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 48
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "AdaptiveResolution"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "d732bf77-3c29-4ed0-be2d-a44bf88e214b",
+              "name": "Back",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Back",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Settings",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 105
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "ccc4764e-072a-4ab5-8748-65a1aa667ac9",
+          "name": "Graphics",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Graphics",
+              "startVisible": false
+            },
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.1,
+                "y": 0.12,
+                "z": 0.16,
+                "w": 0.85
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 720,
+                "y": 620
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "39a5b043-70d1-4094-b921-53063e47c642",
+              "name": "Shadow Cascades Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Shadow Cascades",
+                  "fontSize": 26,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -55
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 42
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "d2dd9f33-5daf-4642-96ab-c0244bcd5126",
+              "name": "Shadow Cascades",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 4,
+                  "min": 1,
+                  "max": 4,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -10
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 28
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "ShadowCascades"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "8da8c534-c194-43cf-ac4a-311856c06719",
+              "name": "Back",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Back",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Settings",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 85
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "a3f60931-9236-4b3f-a9ee-617683ca6ec8",
+          "name": "Audio",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Audio",
+              "startVisible": false
+            },
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.1,
+                "y": 0.12,
+                "z": 0.16,
+                "w": 0.85
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 720,
+                "y": 620
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "49315e09-8862-426c-a74c-8313a4717e41",
+              "name": "Master Volume Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Master Volume",
+                  "fontSize": 26,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -110
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 42
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "5e4a1e0e-4456-4e90-9a0f-55c0c827a093",
+              "name": "Master Volume",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0,
+                  "max": 1,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -65
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 28
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "MasterVolume"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "a629e476-6abc-467f-891f-74a14316e843",
+              "name": "Music Volume Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Music Volume",
+                  "fontSize": 26,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": -35
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 42
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "b4ad27c4-dc9a-4a79-ae3a-7e9f26ca81d8",
+              "name": "Music Volume",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 0.7,
+                  "min": 0,
+                  "max": 1,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 28
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "MusicVolume"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "3c54548a-990c-4fda-a136-a90faa096a7d",
+              "name": "Effects Volume Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Effects Volume",
+                  "fontSize": 26,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 40
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 42
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "2701d602-4051-43ef-8df7-c11e81bc4b5f",
+              "name": "Effects Volume",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0,
+                  "max": 1,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 85
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 28
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "EffectsVolume"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "21fd4565-d2e8-43c7-b762-a595b44301a3",
+              "name": "Back",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Back",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Settings",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 145
+                  },
+                  "size": {
+                    "x": 360,
+                    "y": 68
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
         }
       ]
     }

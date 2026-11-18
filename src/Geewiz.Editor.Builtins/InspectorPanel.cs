@@ -82,7 +82,7 @@ public static class ReflectionInspector
     /// </summary>
     public static IReadOnlyList<InspectorMember> Members(Type type) => Cache.GetValue(type, static t =>
     {
-        if (t.IsSubclassOf(typeof(Script)))
+        if (t.IsSubclassOf(typeof(Script)) || t.IsSubclassOf(typeof(DataAsset)))
             return [.. ScriptTypes.Fields(t).Where(f => !f.IsDefined(typeof(HideAttribute)))
                 .Select(f => new InspectorMember(f.Name, f.FieldType, f, true) { Label = Pretty(f.Name) }.WithAttributes())];
 
@@ -119,7 +119,7 @@ public static class ReflectionInspector
         setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 
     public static bool CanEdit(InspectorMember member) =>
-        member.Writable && (Editable.Contains(member.Type) || member.Type.IsEnum);
+        member.Writable && (Editable.Contains(member.Type) || member.Type.IsEnum || member.Type.IsSubclassOf(typeof(DataAsset)));
 
     /// <summary>A short, single-line rendering of a value for read-only display.</summary>
     public static string Format(object? value) => value switch
@@ -244,6 +244,7 @@ public sealed class MemberEditor
             var t when t == typeof(Vector4) => Edit(ref edited, (ref Vector4 v) => gui.ColorField(label, ref v)), // usually a colour
             var t when t == typeof(Color) => EditColor(gui, label, ref edited),
             var t when t == typeof(Entity) => EditEntity(gui, editor, label, target, member, ref edited),
+            var t when t.IsSubclassOf(typeof(DataAsset)) => EditDataAsset(gui, editor, label, member.Type, ref edited),
             var t when t == typeof(Curve) => EditCurve(gui, label, min, max, ref edited),
             var t when t == typeof(Gradient) => EditGradient(gui, label, ref edited),
             var t when t.IsEnum => EditEnum(gui, label, member.Type, ref edited, style == FieldStyle.Segmented),
@@ -376,6 +377,16 @@ public sealed class MemberEditor
         if (result.Reveal && current is not null) editor.Selection.Select(current);
         if (result.Cleared) { boxed = null; return true; }
         if (result.Chosen is { } id && AssetSlots.EntityOf(editor, id) is { } chosen) { boxed = chosen; return true; }
+        return false;
+    }
+
+    /// <summary>A field holding a data asset: a slot offering the project's asset files of that class.</summary>
+    static bool EditDataAsset(Gui gui, IEditorContext editor, string label, Type type, ref object? boxed)
+    {
+        var current = boxed as DataAsset;
+        var result = gui.Slot(label, current?.Name, AssetSlots.DataAsset(editor, type, current));
+        if (result.Cleared) { boxed = null; return true; }
+        if (result.Chosen is { } path && DataAssets.Load(path) is { } chosen && type.IsInstanceOfType(chosen)) { boxed = chosen; return true; }
         return false;
     }
 

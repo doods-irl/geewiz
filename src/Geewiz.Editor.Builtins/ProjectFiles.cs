@@ -83,6 +83,15 @@ public static partial class ProjectFiles
         return path;
     }
 
+    /// <summary>A new data asset file of class <paramref name="type"/>, with its fields at their defaults.</summary>
+    public static string NewDataAsset(string folder, Type type)
+    {
+        Directory.CreateDirectory(folder);
+        var path = UniquePath(folder, $"New {type.Name}", DataAssets.Extension);
+        File.WriteAllText(path, DataAssets.Serialize(DataAssets.Create(type)));
+        return path;
+    }
+
     public static string NewDomain(string folder)
     {
         Directory.CreateDirectory(folder);

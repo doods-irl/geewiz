@@ -270,6 +270,7 @@ public sealed class ScriptHost(ExtensionHost extensions, ScriptCompiler compiler
         {
             unit.Extension = extensions.LoadScript(unit.Name, unit.Folder, result.Image!, result.Pdb, replacing: unit.Extension);
             unit.State = ScriptUnitState.Ready;
+            if (unit.Kind == ScriptKind.Game) ScriptDebugger.SetPoints(result.DebugPoints ?? []); // before the scene's scripts are swapped over to the new build
             if (unit.Kind == ScriptKind.Game) RaiseGameScriptsChanged(unit.Extension, result.Layouts ?? []);
             Log.Info($"Compiled {unit.Name} ({unit.Files.Count} file{(unit.Files.Count == 1 ? "" : "s")}) in {result.Duration.TotalMilliseconds:F0} ms.");
         }
@@ -295,7 +296,11 @@ public sealed class ScriptHost(ExtensionHost extensions, ScriptCompiler compiler
         var had = unit.Extension is { State: ExtensionState.Loaded };
         if (unit.Extension is { State: ExtensionState.Loaded } loaded) extensions.Unload(loaded);
         unit.Extension = null;
-        if (had && unit.Kind == ScriptKind.Game) RaiseGameScriptsChanged(null, []);
+        if (had && unit.Kind == ScriptKind.Game)
+        {
+            ScriptDebugger.SetPoints([]);
+            RaiseGameScriptsChanged(null, []);
+        }
     }
 
     void RaiseGameScriptsChanged(LoadedExtension? build, IReadOnlyList<LayoutSource> layouts)
