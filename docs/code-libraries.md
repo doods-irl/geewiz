@@ -70,3 +70,83 @@ Debug.DrawText(WorldPosition + Up * 2, $"HP {health}");
 ```
 
 Debug shapes appear in the Scene and Game views when their Debug toggle is enabled. They are omitted from built games.
+
+## Timers and scheduling
+
+```csharp
+Scheduler schedule = new();
+schedule.After(2, Explode, id: "fuse");
+schedule.Every(0.5f, ScanForTargets, id: "radar");
+
+void Update() => schedule.Tick(Time.Delta);
+void OnDestroy() => schedule.Dispose();
+```
+
+`Timer` supports one-shot and repeating countdowns, including frames longer than one interval. `Cooldown.TryUse()` is the compact choice for abilities.
+
+## Deterministic random
+
+```csharp
+RandomStream random = new(seed: 42);
+var spawn = random.InsideCircle() * 20;
+var loot = random.Weighted(new[] { (common, 80f), (rare, 18f), (legendary, 2f) });
+random.Shuffle(deck);
+```
+
+Save `RandomStream.State` when a run must resume with exactly the same future results.
+
+## State machines
+
+Implement `IState<TContext>`, register states, and add guarded transitions:
+
+```csharp
+machine.Add("idle", idle).Add("chase", chase)
+       .Transition("idle", "chase", guard => guard.CanSeePlayer);
+machine.Start("idle");
+machine.Update(Time.Delta);
+```
+
+`Push` and `Pop` handle temporary states such as stun, pause, or modal interaction.
+
+## Collections, pooling, and spatial lookup
+
+- `ObjectPool<T>` reuses reference objects with an optional reset action.
+- `RingBuffer<T>` keeps a bounded history and discards the oldest item when full.
+- `SpatialHash<T>` updates moving items and returns nearby candidates without scanning the world.
+
+## Signals and reactive values
+
+```csharp
+Subscriptions lifetime = new();
+lifetime.Own(health.Changed.Listen(change => RefreshHealth(change.After)));
+lifetime.Own(onDamage.Once(PlayFirstDamageTutorial));
+void OnDestroy() => lifetime.Dispose();
+```
+
+`Signal`, `Signal<T>`, and `ObservableValue<T>` use disposable subscriptions, preventing forgotten event handlers from retaining dead screens and objects.
+
+## Save data
+
+```csharp
+Saves.Save("autosave", progress, version: 3, compressed: true);
+var progress = Saves.Load<Progress>("autosave");
+var upgraded = Saves.Load("old-slot", (version, json) => Migrate(version, json));
+```
+
+Writes are atomic, slots are versioned, and compressed and plain JSON use the same API. `Saves.Root` can be redirected for profiles or tests.
+
+## Runtime commands
+
+`CommandHistory` executes `IGameCommand` values and provides bounded undo/redo. `GameCommand` wraps two actions for small operations.
+
+## IDs and tags
+
+`GameId` normalizes stable IDs once. `TagSet` provides `Has`, `HasAny`, and `HasAll` without repeated string comparisons.
+
+## Geometry
+
+`Geometry` contains ray/plane and ray/sphere intersection, triangle barycentrics and containment, bounds tests, and closest segment points. `SpatialHash<T>` complements it for broad-phase searches.
+
+## Text and units
+
+`Texts` formats plurals, durations, compact numbers, code identifiers, and fuzzy matches. `Units` makes metre/kilometre, scene/astronomical, speed, temperature, and angle conversions explicit.
