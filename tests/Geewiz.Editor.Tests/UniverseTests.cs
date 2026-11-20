@@ -118,4 +118,17 @@ public class UniverseTests
         Assert.True(editor.Scenes.HasUnsavedChanges);
         Assert.Contains(gui.Drawn, text => text.StartsWith("Above Environment", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void SolarSystemDemo_HasASpaceAnchorCameraAndCatalogueVisualizer()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../samples/SampleProject"));
+        var path = Path.Combine(root, "Assets", "Scenes", "Solar System Demo.scene");
+        var scene = SceneFile.Deserialize(File.ReadAllText(path));
+
+        Assert.True(scene.Universe.UseUniverse);
+        Assert.Equal(UniverseAnchorMode.Space, scene.Universe.Mode);
+        Assert.NotNull(Camera.MainIn(scene));
+        Assert.Contains(scene.All().SelectMany(e => e.Components), c => c is MissingScript { ScriptName: "SolarSystemDemo" });
+    }
 }

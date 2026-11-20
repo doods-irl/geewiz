@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "name": "Solar System Demo",
+  "kind": "World",
+  "universe": {
+    "useUniverse": true,
+    "body": "earth",
+    "mode": "Space",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 149597870.7,
+      "y": 0,
+      "z": 0
+    },
+    "julianDate": 2461365.5,
+    "timeScale": 1036800
+  },
+  "environment": {
+    "sky": "Color",
+    "skyColor": {
+      "x": 0.002,
+      "y": 0.003,
+      "z": 0.009,
+      "w": 1
+    },
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.035,
+      "y": 0.045,
+      "z": 0.075,
+      "w": 1
+    },
+    "ambientIntensity": 0.35,
+    "fog": "Off"
+  },
+  "roots": [
+    {
+      "id": "ddffb495-b408-4ae7-9765-3565650905ba",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 31,
+          "z": 46
+        },
+        "rotation": {
+          "x": -34,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 62,
+          "nearClip": 0.05,
+          "farClip": 200,
+          "clear": "Color",
+          "background": {
+            "x": 0.002,
+            "y": 0.003,
+            "z": 0.009,
+            "w": 1
+          },
+          "antialiasing": "FXAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ec030627-2586-41e4-a1f0-4a2823148373",
+      "name": "Solar System — Play to Visualise",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Script",
+          "script": "SolarSystemDemo",
+          "fields": {
+            "daysPerSecond": 12,
+            "animate": true
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}
