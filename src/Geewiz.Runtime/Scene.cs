@@ -33,6 +33,37 @@ public sealed class Transform
     public Quaternion WorldRotation() =>
         Owner?.Parent is { } parent ? parent.Transform.WorldRotation() * RotationQuaternion() : RotationQuaternion();
 
+    /// <summary>World-space scale, including every parent.</summary>
+    public Vector3 WorldScale()
+    {
+        var world = WorldMatrix();
+        return Matrix4x4.Decompose(world, out var scale, out _, out _) ? scale : Vector3.One;
+    }
+
+    /// <summary>Local right (+X), up (+Y), and forward (−Z), expressed in world space.</summary>
+    public Vector3 Right() => Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, WorldMatrix()));
+    public Vector3 Up() => Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, WorldMatrix()));
+
+    /// <summary>Moves a local point through this transform into world space (scale, rotation, translation and parents).</summary>
+    public Vector3 TransformPoint(Vector3 local) => Vector3.Transform(local, WorldMatrix());
+
+    /// <summary>Moves a world point into this transform's local space.</summary>
+    public Vector3 InverseTransformPoint(Vector3 world) =>
+        Matrix4x4.Invert(WorldMatrix(), out var inverse) ? Vector3.Transform(world, inverse) : world;
+
+    /// <summary>Turns a local direction into world space. Scale is ignored, so the result keeps its length.</summary>
+    public Vector3 TransformDirection(Vector3 local) => Vector3.Transform(local, WorldRotation());
+
+    /// <summary>Turns a world direction into local space. Scale is ignored, so the result keeps its length.</summary>
+    public Vector3 InverseTransformDirection(Vector3 world) => Vector3.Transform(world, Quaternion.Inverse(WorldRotation()));
+
+    /// <summary>Turns a local vector into world space, including scale but not translation.</summary>
+    public Vector3 TransformVector(Vector3 local) => Vector3.TransformNormal(local, WorldMatrix());
+
+    /// <summary>Turns a world vector into local space, including inverse scale but not translation.</summary>
+    public Vector3 InverseTransformVector(Vector3 world) =>
+        Matrix4x4.Invert(WorldMatrix(), out var inverse) ? Vector3.TransformNormal(world, inverse) : world;
+
     /// <summary>Moves the entity so its world position is <paramref name="world"/>, whatever its parents.</summary>
     public void SetWorldPosition(Vector3 world)
     {

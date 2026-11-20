@@ -49,6 +49,18 @@ public static class Debug
 
     public static IReadOnlyList<DebugLabel> Labels => S.Labels;
 
+    // ---------------------------------------------------------------- messages and checks
+
+    public static void Log(object? message) => Core.Log.Info(message?.ToString() ?? "null");
+    public static void Warning(object? message) => Core.Log.Warning(message?.ToString() ?? "null");
+    public static void Error(object? message) => Core.Log.Error(message?.ToString() ?? "null");
+
+    /// <summary>Logs an error when a development assumption is false. It does not stop a built game.</summary>
+    public static void Assert(bool condition, string message = "Debug assertion failed")
+    {
+        if (!condition) Core.Log.Error(message);
+    }
+
     // Playing, time is the game's (it stops when paused, runs slow in slow motion); otherwise the wall clock's.
     static float Now() => ScriptRunner.ActiveScene is not null ? Time.Elapsed : (float)Stopwatch.GetElapsedTime(Start).TotalSeconds;
 

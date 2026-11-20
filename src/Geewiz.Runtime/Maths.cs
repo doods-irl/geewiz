@@ -29,6 +29,10 @@ public static class Maths
     public static float Remap(float value, float fromMin, float fromMax, float toMin, float toMax) =>
         Lerp(toMin, toMax, InverseLerp(fromMin, fromMax, value));
 
+    /// <summary>Maps between ranges without clamping, so values outside the source range extrapolate.</summary>
+    public static float RemapUnclamped(float value, float fromMin, float fromMax, float toMin, float toMax) =>
+        fromMin == fromMax ? toMin : toMin + (value - fromMin) / (fromMax - fromMin) * (toMax - toMin);
+
     /// <summary>Smooth 0..1 ramp between two edges (Hermite).</summary>
     public static float SmoothStep(float from, float to, float value)
     {
@@ -194,6 +198,20 @@ public static class Maths
     public static float Snap(float value, float step) => step <= 0 ? value : MathF.Round(value / step) * step;
 
     public static bool Approximately(Vector3 a, Vector3 b, float epsilon = 1e-4f) => Vector3.DistanceSquared(a, b) <= epsilon * epsilon;
+
+    /// <summary>A unit vector, or zero when the input is too small to normalize safely.</summary>
+    public static Vector3 Normalize(Vector3 value)
+    {
+        var lengthSquared = value.LengthSquared();
+        return lengthSquared < 1e-12f ? Vector3.Zero : value / MathF.Sqrt(lengthSquared);
+    }
+
+    /// <summary>Signed degrees from <paramref name="from"/> to <paramref name="to"/> around an axis.</summary>
+    public static float SignedAngle(Vector3 from, Vector3 to, Vector3 axis)
+    {
+        var angle = Angle(from, to);
+        return angle * MathF.Sign(Vector3.Dot(axis, Vector3.Cross(from, to)));
+    }
 
     // ---------------------------------------------------------------- rotations
 

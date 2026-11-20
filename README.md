@@ -1,5 +1,7 @@
 # Geewiz
 
+See [Code libraries](docs/code-libraries.md) for the script-facing maths, quaternion, time, transform, and debugging APIs.
+
 A C# game engine editor: a dockable, user-extensible workspace. Currently at **M6**: scenes of entities with primitive shapes, cameras and lights, edited in a Unity-style workspace (Scene, Game, Hierarchy, Inspector, Project, Console, Play mode). Projects are folders or single `.geewiz` files, with `.gwpkg` packages, an extension API, and C# editor scripts that hot reload as you save them. There's no game code yet: objects don't move in Play mode.
 
 ## Run

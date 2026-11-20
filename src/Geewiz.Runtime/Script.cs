@@ -95,7 +95,7 @@ public abstract class Script : Component
 public static class Time
 {
     // Per thread: the game loop is single-threaded; this keeps separate runners (e.g. tests) apart.
-    [ThreadStatic] static float _delta, _elapsed, _unscaledDelta;
+    [ThreadStatic] static float _delta, _elapsed, _unscaledDelta, _unscaledElapsed, _smoothDelta;
     [ThreadStatic] static long _frame;
     [ThreadStatic] static float? _scale;
 
@@ -107,6 +107,15 @@ public static class Time
 
     /// <summary>Seconds since Play.</summary>
     public static float Elapsed => _elapsed;
+
+    /// <summary>Seconds since Play began, unaffected by <see cref="Scale"/> or pausing.</summary>
+    public static float UnscaledElapsed => _unscaledElapsed;
+
+    /// <summary>A gently filtered scaled delta time, useful for presentation code and frame-rate displays.</summary>
+    public static float SmoothDelta => _smoothDelta;
+
+    /// <summary>The current frame rate estimate, or 0 before the first frame.</summary>
+    public static float FrameRate => _unscaledDelta > 0 ? 1 / _unscaledDelta : 0;
 
     public static long Frame => _frame;
 
@@ -121,6 +130,8 @@ public static class Time
     {
         _delta = 0;
         _unscaledDelta = 0;
+        _unscaledElapsed = 0;
+        _smoothDelta = 0;
         _elapsed = 0;
         _frame = 0;
         _scale = 1;
@@ -131,6 +142,8 @@ public static class Time
         _unscaledDelta = seconds;
         _delta = seconds * Scale;
         _elapsed += _delta;
+        _unscaledElapsed += seconds;
+        _smoothDelta = _smoothDelta == 0 ? _delta : _smoothDelta + (_delta - _smoothDelta) * (1 - MathF.Exp(-seconds * 8));
         _frame++;
     }
 }
