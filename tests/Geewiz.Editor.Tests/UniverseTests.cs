@@ -131,4 +131,29 @@ public class UniverseTests
         Assert.NotNull(Camera.MainIn(scene));
         Assert.Contains(scene.All().SelectMany(e => e.Components), c => c is MissingScript { ScriptName: "SolarSystemDemo" });
     }
+
+    [Fact]
+    public void SurfaceUniverse_DrivesTheSkyAndSunlightWithoutAHandPlacedLight()
+    {
+        var scene = new Scene
+        {
+            Universe = new UniverseAnchorSettings
+            {
+                UseUniverse = true, Body = "earth", Mode = UniverseAnchorMode.Surface,
+                Latitude = -43.5321f, Longitude = 172.6362f, JulianDate = 2461366
+            },
+            Environment = new EnvironmentSettings { Sky = SkyMode.Physical, Ambient = AmbientMode.Sky }
+        };
+
+        var towardsSun = Assert.IsType<Vector3>(UniverseSky.DirectionToSun(scene));
+        var lighting = Lighting.From(scene);
+        var sky = SkyView.From(scene, lighting);
+
+        Assert.InRange(towardsSun.Length(), .9999f, 1.0001f);
+        Assert.True(towardsSun.Y > .2f, $"The ground demo should begin in daylight, but the Sun altitude vector was {towardsSun}.");
+        Assert.True(lighting.SunLight.Length() > 1);
+        Assert.True(Vector3.Dot(lighting.Direction, towardsSun) < -.999f);
+        Assert.Contains(sky.Bodies, body => Vector3.Dot(body.Direction, towardsSun) > .999f);
+        Assert.True(sky.Bodies.Length >= 2);
+    }
 }

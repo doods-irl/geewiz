@@ -311,8 +311,13 @@ public static class SceneRenderer
     /// <param name="relativeViewProjection">The view-projection for positions relative to <paramref name="origin"/>: the cascades are fitted, and the casters drawn, in that space.</param>
     static ShadowView? RenderShadows(IRenderContext context, Scene scene, Matrix4x4 relativeViewProjection, Vector3 cameraPosition, Vector3 origin)
     {
-        if (Lighting.ShadowCaster(scene) is not { } light) return null;
-        var shadow = ShadowFor(light, relativeViewProjection, GraphicsSettings.Current);
+        var light = Lighting.ShadowCaster(scene);
+        ShadowView? shadow = light is not null
+            ? ShadowFor(light, relativeViewProjection, GraphicsSettings.Current)
+            : UniverseSky.DirectionToSun(scene) is { } towardsSun
+                ? ShadowFor(-towardsSun, relativeViewProjection, GraphicsSettings.Current)
+                : null;
+        if (shadow is null) return null;
 
         var casters = new List<ShadowCaster>();
         foreach (var entity in scene.All())
@@ -323,7 +328,7 @@ public static class SceneRenderer
         }
         TerrainRenderer.AddCasters(casters, scene, cameraPosition);
         for (var i = 0; i < casters.Count; i++) casters[i] = casters[i] with { World = Rebase(casters[i].World, origin) };
-        context.RenderShadowMap(shadow, [.. casters]);
+        context.RenderShadowMap(shadow.Value, [.. casters]);
         return shadow;
     }
 
@@ -342,6 +347,18 @@ public static class SceneRenderer
         var taps = settings.SoftShadowFilter switch { ShadowFilter.Low => 2, ShadowFilter.High => 6, _ => 4 };
         return new ShadowView(cascades, resolution, Math.Clamp(light.ShadowStrength, 0, 1), light.Shadows == ShadowMode.Soft,
             Blend: Math.Clamp(settings.CascadeBlend, 0, 0.5f), FadeStart: distance * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
+    }
+
+    /// <summary>A Universe star's default soft cascaded shadow, without requiring a hand-placed scene light.</summary>
+    public static ShadowView ShadowFor(Vector3 lightDirection, Matrix4x4 viewProjection, GraphicsSettings settings)
+    {
+        const int resolution = (int)ShadowResolution.High;
+        const float distance = 120, bias = .05f;
+        var ends = settings.CascadeEnds().Select(e => e * distance).ToArray();
+        var cascades = ShadowView.FitCascades(lightDirection, viewProjection, ends, resolution, bias, reach: 60);
+        var taps = settings.SoftShadowFilter switch { ShadowFilter.Low => 2, ShadowFilter.High => 6, _ => 4 };
+        return new ShadowView(cascades, resolution, .85f, Soft: true,
+            Blend: Math.Clamp(settings.CascadeBlend, 0, .5f), FadeStart: distance * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
     }
 
     static void RenderLocalShadows(IRenderContext context, Scene scene, Lighting lighting, Vector3 cameraPosition, Vector3 origin)

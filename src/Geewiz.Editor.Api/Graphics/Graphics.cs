@@ -158,9 +158,11 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
         }
         var bodies = scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>())
             .Where(l => l.Enabled && l.Kind == LightType.Directional && l.ShowInSky)
-            .Take(MaxBodies).Select(l => CelestialBody.From(l, atmosphere)).ToArray();
+            .Take(MaxBodies).Select(l => CelestialBody.From(l, atmosphere)).ToList();
+        if (scene.Universe.UseUniverse)
+            bodies.AddRange(UniverseSky.Bodies(scene, atmosphere).Take(MaxBodies - bodies.Count));
         return new SkyView(environment.Sky == SkyMode.Gradient, Rgb(environment.SkyTop), Rgb(environment.SkyHorizon), Rgb(environment.SkyGround),
-            Rgb(environment.SkyColor), Math.Clamp(environment.HorizonSharpness, 0.1f, 20f), bodies, physical,
+            Rgb(environment.SkyColor), Math.Clamp(environment.HorizonSharpness, 0.1f, 20f), bodies.ToArray(), physical,
             CloudView.From(environment, lighting, time, GraphicsSettings.Current)) { Output = output };
     }
 
@@ -208,6 +210,76 @@ public readonly record struct CelestialBody(Vector3 Direction, Vector3 DiscColor
         return new CelestialBody(towards, disc, MathF.Cos(radius), Math.Clamp(light.LimbDarkening, 0, 1), flattening,
             flare, MathF.Cos(flareRadius), Math.Clamp(light.FlareFalloff, 0.5f, 64f));
     }
+}
+
+/// <summary>Projects the real-scale Universe catalogue into a surface scene's local east/up/north sky.</summary>
+public static class UniverseSky
+{
+    static readonly UniverseModel Solar = SolarSystem.Create();
+
+    public static Vector3? DirectionToSun(Scene scene) => DirectionTo(scene, Solar.Find("sun"));
+
+    public static IEnumerable<CelestialBody> Bodies(Scene scene, Atmosphere? atmosphere = null)
+    {
+        var anchor = Solar.Find(scene.Universe.Body) ?? Solar.Find("earth")!;
+        var observer = scene.Universe.Position(Solar);
+        var star = Solar["sun"];
+        return Solar.Bodies.Where(b => b != anchor && b.Kind != CelestialKind.Rings)
+            .Select(body => (Body: body, View: CelestialObservation.From(body, observer, star, scene.Universe.JulianDate)))
+            .Where(x => x.View.DistanceKm > x.Body.RadiusKm && x.View.AngularDiameterDegrees >= .002)
+            .OrderByDescending(x => x.View.AngularDiameterDegrees)
+            .Select(x => Disc(scene, x.Body, x.View, atmosphere));
+    }
+
+    static CelestialBody Disc(Scene scene, global::Geewiz.CelestialBody body, CelestialObservation view, Atmosphere? atmosphere)
+    {
+        var direction = LocalDirection(scene, view.Direction);
+        var baseColor = Colour(body) * (float)(body.Kind == CelestialKind.Star ? 1 : .12 + .88 * view.IlluminatedFraction);
+        var disc = baseColor * (body.Kind == CelestialKind.Star ? Atmosphere.SkyBrightness * .6f : 1.8f);
+        var flare = body.Kind == CelestialKind.Star ? baseColor * Atmosphere.SkyBrightness * .12f : Vector3.Zero;
+        var flattening = 1f;
+        if (atmosphere is not null)
+        {
+            var air = atmosphere.SunTransmittance(atmosphere.Apparent(direction));
+            if (atmosphere.Refraction) flattening = Atmosphere.SunFlattening(direction);
+            direction = atmosphere.Apparent(direction);
+            disc *= air;
+            flare *= air;
+        }
+        var radius = float.DegreesToRadians((float)Math.Clamp(view.AngularDiameterDegrees, .002, 60) / 2);
+        return new CelestialBody(direction, disc, MathF.Cos(radius), body.Kind == CelestialKind.Star ? .6f : .15f, flattening,
+            flare, MathF.Cos(float.DegreesToRadians(body.Kind == CelestialKind.Star ? 8 : .1f)), 4);
+    }
+
+    static Vector3? DirectionTo(Scene scene, global::Geewiz.CelestialBody? body)
+    {
+        if (!scene.Universe.UseUniverse || body is null) return null;
+        var observer = scene.Universe.Position(Solar);
+        return LocalDirection(scene, (body.Position(scene.Universe.JulianDate) - observer).Normalized);
+    }
+
+    static Vector3 LocalDirection(Scene scene, Vector3d icrf)
+    {
+        var anchor = Solar.Find(scene.Universe.Body) ?? Solar["earth"];
+        if (scene.Universe.Mode == UniverseAnchorMode.Space)
+            return Vector3.Normalize(new Vector3((float)icrf.X, (float)icrf.Z, (float)-icrf.Y));
+        var local = anchor.FrameAt(scene.Universe.JulianDate).ToLocal(icrf);
+        var lat = scene.Universe.Latitude * Astro.DegToRad;
+        var lon = scene.Universe.Longitude * Astro.DegToRad;
+        var east = new Vector3d(-Math.Sin(lon), Math.Cos(lon), 0);
+        var up = new Vector3d(Math.Cos(lat) * Math.Cos(lon), Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat));
+        var north = new Vector3d(-Math.Sin(lat) * Math.Cos(lon), -Math.Sin(lat) * Math.Sin(lon), Math.Cos(lat));
+        var result = new Vector3((float)Vector3d.Dot(local, east), (float)Vector3d.Dot(local, up), (float)-Vector3d.Dot(local, north));
+        return result.LengthSquared() > 0 ? Vector3.Normalize(result) : Vector3.UnitY;
+    }
+
+    static Vector3 Colour(global::Geewiz.CelestialBody body) => body.Id switch
+    {
+        "sun" => new(1f, .97f, .88f), "mercury" => new(.55f, .52f, .48f), "venus" => new(1f, .78f, .45f),
+        "earth" => new(.25f, .5f, 1f), "mars" => new(1f, .35f, .16f), "jupiter" => new(.9f, .7f, .52f),
+        "saturn" => new(1f, .83f, .55f), "uranus" => new(.48f, .92f, 1f), "neptune" => new(.25f, .42f, 1f),
+        _ => new(.78f, .8f, .84f)
+    };
 }
 
 /// <summary>A physically simulated sky to draw: the atmosphere, where the main light's sun appears, and how bright it all is.</summary>
@@ -604,7 +676,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     {
         var lights = scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>()).Where(l => l.Enabled).ToList() ?? [];
         var (ambientSky, ambientGround) = scene?.Environment.AmbientLight() ?? (Default.Ambient, Default.Ambient * 0.4f);
-        if (lights.Count == 0)
+        if (lights.Count == 0 && (scene is null || UniverseSky.DirectionToSun(scene) is null))
         {
             var unlit = Default with { Ambient = ambientSky, AmbientBelow = ambientGround, SunLight = Default.Color };
             return scene is null ? unlit : unlit.WithReflections(scene.Environment, rawSky);
@@ -618,7 +690,24 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         var locals = lights.Where(l => l.Kind != LightType.Directional).Take(MaxLocalLights)
             .Select(l => Local(l, l.Shadows != ShadowMode.None && shadowIndex < MaxLocalShadows ? shadowIndex++ : -1))
             .ToArray();
-        if (sun is null) return new Lighting(-Vector3.UnitY, Vector3.Zero, ambientSky) { Locals = locals, AmbientBelow = ambientGround }.WithReflections(scene!.Environment, rawSky);
+        if (sun is null)
+        {
+            var virtualDirection = UniverseSky.DirectionToSun(scene!) is { } towards ? -towards : -Vector3.UnitY;
+            var sunlight = UniverseSky.DirectionToSun(scene!) is null ? Vector3.Zero : new Vector3(1f, .97f, .9f) * 1.15f;
+            var virtualColor = sunlight;
+            var virtualEnvironment = scene!.Environment;
+            if (virtualEnvironment.Sky == SkyMode.Physical)
+            {
+                var atmosphere = Atmosphere.From(virtualEnvironment);
+                virtualColor *= atmosphere.SunTint(-virtualDirection);
+                if (virtualEnvironment.Ambient == AmbientMode.Sky)
+                {
+                    var (sky, ground) = atmosphere.AmbientLight(-virtualDirection, sunlight);
+                    (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
+                }
+            }
+            return new Lighting(virtualDirection, virtualColor, ambientSky) { Locals = locals, AmbientBelow = ambientGround, SunLight = sunlight }.WithReflections(virtualEnvironment, rawSky);
+        }
 
         var direction = sun.Entity!.Transform.Forward();
         var sunLight = Rgb(sun);
