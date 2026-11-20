@@ -120,6 +120,9 @@ public sealed class NodeGraphOptions
     public float GridSize { get; init; } = 20;
     public bool ReadOnly { get; init; }
 
+    /// <summary>Shows the little Grab / Select switch in the corner.</summary>
+    public bool ToolSwitch { get; init; } = true;
+
     /// <summary>Shown in the middle when there are no nodes.</summary>
     public string EmptyHint { get; init; } = "";
 }
@@ -135,6 +138,9 @@ public sealed class NodeGraphState
 
     public HashSet<string> SelectedNodes { get; } = [];
     public string? SelectedLink { get; set; }
+
+    /// <summary>What dragging on empty space does: <see cref="NodeGraphTool.Grab"/> moves the view (the default), <see cref="NodeGraphTool.Select"/> draws a selection box.</summary>
+    public NodeGraphTool Tool { get; set; } = NodeGraphTool.Grab;
 
     /// <summary>The camera shows everything on the next draw (true at first).</summary>
     public bool FramePending { get; private set; } = true;
@@ -184,13 +190,26 @@ public sealed class NodeGraphState
     internal bool BoxAdds;
     internal float PanTravel;
     internal bool PanWithRight;
+    internal bool PanFromEmpty;
+}
+
+/// <summary>What a left drag on empty space does in a node graph.</summary>
+public enum NodeGraphTool
+{
+    /// <summary>Drags the view around, like grabbing the paper. A click on empty space just clears the selection.</summary>
+    Grab,
+
+    /// <summary>Draws a selection box round the nodes it touches (Shift or Cmd/Ctrl adds). Hold Space to move the view meanwhile.</summary>
+    Select,
 }
 
 /// <summary>
 /// Draws and drives a <see cref="NodeGraphState"/> over a list of nodes and links.
 /// <list type="bullet">
-/// <item>Wheel: zoom around the pointer (the panel behind never scrolls). Middle or right drag, or Space + left drag: pan. F: show everything or the selection.</item>
-/// <item>Left drag on empty space: a selection box (Shift adds). Click a node or a link to select it, Shift/Cmd-click to add or remove.</item>
+/// <item>Wheel: zoom around the pointer and nothing else (the panel behind never scrolls, and sideways scrolling is ignored). F: show everything or the selection.</item>
+/// <item>The <see cref="NodeGraphState.Tool"/>, switched by the buttons in the corner: Grab (the default) drags the view around when you drag on empty space; Select draws a selection box there (Shift adds).
+/// Middle or right drag, or Space + left drag, always move the view whichever tool is on.</item>
+/// <item>Click a node or a link to select it, Shift/Cmd-click to add or remove.</item>
 /// <item>Drag a node to move it (the whole selection moves; snaps to the grid, hold Option to move freely).</item>
 /// <item>Drag from a port to another node's port to make a link, from either end. Drop it on empty space to ask for a new node there.</item>
 /// <item>Delete, double-click and right-click come back as requests in the result.</item>
@@ -225,11 +244,13 @@ public static class NodeGraph
 
         (Vector2, Vector2)? minimap = options.Minimap && nodes.Count > 1 ? MinimapRect(size) : null;
         var overMinimap = minimap is { } mm && input.Hovered && Inside(input.MousePosition, mm.Item1, mm.Item2);
+        var toolRects = options.ToolSwitch ? ToolRects() : null;
+        var overTool = toolRects is not null && input.Hovered ? ToolAt(toolRects, input.MousePosition) : null;
 
         Navigate(state, input, size, overMinimap);
         Hit hit = default;
-        if (input.Hovered && !overMinimap && state.Doing != NodeGraphState.Mode.Minimap) hit = HitTest(state, nodes, links, byId, input.MousePosition);
-        Interact(state, options, result, input, nodes, links, byId, hit, overMinimap, minimap, size);
+        if (input.Hovered && !overMinimap && overTool is null && state.Doing != NodeGraphState.Mode.Minimap) hit = HitTest(state, nodes, links, byId, input.MousePosition);
+        Interact(state, options, result, input, nodes, links, byId, hit, overMinimap, minimap, size, overTool);
 
         DrawGrid(gui, state, size, options.GridSize);
         // Nothing lights up under the pointer while it is busy with something else.
@@ -239,6 +260,7 @@ public static class NodeGraph
         DrawPendingLink(gui, state, options, input, byId, hit);
         DrawSelectionBox(gui, state, input);
         if (minimap is { } rect) DrawMinimap(gui, state, nodes, rect, size);
+        if (toolRects is not null) DrawToolSwitch(gui, state, toolRects, overTool);
         if (nodes.Count == 0 && options.EmptyHint.Length > 0)
         {
             var measure = gui.MeasureText(options.EmptyHint, 15);
@@ -257,7 +279,6 @@ public static class NodeGraph
             state.Zoom = Math.Clamp(state.Zoom * MathF.Pow(1.1f, input.Scroll), MinZoom, MaxZoom);
             state.Pan = input.MousePosition - before * state.Zoom;
         }
-        if (input.Hovered && input.ScrollH != 0) state.Pan += new Vector2(input.ScrollH * 40, 0);
     }
 
     // ---------------------------------------------------------------- what's under the pointer
@@ -311,7 +332,7 @@ public static class NodeGraph
     // ---------------------------------------------------------------- doing things
 
     static void Interact(NodeGraphState state, NodeGraphOptions options, NodeGraphResult result, CanvasInput input, IReadOnlyList<GraphNode> nodes,
-        IReadOnlyList<GraphLink> links, Dictionary<string, GraphNode> byId, Hit hit, bool overMinimap, (Vector2, Vector2)? minimap, Vector2 size)
+        IReadOnlyList<GraphLink> links, Dictionary<string, GraphNode> byId, Hit hit, bool overMinimap, (Vector2, Vector2)? minimap, Vector2 size, NodeGraphTool? overTool)
     {
         var additive = (input.Modifiers & (KeyModifiers.Shift | KeyModifiers.Primary)) != 0;
 
@@ -340,7 +361,11 @@ public static class NodeGraph
         // Pressing.
         if (input.LeftPressed || input.RightPressed)
         {
-            if (overMinimap && minimap is { } box && input.LeftPressed)
+            if (overTool is { } chosenTool && input.LeftPressed)
+            {
+                state.Tool = chosenTool; // a click on the switch only changes the tool
+            }
+            else if (overMinimap && minimap is { } box && input.LeftPressed)
             {
                 state.Doing = NodeGraphState.Mode.Minimap;
             }
@@ -349,6 +374,7 @@ public static class NodeGraph
                 state.Doing = NodeGraphState.Mode.Pan;
                 state.PanWithRight = input.RightPressed;
                 state.PanTravel = 0;
+                state.PanFromEmpty = false;
             }
             else if (hit.Port is { } port && hit.Node is { } owner && !options.ReadOnly)
             {
@@ -383,6 +409,14 @@ public static class NodeGraph
                 state.SelectedLink = linkHit;
                 result.SelectionChanged = true;
             }
+            else if (state.Tool == NodeGraphTool.Grab)
+            {
+                // Empty space with the Grab tool: drag the view. A click that never moved clears the selection when it's let go.
+                state.Doing = NodeGraphState.Mode.Pan;
+                state.PanWithRight = false;
+                state.PanFromEmpty = true;
+                state.PanTravel = 0;
+            }
             else
             {
                 state.Doing = NodeGraphState.Mode.BoxSelect;
@@ -397,6 +431,7 @@ public static class NodeGraph
         {
             state.Doing = NodeGraphState.Mode.Pan;
             state.PanWithRight = false;
+            state.PanFromEmpty = false;
             state.PanTravel = 0;
         }
 
@@ -457,6 +492,9 @@ public static class NodeGraph
                     result.SelectionChanged = true;
                 }
                 break;
+            case NodeGraphState.Mode.Pan when state.PanFromEmpty && state.PanTravel < 4:
+                if (state.SelectedNodes.Count > 0 || state.SelectedLink is not null) { state.ClearSelection(); result.SelectionChanged = true; }
+                break;
             case NodeGraphState.Mode.Pan when state.PanWithRight && input.RightReleased && state.PanTravel < 5:
                 // A right click that didn't drag asks for a menu.
                 result.Context = new GraphContext(state.ScreenToWorld(input.MousePosition), hit.Node?.Id, hit.Link);
@@ -465,6 +503,7 @@ public static class NodeGraph
                 break;
         }
         state.Doing = NodeGraphState.Mode.None;
+        state.PanFromEmpty = false;
     }
 
     static void FinishLink(NodeGraphState state, NodeGraphOptions options, NodeGraphResult result, CanvasInput input, Dictionary<string, GraphNode> byId, Hit hit)
@@ -789,6 +828,63 @@ public static class NodeGraph
     {
         var (scale, offset) = MinimapFit(state, nodes, rect, canvas);
         return (point - offset) / scale.X;
+    }
+
+    // ---------------------------------------------------------------- the Grab / Select switch
+
+    static (Vector2 Min, Vector2 Max)[] ToolRects()
+    {
+        const float size = 28, gap = 4, margin = 10;
+        return [(new Vector2(margin, margin), new Vector2(margin + size, margin + size)),
+                (new Vector2(margin + size + gap, margin), new Vector2(margin + 2 * size + gap, margin + size))];
+    }
+
+    static NodeGraphTool? ToolAt((Vector2 Min, Vector2 Max)[] rects, Vector2 pointer)
+    {
+        for (var i = 0; i < rects.Length; i++)
+            if (Inside(pointer, rects[i].Min, rects[i].Max)) return (NodeGraphTool)i;
+        return null;
+    }
+
+    static void DrawToolSwitch(Gui gui, NodeGraphState state, (Vector2 Min, Vector2 Max)[] rects, NodeGraphTool? hovered)
+    {
+        string[] labels = ["Grab: drag to move around", "Select: drag a box round nodes (Space moves the view)"];
+        for (var i = 0; i < rects.Length; i++)
+        {
+            var (min, max) = rects[i];
+            var active = state.Tool == (NodeGraphTool)i;
+            var lit = hovered == (NodeGraphTool)i;
+            gui.OverlayRect(min, max, active ? Accent with { W = .28f } : Background with { W = lit ? .95f : .8f }, 5);
+            gui.OverlayRect(min, max, active ? Accent : new Vector4(1, 1, 1, lit ? .3f : .14f), 5, 1);
+            var centre = (min + max) / 2;
+            var ink = active ? Text : Muted;
+            if (i == 0) DrawMoveIcon(gui, centre, ink); else DrawSelectIcon(gui, centre, ink);
+        }
+        if (hovered is { } tool)
+            gui.OverlayText(new Vector2(rects[^1].Max.X + 10, rects[0].Min.Y + 6), labels[(int)tool], Text with { W = .9f }, 13);
+    }
+
+    /// <summary>Four arrows pointing outward: move the view.</summary>
+    static void DrawMoveIcon(Gui gui, Vector2 centre, Vector4 ink)
+    {
+        Vector2[] ways = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
+        foreach (var way in ways)
+        {
+            var side = new Vector2(-way.Y, way.X);
+            var tip = centre + way * 9;
+            gui.OverlayLine(centre, tip - way * 2, ink, 1.6f);
+            gui.OverlayTriangle(tip, tip - way * 4 + side * 3, tip - way * 4 - side * 3, ink);
+        }
+    }
+
+    /// <summary>A dashed-looking box with a pointer at its corner: select.</summary>
+    static void DrawSelectIcon(Gui gui, Vector2 centre, Vector4 ink)
+    {
+        var min = centre + new Vector2(-8, -8);
+        var max = centre + new Vector2(5, 5);
+        gui.OverlayRect(min, max, ink with { W = .85f }, 1, 1.4f);
+        var tip = centre + new Vector2(1, 1);
+        gui.OverlayTriangle(tip, tip + new Vector2(9, 4), tip + new Vector2(4, 9), ink);
     }
 
     static void DrawMinimap(Gui gui, NodeGraphState state, IReadOnlyList<GraphNode> nodes, (Vector2, Vector2) rect, Vector2 canvas)

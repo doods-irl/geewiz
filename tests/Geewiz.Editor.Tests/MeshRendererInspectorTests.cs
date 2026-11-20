@@ -139,7 +139,7 @@ public class MeshRendererInspectorTests
         var (id, aspect) = Assert.Single(gui.Viewports);
         Assert.Equal("##materialPreview", id);
         Assert.Equal(1f, aspect);
-        Assert.Equal(["Cube", "Sphere", "Cylinder", "Capsule", "Plane", "Quad"], gui.SegmentOptions["Shape"]);
+        Assert.Equal(["Cube", "Sphere", "Cylinder", "Capsule", "Plane", "Quad", "Hexagon"], gui.SegmentOptions["Shape"]);
     }
 
     // ---------------------------------------------------------------- shape and shadows

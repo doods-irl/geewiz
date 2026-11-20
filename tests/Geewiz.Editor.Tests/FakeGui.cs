@@ -252,6 +252,19 @@ public sealed class FakeGui : Gui
     public override ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, float? aspect = null) { Viewports.Add((id, aspect)); return ViewportInput; }
     public override void SameLine() { }
 
+    /// <summary>Row buttons drawn, as "row label/id".</summary>
+    public List<string> RowButtons { get; } = [];
+
+    /// <summary>Row buttons that get clicked, as "row label/id" (the row being the last item drawn).</summary>
+    public HashSet<string> RowClicks { get; } = [];
+
+    public override bool RowButton(string id, RowIcon icon, int slot = 0)
+    {
+        var key = $"{_last}/{id}";
+        RowButtons.Add(key);
+        return RowClicks.Contains(key);
+    }
+
     /// <summary>Rows (by their tree node's label) whose <see cref="RowToggle"/> gets clicked.</summary>
     public HashSet<string> ToggleRows { get; } = [];
 

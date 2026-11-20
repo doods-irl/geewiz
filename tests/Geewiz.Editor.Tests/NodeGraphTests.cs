@@ -80,7 +80,7 @@ public class NodeGraphTests
     }
 
     [Fact]
-    public void MiddleAndRightDragAndSpaceDragPan_AndSidewaysScrollToo()
+    public void MiddleAndRightDragAndSpaceDragPan_ButSidewaysScrollDoesNothing()
     {
         Draw(new CanvasInput(true, new Vector2(200, 200), new Vector2(10, -4), false, false, true, 0, KeyModifiers.None));
         Assert.Equal(new Vector2(10, -4), _state.Pan);
@@ -96,7 +96,8 @@ public class NodeGraphTests
         Draw(new CanvasInput(true, new Vector2(200, 230), default, false, false, false, 0, KeyModifiers.None) { LeftReleased = true });
 
         Draw(new CanvasInput(true, new Vector2(200, 200), default, false, false, false, 0, KeyModifiers.None) { ScrollH = 1 });
-        Assert.True(_state.Pan.X > 17);
+        Draw(new CanvasInput(true, new Vector2(200, 200), default, false, false, false, 0, KeyModifiers.None) { ScrollH = -3 });
+        Assert.Equal(new Vector2(17, 26), _state.Pan);  // the wheel is for zooming; sideways scrolling is ignored
         Assert.Empty(_state.SelectedNodes); // none of it selected or moved anything
     }
 
@@ -239,8 +240,9 @@ public class NodeGraphTests
     [Fact]
     public void ADragOnEmptySpaceSelectsWhatTheBoxTouches_ShiftKeepsWhatWasThere()
     {
+        _state.Tool = NodeGraphTool.Select;
         // From the top left across A and into the gap before B.
-        Drag(new Vector2(20, 20), new Vector2(350, 200));
+        Drag(new Vector2(20, 50), new Vector2(350, 200));
         Assert.Equal(["a"], _state.SelectedNodes);
 
         // A second box, with shift, over C.
@@ -250,6 +252,106 @@ public class NodeGraphTests
         // Without shift it starts again.
         Drag(new Vector2(450, 20), new Vector2(760, 200));
         Assert.Equal(["b"], _state.SelectedNodes);
+    }
+
+    // ---------------------------------------------------------------- the Grab and Select tools
+
+    static readonly Vector2 GrabButton = new(24, 24), SelectButton = new(56, 24);
+
+    [Fact]
+    public void GrabIsTheDefaultTool_AndDraggingEmptySpaceMovesTheView()
+    {
+        Assert.Equal(NodeGraphTool.Grab, new NodeGraphState().Tool);
+        Drag(new Vector2(20, 500), new Vector2(120, 460));
+
+        Assert.Equal(new Vector2(100, -40), _state.Pan);   // the view followed the pointer
+        Assert.Equal(1, _state.Zoom);
+        Assert.Empty(_state.SelectedNodes);                // and no box was drawn
+    }
+
+    [Fact]
+    public void Grabbing_KeepsTheSelection_ButAClickOnEmptySpaceClearsIt()
+    {
+        _state.SelectedNodes.Add("a");
+        Drag(new Vector2(20, 500), new Vector2(160, 480));
+        Assert.Equal(["a"], _state.SelectedNodes);          // moving the view isn't a click
+
+        var result = new List<NodeGraphResult> { Draw(Over(new Vector2(300, 520), left: true, pressed: true)), Draw(Over(new Vector2(300, 520), released: true)) };
+        Assert.Empty(_state.SelectedNodes);
+        Assert.Contains(result, r => r.SelectionChanged);
+    }
+
+    [Fact]
+    public void WithGrab_NodesAndPortsAreStillWorked()
+    {
+        // A node moves when dragged, and a click selects it.
+        var results = Drag(new Vector2(150, 60), new Vector2(190, 90));
+        Assert.Contains("a", Only(results, r => r.Moved.Count > 0 ? r.Moved : null));
+        Assert.Equal(["a"], _state.SelectedNodes);
+        Assert.Equal(Vector2.Zero, _state.Pan);            // the view stayed where it was
+    }
+
+    [Fact]
+    public void TheSelectTool_DrawsABoxAndDoesNotMoveTheView()
+    {
+        _state.Tool = NodeGraphTool.Select;
+        Drag(new Vector2(20, 500), new Vector2(760, 200));
+        Assert.Equal(Vector2.Zero, _state.Pan);
+        Assert.NotEmpty(_state.SelectedNodes);
+    }
+
+    [Fact]
+    public void WithSelect_SpaceStillGrabs()
+    {
+        _state.Tool = NodeGraphTool.Select;
+        Draw(new CanvasInput(true, new Vector2(300, 520), default, true, false, false, 0, KeyModifiers.None) { LeftPressed = true, SpaceHeld = true });
+        Draw(new CanvasInput(true, new Vector2(340, 500), new Vector2(40, -20), true, false, false, 0, KeyModifiers.None) { SpaceHeld = true });
+        Draw(new CanvasInput(true, new Vector2(340, 500), default, false, false, false, 0, KeyModifiers.None) { LeftReleased = true, SpaceHeld = true });
+        Assert.Equal(new Vector2(40, -20), _state.Pan);
+        Assert.Empty(_state.SelectedNodes);
+    }
+
+    [Fact]
+    public void TheButtonsInTheCorner_SwitchTools_WithoutDoingAnythingElse()
+    {
+        _state.SelectedNodes.Add("a");
+
+        Draw(Over(SelectButton, left: true, pressed: true));
+        Draw(Over(SelectButton, released: true));
+        Assert.Equal(NodeGraphTool.Select, _state.Tool);
+        Assert.Equal(["a"], _state.SelectedNodes);          // the click wasn't on empty space
+        Assert.Equal(Vector2.Zero, _state.Pan);
+
+        Draw(Over(GrabButton, left: true, pressed: true));
+        Draw(Over(GrabButton, released: true));
+        Assert.Equal(NodeGraphTool.Grab, _state.Tool);
+    }
+
+    [Fact]
+    public void DraggingFromTheButtons_DoesNotPan()
+    {
+        Drag(GrabButton, GrabButton + new Vector2(80, 80));
+        Assert.Equal(Vector2.Zero, _state.Pan);
+    }
+
+    [Fact]
+    public void TheSwitch_CanBeTurnedOff()
+    {
+        _options = new NodeGraphOptions { ToolSwitch = false };
+        Draw(Over(SelectButton, left: true, pressed: true));
+        Draw(Over(SelectButton, released: true));
+        Assert.Equal(NodeGraphTool.Grab, _state.Tool);       // that was just empty space
+    }
+
+    [Fact]
+    public void TheSwitchIsDrawn_WithTheActiveToolLit()
+    {
+        var before = _gui.OverlayShapes;
+        Draw(Over(new Vector2(600, 500)));
+        Assert.True(_gui.OverlayShapes > before);
+        Assert.DoesNotContain(_gui.OverlayTexts, l => l.StartsWith("Select:") || l.StartsWith("Grab:"));
+        Draw(Over(SelectButton));                            // hovering says what it does
+        Assert.Contains(_gui.OverlayTexts, l => l.StartsWith("Select:"));
     }
 
     [Fact]

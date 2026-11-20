@@ -115,6 +115,8 @@ public sealed class GameRuntime
         _session?.Dispose();
         _session = null;
         Cursor.Reset();
+        Gamepad.StopRumble();
+        ApplyRumble(); // motors off
         ApplyCursor(overGame: false); // the editor gets its pointer back
         if (_undoBeforePlay is not null) _editor.Undo.RestoreState(_undoBeforePlay); // marks dirty; ExitPlay resets it
         _undoBeforePlay = null;
@@ -130,6 +132,7 @@ public sealed class GameRuntime
         if (_session is null) return;
         FeedInput();
         _session.Tick((float)seconds);
+        ApplyRumble();
         if (_session is { QuitRequested: true }) _editor.PlayMode.Stop(); // Game.Quit()
     }
 
@@ -179,7 +182,7 @@ public sealed class GameRuntime
         var frame = ReadDevices(ignoreKeysWhileTyping: false);
         var pressed = frame.NewlyPressed(_lastPolled);
         if (pressed is not null && pressed.StartsWith("Mouse ", StringComparison.Ordinal)) pressed = null; // clicks are for the UI
-        InputDevices.Update(pressed, frame.GamepadConnected);
+        InputDevices.Update(pressed, frame.GamepadConnected, frame.Pads);
         _lastPolled = frame;
     }
 
@@ -203,24 +206,57 @@ public sealed class GameRuntime
             if (io.MouseWheel != 0) frame.Values[InputControls.MouseScroll] = io.MouseWheel;
         }
 
-        if (_input?.Gamepads.FirstOrDefault(g => g.IsConnected) is { } pad)
-        {
-            frame.GamepadConnected = true;
-            foreach (var button in pad.Buttons)
-                if (button.Pressed && GamepadButtonName(button.Name) is { } name) frame.Values[name] = 1;
-            // Sticks: up is positive Y in Geewiz (devices report down as positive).
-            if (pad.Thumbsticks.Count > 0) SetStick(frame, "Gamepad Left Stick", pad.Thumbsticks[0].X, -pad.Thumbsticks[0].Y);
-            if (pad.Thumbsticks.Count > 1) SetStick(frame, "Gamepad Right Stick", pad.Thumbsticks[1].X, -pad.Thumbsticks[1].Y);
-            if (pad.Triggers.Count > 0) frame.Values[InputControls.LeftTrigger] = Math.Clamp(pad.Triggers[0].Position, 0, 1);
-            if (pad.Triggers.Count > 1) frame.Values[InputControls.RightTrigger] = Math.Clamp(pad.Triggers[1].Position, 0, 1);
-        }
+        foreach (var pad in (_input?.Gamepads ?? []).Where(g => g.IsConnected).OrderBy(g => g.Index))
+            frame.AddPad(pad.Index, pad.Name ?? "", controls => ReadPad(pad, controls));
+        if (DevControls.Count > 0 || DevStick != Vector2.Zero)
+            frame.AddPad(9, "Dev Gamepad", controls =>
+            {
+                foreach (var control in DevControls) controls.Values[control] = 1;
+                if (DevStick != Vector2.Zero)
+                {
+                    controls.Vectors["Gamepad Left Stick"] = DevStick;
+                    controls.Values["Gamepad Left Stick X"] = DevStick.X;
+                    controls.Values["Gamepad Left Stick Y"] = DevStick.Y;
+                }
+            });
         return frame;
+
+    }
+
+    /// <summary>For captures (--exec "pad:Gamepad DPad Down", "padup:…"): controls held on a pretend gamepad in slot 9.</summary>
+    public HashSet<string> DevControls { get; } = [];
+
+    /// <summary>For captures (--exec "padstick:0:1"): where the pretend gamepad's left stick is held (right and up positive).</summary>
+    public Vector2 DevStick { get; set; }
+
+    /// <summary>One gamepad's buttons, d-pad, triggers and sticks as control values.</summary>
+    static void ReadPad(IGamepad pad, InputFrame controls)
+    {
+        foreach (var button in pad.Buttons)
+            if (button.Pressed && GamepadButtonName(button.Name) is { } name) controls.Values[name] = 1;
+        // Sticks: up is positive Y in Geewiz (devices report down as positive).
+        if (pad.Thumbsticks.Count > 0) SetStick(controls, "Gamepad Left Stick", pad.Thumbsticks[0].X, -pad.Thumbsticks[0].Y);
+        if (pad.Thumbsticks.Count > 1) SetStick(controls, "Gamepad Right Stick", pad.Thumbsticks[1].X, -pad.Thumbsticks[1].Y);
+        if (pad.Triggers.Count > 0) controls.Values[InputControls.LeftTrigger] = Math.Clamp(pad.Triggers[0].Position, 0, 1);
+        if (pad.Triggers.Count > 1) controls.Values[InputControls.RightTrigger] = Math.Clamp(pad.Triggers[1].Position, 0, 1);
 
         static void SetStick(InputFrame frame, string name, float x, float y)
         {
             frame.Vectors[name] = new Vector2(x, y);
             frame.Values[name + " X"] = x;
             frame.Values[name + " Y"] = y;
+        }
+    }
+
+    /// <summary>Sends what scripts asked of <see cref="Gamepad.Rumble"/> to the gamepads' motors, where the backend has any.</summary>
+    void ApplyRumble()
+    {
+        foreach (var pad in (_input?.Gamepads ?? []).Where(g => g.IsConnected))
+        {
+            if (pad.VibrationMotors.Count == 0) continue;
+            var (low, high) = Gamepad.Motors(pad.Index);
+            pad.VibrationMotors[0].Speed = low;
+            if (pad.VibrationMotors.Count > 1) pad.VibrationMotors[1].Speed = high;
         }
     }
 

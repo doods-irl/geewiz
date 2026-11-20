@@ -337,7 +337,7 @@ public sealed class ProjectSettingsPanel : EditorPanel
         var settings = Input.Settings;
         gui.Paragraph("Scripts ask for actions by name: Input.Pressed(\"Jump\"), Input.Vector(\"Move\"), Input.Axis(\"Zoom\"). " +
             "Each binding can drive the action; the strongest wins.", TextTone.Muted);
-        gui.Text(InputDevices.GamepadConnected ? "Gamepad connected." : "No gamepad connected (gamepad bindings still work when one is).", TextTone.Muted);
+        DrawGamepads(gui, settings);
         if (_listening is not null) Listen(gui);
 
         for (var i = 0; i < settings.Actions.Count; i++)
@@ -502,13 +502,26 @@ public sealed class ProjectSettingsPanel : EditorPanel
     }
 
     /// <summary>Changes the input settings undoably: the whole set is snapshotted before and after.</summary>
+    /// <summary>The plugged-in gamepads by name, and how far a stick must move before it counts.</summary>
+    void DrawGamepads(Gui gui, InputSettings settings)
+    {
+        var pads = InputDevices.Gamepads;
+        gui.Text(pads.Count == 0 ? "No gamepad connected (gamepad bindings still work when one is)."
+            : string.Join("\n", pads.Select(p => $"Gamepad {p.Slot + 1}: {(p.Name.Length == 0 ? "Unnamed gamepad" : p.Name)}" + (p.Kind == GamepadKind.Generic ? "" : $" ({p.Kind})"))), TextTone.Muted);
+        var deadZone = settings.StickDeadZone;
+        if (gui.Slider("Stick dead zone", ref deadZone, 0, 0.5f)) Change("Change Stick Dead Zone", s => s.StickDeadZone = deadZone, merge: true);
+        gui.Tooltip("How far a stick has to move before it counts. Raise it if a worn stick drifts.");
+    }
+
     void Change(string name, Action<InputSettings> change, bool merge = false)
     {
         var settings = Input.Settings;
         var before = settings.Clone();
         change(settings);
         var after = settings.Clone();
-        Editor.Undo.Record(new UndoableAction(name, () => settings.Actions = after.Clone().Actions, () => settings.Actions = before.Clone().Actions));
+        Editor.Undo.Record(new UndoableAction(name,
+            () => { settings.Actions = after.Clone().Actions; settings.StickDeadZone = after.StickDeadZone; },
+            () => { settings.Actions = before.Clone().Actions; settings.StickDeadZone = before.StickDeadZone; }));
         if (!merge) Editor.Undo.BreakMerge();
     }
 

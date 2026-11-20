@@ -1,6 +1,15 @@
 {
   "format": 1,
   "name": "Scripts Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
   "environment": {
     "sky": "Gradient",
     "skyTop": {
@@ -22,14 +31,55 @@
       "w": 1
     },
     "horizonSharpness": 2.5,
-    "sunDisc": true,
-    "sunSize": 2,
     "skyColor": {
       "x": 0.19,
       "y": 0.3,
       "z": 0.47,
       "w": 1
     },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
     "ambient": "Sky",
     "ambientColor": {
       "x": 0.22,
@@ -84,7 +134,8 @@
             "y": 0.3,
             "z": 0.47,
             "w": 1
-          }
+          },
+          "antialiasing": "None"
         }
       ],
       "children": []
@@ -123,11 +174,36 @@
           "intensity": 1,
           "range": 10,
           "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
           "shadows": "Soft",
           "shadowStrength": 0.85,
           "shadowResolution": "High",
           "shadowDistance": 40,
-          "shadowBias": 0.05
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
         }
       ],
       "children": []
@@ -305,7 +381,7 @@
         "position": {
           "x": -2.5,
           "y": 0.5,
-          "z": 0
+          "z": 1000000
         },
         "rotation": {
           "x": 0,
@@ -322,6 +398,8 @@
         {
           "type": "MeshRenderer",
           "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
           "shader": "Lit",
           "properties": {
             "Color": [
@@ -335,12 +413,223 @@
         {
           "type": "Collider",
           "shape": "Sphere",
-          "radius": 0.5
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
         },
         {
           "type": "Script",
           "script": "Hopper",
-          "fields": {}
+          "fields": {
+            "height": 1.5,
+            "flash": {
+              "r": 1,
+              "g": 0.81960785,
+              "b": 0.4,
+              "a": 1
+            },
+            "home": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "size": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "hop": null
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c6de15ee-342a-4e8a-8b4c-b9528a5d8f9d",
+      "name": "Blaster",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.2,
+          "z": 3.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.3,
+          "y": 0.3,
+          "z": 1.1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.25,
+              0.27,
+              0.32,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Script",
+          "script": "Gun",
+          "fields": {
+            "actions": [
+              {
+                "$type": "Recoil",
+                "kick": 0.15
+              },
+              {
+                "$type": "SpawnObject",
+                "prefab": "Crate",
+                "offset": {
+                  "x": 0,
+                  "y": 0,
+                  "z": -1.2
+                },
+                "speed": 14
+              },
+              {
+                "$type": "Say",
+                "text": "Bang!"
+              }
+            ],
+            "cooldown": 0.25,
+            "_ready": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "13171538-fbd3-47a6-9d5c-bc6d603a7c61",
+      "name": "Rifle",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.5,
+          "y": 1.2,
+          "z": 3.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.2,
+          "y": 0.2,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.55,
+              0.4,
+              0.28,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Script",
+          "script": "Rifle",
+          "fields": {
+            "custom": [
+              {
+                "$type": "EjectCase",
+                "offset": {
+                  "x": 0.1,
+                  "y": 0,
+                  "z": -0.2
+                },
+                "count": 1,
+                "speed": 2.5
+              },
+              {
+                "$type": "MuzzleFlash",
+                "offset": {
+                  "x": 0,
+                  "y": 0,
+                  "z": -0.8
+                },
+                "color": {
+                  "x": 1,
+                  "y": 0.75,
+                  "z": 0.35,
+                  "w": 1
+                },
+                "intensity": 6,
+                "seconds": 0.06
+              },
+              {
+                "$type": "Kick",
+                "pitch": {
+                  "x": 3,
+                  "y": 5
+                },
+                "yaw": {
+                  "x": -1.5,
+                  "y": 1.5
+                },
+                "spin": {
+                  "x": -1,
+                  "y": 1
+                }
+              }
+            ],
+            "fireAction": "Interact",
+            "cooldown": 0.2,
+            "_rest": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "_kick": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "_ready": 0
+          }
         }
       ],
       "children": []

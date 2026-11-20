@@ -5,7 +5,8 @@ using Geewiz.Editor.Host.Extensions;
 
 namespace Geewiz.Editor.Tests;
 
-/// <summary>Input actions. One class: Input.Settings and InputDevices are shared.</summary>
+/// <summary>Input actions. One collection with the gamepad tests: Input.Settings and InputDevices are shared.</summary>
+[Collection("Input")]
 public class InputTests : IDisposable
 {
     readonly InputSettings _previous = Input.Settings;

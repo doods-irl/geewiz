@@ -653,7 +653,7 @@
                   "anchor": "Center",
                   "offset": {
                     "x": 0,
-                    "y": 0
+                    "y": -90
                   },
                   "size": {
                     "x": 360,
@@ -793,7 +793,7 @@
                   "anchor": "Center",
                   "offset": {
                     "x": 0,
-                    "y": 0
+                    "y": 90
                   },
                   "size": {
                     "x": 360,
@@ -831,7 +831,8 @@
             {
               "type": "UIMenu",
               "id": "Video",
-              "startVisible": false
+              "startVisible": false,
+              "backMenu": "Settings"
             },
             {
               "type": "UIPanel",
@@ -1136,7 +1137,8 @@
             {
               "type": "UIMenu",
               "id": "Graphics",
-              "startVisible": false
+              "startVisible": false,
+              "backMenu": "Settings"
             },
             {
               "type": "UIPanel",
@@ -1377,7 +1379,8 @@
             {
               "type": "UIMenu",
               "id": "Audio",
-              "startVisible": false
+              "startVisible": false,
+              "backMenu": "Settings"
             },
             {
               "type": "UIPanel",

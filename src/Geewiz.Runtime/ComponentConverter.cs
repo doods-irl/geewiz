@@ -37,6 +37,12 @@ public sealed class ComponentConverter : JsonConverter<Component>
         ["NavAgent"] = typeof(NavAgent),
         ["Animator"] = typeof(Animator),
         ["Spline"] = typeof(Spline),
+        ["SplineMesh"] = typeof(SplineMesh),
+        ["Grid"] = typeof(Grid),
+        ["Tyre"] = typeof(Tyre),
+        ["Car"] = typeof(Car),
+        ["Bullet"] = typeof(Bullet),
+        ["GridTile"] = typeof(GridTile),
         ["Timeline"] = typeof(Timeline),
         ["Decal"] = typeof(Decal),
         ["BakedLighting"] = typeof(BakedLighting),
@@ -53,9 +59,6 @@ public sealed class ComponentConverter : JsonConverter<Component>
         ["UIToggle"] = typeof(UIToggle),
         ["UISettingBinding"] = typeof(UISettingBinding),
     };
-
-    /// <summary>Entity fields waiting for their target to be loaded (resolved by <see cref="ResolveEntityReferences"/>).</summary>
-    [ThreadStatic] static List<(Script Script, FieldInfo Field, Guid Id)>? _pending;
 
     static readonly HashSet<string> Unsaveable = [];
 
@@ -115,8 +118,12 @@ public sealed class ComponentConverter : JsonConverter<Component>
             {
                 if (field.FieldType == typeof(Entity))
                 {
-                    if (target is Script script && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id))
-                        (_pending ??= []).Add((script, field, id));
+                    if (value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id))
+                        ValueJson.Defer(scene => field.SetValue(target, scene.Find(id)));
+                }
+                else if (ValueJson.NeedsCustom(field.FieldType))
+                {
+                    field.SetValue(target, ValueJson.Read(value, field.FieldType, options, $"{type.Name}.{field.Name}"));
                 }
                 else
                 {
@@ -141,7 +148,7 @@ public sealed class ComponentConverter : JsonConverter<Component>
             var fieldValue = field.GetValue(source);
             if (field.FieldType == typeof(Entity))
             {
-                if (source is not Script) continue; // only objects in a scene can point at one
+                if (source is DataAsset) continue; // only objects in a scene can point at one
                 writer.WritePropertyName(field.Name);
                 if (fieldValue is Entity target) writer.WriteStringValue(target.Id.ToString());
                 else writer.WriteNullValue();
@@ -152,9 +159,9 @@ public sealed class ComponentConverter : JsonConverter<Component>
             JsonElement element;
             try
             {
-                element = JsonSerializer.SerializeToElement(fieldValue, field.FieldType, options);
+                element = ValueJson.NeedsCustom(field.FieldType) ? CustomElement(fieldValue, field.FieldType, options) : JsonSerializer.SerializeToElement(fieldValue, field.FieldType, options);
             }
-            catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
+            catch (Exception e) when ((e is JsonException or NotSupportedException or InvalidOperationException or ArgumentException) && !(e is ValueJson.CycleException && source is not (Script or DataAsset))) // a loop leaves out the whole field of the script, not a field of something inside it
             {
                 if (Unsaveable.Add($"{type.FullName}.{field.Name}"))
                     Log.Warning($"{type.Name}.{field.Name} can't be saved ({e.Message}); mark it [NonSerialized] to keep it out of the file.");
@@ -163,6 +170,13 @@ public sealed class ComponentConverter : JsonConverter<Component>
             writer.WritePropertyName(field.Name);
             element.WriteTo(writer);
         }
+    }
+
+    static JsonElement CustomElement(object? value, Type type, JsonSerializerOptions options)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream)) ValueJson.Write(writer, value, type, options);
+        return JsonDocument.Parse(stream.ToArray()).RootElement.Clone();
     }
 
     public override void Write(Utf8JsonWriter writer, Component value, JsonSerializerOptions options)
@@ -207,10 +221,5 @@ public sealed class ComponentConverter : JsonConverter<Component>
     }
 
     /// <summary>Points entity fields read since the last call at their targets in <paramref name="scene"/> (missing ones stay null).</summary>
-    public static void ResolveEntityReferences(Scene scene)
-    {
-        if (_pending is not { Count: > 0 } pending) return;
-        foreach (var (script, field, id) in pending) field.SetValue(script, scene.Find(id));
-        pending.Clear();
-    }
+    public static void ResolveEntityReferences(Scene scene) => ValueJson.ResolveAll(scene);
 }

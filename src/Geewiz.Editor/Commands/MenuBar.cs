@@ -10,6 +10,9 @@ public sealed class MenuBar
     readonly bool _mac = OperatingSystem.IsMacOS();
     List<MenuNode>? _tree;
 
+    /// <summary>Drawn at the right-hand end of the menu bar, after the menus (a reload button, say).</summary>
+    public Action? DrawRight { get; set; }
+
     public MenuBar(ICommandRegistry commands, Action<string> execute)
     {
         _commands = commands;
@@ -26,6 +29,7 @@ public sealed class MenuBar
             DrawChildren(top);
             ImGui.EndMenu();
         }
+        DrawRight?.Invoke();
         ImGui.EndMainMenuBar();
     }
 

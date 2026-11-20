@@ -28,6 +28,13 @@ public sealed class EditorShell
     readonly EditorContext _editor;
     readonly ExtensionHost _extensions;
     readonly ScriptHost _scripts;
+    readonly DevReload _reload = new();
+
+    /// <summary>Something asked for the window to close (Exit, Cmd+Q, a reload). The app closes it once the frame is finished: closing in the middle of one tears ImGui down under the code still drawing.</summary>
+    public bool CloseRequested { get; private set; }
+
+    /// <summary>Asks for the window to close after this frame.</summary>
+    public void RequestClose() => CloseRequested = true;
     bool _devKeyUp; // for the --exec key command
     ImGuiKey? _devKey;
 
@@ -85,7 +92,7 @@ public sealed class EditorShell
         _prefabs = new Game.PrefabSync(_editor);
         _projects = new ProjectController(_editor, _scripts, window, options.SettingsDirectory, _gui);
         _store = new WorkspaceStore(options.SettingsDirectory);
-        _menu = new MenuBar(_editor.Commands, Execute);
+        _menu = new MenuBar(_editor.Commands, Execute) { DrawRight = DrawReloadButton };
         _palette = new CommandPalette(_editor.Commands, Enqueue, () => _editor.Project.Root, OpenAssetFromPalette);
         _saveLayoutDialog = new SaveLayoutDialog(_store, SaveLayout);
         _toolbar = new PlayToolbar(_editor.PlayMode, _editor.Commands, Execute);
@@ -248,7 +255,7 @@ public sealed class EditorShell
             return;
         }
         // Pointer and keys for captures: "mouse:x:y" moves the pointer there and keeps it there, "down" and "up" press and let go of the left button
-        // ("rdown"/"rup": the right), "wheel:-1" scrolls, "key:Delete" taps a key (Delete, F, Escape, A).
+        // ("rdown"/"rup": the right), "wheel:-1" scrolls, "pad:Gamepad A" / "padup:Gamepad A" hold and release a control on a pretend gamepad, "padstick:0:1" holds its left stick, "key:Delete" taps a key (Delete, F, Escape, A).
         if (commandId.StartsWith("mouse:", StringComparison.Ordinal))
         {
             var xy = commandId["mouse:".Length..].Split(':');
@@ -262,6 +269,14 @@ public sealed class EditorShell
             case "rdown": Pointer.Right = true; return;
             case "rup": Pointer.Right = false; return;
         }
+        if (commandId.StartsWith("pad:", StringComparison.Ordinal)) { _game.DevControls.Add(commandId["pad:".Length..]); return; }
+        if (commandId.StartsWith("padstick:", StringComparison.Ordinal))
+        {
+            var xy = commandId["padstick:".Length..].Split(':');
+            _game.DevStick = new Vector2(float.Parse(xy[0]), float.Parse(xy[1]));
+            return;
+        }
+        if (commandId.StartsWith("padup:", StringComparison.Ordinal)) { _game.DevControls.Remove(commandId["padup:".Length..]); return; }
         if (commandId.StartsWith("wheel:", StringComparison.Ordinal)) { (Pointer.Wheel, Pointer.WheelFrames) = (float.Parse(commandId["wheel:".Length..]), 1); return; }
         if (commandId.StartsWith("key:", StringComparison.Ordinal) && Enum.TryParse<ImGuiKey>(commandId["key:".Length..], out var tapped)) { _devKey = tapped; return; }
         // Dev hook: "bake-nav" does what Bake does on every NavMeshSurface in the open scene (for captures).
@@ -340,6 +355,47 @@ public sealed class EditorShell
         _focusCountdown = 3;
     }
 
+    // ---------------------------------------------------------------- the reload button
+
+    /// <summary>
+    /// A circular arrow at the right end of the menu bar: rebuilds Geewiz from the repository it is running from and starts it again with the latest
+    /// changes. It turns while building and goes red if the build failed (the Console has the errors). Hidden when not run from a checkout.
+    /// </summary>
+    void DrawReloadButton()
+    {
+        if (!DevReload.Available || _options.Player) return;
+        var side = ImGui.GetFrameHeight();
+        ImGui.SameLine(ImGui.GetWindowWidth() - side - ImGui.GetStyle().WindowPadding.X - 4);
+        var origin = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##reload", new Vector2(side, side));
+        var hovered = ImGui.IsItemHovered();
+        if (clicked && _reload.State != ReloadState.Building) { _reload.Dismiss(); _reload.Start(); }
+        if (hovered)
+            ImGui.SetTooltip(_reload.State switch
+            {
+                ReloadState.Building => "Building the latest changes…",
+                ReloadState.Failed => $"The build failed: {_reload.Failure}\nClick to try again. The Console has the errors.",
+                _ => "Rebuild and reload Geewiz with the latest changes",
+            });
+
+        var colour = _reload.State == ReloadState.Failed ? new Vector4(0.95f, 0.4f, 0.38f, 1)
+            : _reload.State == ReloadState.Building ? new Vector4(0.4f, 0.66f, 1f, 1)
+            : hovered ? new Vector4(1, 1, 1, 1) : new Vector4(0.72f, 0.75f, 0.82f, 1);
+        var centre = origin + new Vector2(side, side) / 2;
+        var radius = side * 0.27f;
+        var draw = ImGui.GetWindowDrawList();
+        var ink = ImGui.GetColorU32(colour);
+        // An open circle with an arrow head on its end; while building the whole thing turns.
+        var spin = _reload.State == ReloadState.Building ? (float)ImGui.GetTime() * 5f : 0f;
+        float from = -1.2f + spin, to = 4.1f + spin;
+        draw.PathArcTo(centre, radius, from, to, 24);
+        draw.PathStroke(ink, ImDrawFlags.None, 1.8f);
+        var tip = centre + new Vector2(MathF.Cos(to), MathF.Sin(to)) * radius;
+        var along = new Vector2(-MathF.Sin(to), MathF.Cos(to));          // the way the arc is heading
+        var across = new Vector2(MathF.Cos(to), MathF.Sin(to));
+        draw.AddTriangleFilled(tip + along * 3.4f, tip - along * 1.2f + across * 2.9f, tip - along * 1.2f - across * 2.9f, ink);
+    }
+
     // ---------------------------------------------------------------- frame
 
     public void Draw()
@@ -396,6 +452,11 @@ public sealed class EditorShell
 
     void DrawInterface()
     {
+        if (_reload.Poll())
+        {
+            DevReload.SceneToReopen = _editor.Scenes.Path; // so the scene being worked on is the one that comes back
+            RequestClose(); // the latest changes are built: close, and Program starts it again
+        }
         if (_options.Player) PlayerTick();
         else
         {
@@ -435,7 +496,7 @@ public sealed class EditorShell
             }
             return;
         }
-        if (_editor.PlayMode.State == PlayState.Editing) _window.Close();
+        if (_editor.PlayMode.State == PlayState.Editing) RequestClose();
     }
 
     /// <summary>A borderless host window filling the space between the toolbar and the status bar (the whole window, in a player).</summary>
@@ -540,8 +601,14 @@ public sealed class EditorShell
 
         commands.Register(new EditorCommand
         {
+            Id = "app.reload", Label = "Geewiz: Rebuild and Reload", MenuPath = "Tools/Rebuild and Reload Geewiz", MenuOrder = 9000,
+            CanExecute = () => DevReload.Available && _reload.State != ReloadState.Building,
+            Execute = () => { _reload.Dismiss(); _reload.Start(); },
+        });
+        commands.Register(new EditorCommand
+        {
             Id = "app.quit", Label = "File: Exit", MenuPath = "File/Exit", MenuOrder = 1000,
-            Shortcut = Shortcut.Parse("Cmd+Q"), Execute = _window.Close,
+            Shortcut = Shortcut.Parse("Cmd+Q"), Execute = RequestClose,
         });
 
         commands.Register(new EditorCommand

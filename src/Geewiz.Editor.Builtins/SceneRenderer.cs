@@ -5,8 +5,19 @@ namespace Geewiz.Editor.Builtins;
 /// <summary>What a view shows of a scene, for <see cref="SceneRenderer.Render"/>.</summary>
 /// <param name="Background">Shown where there's no sky.</param>
 /// <param name="PostProcessing">Apply the scene's volumes (exposure, bloom, tonemapping...).</param>
+/// <param name="Eye">Where the camera is, exactly. Without it, it is worked out from <paramref name="ViewProjection"/>, which loses precision far from the world's centre.</param>
+/// <param name="EyeViewProjection">
+/// The view-projection as seen from the eye itself (the eye is the origin: no camera position in it), for <paramref name="Eye"/>. With both, meshes, shadows and the
+/// view stay exact at any distance from the world's centre; <see cref="From"/> builds them.
+/// </param>
 public readonly record struct SceneView(Matrix4x4 ViewProjection, Vector4 Background, bool Sky = true, bool Fog = true, bool PostProcessing = true,
-    Antialiasing Antialiasing = Antialiasing.None);
+    Antialiasing Antialiasing = Antialiasing.None, Vector3? Eye = null, Matrix4x4? EyeViewProjection = null)
+{
+    /// <summary>A view from an eye position, given the rotation-only view (the eye at the origin) and the projection: exact whatever the eye's coordinates.</summary>
+    public static SceneView From(Vector3 eye, Matrix4x4 eyeView, Matrix4x4 projection, Vector4 background, bool sky = true, bool fog = true, bool postProcessing = true,
+        Antialiasing antialiasing = Antialiasing.None) =>
+        new(Matrix4x4.CreateTranslation(-eye) * eyeView * projection, background, sky, fog, postProcessing, antialiasing, eye, eyeView * projection);
+}
 
 /// <summary>Draws a scene's meshes, and (for the Scene view) gizmos for cameras, lights and the selection.</summary>
 public static class SceneRenderer
@@ -65,28 +76,35 @@ public static class SceneRenderer
     static void RenderScene(IRenderContext context, Scene scene, in SceneView view)
     {
         Atmosphere.ApplySun(scene);
-        var cameraPosition = RenderView.CameraPositionOf(view.ViewProjection);
+        var cameraPosition = view.Eye ?? RenderView.CameraPositionOf(view.ViewProjection);
         var post = view.PostProcessing ? PostSettings.Blend(scene, cameraPosition, view.Antialiasing) : new PostSettings();
         var hdr = !post.IsNeutral;
         var background = new Vector3(view.Background.X, view.Background.Y, view.Background.Z);
         context.Clear(new Vector4(hdr ? Atmosphere.Linear(background) : background, view.Background.W));
         if (view.Sky) DrawSky(context, scene, view.ViewProjection, !hdr ? SkyOutput.Display : post.TonemapsSky ? SkyOutput.Raw : SkyOutput.Linear);
-        var (drawn, solids) = DrawScene(context, scene, view.ViewProjection, view.Fog, hdr ? post : null);
+        var (drawn, solids) = DrawScene(context, scene, view.ViewProjection, view.Fog, hdr ? post : null, view.Eye, view.EyeViewProjection);
         if (hdr) context.PostProcess(post, drawn, solids);
     }
 
     /// <summary>The scene's objects. With <paramref name="post"/>, drawn as light for post-processing to finish.</summary>
-    static (RenderView View, OutlineObject[] Solids) DrawScene(IRenderContext context, Scene scene, Matrix4x4 viewProjection, bool fog, PostSettings? post)
+    static (RenderView View, OutlineObject[] Solids) DrawScene(IRenderContext context, Scene scene, Matrix4x4 viewProjection, bool fog, PostSettings? post,
+        Vector3? eye = null, Matrix4x4? eyeViewProjection = null)
     {
         Atmosphere.ApplySun(scene); // the sun follows the time of day, if the environment says so
-        var cameraPosition = RenderView.CameraPositionOf(viewProjection);
+        var cameraPosition = eye ?? RenderView.CameraPositionOf(viewProjection);
+        // Far from the world's centre a float cannot hold a position to better than centimetres, then metres. So the frame is drawn relative to a
+        // nearby origin: the view without the camera's position in it, world matrices and shadows all taken relative to that origin.
+        var origin = RenderView.OriginFor(cameraPosition);
+        Matrix4x4? relative = eyeViewProjection is { } fromEye ? Matrix4x4.CreateTranslation(origin - cameraPosition) * fromEye : null;
+        var relativeViewProjection = relative ?? Matrix4x4.CreateTranslation(origin) * viewProjection;
         var rawSky = post?.TonemapsSky == true;
         var lighting = Lighting.From(scene, rawSky);
-        RenderLocalShadows(context, scene, lighting, cameraPosition);
+        RenderLocalShadows(context, scene, lighting, cameraPosition, origin);
         var time = Seconds;
         var view = new RenderView(viewProjection, cameraPosition, lighting, time,
-            RenderShadows(context, scene, viewProjection, cameraPosition), fog ? FogView.From(scene.Environment, lighting, rawSky) : null,
-            CloudView.From(scene.Environment, lighting, time, GraphicsSettings.Current), Hdr: post is not null, Reflections: post?.Reflections ?? 0);
+            RenderShadows(context, scene, relativeViewProjection, cameraPosition, origin), fog ? FogView.From(scene.Environment, lighting, rawSky) : null,
+            CloudView.From(scene.Environment, lighting, time, GraphicsSettings.Current), Hdr: post is not null, Reflections: post?.Reflections ?? 0,
+            Origin: origin, RelativeViewProjection: relative);
 
         // Solid objects (ink lines, ambient occlusion and screen-space reflections all use them).
         var (solids, inked) = CollectSolids(scene, cameraPosition);
@@ -150,7 +168,7 @@ public static class SceneRenderer
         {
             if (!entity.IsActiveInHierarchy() || entity.Get<MeshRenderer>() is not { Enabled: true } renderer) continue;
             var shader = ShaderOf(renderer);
-            var world = entity.Transform.WorldMatrix();
+            var world = renderer.DrawMatrix();
             if (shader.Blend != ShaderBlend.Opaque) { blended.Add((entity, renderer, shader, world)); continue; }
             if (shader.UsesReflections) context.UseProbe(ProbeFor(probes, world.Translation, skyCaptured));
             Draw(context, renderer, shader, world, view);
@@ -230,7 +248,7 @@ public static class SceneRenderer
                 context.Clear(Vector4.Zero);
                 context.DrawSky(skyView, face);
                 context.UseProbe(new ProbeUse(Sky: true));
-                DrawObjects(context, scene, main with { ViewProjection = face, CameraPosition = position, Hdr = true, Reflections = 0 }, null, skyCaptured: true);
+                DrawObjects(context, scene, main with { ViewProjection = face, CameraPosition = position, Hdr = true, Reflections = 0, RelativeViewProjection = null }, null, skyCaptured: true);
             });
         }
         return true;
@@ -253,7 +271,7 @@ public static class SceneRenderer
             var shaderInk = outline is null ? ShaderInk(renderer) : null; // an Outline component wins over the shader's own settings
             inked |= outline is not null || shaderInk is not null;
             var id = (nextId++ - 1) % 255 + 1;
-            var world = entity.Transform.WorldMatrix();
+            var world = renderer.DrawMatrix();
             objects.Add(outline is not null
                 ? new OutlineObject(renderer.Mesh(), world, outline.Color, Math.Clamp(outline.Width, 0.5f, 16), Math.Clamp(outline.Strength, 0, 1),
                     Math.Clamp(outline.CreaseAngle, 1, 180), Math.Clamp(outline.DepthSensitivity, 0, 1), outline.InnerLines, outline.ThinWithDistance,
@@ -290,19 +308,21 @@ public static class SceneRenderer
     /// The main directional light's shadow, if it casts one: cascades (Project Settings > Graphics) fitted to
     /// what the camera sees, up to the light's shadow distance; opaque renderers with Cast Shadows on block light.
     /// </summary>
-    static ShadowView? RenderShadows(IRenderContext context, Scene scene, Matrix4x4 viewProjection, Vector3 cameraPosition)
+    /// <param name="relativeViewProjection">The view-projection for positions relative to <paramref name="origin"/>: the cascades are fitted, and the casters drawn, in that space.</param>
+    static ShadowView? RenderShadows(IRenderContext context, Scene scene, Matrix4x4 relativeViewProjection, Vector3 cameraPosition, Vector3 origin)
     {
         if (Lighting.ShadowCaster(scene) is not { } light) return null;
-        var shadow = ShadowFor(light, viewProjection, GraphicsSettings.Current);
+        var shadow = ShadowFor(light, relativeViewProjection, GraphicsSettings.Current);
 
         var casters = new List<ShadowCaster>();
         foreach (var entity in scene.All())
         {
             if (!entity.IsActiveInHierarchy() || entity.Get<MeshRenderer>() is not { Enabled: true, CastShadows: true } renderer) continue;
             if (ShaderOf(renderer).Blend is ShaderBlend.Transparent or ShaderBlend.Additive or ShaderBlend.Multiply) continue; // see-through things don't block light
-            casters.Add(new ShadowCaster(renderer.Mesh(), entity.Transform.WorldMatrix()));
+            casters.Add(new ShadowCaster(renderer.Mesh(), renderer.DrawMatrix()));
         }
         TerrainRenderer.AddCasters(casters, scene, cameraPosition);
+        for (var i = 0; i < casters.Count; i++) casters[i] = casters[i] with { World = Rebase(casters[i].World, origin) };
         context.RenderShadowMap(shadow, [.. casters]);
         return shadow;
     }
@@ -324,7 +344,7 @@ public static class SceneRenderer
             Blend: Math.Clamp(settings.CascadeBlend, 0, 0.5f), FadeStart: distance * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
     }
 
-    static void RenderLocalShadows(IRenderContext context, Scene scene, Lighting lighting, Vector3 cameraPosition)
+    static void RenderLocalShadows(IRenderContext context, Scene scene, Lighting lighting, Vector3 cameraPosition, Vector3 origin)
     {
         var shadowed = lighting.Locals.Where(l => l.ShadowIndex >= 0).OrderBy(l => l.ShadowIndex).ToList();
         var blockers = new List<(Guid Entity, ShadowCaster Caster)>();
@@ -333,10 +353,10 @@ public static class SceneRenderer
             {
                 if (!entity.IsActiveInHierarchy() || entity.Get<MeshRenderer>() is not { Enabled: true, CastShadows: true } renderer) continue;
                 if (ShaderOf(renderer).Blend is ShaderBlend.Transparent or ShaderBlend.Additive or ShaderBlend.Multiply) continue;
-                blockers.Add((entity.Id, new ShadowCaster(renderer.Mesh(), entity.Transform.WorldMatrix())));
+                blockers.Add((entity.Id, new ShadowCaster(renderer.Mesh(), renderer.DrawMatrix())));
             }
         context.RenderLocalShadows(
-            [.. shadowed.Select(l => l.Position)],
+            [.. shadowed.Select(l => l.Position - origin)], // drawn relative to the render origin, like everything else
             [.. shadowed.Select(l => l.Range)],
             // Farther lights get smaller maps (Project Settings > Graphics > Local Shadow LOD Distance).
             [.. shadowed.Select(l => GraphicsSettings.Current.LocalShadowResolution(l.ShadowResolution, MathF.Max(0, Vector3.Distance(l.Position, cameraPosition) - l.Range * 0.5f)))],
@@ -344,8 +364,17 @@ public static class SceneRenderer
             {
                 var casters = blockers.Where(b => b.Entity != l.Entity).Select(b => b.Caster).ToList();
                 TerrainRenderer.AddCasters(casters, scene, cameraPosition, l.Position, l.Range);
-                return casters.ToArray();
+                return casters.Select(c => c with { World = Rebase(c.World, origin) }).ToArray();
             })]);
+    }
+
+    /// <summary>A world matrix with its position relative to <paramref name="origin"/>.</summary>
+    static Matrix4x4 Rebase(Matrix4x4 world, Vector3 origin)
+    {
+        world.M41 -= origin.X;
+        world.M42 -= origin.Y;
+        world.M43 -= origin.Z;
+        return world;
     }
 
     /// <summary>A base shader or layer's shader, or the magenta error shader when it can't be found or read.</summary>
@@ -399,6 +428,10 @@ public static class SceneRenderer
             AddCharacter(lines, entity);
             AddNavigation(lines, entity);
             AddSkeleton(lines, entity);
+            AddSpline(lines, entity);
+            AddGrid(lines, entity);
+            AddTyre(lines, entity);
+            AddBullet(lines, entity);
         }
         if (lines.Count > 0) context.DrawLines([.. lines], viewProjection);
     }
@@ -625,6 +658,82 @@ public static class SceneRenderer
     static readonly Vector4 BoneColor = new(1f, 0.82f, 0.3f, 1f);
 
     /// <summary>A selected animated object's bones (in the pose it is in now) as lines from each joint to its parent, with a small cross at each joint.</summary>
+    static readonly Vector4 TyreColor = new(0.95f, 0.8f, 0.3f, 1f), SuspensionColor = new(0.4f, 0.9f, 0.95f, 1f);
+
+    /// <summary>A selected tyre: its tread as two circles, and the spring's reach, from full droop to full squash.</summary>
+    static void AddTyre(List<ColoredVertex> lines, Entity entity)
+    {
+        if (entity.Get<Tyre>() is not { Enabled: true } tyre) return;
+        var world = entity.Transform.WorldMatrix();
+        static Vector3 Axis(Matrix4x4 m, Vector3 v) { var a = Vector3.TransformNormal(v, m); return a.LengthSquared() > 1e-10f ? Vector3.Normalize(a) : v; }
+        Vector3 up = Axis(world, Vector3.UnitY), right = Axis(world, Vector3.UnitX), forward = Axis(world, -Vector3.UnitZ);
+        var centre = tyre.WheelCentre;
+        Func<Vector3, Vector3> same = p => p;
+        foreach (var side in new[] { -0.5f, 0.5f })
+            Circle(lines, same, forward, up, tyre.Radius, centre + right * (tyre.Width * side), TyreColor);
+        Line(lines, centre - right * (tyre.Width / 2), centre + right * (tyre.Width / 2), TyreColor);
+        // The spring: from its top down to the lowest the wheel's bottom can reach.
+        var mount = world.Translation + up * (tyre.SuspensionTravel * 0.5f);
+        Line(lines, mount, mount - up * (tyre.SuspensionTravel + tyre.Radius), SuspensionColor);
+        Line(lines, mount - right * 0.08f, mount + right * 0.08f, SuspensionColor);
+        var bottom = mount - up * (tyre.SuspensionTravel + tyre.Radius);
+        Line(lines, bottom - right * 0.08f, bottom + right * 0.08f, SuspensionColor);
+    }
+
+    /// <summary>A selected bullet: where it is headed in a twentieth of a second, and how thick it is.</summary>
+    static void AddBullet(List<ColoredVertex> lines, Entity entity)
+    {
+        if (entity.Get<Bullet>() is not { Enabled: true } bullet) return;
+        var world = entity.Transform.WorldMatrix();
+        var forward = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
+        var origin = world.Translation;
+        Line(lines, origin, origin + forward * MathF.Max(bullet.Speed * 0.05f, 0.2f), TyreColor);
+        if (bullet.Radius > 0.001f)
+        {
+            var side = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY) is { } c && c.LengthSquared() > 1e-6f ? c : Vector3.UnitX);
+            Circle(lines, p => p, side, Vector3.Normalize(Vector3.Cross(side, forward)), bullet.Radius, origin, TyreColor);
+        }
+    }
+
+    static readonly Vector4 GridColor = new(0.55f, 0.8f, 1f, 0.45f), GridOriginColor = new(1f, 0.85f, 0.3f, 0.9f);
+
+    /// <summary>A selected grid's cells: the outline of each cell in its block, and a cross in the middle of the first.</summary>
+    static void AddGrid(List<ColoredVertex> lines, Entity entity)
+    {
+        if (entity.Get<Grid>() is not { Enabled: true, ShowGrid: true } grid) return;
+        var (columns, rows) = (Math.Clamp(grid.Columns, 0, 100), Math.Clamp(grid.Rows, 0, 100));
+        foreach (var cell in grid.Rectangle(columns, rows))
+        {
+            var corners = grid.CornersWorld(cell);
+            for (var i = 0; i < corners.Length; i++) Line(lines, corners[i], corners[(i + 1) % corners.Length], GridColor);
+        }
+        if (columns > 0 && rows > 0)
+        {
+            var origin = grid.CellToWorld(grid.FromOffset(0, 0));
+            var step = grid.CellSize * 0.12f;
+            var (u, v, _) = grid.Axes;
+            var world = entity.Transform.WorldMatrix();
+            u = Vector3.Normalize(Vector3.TransformNormal(u, world));
+            v = Vector3.Normalize(Vector3.TransformNormal(v, world));
+            Line(lines, origin - u * step, origin + u * step, GridOriginColor);
+            Line(lines, origin - v * step, origin + v * step, GridOriginColor);
+        }
+    }
+
+    static readonly Vector4 SplineColor = new(1f, 0.72f, 0.25f, 1f);
+
+    /// <summary>A selected spline's curve.</summary>
+    static void AddSpline(List<ColoredVertex> lines, Entity entity)
+    {
+        if (entity.Get<Spline>() is not { Enabled: true } spline) return;
+        Vector3? last = null;
+        foreach (var point in SplineTools.CurvePoints(spline))
+        {
+            if (last is { } from) Line(lines, from, point, SplineColor);
+            last = point;
+        }
+    }
+
     static void AddSkeleton(List<ColoredVertex> lines, Entity entity)
     {
         if (entity.Get<Animator>() is not { Enabled: true } animator) return;
@@ -814,7 +923,7 @@ public static class SceneRenderer
         foreach (var entity in scene.All())
         {
             if (!entity.IsActiveInHierarchy() || entity.Get<MeshRenderer>() is not { Enabled: true } renderer) continue;
-            var world = entity.Transform.WorldMatrix();
+            var world = renderer.DrawMatrix();
             if (!Matrix4x4.Invert(world, out var inverse)) continue; // e.g. zero scale
 
             var local = ray.Transform(inverse);
@@ -833,7 +942,7 @@ public static class SceneRenderer
     /// <summary>World-space box around an entity's mesh (or a small box at its position).</summary>
     public static BoundingBox WorldBounds(Entity entity)
     {
-        var world = entity.Transform.WorldMatrix();
+        var world = entity.Get<MeshRenderer>()?.DrawMatrix() ?? entity.Transform.WorldMatrix();
         return entity.Get<MeshRenderer>() is { } renderer
             ? BoundingBox.FromPoints(renderer.Mesh().Bounds.Corners().Select(c => Vector3.Transform(c, world)))
             : new BoundingBox(world.Translation - new Vector3(0.5f), world.Translation + new Vector3(0.5f));

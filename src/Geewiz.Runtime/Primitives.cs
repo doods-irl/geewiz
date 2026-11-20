@@ -2,11 +2,11 @@ using System.Numerics;
 
 namespace Geewiz;
 
-public enum PrimitiveShape { Cube, Sphere, Cylinder, Capsule, Plane, Quad }
+public enum PrimitiveShape { Cube, Sphere, Cylinder, Capsule, Plane, Quad, Hexagon }
 
 /// <summary>
 /// Built-in meshes, sized like Unity's: a 1-unit cube, 1-unit-diameter sphere, 2-unit-tall cylinder and
-/// capsule, a 10×10 plane facing up, and a 1×1 quad facing +Z. Generated once and shared.
+/// capsule, a 10×10 plane facing up, a 1×1 quad facing +Z, and a 1-unit-tall hexagonal block. Generated once and shared.
 /// </summary>
 public static class Primitives
 {
@@ -27,6 +27,7 @@ public static class Primitives
                     PrimitiveShape.Capsule => Capsule(),
                     PrimitiveShape.Plane => Plane(),
                     PrimitiveShape.Quad => Quad(),
+                    PrimitiveShape.Hexagon => Hexagon(),
                     _ => throw new ArgumentOutOfRangeException(nameof(shape)),
                 };
                 Cache[shape] = mesh;
@@ -150,6 +151,43 @@ public static class Primitives
         Cap(b, 1f, Vector3.UnitY, slices);
         Cap(b, -1f, -Vector3.UnitY, slices);
         return b.Build("Cylinder");
+    }
+
+    /// <summary>
+    /// A hexagonal block, 1 unit tall and 1 unit across its flat sides, with a corner pointing along ±Z: hexagons made of it fit side by
+    /// side at a spacing of 1 (turn it 30° for flat-topped hexagon grids).
+    /// </summary>
+    static Mesh Hexagon()
+    {
+        var b = new Builder();
+        var radius = 1f / MathF.Sqrt(3); // corner to centre, so flat sides are 1 apart
+        Vector3 Corner(int k, float y)
+        {
+            var angle = float.DegreesToRadians(30 + 60 * k);
+            return new Vector3(radius * MathF.Cos(angle), y, radius * MathF.Sin(angle));
+        }
+        void Face(uint a, uint c, uint d, Vector3 normal)
+        {
+            // Wound counter-clockwise seen from the way it faces.
+            var cross = Vector3.Cross(b.Positions[(int)c] - b.Positions[(int)a], b.Positions[(int)d] - b.Positions[(int)a]);
+            if (Vector3.Dot(cross, normal) >= 0) b.Triangle(a, c, d); else b.Triangle(a, d, c);
+        }
+        for (var k = 0; k < 6; k++)
+        {
+            var (p0, p1) = (Corner(k, 0.5f), Corner(k + 1, 0.5f));
+            var normal = Vector3.Normalize(new Vector3(p0.X + p1.X, 0, p0.Z + p1.Z));
+            var (q0, q1) = (Corner(k, -0.5f), Corner(k + 1, -0.5f));
+            var (a, c, d, e) = (b.Vertex(p0, normal, new Vector2(0, 0)), b.Vertex(p1, normal, new Vector2(1, 0)), b.Vertex(q1, normal, new Vector2(1, 1)), b.Vertex(q0, normal, new Vector2(0, 1)));
+            Face(a, c, d, normal);
+            Face(a, d, e, normal);
+        }
+        foreach (var (y, normal) in new[] { (0.5f, Vector3.UnitY), (-0.5f, -Vector3.UnitY) })
+        {
+            var centre = b.Vertex(new Vector3(0, y, 0), normal, new Vector2(0.5f));
+            var ring = Enumerable.Range(0, 6).Select(k => b.Vertex(Corner(k, y), normal, new Vector2(0.5f + 0.5f * MathF.Cos(float.DegreesToRadians(30 + 60 * k)), 0.5f + 0.5f * MathF.Sin(float.DegreesToRadians(30 + 60 * k))))).ToArray();
+            for (var k = 0; k < 6; k++) Face(centre, ring[k], ring[(k + 1) % 6], normal);
+        }
+        return b.Build("Hexagon");
     }
 
     static void Cap(Builder b, float y, Vector3 normal, int slices)

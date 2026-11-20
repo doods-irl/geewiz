@@ -183,6 +183,7 @@ public sealed class EditorApp : IDisposable
         using (Profiler.Scope("ImGui: Render")) _imgui!.Render();
 
         CaptureIfDue();
+        if (_shell.CloseRequested) _window.Close(); // Exit, Cmd+Q or a reload: now that the frame is done
         if (!_shell.IsSettling || ++_settlingFrames > MaxSettlingFrames) _frame++;
     }
 

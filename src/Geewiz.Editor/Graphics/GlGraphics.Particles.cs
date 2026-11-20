@@ -15,6 +15,7 @@ public sealed unsafe partial class GlGraphics
         uniform vec3 uRight;
         uniform vec3 uUp;
         uniform vec3 uCamera;
+        uniform vec3 uRenderOrigin; // uViewProjection is relative to it, so quads stay exact far from the world's centre
         uniform float uStretch;
         uniform float uStretched;
         uniform vec2 uGrid;
@@ -44,7 +45,7 @@ public sealed unsafe partial class GlGraphics
                 axisX = (uRight * c + uUp * s) * size * 0.5;
                 axisY = (uUp * c - uRight * s) * size * 0.5;
             }
-            vec3 world = aPosSize.xyz + axisX * corner.x + axisY * corner.y;
+            vec3 world = (aPosSize.xyz - uRenderOrigin) + axisX * corner.x + axisY * corner.y;
             gl_Position = uViewProjection * vec4(world, 1.0);
             vec2 uv = vec2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5);
             vec2 cell = vec2(mod(aFrame.x, uGrid.x), floor(aFrame.x / uGrid.x));
@@ -125,8 +126,9 @@ public sealed unsafe partial class GlGraphics
         var sprite = texture is not null ? (texture.HasAlpha ? 3f : 4f) : batch.Sprite switch { ParticleSprite.Soft => 0f, ParticleSprite.Circle => 1f, _ => 2f };
 
         gl.UseProgram(_particleProgram);
-        var viewProjection = view.ViewProjection;
+        var viewProjection = view.RelativeVP;
         gl.UniformMatrix4(Location(_particleProgram, "uViewProjection"), 1, false, (float*)&viewProjection);
+        gl.Uniform3(Location(_particleProgram, "uRenderOrigin"), view.Origin.X, view.Origin.Y, view.Origin.Z);
         gl.Uniform3(Location(_particleProgram, "uRight"), batch.Right.X, batch.Right.Y, batch.Right.Z);
         gl.Uniform3(Location(_particleProgram, "uUp"), batch.Up.X, batch.Up.Y, batch.Up.Z);
         gl.Uniform3(Location(_particleProgram, "uCamera"), view.CameraPosition.X, view.CameraPosition.Y, view.CameraPosition.Z);

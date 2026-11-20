@@ -160,27 +160,34 @@ public static class Input
     static InputFrame Now => _now ??= new InputFrame();
     static InputFrame Before => _before ??= new InputFrame();
 
-    const float StickDeadZone = 0.15f;
+    static float StickDeadZone => Math.Clamp(Settings.StickDeadZone, 0, 0.9f);
 
     // ---------------------------------------------------------------- actions
 
+    // player: -1 is everything (keyboard, mouse and every gamepad); a slot (0, 1…) is only that gamepad, for local multiplayer.
+
     /// <summary>The action went down this frame (a button press; for axes and vectors, pushed past halfway).</summary>
-    public static bool Pressed(string action) => IsDown(action, Now) && !IsDown(action, Before);
+    public static bool Pressed(string action, int player = -1) => IsDown(action, Of(Now, player)) && !IsDown(action, Of(Before, player));
 
     /// <summary>The action is held.</summary>
-    public static bool Down(string action) => IsDown(action, Now);
+    public static bool Down(string action, int player = -1) => IsDown(action, Of(Now, player));
 
     /// <summary>The action was let go this frame.</summary>
-    public static bool Released(string action) => !IsDown(action, Now) && IsDown(action, Before);
+    public static bool Released(string action, int player = -1) => !IsDown(action, Of(Now, player)) && IsDown(action, Of(Before, player));
 
     /// <summary>An axis action's value, −1..1 (a button action gives 0 or 1).</summary>
-    public static float Axis(string action) => Find(action) is { } a ? AxisValue(a, Now) : 0;
+    public static float Axis(string action, int player = -1) => Find(action) is { } a ? AxisValue(a, Of(Now, player)) : 0;
 
     /// <summary>A vector action's direction, at most 1 long (except mouse movement, which is in pixels).</summary>
-    public static Vector2 Vector(string action) => Find(action) is { } a ? VectorValue(a, Now) : Vector2.Zero;
+    public static Vector2 Vector(string action, int player = -1) => Find(action) is { } a ? VectorValue(a, Of(Now, player)) : Vector2.Zero;
 
     /// <summary>Whether the project has an action with this name.</summary>
     public static bool HasAction(string action) => Settings.Find(action) is not null;
+
+    /// <summary>What a player sees of a frame: all of it, or just one gamepad's controls (nothing if it isn't plugged in).</summary>
+    static InputFrame Of(InputFrame frame, int player) => player < 0 ? frame : frame.Pad(player)?.Controls ?? Empty;
+
+    static readonly InputFrame Empty = new();
 
     static InputAction? Find(string action)
     {
@@ -235,9 +242,45 @@ public static class Input
         var stick = frame.Vector(binding);
         if (binding == InputControls.MouseDelta) return stick;
         var length = stick.Length();
-        if (length < StickDeadZone) return Vector2.Zero;
-        return stick / length * MathF.Min(1, (length - StickDeadZone) / (1 - StickDeadZone)); // past the dead zone, from 0
+        var deadZone = StickDeadZone;
+        if (length < deadZone || length == 0) return Vector2.Zero;
+        return stick / length * MathF.Min(1, (length - deadZone) / (1 - deadZone)); // past the dead zone, from 0
     }
+
+    // ---------------------------------------------------------------- devices and prompts
+
+    /// <summary>Which device the player touched last. Show button prompts for it.</summary>
+    public static InputDevice LastDevice => _lastDevice;
+    [ThreadStatic] static InputDevice _lastDevice;
+
+    /// <summary>
+    /// What to tell the player to press for an action on the device they're using: "Space" or "E" on the keyboard,
+    /// "A" / "Cross" / "B" on a gamepad (by the kind of gamepad), "W / S / A / D" for a keyboard vector. Empty if the
+    /// action has nothing bound on that device.
+    /// </summary>
+    public static string Prompt(string action) => Prompt(action, _lastDevice);
+
+    /// <summary>Like <see cref="Prompt(string)"/> for a given device; <paramref name="player"/> picks whose gamepad's labels (-1: the first).</summary>
+    public static string Prompt(string action, InputDevice device, int player = -1)
+    {
+        if (Settings.Find(action) is not { } found) return "";
+        var pad = player >= 0 ? Now.Pad(player) : Now.Pads.FirstOrDefault();
+        var kind = pad?.Kind ?? GamepadKind.Generic;
+        foreach (var binding in found.Bindings)
+        {
+            var parts = binding.Split('|');
+            var onPad = parts[0].StartsWith("Gamepad ", StringComparison.Ordinal);
+            if (onPad != (device == InputDevice.Gamepad)) continue;
+            return string.Join(" / ", parts.Select(p => onPad ? Gamepad.Label(p, kind) : p));
+        }
+        return "";
+    }
+
+    /// <summary>A stick or mouse movement's raw position by name ("Gamepad Left Stick"), up and right positive, with no dead zone.</summary>
+    public static Vector2 RawVector(string control) => Now.Vector(control);
+
+    /// <summary>A control (any name, see Project Settings > Input) went down this frame.</summary>
+    public static bool RawPressed(string control) => Now.Value(control) >= 0.5f && Before.Value(control) < 0.5f;
 
     // ---------------------------------------------------------------- keys and mouse
 
@@ -294,6 +337,12 @@ public static class Input
     /// <summary>A gamepad is plugged in.</summary>
     public static bool GamepadConnected => Now.GamepadConnected;
 
+    /// <summary>The gamepad slots that appeared / went away since the last frame.</summary>
+    internal static IReadOnlyList<int> ConnectedThisFrame => [.. Now.Pads.Select(p => p.Slot).Where(s => Before.Pad(s) is null)];
+    internal static IReadOnlyList<int> DisconnectedThisFrame => [.. Before.Pads.Select(p => p.Slot).Where(s => Now.Pad(s) is null)];
+
+    internal static InputFrame CurrentFrame => Now;
+
     /// <summary>Any control's raw value by name ("Gamepad Left Trigger": 0..1, keys and buttons: 0 or 1).</summary>
     public static float Raw(string control) => Now.Value(control);
 
@@ -304,6 +353,23 @@ public static class Input
     {
         _before = Now;
         _now = frame;
+        NoteDevice(frame, _before);
+    }
+
+    /// <summary>Remembers whether the player is on the keyboard and mouse or a gamepad, from what just went down or moved.</summary>
+    static void NoteDevice(InputFrame now, InputFrame before)
+    {
+        var pad = false;
+        var keys = false;
+        foreach (var (control, value) in now.Values)
+        {
+            if (control == InputControls.MouseScroll || MathF.Abs(value) < 0.5f || MathF.Abs(before.Value(control)) >= 0.5f) continue;
+            if (control.StartsWith("Gamepad ", StringComparison.Ordinal)) pad = true; else keys = true;
+        }
+        if (now.Vectors.Any(v => v.Key.StartsWith("Gamepad ", StringComparison.Ordinal) && v.Value.Length() >= 0.5f && before.Vector(v.Key).Length() < 0.5f)) pad = true;
+        if (now.Vector(InputControls.MouseDelta).Length() >= 3) keys = true;
+        if (pad && !keys) _lastDevice = InputDevice.Gamepad;
+        else if (keys && !pad) _lastDevice = InputDevice.KeyboardMouse;
     }
 
     /// <summary>The old way of feeding input (keys and mouse buttons only), kept for tests and tools.</summary>
@@ -323,6 +389,8 @@ public static class Input
         _now = new InputFrame();
         _before = new InputFrame();
         _warned = null;
+        _lastDevice = InputDevice.KeyboardMouse;
+        Gamepad.Reset();
     }
 }
 
@@ -378,8 +446,89 @@ public static class ScriptTypes
     public static string? Description(Type type) =>
         (Attribute.GetCustomAttribute(type, typeof(System.ComponentModel.DescriptionAttribute)) as System.ComponentModel.DescriptionAttribute)?.Description;
 
+    // ---------------------------------------------------------------- the project's own data classes
+
+    static Type[] _userTypes = [];
+    static HashSet<Assembly> _userAssemblies = [];
+    static readonly HashSet<Type> Registered = [];
+
+    /// <summary>
+    /// Makes classes count as the project's own data classes (as everything in the compiled game scripts does): they can be held in script fields
+    /// and lists, saved with a type name, and offered in a list's "add" menu. For extensions and tests; a class marked <c>[Serializable]</c> counts too.
+    /// </summary>
+    public static void RegisterUserTypes(params Type[] types)
+    {
+        lock (Registered) foreach (var type in types) Registered.Add(type);
+    }
+
+    /// <summary>
+    /// A class (or abstract class or interface) from the project's scripts that fields and lists can hold: not a script, component, data asset or
+    /// object in the scene. Lists of these, even of an abstract class, are saved with each item's class and edited with an add menu of the classes that fit.
+    /// </summary>
+    public static bool IsUserType(Type type)
+    {
+        if (!(type.IsClass || type.IsInterface) || type == typeof(string) || type.IsArray || type.IsGenericTypeDefinition) return false;
+        if (typeof(Delegate).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || typeof(DataAsset).IsAssignableFrom(type) || type == typeof(Entity)) return false;
+        if (type.IsGenericType) return false;
+        if (_userAssemblies.Contains(type.Assembly) || type.IsDefined(typeof(SerializableAttribute), false)) return true;
+        lock (Registered) return Registered.Any(r => r.IsAssignableFrom(type));
+    }
+
+    /// <summary>The classes that can stand in for <paramref name="declared"/> (itself if it isn't abstract, and everything of the project's that extends or implements it), by name.</summary>
+    public static IReadOnlyList<Type> DerivedTypes(Type declared)
+    {
+        IEnumerable<Type> candidates = _userTypes;
+        lock (Registered) candidates = candidates.Concat(Registered).ToList();
+        return [.. candidates.Distinct().Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericType && declared.IsAssignableFrom(t) && IsUserType(t)).OrderBy(t => t.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Whether a field of this type can hold more than one class (it is abstract or an interface, or the project has classes that extend it).</summary>
+    public static bool IsPolymorphic(Type declared) =>
+        IsUserType(declared) && (declared.IsAbstract || declared.IsInterface || DerivedTypes(declared).Any(t => t != declared));
+
+    /// <summary>The class called <paramref name="name"/> that can stand in for <paramref name="declared"/>, or null.</summary>
+    public static Type? FindDerived(string name, Type declared)
+    {
+        var matches = DerivedTypes(declared).Where(t => t.Name == name || t.FullName == name).ToList();
+        return matches.Count > 0 ? matches[0] : null;
+    }
+
+    /// <summary>A copy of a value of the project's classes (a list item, say) with its own copies of everything inside it; scene objects are shared.</summary>
+    public static object? DeepCopy(object? value) => ValueJson.DeepCopy(value);
+
+    /// <summary>A new, empty value of one of the project's classes (its fields at their defaults), or null if it can't be made (it needs constructor arguments).</summary>
+    public static object? CreateUser(Type type)
+    {
+        try { return Activator.CreateInstance(type, nonPublic: true); }
+        catch (Exception e) when (e is MissingMethodException or TargetInvocationException or MemberAccessException)
+        {
+            Core.Log.Warning($"{type.Name} can't be made here: it needs a constructor with no parameters.");
+            return null;
+        }
+    }
+
+    /// <summary>What the Inspector calls a data class: its [InspectorName], else its name made readable.</summary>
+    public static string DisplayName(Type type) =>
+        (Attribute.GetCustomAttribute(type, typeof(InspectorNameAttribute)) as InspectorNameAttribute)?.Name ?? Pretty(type.Name);
+
+    /// <summary>"SpawnObject" → "Spawn Object".</summary>
+    static string Pretty(string name)
+    {
+        var text = new System.Text.StringBuilder();
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (i > 0 && char.IsUpper(c) && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]) || (char.IsUpper(name[i - 1]) && i + 1 < name.Length && char.IsLower(name[i + 1])))) text.Append(' ');
+            text.Append(c);
+        }
+        return text.ToString();
+    }
+
     internal static void Set(IEnumerable<Type> types)
     {
+        var typeList = types.ToArray();
+        _userTypes = typeList;
+        _userAssemblies = [.. typeList.Select(t => t.Assembly).Where(a => a != typeof(Script).Assembly)]; // the engine itself is never the project
         var all = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
         var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(LightmapAsset)] = typeof(LightmapAsset) };
         foreach (var type in types)
@@ -553,6 +702,7 @@ public sealed class ScriptRunner : IDisposable
             {
                 using var fixedUpdate = Profiler.Scope("Scripts: FixedUpdate");
                 foreach (var script in ActiveScripts().ToList()) Call(script, MethodsOf(script).FixedUpdate, "FixedUpdate");
+                Vehicles.Step(_scene, _physics.StepSeconds); // cars, tyres and bullets act on what scripts just set
             });
 
         using (Profiler.Scope("Mouse Events")) _mouse.Update(); // OnMouseEnter/Over/Exit/Down/Drag/Up, then Update
@@ -570,6 +720,7 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("Scripts: LateUpdate"))
             foreach (var script in scripts) Call(script, MethodsOf(script).LateUpdate, "LateUpdate");
         using (Profiler.Scope("UI")) UISystem.EndFrame(_scene); // scripts have seen this frame's clicks
+        Gamepad.Tick(seconds); // rumbles run down
         LocalizedText.UpdateAll(_scene);
         Atmosphere.ApplySun(_scene); // scripts may have changed the time of day
         using (Profiler.Scope("Audio")) _audio.Update(_scene, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);

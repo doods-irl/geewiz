@@ -93,7 +93,7 @@ public sealed class Shader
 /// <c>LocalPosition</c>, <c>ViewDirection</c>, <c>LightDirection</c> (towards the light), <c>LightColor</c>,
 /// <c>Ambient</c> (the scene's ambient light here: sky above, ground below), <c>Time</c>, <c>Shadow</c> (1 lit, 0 in the main light's shadow); and helpers <c>Lit(albedo)</c>
 /// (all lights and shadows), <c>Diffuse()</c> and <c>Specular(smoothness)</c> (main light, shadowed),
-/// <c>OtherLights()</c> (point and spot lights), <c>Fresnel(power)</c>, <c>ToLinear</c>, <c>ToSrgb</c>.
+/// <c>OtherLights()</c> (point and spot lights), <c>OtherSuns()</c> (the other directional lights, without shadows), <c>SunSpecular(smoothness)</c> (the highlights of all directional lights, as a colour), <c>Fresnel(power)</c>, <c>ToLinear</c>, <c>ToSrgb</c>.
 /// Colours are sRGB in and out. The scene's fog is applied after <c>surface</c>, automatically.
 /// </summary>
 public static partial class Shaders
@@ -102,6 +102,9 @@ public static partial class Shaders
 
     /// <summary>Point and spot lights a shader sees at once (the rest are left out).</summary>
     public const int MaxLocalLights = 8;
+
+    /// <summary>Directional lights a shader sees besides the main one (which has the shadows).</summary>
+    public const int MaxExtraSuns = 3;
     public const string Default = "Lit";
 
     /// <summary>The open project's folder, for resolving shader paths. Set by the editor.</summary>
@@ -194,7 +197,7 @@ public static partial class Shaders
     static readonly HashSet<string> Reserved =
     [
         "Normal", "WorldPosition", "LocalPosition", "ViewDirection", "LightDirection", "LightColor", "Ambient", "Time",
-        "Lit", "Diffuse", "Specular", "Fresnel", "ToLinear", "ToSrgb", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudDensityAt", "UV", "PBR", "SkyReflection", "ApplyNormalMap", "LocalLight", "GgxHighlight", "ScreenReflection",
+        "Lit", "Diffuse", "Specular", "SunSpecular", "OtherSuns", "Fresnel", "ToLinear", "ToSrgb", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudDensityAt", "UV", "PBR", "SkyReflection", "ApplyNormalMap", "LocalLight", "GgxHighlight", "ScreenReflection",
         "float", "vec2", "vec3", "vec4", "int", "bool", "if", "else", "for", "while", "return", "in", "out", "uniform",
     ];
 
@@ -452,17 +455,22 @@ public static partial class Shaders
         uniform mat4 uWorld;
         uniform mat4 uViewProjection;
         uniform mat3 uNormalMatrix;
+        uniform vec3 uRenderOrigin;
         out vec3 vNormal;
         out vec3 vWorldPosition;
+        out vec3 vRelativePosition;
         out vec3 vLocalPosition;
         out vec2 vUV;
+        // Far from the world's centre a float runs out of precision, so uWorld and uViewProjection are relative to uRenderOrigin (a point near
+        // the camera): the geometry is exact. vWorldPosition adds the origin back for the fragment code, which works in world space.
         void main()
         {
             vec4 world = uWorld * vec4(aPosition, 1.0);
             gl_Position = uViewProjection * world;
             vNormal = uNormalMatrix * aNormal;
             vUV = aUV;
-            vWorldPosition = world.xyz;
+            vRelativePosition = world.xyz;
+            vWorldPosition = world.xyz + uRenderOrigin;
             vLocalPosition = aPosition;
         }
         """;
@@ -476,15 +484,16 @@ public static partial class Shaders
     {
         var s = new StringBuilder();
         s.AppendLine("#version 330 core");
-        s.AppendLine("in vec3 vNormal; in vec3 vWorldPosition; in vec3 vLocalPosition; in vec2 vUV;");
+        s.AppendLine("in vec3 vNormal; in vec3 vWorldPosition; in vec3 vRelativePosition; in vec3 vLocalPosition; in vec2 vUV;");
         // Textures: the image (t_Name) and its tiling and offset (p_Name, like other settings).
         foreach (var p in shader.Properties.Where(p => p.Kind == ShaderPropertyKind.Texture)) s.AppendLine($"uniform sampler2D t_{p.Name};");
-        s.AppendLine("uniform vec3 uLightDirection; uniform vec3 uLightColor; uniform vec3 uAmbient; uniform vec3 uAmbientBelow; uniform vec3 uCameraPosition; uniform float uTime;");
+        s.AppendLine("uniform vec3 uLightDirection; uniform vec3 uLightColor; uniform vec3 uAmbient; uniform vec3 uAmbientBelow; uniform vec3 uCameraPosition; uniform vec3 uCameraRelative; uniform float uTime;");
         s.AppendLine("uniform float uFogMode; uniform vec3 uFogColor; uniform float uFogStart; uniform float uFogEnd; uniform float uFogDensity; uniform float uFogBlend;");
         s.AppendLine("uniform vec3 uFogExtinction; uniform vec3 uFogSunColor; uniform vec3 uFogSunDirection;");
         s.AppendLine("uniform sampler2DArrayShadow uShadowMap; uniform mat4 uShadowMatrix[4]; uniform int uCascadeCount; uniform vec4 uCascadeEnd;");
         s.AppendLine("uniform vec4 uCascadeTexel; uniform vec4 uCascadeBias; uniform float uCascadeBlend; uniform vec2 uShadowFade; uniform vec3 uCameraForward;");
         s.AppendLine("uniform float uShadowOn; uniform float uShadowStrength; uniform float uShadowSoft; uniform float uShadowTexel; uniform int uShadowTaps; uniform float uReceiveShadows;");
+        s.AppendLine($"uniform int uSunCount; uniform vec3 uSunDirection[{MaxExtraSuns}]; uniform vec3 uSunColor[{MaxExtraSuns}];");
         s.AppendLine($"uniform int uLightCount; uniform vec3 uLightPosition[{MaxLocalLights}]; uniform vec3 uLocalColor[{MaxLocalLights}];");
         s.AppendLine($"uniform float uLightRange[{MaxLocalLights}]; uniform vec3 uSpotDirection[{MaxLocalLights}]; uniform vec2 uSpotCone[{MaxLocalLights}];");
         s.AppendLine($"uniform vec2 uLightShape[{MaxLocalLights}]; uniform vec3 uLightAxisX[{MaxLocalLights}]; uniform vec3 uLightAxisY[{MaxLocalLights}];");
@@ -530,7 +539,7 @@ public static partial class Shaders
             // One cascade's shadow here: 1 lit, 0 shadowed. Soft shadows average taps × taps samples (fewer far away).
             float CascadeShadow(int i)
             {
-                vec4 p = uShadowMatrix[i] * vec4(WorldPosition + Normal * uCascadeTexel[i] * 1.5, 1.0);
+                vec4 p = uShadowMatrix[i] * vec4(vRelativePosition + Normal * uCascadeTexel[i] * 1.5, 1.0); // the cascades are fitted relative to the render origin
                 vec3 ndc = p.xyz / p.w;
                 vec3 uvz = vec3(ndc.xy * 0.5 + 0.5, ndc.z * 0.5 + 0.5);
                 if (uvz.x < 0.0 || uvz.x > 1.0 || uvz.y < 0.0 || uvz.y > 1.0 || uvz.z > 1.0) return 1.0;
@@ -549,7 +558,7 @@ public static partial class Shaders
             float ComputeShadow()
             {
                 if (uShadowOn < 0.5 || uReceiveShadows < 0.5) return 1.0;
-                float z = dot(WorldPosition - uCameraPosition, uCameraForward);
+                float z = dot(vRelativePosition - uCameraRelative, uCameraForward);
                 if (z >= uShadowFade.y) return 1.0;
                 int i = 0;
                 while (i < uCascadeCount - 1 && z > uCascadeEnd[i]) i++;
@@ -580,7 +589,7 @@ public static partial class Shaders
                 int index = int(s.x + 0.5);
                 // Pushed off the surface, more with distance (a shadow-map pixel covers more there), and more
                 // at glancing angles, so surfaces don't shadow themselves in rings.
-                vec3 toPoint = WorldPosition - uLightPosition[i];
+                vec3 toPoint = vRelativePosition - uLightPosition[i]; // lights, the camera and probes are given relative to the render origin, like vRelativePosition
                 float rawDistance = length(toPoint);
                 float glancing = 1.0 - abs(dot(Normal, toPoint / max(rawDistance, 0.0001)));
                 vec3 direction = toPoint + Normal * (0.02 + rawDistance * (0.006 + 0.02 * glancing));
@@ -615,7 +624,7 @@ public static partial class Shaders
             {
                 int shape = int(uLightShape[i].x + 0.5);
                 if (shape == 0) return uLightPosition[i];
-                vec3 rel = WorldPosition - uLightPosition[i];
+                vec3 rel = vRelativePosition - uLightPosition[i];
                 vec3 local = vec3(dot(rel, uLightAxisX[i]), dot(rel, uLightAxisY[i]), dot(rel, uLightAxisZ[i]));
                 vec3 e = uLightExtents[i];
                 vec3 q;
@@ -634,7 +643,7 @@ public static partial class Shaders
             // One point, spot, area or mesh light: the light arriving here (after its range, cone and shadow) and the direction to it.
             vec3 LocalLight(int i, out vec3 l)
             {
-                vec3 toLight = NearestOnLight(i) - WorldPosition;
+                vec3 toLight = NearestOnLight(i) - vRelativePosition;
                 float d = length(toLight);
                 l = d > 0.0001 ? toLight / d : Normal; // inside the light: lit from everywhere
                 float fade = clamp(1.0 - (d * d) / (uLightRange[i] * uLightRange[i]), 0.0, 1.0);
@@ -655,9 +664,16 @@ public static partial class Shaders
                 }
                 return sum;
             }
+            // The other directional lights (a second sun, a moon): their light falling here. They cast no shadows.
+            vec3 OtherSuns()
+            {
+                vec3 sum = vec3(0.0);
+                for (int i = 0; i < uSunCount; i++) sum += uSunColor[i] * max(dot(Normal, -normalize(uSunDirection[i])), 0.0);
+                return sum;
+            }
             vec3 Lit(vec3 albedo)
             {
-                return ToSrgb(ToLinear(albedo) * (Ambient + LightColor * Diffuse() + OtherLights()));
+                return ToSrgb(ToLinear(albedo) * (Ambient + LightColor * Diffuse() + OtherSuns() + OtherLights()));
             }
 
             // ---- physically based shading (like HDRP's Lit)
@@ -683,10 +699,10 @@ public static partial class Shaders
                     {
                         // Treat the probe's box as the room's walls: where the reflection ray meets them, as seen from the probe.
                         vec3 safe = direction + (1.0 - step(1e-5, abs(direction))) * 1e-5;
-                        vec3 first = (uProbeBoxMax - WorldPosition) / safe;
-                        vec3 second = (uProbeBoxMin - WorldPosition) / safe;
+                        vec3 first = (uProbeBoxMax - vRelativePosition) / safe;
+                        vec3 second = (uProbeBoxMin - vRelativePosition) / safe;
                         vec3 furthest = max(first, second);
-                        d = WorldPosition + direction * max(min(min(furthest.x, furthest.y), furthest.z), 0.0) - uProbePosition;
+                        d = vRelativePosition + direction * max(min(min(furthest.x, furthest.y), furthest.z), 0.0) - uProbePosition;
                     }
                     vec3 probe = textureLod(uReflectionProbe, d, roughness * uProbeLods).rgb * uProbeIntensity;
                     environment = mix(environment, probe, uProbeWeight);
@@ -750,7 +766,7 @@ public static partial class Shaders
                 vec3 t = map.xyz * 2.0 - 1.0;
                 t.xy *= strength;
                 t.y = -t.y; // images run downwards; normal maps' green points up
-                vec3 dp1 = dFdx(WorldPosition), dp2 = dFdy(WorldPosition);
+                vec3 dp1 = dFdx(vRelativePosition), dp2 = dFdy(vRelativePosition); // (the absolute position is too coarse far from the centre to differentiate)
                 vec2 duv1 = dFdx(UV), duv2 = dFdy(UV);
                 vec3 dp2perp = cross(dp2, Normal), dp1perp = cross(Normal, dp1);
                 vec3 tangent = dp2perp * duv1.x + dp1perp * duv2.x;
@@ -792,6 +808,12 @@ public static partial class Shaders
                 float sun = max(dot(Normal, LightDirection), 0.0) * Shadow;
                 vec3 diffuse = Ambient + LightColor * sun;
                 vec3 specular = LightColor * GgxHighlight(LightDirection, f0, alpha) * Shadow;
+                for (int i = 0; i < uSunCount; i++)
+                {
+                    vec3 toSun = -normalize(uSunDirection[i]);
+                    diffuse += uSunColor[i] * max(dot(Normal, toSun), 0.0);
+                    specular += uSunColor[i] * GgxHighlight(toSun, f0, alpha);
+                }
                 for (int i = 0; i < uLightCount; i++)
                 {
                     vec3 l;
@@ -846,6 +868,19 @@ public static partial class Shaders
                 float power = mix(4.0, 256.0, smoothness * smoothness);
                 return pow(max(dot(Normal, h), 0.0), power) * smoothness * step(0.0, dot(Normal, LightDirection)) * Shadow;
             }
+            // The highlight of every directional light (the main one with its shadow, the others without), as a colour.
+            vec3 SunSpecular(float smoothness)
+            {
+                vec3 sum = LightColor * Specular(smoothness);
+                float power = mix(4.0, 256.0, smoothness * smoothness);
+                for (int i = 0; i < uSunCount; i++)
+                {
+                    vec3 toSun = -normalize(uSunDirection[i]);
+                    vec3 h = normalize(toSun + ViewDirection);
+                    sum += uSunColor[i] * pow(max(dot(Normal, h), 0.0), power) * smoothness * step(0.0, dot(Normal, toSun));
+                }
+                return sum;
+            }
             float Fresnel(float power) { return pow(1.0 - max(dot(Normal, ViewDirection), 0.0), power); }
             """);
         s.AppendLine("vec4 surface()");
@@ -857,7 +892,7 @@ public static partial class Shaders
         s.AppendLine("{");
         s.AppendLine("    Normal = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);");
         s.AppendLine("    WorldPosition = vWorldPosition; LocalPosition = vLocalPosition;");
-        s.AppendLine("    ViewDirection = normalize(uCameraPosition - vWorldPosition);");
+        s.AppendLine("    ViewDirection = normalize(uCameraRelative - vRelativePosition);");
         s.AppendLine("    LightDirection = -normalize(uLightDirection); LightColor = uLightColor; Time = uTime;");
         s.AppendLine("    Ambient = mix(uAmbientBelow, uAmbient, Normal.y * 0.5 + 0.5); // sky light from above, ground light from below");
         s.AppendLine("    Shadow = ComputeShadow() * CloudShadow();");
@@ -866,7 +901,7 @@ public static partial class Shaders
             s.AppendLine(p.Kind == ShaderPropertyKind.Texture ? $"    {p.Name} = Sample_{p.Name}(UV);" : $"    {p.Name} = p_{p.Name};");
         s.AppendLine("    vec4 color = surface();");
         // Fog: opaque and see-through surfaces fade into its colour; glows fade out; tints fade away.
-        s.AppendLine("    vec3 toPoint = vWorldPosition - uCameraPosition;");
+        s.AppendLine("    vec3 toPoint = vRelativePosition - uCameraRelative;");
         s.AppendLine("    vec3 fog = FogAmount3(length(toPoint));");
         s.AppendLine("    vec3 fogColor = FogColorFor(toPoint);");
         s.AppendLine("    if (uFogBlend < 0.5) color.rgb = mix(color.rgb, fogColor, fog);");

@@ -172,6 +172,116 @@ public static class SceneCommands
         return character;
     }
 
+    [MenuItem("GameObject/3D Object/Spline", Order = 112)]
+    static void SplineItem(IEditorContext editor) => CreateSpline(editor, tube: false);
+
+    [MenuItem("GameObject/3D Object/Spline Tube", Order = 113)]
+    static void SplineTubeItem(IEditorContext editor) => CreateSpline(editor, tube: true);
+
+    /// <summary>A spline of three points, in front of the Scene view; with <paramref name="tube"/>, drawn as a tube. Edit Spline is on, so its points can be moved at once.</summary>
+    public static Entity CreateSpline(IEditorContext editor, bool tube)
+    {
+        var entity = Create(editor, tube ? "Spline Tube" : "Spline", e =>
+        {
+            e.Add(new Spline());
+            if (tube)
+            {
+                e.Add(new MeshRenderer());
+                e.Add(new SplineMesh());
+            }
+        });
+        SplineTools.Edit(entity.Get<Spline>());
+        SplineTools.Active = true;
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/Grid (Square)", Order = 114)]
+    static void SquareGridItem(IEditorContext editor) => CreateGrid(editor, GridShape.Square);
+
+    [MenuItem("GameObject/3D Object/Grid (Hex)", Order = 115)]
+    static void HexGridItem(IEditorContext editor) => CreateGrid(editor, GridShape.Hex);
+
+    /// <summary>
+    /// An empty grid on the ground where the Scene view looks, with a green block and a stone block to paint with, and the Paint tool on.
+    /// </summary>
+    public static Entity CreateGrid(IEditorContext editor, GridShape shape)
+    {
+        var entity = Create(editor, shape == GridShape.Hex ? "Hex Grid" : "Grid", e =>
+        {
+            e.Add(new Grid
+            {
+                Shape = shape,
+                Palette =
+                [
+                    new GridBrush { Name = "Grass", Color = new Vector4(0.45f, 0.72f, 0.38f, 1) },
+                    new GridBrush { Name = "Stone", Color = new Vector4(0.6f, 0.6f, 0.64f, 1), Thickness = 0.3f },
+                ],
+            });
+            e.Transform.Position = new Vector3(MathF.Round(e.Transform.Position.X), 0, MathF.Round(e.Transform.Position.Z));
+        });
+        GridTools.Tool = GridTool.Paint;
+        GridTools.Brush = 0;
+        GridTools.Rotation = 0;
+        return entity;
+    }
+
+    [MenuItem("GameObject/Vehicle/Car", Order = 120)]
+    static void CarItem(IEditorContext editor) => CreateCar(editor);
+
+    [MenuItem("GameObject/Vehicle/Tyre", Order = 121)]
+    static void TyreItem(IEditorContext editor) => CreateTyre(editor);
+
+    [MenuItem("GameObject/Vehicle/Bullet", Order = 122)]
+    static void BulletItem(IEditorContext editor) => CreateBullet(editor);
+
+    /// <summary>A tyre: one object holding the Tyre and a cylinder drawn on its side as the wheel, with room for it to turn under a Car.</summary>
+    public static Entity CreateTyre(IEditorContext editor, Entity? parent = null, string name = "Tyre", Vector3? at = null, float steer = 0, float drive = 0, float handbrake = 0) =>
+        editor.Scenes.CreateEntity(name, parent, e =>
+        {
+            if (at is { } position) e.Transform.Position = position;
+            var tyre = new Tyre { SteerFactor = steer, DriveShare = drive, HandbrakeShare = handbrake, MeshRotation = new Vector3(0, 0, 90) };
+            e.Add(tyre);
+            e.Add(new MeshRenderer { Shape = PrimitiveShape.Cylinder, Color = new Vector4(0.12f, 0.12f, 0.13f, 1) });
+            e.Transform.Scale = new Vector3(tyre.Radius * 2, tyre.Width / 2, tyre.Radius * 2); // a cylinder is 1 across and 2 along its axis
+        });
+
+    /// <summary>
+    /// A rear-wheel-drive car at the origin of what the Scene view looks at: a body with a Rigidbody, a box collider and a Car, and four tyres at its
+    /// corners (the front two steer, the back two drive and take the handbrake). One undo step.
+    /// </summary>
+    public static Entity CreateCar(IEditorContext editor)
+    {
+        using var group = editor.Undo.BeginGroup("Create Car");
+        var car = Create(editor, "Car", e =>
+        {
+            e.Transform.Position += new Vector3(0, 0.75f, 0);
+            e.Add(new Rigidbody { Mass = 1200 });
+            e.Add(new Collider { Shape = ColliderShape.Box, Size = new Vector3(1.8f, 0.5f, 4.2f), Center = new Vector3(0, 0.1f, 0) });
+            e.Add(new Car());
+        });
+        editor.Scenes.CreateEntity("Body", car, body =>
+        {
+            body.Transform.Position = new Vector3(0, 0.1f, 0);
+            body.Transform.Scale = new Vector3(1.8f, 0.5f, 4.2f);
+            body.Add(new MeshRenderer { Shape = PrimitiveShape.Cube, Color = new Vector4(0.75f, 0.2f, 0.18f, 1) });
+        });
+        CreateTyre(editor, car, "Front Left", new Vector3(-0.85f, -0.3f, -1.3f), steer: 1);
+        CreateTyre(editor, car, "Front Right", new Vector3(0.85f, -0.3f, -1.3f), steer: 1);
+        CreateTyre(editor, car, "Rear Left", new Vector3(-0.85f, -0.3f, 1.3f), drive: 1, handbrake: 1);
+        CreateTyre(editor, car, "Rear Right", new Vector3(0.85f, -0.3f, 1.3f), drive: 1, handbrake: 1);
+        editor.Selection.Select(car);
+        return car;
+    }
+
+    /// <summary>A small round bullet with a Bullet on it (an impact prefab and your own mesh go on afterwards).</summary>
+    public static Entity CreateBullet(IEditorContext editor) =>
+        Create(editor, "Bullet", e =>
+        {
+            e.Transform.Scale = new Vector3(0.08f);
+            e.Add(new MeshRenderer { Shape = PrimitiveShape.Sphere, Color = new Vector4(1f, 0.85f, 0.3f, 1) });
+            e.Add(new Bullet { Radius = 0.04f });
+        });
+
     [MenuItem("GameObject/3D Object/Terrain", Order = 110)]
     static void TerrainItem(IEditorContext editor) => CreateTerrain(editor);
 

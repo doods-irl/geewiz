@@ -82,7 +82,7 @@ public static class ReflectionInspector
     /// </summary>
     public static IReadOnlyList<InspectorMember> Members(Type type) => Cache.GetValue(type, static t =>
     {
-        if (t.IsSubclassOf(typeof(Script)) || t.IsSubclassOf(typeof(DataAsset)))
+        if (t.IsSubclassOf(typeof(Script)) || t.IsSubclassOf(typeof(DataAsset)) || ScriptTypes.IsUserType(t))
             return [.. ScriptTypes.Fields(t).Where(f => !f.IsDefined(typeof(HideAttribute)))
                 .Select(f => new InspectorMember(f.Name, f.FieldType, f, true) { Label = Pretty(f.Name) }.WithAttributes())];
 
@@ -118,6 +118,22 @@ public static class ReflectionInspector
     static bool IsInitOnly(MethodInfo setter) =>
         setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 
+    /// <summary>Values that are edited with one field: numbers, text, vectors, enums, curves, objects in the scene and data assets.</summary>
+    public static bool IsSimple(Type type) => Editable.Contains(type) || type.IsEnum || type.IsSubclassOf(typeof(DataAsset));
+
+    /// <summary>
+    /// A class whose fields are shown inside the Inspector, one by one: the project's own classes, and the engine's plain data classes (a grid's brush, a terrain
+    /// layer) that have something to edit. Not scripts, components, scene objects or the engine's resources.
+    /// </summary>
+    public static bool IsStructured(Type type)
+    {
+        if (ScriptTypes.IsUserType(type)) return true;
+        if (!type.IsClass || type == typeof(string) || type.IsAbstract || type.IsGenericType || type.IsArray || IsSimple(type)) return false;
+        if (typeof(Delegate).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || typeof(DataAsset).IsAssignableFrom(type) || type == typeof(Type)) return false;
+        if (type.GetConstructor(Type.EmptyTypes) is null) return false;
+        return Members(type).Any(m => m.Writable && IsSimple(m.Type));
+    }
+
     public static bool CanEdit(InspectorMember member) =>
         member.Writable && (Editable.Contains(member.Type) || member.Type.IsEnum || member.Type.IsSubclassOf(typeof(DataAsset)));
 
@@ -151,7 +167,7 @@ public enum FieldStyle
 /// Draws editable fields for object members, turning each edit gesture (a drag, a typing session) into one
 /// undo step. The change is applied live while dragging; the undo entry is recorded when the gesture ends.
 /// </summary>
-public sealed class MemberEditor
+public sealed partial class MemberEditor
 {
     // Value of each member when its edit gesture started. Keys hold the target weakly via its hash code
     // and the reference check below, so an unloaded extension's object is never kept alive.
@@ -219,6 +235,8 @@ public sealed class MemberEditor
             gui.LabeledValue(label, $"<{(e.InnerException ?? e).GetType().Name}>");
             return;
         }
+
+        if (custom is null && member.Writable && DrawStructured(gui, editor, target, member, label, raw)) return;
 
         if (custom is null && !ReflectionInspector.CanEdit(member))
         {

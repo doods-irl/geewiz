@@ -171,6 +171,7 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         public readonly uint Program = program;
         public readonly int World = gl.GetUniformLocation(program, "uWorld");
         public readonly int ViewProjection = gl.GetUniformLocation(program, "uViewProjection");
+        public readonly int RenderOrigin = gl.GetUniformLocation(program, "uRenderOrigin");
         public readonly int NormalMatrix = gl.GetUniformLocation(program, "uNormalMatrix");
         public readonly int LightDirection = gl.GetUniformLocation(program, "uLightDirection");
         public readonly int LightColor = gl.GetUniformLocation(program, "uLightColor");
@@ -188,6 +189,7 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         public readonly int FogSunColor = gl.GetUniformLocation(program, "uFogSunColor");
         public readonly int FogSunDirection = gl.GetUniformLocation(program, "uFogSunDirection");
         public readonly int CameraPosition = gl.GetUniformLocation(program, "uCameraPosition");
+        public readonly int CameraRelative = gl.GetUniformLocation(program, "uCameraRelative");
         public readonly int Time = gl.GetUniformLocation(program, "uTime");
         public readonly int ShadowMap = gl.GetUniformLocation(program, "uShadowMap");
         public readonly int ShadowMatrix = gl.GetUniformLocation(program, "uShadowMatrix");
@@ -204,6 +206,9 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         public readonly int ShadowSoft = gl.GetUniformLocation(program, "uShadowSoft");
         public readonly int ShadowTexel = gl.GetUniformLocation(program, "uShadowTexel");
         public readonly int ReceiveShadows = gl.GetUniformLocation(program, "uReceiveShadows");
+        public readonly int SunCount = gl.GetUniformLocation(program, "uSunCount");
+        public readonly int SunDirection = gl.GetUniformLocation(program, "uSunDirection");
+        public readonly int SunColor = gl.GetUniformLocation(program, "uSunColor");
         public readonly int LightCount = gl.GetUniformLocation(program, "uLightCount");
         public readonly int LightPosition = gl.GetUniformLocation(program, "uLightPosition");
         public readonly int LocalColor = gl.GetUniformLocation(program, "uLocalColor");
@@ -239,12 +244,16 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
             normalMatrix.M21, normalMatrix.M22, normalMatrix.M23,
             normalMatrix.M31, normalMatrix.M32, normalMatrix.M33,
         ];
-        var viewProjection = view.ViewProjection;
+        // Relative to the render origin (see RenderView.Origin): exact far from the world's centre.
+        var viewProjection = view.RelativeVP;
+        var origin = view.Origin;
+        world = view.Rebase(world);
         var lighting = view.Lighting;
 
         gl.UseProgram(program.Program);
         gl.UniformMatrix4(program.World, 1, false, (float*)&world);
         gl.UniformMatrix4(program.ViewProjection, 1, false, (float*)&viewProjection);
+        gl.Uniform3(program.RenderOrigin, origin.X, origin.Y, origin.Z);
         fixed (float* n = normal3) gl.UniformMatrix3(program.NormalMatrix, 1, false, n);
         gl.Uniform3(program.LightDirection, lighting.Direction.X, lighting.Direction.Y, lighting.Direction.Z);
         gl.Uniform3(program.LightColor, lighting.Color.X, lighting.Color.Y, lighting.Color.Z);
@@ -271,9 +280,12 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
             _ => 0f,
         });
         gl.Uniform3(program.CameraPosition, view.CameraPosition.X, view.CameraPosition.Y, view.CameraPosition.Z);
+        var cameraRelative = view.CameraPosition - view.Origin; // with the lights and probes: positions are given relative to the render origin
+        gl.Uniform3(program.CameraRelative, cameraRelative.X, cameraRelative.Y, cameraRelative.Z);
         gl.Uniform1(program.Time, view.Time);
         SetShadowUniforms(program, view, receiveShadows);
-        SetLocalLights(program, lighting.Locals);
+        SetExtraSuns(program, lighting.Suns);
+        SetLocalLights(program, lighting.Locals, view.Origin);
         SetCloudUniforms(program.Program, view.Clouds, receiveShadows ? view.Clouds?.ShadowStrength ?? 0 : 0);
         gl.Uniform1(Location(program.Program, "uHdr"), view.Hdr ? 1f : 0f);
         if (program.UsesReflections) SetReflectionUniforms(program, view);
@@ -349,7 +361,23 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         gl.Uniform1(program.ShadowTaps, s.Taps);
     }
 
-    void SetLocalLights(GpuShader program, LocalLight[] lights)
+    /// <summary>The directional lights after the main one: their directions and colours (no shadows).</summary>
+    void SetExtraSuns(GpuShader program, DirectionalLight[] suns)
+    {
+        var count = Math.Min(suns.Length, Shaders.MaxExtraSuns);
+        gl.Uniform1(program.SunCount, count);
+        if (count == 0) return;
+        Span<float> directions = stackalloc float[count * 3], colors = stackalloc float[count * 3];
+        for (var i = 0; i < count; i++)
+        {
+            (directions[i * 3], directions[i * 3 + 1], directions[i * 3 + 2]) = (suns[i].Direction.X, suns[i].Direction.Y, suns[i].Direction.Z);
+            (colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]) = (suns[i].Color.X, suns[i].Color.Y, suns[i].Color.Z);
+        }
+        fixed (float* p = directions) gl.Uniform3(program.SunDirection, (uint)count, p);
+        fixed (float* p = colors) gl.Uniform3(program.SunColor, (uint)count, p);
+    }
+
+    void SetLocalLights(GpuShader program, LocalLight[] lights, Vector3 origin)
     {
         var count = Math.Min(lights.Length, Shaders.MaxLocalLights);
         gl.Uniform1(program.LightCount, count);
@@ -360,7 +388,7 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         for (var i = 0; i < count; i++)
         {
             var l = lights[i];
-            (positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]) = (l.Position.X, l.Position.Y, l.Position.Z);
+            (positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]) = (l.Position.X - origin.X, l.Position.Y - origin.Y, l.Position.Z - origin.Z);
             (colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]) = (l.Color.X, l.Color.Y, l.Color.Z);
             (directions[i * 3], directions[i * 3 + 1], directions[i * 3 + 2]) = (l.Direction.X, l.Direction.Y, l.Direction.Z);
             ranges[i] = l.Range;
@@ -1013,12 +1041,13 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         uniform mat4 uWorld;
         uniform mat4 uViewProjection;
         uniform mat3 uNormalMatrix;
+        uniform vec3 uRenderOrigin; // uWorld and uViewProjection are relative to it (see the surface vertex shader)
         out vec3 vNormal;
         out vec3 vWorld;
         void main()
         {
             vec4 world = uWorld * vec4(aPosition, 1.0);
-            vWorld = world.xyz;
+            vWorld = world.xyz + uRenderOrigin;
             vNormal = uNormalMatrix * aNormal;
             gl_Position = uViewProjection * world;
         }
@@ -1193,9 +1222,10 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
         gl.Disable(EnableCap.CullFace); // both sides: thin parts and open meshes still hide what's behind
         gl.UseProgram(_inkGBufferProgram);
         int U(string name) => Location(_inkGBufferProgram, name);
-        var viewProjection = view.ViewProjection;
+        var viewProjection = view.RelativeVP;
         gl.UniformMatrix4(U("uViewProjection"), 1, false, (float*)&viewProjection);
-        var forward = RenderView.ForwardOf(viewProjection);
+        gl.Uniform3(U("uRenderOrigin"), view.Origin.X, view.Origin.Y, view.Origin.Z);
+        var forward = RenderView.ForwardOf(view.ViewProjection);
         gl.Uniform3(U("uCameraPosition"), view.CameraPosition.X, view.CameraPosition.Y, view.CameraPosition.Z);
         gl.Uniform3(U("uCameraForward"), forward.X, forward.Y, forward.Z);
         foreach (var o in objects)
@@ -1210,6 +1240,7 @@ public sealed unsafe partial class GlGraphics(GL gl) : IGraphics
                 normalMatrix.M21, normalMatrix.M22, normalMatrix.M23,
                 normalMatrix.M31, normalMatrix.M32, normalMatrix.M33,
             ];
+            world = view.Rebase(world);
             gl.UniformMatrix4(U("uWorld"), 1, false, (float*)&world);
             fixed (float* n = normal3) gl.UniformMatrix3(U("uNormalMatrix"), 1, false, n);
             // Packed: ink rgb + (strength × 0.49, +0.5 when lines thin with distance); width/16, crease cos, sensitivity (+0.5 for inner lines), id.

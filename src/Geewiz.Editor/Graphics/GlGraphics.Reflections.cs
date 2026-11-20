@@ -161,9 +161,10 @@ public sealed unsafe partial class GlGraphics
             gl.Uniform1(Location(p, "uProbeLods"), Lods(_probeSizes[use.Slot]));
             gl.Uniform1(Location(p, "uProbeIntensity"), MathF.Max(use.Intensity, 0));
             gl.Uniform1(Location(p, "uProbeBox"), use.BoxProjection ? 1f : 0f);
-            gl.Uniform3(Location(p, "uProbePosition"), use.Position.X, use.Position.Y, use.Position.Z);
-            gl.Uniform3(Location(p, "uProbeBoxMin"), use.BoxMin.X, use.BoxMin.Y, use.BoxMin.Z);
-            gl.Uniform3(Location(p, "uProbeBoxMax"), use.BoxMax.X, use.BoxMax.Y, use.BoxMax.Z);
+            var (probeAt, boxMin, boxMax) = (use.Position - view.Origin, use.BoxMin - view.Origin, use.BoxMax - view.Origin); // relative to the render origin
+            gl.Uniform3(Location(p, "uProbePosition"), probeAt.X, probeAt.Y, probeAt.Z);
+            gl.Uniform3(Location(p, "uProbeBoxMin"), boxMin.X, boxMin.Y, boxMin.Z);
+            gl.Uniform3(Location(p, "uProbeBoxMax"), boxMax.X, boxMax.Y, boxMax.Z);
         }
 
         // Screen-space reflections: this frame's normals and depth, last frame's light.

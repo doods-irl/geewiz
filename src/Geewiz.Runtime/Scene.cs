@@ -102,6 +102,16 @@ public abstract class Component
 }
 
 /// <summary>A shader and its settings: a MeshRenderer's base shader, or one of its layers.</summary>
+/// <summary>
+/// A component that moves where its object's mesh is drawn without moving the object: a wheel dropping and spinning on its mount.
+/// <see cref="Pose"/> is in the object's own unscaled frame (null: no pose).
+/// </summary>
+public interface IVisualPose
+{
+    bool Enabled { get; }
+    Matrix4x4? Pose { get; }
+}
+
 public interface IShaderSettings
 {
     /// <summary>A built-in shader's name ("Lit") or a project .shader file's path ("Assets/Shaders/Glow.shader").</summary>
@@ -234,9 +244,30 @@ public sealed class MeshRenderer : Component, IShaderSettings
         set { if (value is { } c && !Properties.ContainsKey("Color")) Color = c; }
     }
 
+    /// <summary>
+    /// Where the mesh is drawn in the world: the object's own transform, moved by the pose a component on the same object gives it (a wheel
+    /// that drops and spins on its mount, say) without moving the object itself.
+    /// </summary>
+    public Matrix4x4 DrawMatrix()
+    {
+        if (Entity is not { } entity) return Matrix4x4.Identity;
+        var world = entity.Transform.WorldMatrix();
+        foreach (var component in entity.Components)
+        {
+            if (component is not IVisualPose { Enabled: true } source || source.Pose is not { } pose) continue;
+            // Scaled by the object's own size first, then posed in its unscaled frame, then placed as usual.
+            var t = entity.Transform;
+            var placed = Matrix4x4.CreateFromQuaternion(t.RotationQuaternion()) * Matrix4x4.CreateTranslation(t.Position);
+            if (entity.Parent is { } parent) placed *= parent.Transform.WorldMatrix();
+            return Matrix4x4.CreateScale(t.Scale) * pose * placed;
+        }
+        return world;
+    }
+
     /// <summary>What's drawn: the model (or its part) if there is one and it can be read, else the primitive shape.</summary>
     public Mesh Mesh()
     {
+        if (Entity?.Get<SplineMesh>() is { Enabled: true } tube) return tube.Mesh; // a spline's tube is drawn instead
         if (string.IsNullOrEmpty(Model) || Models.Load(Model) is not { } model) return Primitives.Get(Shape);
         if (string.IsNullOrEmpty(ModelPart))
             return Entity?.Get<Animator>() is { Enabled: true } animator && animator.MeshFor(model) is { } posed ? posed : model.Combined; // posed, when animated
@@ -294,6 +325,19 @@ public sealed class Camera : Component
         if (Matrix4x4.Decompose(world, out _, out var rotation, out var translation))
             world = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation);
         return Matrix4x4.Invert(world, out var view) ? view : Matrix4x4.Identity;
+    }
+
+    /// <summary>
+    /// The view as seen from the camera's own position (the eye is the origin of the view) and where that eye is in the world. Adding the
+    /// two back together gives <see cref="View"/>, but this stays exact however far the camera is from the world's centre, where a
+    /// view matrix that carries the camera's position loses precision (a float holds about 7 digits).
+    /// </summary>
+    public (Matrix4x4 View, Vector3 Eye) EyeView()
+    {
+        var world = Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity;
+        if (!Matrix4x4.Decompose(world, out _, out var rotation, out var translation)) return (Matrix4x4.Identity, world.Translation);
+        Matrix4x4.Invert(Matrix4x4.CreateFromQuaternion(rotation), out var view);
+        return (view, translation);
     }
 
     /// <summary>Smooths jagged edges in this camera's picture.</summary>
@@ -505,6 +549,9 @@ public sealed class Scene
 
     /// <summary>The sky, ambient light and fog.</summary>
     public EnvironmentSettings Environment { get; set; } = new();
+
+    /// <summary>The scene's astronomical parent, position and time. Environment is the local look below this layer.</summary>
+    public UniverseAnchorSettings Universe { get; set; } = new();
 
     public List<Entity> Roots { get; init; } = [];
 

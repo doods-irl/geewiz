@@ -66,6 +66,21 @@ public static class AssetSlots
         Items = () => Files(editor, Models.IsModel),
     };
 
+    /// <summary>A prefab or a 3D model: what a grid brush places in each cell.</summary>
+    public static SlotOptions PrefabOrModel(IEditorContext editor, string? path)
+    {
+        static bool Accepts(string file) => file.EndsWith(Prefabs.Extension, StringComparison.OrdinalIgnoreCase) || Models.IsModel(file);
+        return new()
+        {
+            Empty = "None: drop a prefab or model here",
+            Hint = path,
+            Icon = Icons.For(string.IsNullOrEmpty(path) ? "x.prefab" : path),
+            Drops = [FileDrop(Accepts)],
+            DropHint = "Drop it to place it in each cell",
+            Items = () => Files(editor, Accepts),
+        };
+    }
+
     public static SlotOptions Clip(IEditorContext editor, string? path)
     {
         var clip = path is null ? null : AudioClips.Load(path);

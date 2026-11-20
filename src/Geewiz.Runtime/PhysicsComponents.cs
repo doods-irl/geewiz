@@ -67,11 +67,18 @@ public sealed class Rigidbody : Component
     /// <summary>Changes velocity directly, ignoring mass.</summary>
     public void AddVelocity(Vector3 change) => Velocity += change;
 
+    /// <summary>Where the body's weight is balanced, in the world: its shape decides, so a car with a low box is not at its object's origin.</summary>
+    [JsonIgnore, Hide]
+    public Vector3 CenterOfMassWorld => World?.CenterOfMass(this) ?? Entity?.Transform.WorldPosition() ?? Vector3.Zero;
+
+    /// <summary>How fast a point on the body is moving, in the world: its speed plus the sweep of its spin (a wheel's rim moves faster than the car's middle).</summary>
+    public Vector3 GetPointVelocity(Vector3 point) => Velocity + Vector3.Cross(AngularVelocity, point - CenterOfMassWorld);
+
     /// <summary>Pushes steadily at a point in the world (not the middle), so it turns as well: a push on a door's edge.</summary>
     public void AddForceAtPosition(Vector3 force, Vector3 point)
     {
         AddForce(force);
-        if (Entity is { } entity) AddTorque(Vector3.Cross(point - entity.Transform.WorldPosition(), force));
+        if (Entity is not null) AddTorque(Vector3.Cross(point - CenterOfMassWorld, force));
     }
 
     /// <summary>An instant kick at a point in the world: a hit on a crate's corner sends it spinning.</summary>

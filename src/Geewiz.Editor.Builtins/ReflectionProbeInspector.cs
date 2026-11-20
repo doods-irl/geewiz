@@ -159,7 +159,7 @@ public static class ProbeCapturePreview
             {
                 var view = new SceneView(views[i], new Vector4(0.03f, 0.03f, 0.035f, 1), Sky: true, Fog: true, PostProcessing: false);
                 var matrix = views[i];
-                state.Faces[i].Render(Pixels, Pixels, context => SceneRenderer.RenderPreview(context, scene, view with { ViewProjection = matrix }));
+                state.Faces[i].Render(Pixels, Pixels, context => SceneRenderer.RenderPreview(context, scene, view with { ViewProjection = matrix, Eye = null, EyeViewProjection = null }));
             }
             (state.Owner, state.Signature, state.Ticks) = (probe, probe.Signature, now);
             state.Redraws++;

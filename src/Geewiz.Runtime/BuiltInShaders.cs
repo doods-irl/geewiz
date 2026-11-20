@@ -18,7 +18,7 @@ public static partial class Shaders
                 }
                 surface {
                     vec4 albedo = Color * Texture;
-                    vec3 rgb = Lit(albedo.rgb) + LightColor * Specular(Smoothness) * Shine;
+                    vec3 rgb = Lit(albedo.rgb) + SunSpecular(Smoothness) * Shine;
                     return vec4(rgb, albedo.a);
                 }
                 """),
@@ -53,7 +53,7 @@ public static partial class Shaders
                            + Color3.rgb * Sample_Layer3(metres / Tile3).rgb * w.b
                            + Color4.rgb * Sample_Layer4(metres / Tile4).rgb * w.a;
                     c /= total;
-                    return vec4(Lit(c) + LightColor * Specular(Smoothness) * 0.05, 1.0);
+                    return vec4(Lit(c) + SunSpecular(Smoothness) * 0.05, 1.0);
                 }
                 """),
 
@@ -103,7 +103,7 @@ public static partial class Shaders
                 options { blend transparent  cull off }
                 surface {
                     vec4 albedo = Color * Texture;
-                    vec3 rgb = Lighting > 0.5 ? Lit(albedo.rgb) + LightColor * Specular(Smoothness) * 0.5 : albedo.rgb;
+                    vec3 rgb = Lighting > 0.5 ? Lit(albedo.rgb) + SunSpecular(Smoothness) * 0.5 : albedo.rgb;
                     return vec4(rgb, albedo.a);
                 }
                 """),

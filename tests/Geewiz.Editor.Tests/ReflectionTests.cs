@@ -170,7 +170,7 @@ public class ReflectionTests
         Assert.Contains("uniform samplerCube uReflectionSky;", glsl);
         Assert.Contains("textureLod(uReflectionSky, direction, roughness * uSkyLods)", glsl);
         Assert.Contains("textureLod(uReflectionProbe, d, roughness * uProbeLods)", glsl);
-        Assert.Contains("uProbeBoxMax - WorldPosition", glsl); // box projection
+        Assert.Contains("uProbeBoxMax - vRelativePosition", glsl); // box projection (in the render origin's space, like the lights and the camera)
         Assert.Contains("vec4 ScreenReflection(vec3 direction, float roughness)", glsl);
         Assert.Contains("seen.a * uSsr", glsl);
         Assert.NotNull(Shaders.Parse("properties { float ScreenReflection = 1 }\nsurface { return vec4(1); }", "X").Error); // reserved

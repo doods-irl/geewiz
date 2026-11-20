@@ -27,6 +27,7 @@ public static class LightInspector
         {
             if (environment.SunFromTimeOfDay)
                 gui.Text($"Turned by the time of day ({environment.TimeOfDay:0.##} h) in Window > Environment.", TextTone.Accent);
+            DrawDirectionalRole(gui, light, editor.Scenes.Active);
         }
 
         if (light.Kind == LightType.Directional) DrawInSky(gui, light, (n, lo, hi) => Field(n, lo, hi));
@@ -54,6 +55,25 @@ public static class LightInspector
             if (light.Entity is { } entity && !shadowed.Contains(entity.Id))
                 gui.Callout($"Only {Lighting.MaxLocalShadows} point, spot, area or mesh lights cast shadows at once; this one doesn't.", TextTone.Warning);
         }
+    }
+
+    /// <summary>
+    /// Which of the scene's directional lights this is: the first is the main one (shadows, sky tint, fog); the next few add their light without
+    /// shadows (a second sun, a moon, a coloured fill); any more are left out.
+    /// </summary>
+    static void DrawDirectionalRole(Gui gui, Light light, Scene scene)
+    {
+        var all = Lighting.DirectionalLights(scene);
+        var index = all.ToList().IndexOf(light);
+        if (index < 0) return;
+        if (index == 0)
+        {
+            if (all.Count > 1) gui.Text($"The main directional light: it casts the shadows and tints the sky. {all.Count - 1} other directional light{(all.Count == 2 ? "" : "s")} add{(all.Count == 2 ? "s" : "")} to it.", TextTone.Muted);
+        }
+        else if (index <= Lighting.MaxExtraSuns)
+            gui.Callout("An extra directional light: it adds its light and colour from its direction, but casts no shadows and isn't tinted by the sky. The first directional light in the scene is the main one.", TextTone.Accent);
+        else
+            gui.Callout($"Only {Lighting.MaxExtraSuns + 1} directional lights light the scene at once (the first one and {Lighting.MaxExtraSuns} more); this one is left out.", TextTone.Warning);
     }
 
     /// <summary>How a directional light looks in the sky: its disc (sun or moon) and the glow around it.</summary>

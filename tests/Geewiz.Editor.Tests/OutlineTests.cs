@@ -19,7 +19,9 @@ sealed class RecordingContext : IRenderContext
     public void DrawLines(ReadOnlySpan<ColoredVertex> vertices, Matrix4x4 viewProjection, bool depthTest) => LineBatches.Add((vertices.Length / 2, depthTest));
     public void DrawMesh(Mesh mesh, Matrix4x4 world, Matrix4x4 viewProjection, Vector4 color, Lighting lighting) => Meshes++;
     public void DrawMesh(Mesh mesh, Matrix4x4 world, Shader shader, ReadOnlySpan<Vector4> values, in RenderView view, bool receiveShadows = true, ReadOnlySpan<string?> textures = default) { Meshes++; LastView = view; }
-    public void RenderShadowMap(in ShadowView shadow, ReadOnlySpan<ShadowCaster> casters) { }
+    public List<ShadowCaster> ShadowCasters { get; } = [];
+    public ShadowView? LastShadow;
+    public void RenderShadowMap(in ShadowView shadow, ReadOnlySpan<ShadowCaster> casters) { LastShadow = shadow; ShadowCasters.AddRange(casters.ToArray()); }
     public void RenderLocalShadows(Vector3[] positions, float[] ranges, int[] resolutions, ShadowCaster[][] casters) { }
     public void DrawSky(in SkyView sky, Matrix4x4 viewProjection) => Sky = sky.Output;
     public void DrawOutlines(in RenderView view, ReadOnlySpan<OutlineObject> objects) => Outlines.Add(objects.ToArray());

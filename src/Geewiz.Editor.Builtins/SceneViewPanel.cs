@@ -13,17 +13,26 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
 
     public static OrbitCamera Default => new(Vector3.Zero, Yaw: 45f, Pitch: 30f, Distance: 14f);
 
-    public Vector3 Position
+    /// <summary>From the target to the camera.</summary>
+    Vector3 Offset
     {
         get
         {
             float yaw = float.DegreesToRadians(Yaw), pitch = float.DegreesToRadians(Pitch);
-            var direction = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw));
-            return Target + direction * Distance;
+            return new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * Distance;
         }
     }
 
+    public Vector3 Position => Target + Offset;
+
     public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, Target, Vector3.UnitY);
+
+    /// <summary>The view with the camera itself at the origin, exact however far the target is from the world's centre (see <see cref="SceneView.From"/>).</summary>
+    public Matrix4x4 EyeView => Matrix4x4.CreateLookAt(Vector3.Zero, -Offset, Vector3.UnitY);
+
+    /// <summary>What the Scene view shows from this camera.</summary>
+    public SceneView ViewOf(float aspect, Vector4 background, bool effects) =>
+        SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects, fog: effects, postProcessing: effects);
 
     public Matrix4x4 Projection(float aspect) =>
         Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(FieldOfViewDegrees), MathF.Max(aspect, 0.01f), 0.05f, 2000f);
@@ -221,7 +230,7 @@ public sealed class SceneViewPanel : EditorPanel
         ParticlePreview.Tick(selected, Editor.PlayMode.IsPlaying); // what's selected plays, so you see what you're editing
         _target.Render((int)(size.X * density), (int)(size.Y * density), context =>
         {
-            SceneRenderer.Render(context, scene, new SceneView(viewProjection, Background, Sky: _showEffects, Fog: _showEffects, PostProcessing: _showEffects));
+            SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects));
             if (_showGrid) context.DrawLines(_showAxes ? GridWithAxes : PlainGrid, viewProjection);
             if (_showAxes) context.DrawLines(AxisGizmo, viewProjection);
             SceneRenderer.DrawGizmos(context, scene, selected, viewProjection);
@@ -246,6 +255,10 @@ public sealed class SceneViewPanel : EditorPanel
         }
         if (_gizmo.Update(gui, Editor, input, size, _camera.Position, viewProjection, _tool, _space))
             input = input with { LeftDown = false }; // the handle has the mouse: don't also orbit or pick
+        if (SplineTools.Update(gui, Editor, selected, input, size, _camera.Position, viewProjection))
+            input = input with { LeftDown = false }; // a spline point has the mouse: don't also orbit or pick
+        if (GridTools.Update(gui, Editor, selected, input, size, viewProjection))
+            input = input with { LeftDown = false }; // the grid brush has the mouse: don't also orbit or pick
         var brush = TerrainTools.Hover(gui, selected, input.MousePosition, size, viewProjection);
         if (selected.All(e => e.Get<Terrain>() is null)) TerrainTools.Cancel(Editor);
         if (TerrainTools.Stroke(Editor, input.Hovered ? brush : null, input.LeftDown, input.Modifiers.HasFlag(KeyModifiers.Shift)))
@@ -271,8 +284,8 @@ public sealed class SceneViewPanel : EditorPanel
         if (width < 60 || height + 2 * margin > size.Y) return;
         _cameraTarget.Render((int)(width * density), (int)(height * density), context =>
         {
-            var viewProjection = camera.View() * camera.Projection(aspect);
-            SceneRenderer.Render(context, scene, new SceneView(viewProjection, camera.Background, Sky: camera.Clear == CameraClear.Sky, Antialiasing: camera.Antialiasing));
+            var (eyeView, eye) = camera.EyeView();
+            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(aspect), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing));
         });
         var min = new Vector2(size.X - width - margin, size.Y - height - margin);
         var max = min + new Vector2(width, height);

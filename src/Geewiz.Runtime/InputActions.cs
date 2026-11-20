@@ -34,6 +34,9 @@ public sealed class InputSettings
 
     public List<InputAction> Actions { get; set; } = Defaults();
 
+    /// <summary>How far a stick has to move (0..1) before it counts; past it the value starts again from 0.</summary>
+    public float StickDeadZone { get; set; } = 0.15f;
+
     /// <summary>Moving, looking, jumping, firing, interacting and pausing, on keyboard, mouse and gamepad.</summary>
     public static List<InputAction> Defaults() =>
     [
@@ -75,6 +78,8 @@ public sealed class InputSettings
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json) + "\n";
+
+    public static InputSettings FromJson(string json) => JsonSerializer.Deserialize<InputSettings>(json, Json) ?? new();
 
     public InputSettings Clone() => JsonSerializer.Deserialize<InputSettings>(ToJson(), Json)!;
 
@@ -131,6 +136,28 @@ public sealed class InputFrame
     public bool MouseOverGame { get; set; }
     public bool GamepadConnected { get; set; }
 
+    /// <summary>The plugged-in gamepads, by slot. Their controls are also merged into <see cref="Values"/> and <see cref="Vectors"/>.</summary>
+    public List<GamepadState> Pads { get; } = [];
+
+    public GamepadState? Pad(int slot) => Pads.FirstOrDefault(p => p.Slot == slot);
+
+    /// <summary>
+    /// Adds a gamepad: its controls stay apart (for per-player input) and also count in the shared values, where
+    /// with several gamepads the strongest push on each control wins.
+    /// </summary>
+    public GamepadState AddPad(int slot, string name, Action<InputFrame> read)
+    {
+        var pad = new GamepadState { Slot = slot, Name = name, Kind = Gamepad.KindOf(name) };
+        read(pad.Controls);
+        Pads.Add(pad);
+        GamepadConnected = true;
+        foreach (var (control, value) in pad.Controls.Values)
+            if (MathF.Abs(value) > MathF.Abs(Values.GetValueOrDefault(control))) Values[control] = value;
+        foreach (var (control, value) in pad.Controls.Vectors)
+            if (value.LengthSquared() > Vectors.GetValueOrDefault(control).LengthSquared()) Vectors[control] = value;
+        return pad;
+    }
+
     public float Value(string control) => Values.GetValueOrDefault(control);
     public Vector2 Vector(string control) => Vectors.GetValueOrDefault(control);
 
@@ -150,8 +177,12 @@ public static class InputDevices
 
     public static bool GamepadConnected { get; internal set; }
 
+    /// <summary>The plugged-in gamepads (slot, name, kind), in edit mode as well as play.</summary>
+    public static IReadOnlyList<GamepadState> Gamepads { get; internal set; } = [];
+
     /// <summary>Set while a tool waits for a key to bind, so editor shortcuts leave keys alone.</summary>
     public static bool Listening { get; set; }
 
-    internal static void Update(string? justPressed, bool gamepad) => (JustPressed, GamepadConnected) = (justPressed, gamepad);
+    internal static void Update(string? justPressed, bool gamepad, IReadOnlyList<GamepadState>? pads = null) =>
+        (JustPressed, GamepadConnected, Gamepads) = (justPressed, gamepad, pads ?? []);
 }

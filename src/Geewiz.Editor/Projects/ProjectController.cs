@@ -113,6 +113,7 @@ public sealed class ProjectController
         AddRecent(session.Location);
         _editor.Project.RaiseChanged();
         _editor.Scenes.LoadForProject();
+        if (DevReload.TakeSceneToReopen() is { } reopen && File.Exists(Path.Combine(session.Root, reopen))) _editor.Scenes.Open(reopen); // after a reload: back to where you were
         Log.Info($"Opened project \"{session.Name}\" ({(session.IsArchive ? "single file" : "folder")}): {session.Location}");
         return true;
     }

@@ -19,6 +19,7 @@ public sealed unsafe partial class GlGraphics
         uniform mat4 uInverseViewProjection;
         uniform mat4 uShadowMatrix[4];
         uniform vec3 uCameraPosition, uCameraForward;
+        uniform vec3 uRenderOrigin; // the shadow cascades are fitted relative to it
         uniform int uCascadeCount;
         uniform vec4 uCascadeEnd, uCascadeBias;
         uniform vec2 uShadowFade;
@@ -42,7 +43,7 @@ public sealed unsafe partial class GlGraphics
 
         float CascadeLit(int i, vec3 p)
         {
-            vec4 c = uShadowMatrix[i] * vec4(p, 1.0);
+            vec4 c = uShadowMatrix[i] * vec4(p - uRenderOrigin, 1.0);
             vec3 ndc = c.xyz / c.w;
             vec3 uvz = vec3(ndc.xy * 0.5 + 0.5, ndc.z * 0.5 + 0.5);
             if (uvz.x < 0.0 || uvz.x > 1.0 || uvz.y < 0.0 || uvz.y > 1.0 || uvz.z > 1.0) return 1.0;
@@ -170,6 +171,7 @@ public sealed unsafe partial class GlGraphics
         gl.UniformMatrix4(U("uInverseViewProjection"), 1, false, (float*)&inverse);
         var forward = RenderView.ForwardOf(viewProjection);
         gl.Uniform3(U("uCameraPosition"), view.CameraPosition.X, view.CameraPosition.Y, view.CameraPosition.Z);
+        gl.Uniform3(U("uRenderOrigin"), view.Origin.X, view.Origin.Y, view.Origin.Z);
         gl.Uniform3(U("uCameraForward"), forward.X, forward.Y, forward.Z);
 
         var lighting = view.Lighting;

@@ -50,9 +50,20 @@ public sealed class MultilineAttribute(int lines = 3) : Attribute
     public int Lines { get; } = Math.Max(2, lines);
 }
 
-/// <summary>What the Inspector calls the field, instead of its name made readable.</summary>
-[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+/// <summary>What the Inspector calls the field (or a class in a list's "add" menu and item headers), instead of its name made readable.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Class)]
 public sealed class InspectorNameAttribute(string name) : Attribute
 {
     public string Name { get; } = name;
+}
+
+/// <summary>
+/// Says which classes a field can hold, for a list of different things that don't share a base class: <c>[Accepts(typeof(Recoil), typeof(MuzzleFlash))] public List&lt;object&gt; actions;</c>.
+/// The Inspector's + offers exactly these (in this order), each item shows its own fields, and the list is saved with each item's class. Works on a
+/// single <c>object</c> field too. (If the classes do share a base class or interface, a list of that needs no attribute.)
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class AcceptsAttribute(params Type[] types) : Attribute
+{
+    public Type[] Types { get; } = types;
 }

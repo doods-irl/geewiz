@@ -41,6 +41,16 @@ public sealed class UIMenu : Component
     public string Id { get; set; } = "Menu";
     public bool StartVisible { get; set; }
 
+    /// <summary>
+    /// While this menu is showing, a gamepad (D-pad, left stick, A to press, B to go back) or the keyboard (arrows,
+    /// Tab, Enter) moves between the buttons, sliders and toggles on screen. Turn off for a menu that is really a HUD:
+    /// with no navigable menu showing, nothing is navigated, and what's inside a menu with this off is skipped.
+    /// </summary>
+    public bool Navigable { get; set; } = true;
+
+    /// <summary>The menu to show when the player goes back (B or Escape) from this one. Empty: back does nothing.</summary>
+    public string BackMenu { get; set; } = "";
+
     public static bool Show(Scene? scene, string id)
     {
         if (scene is null || string.IsNullOrWhiteSpace(id)) return false;
@@ -349,6 +359,11 @@ public static class UISystem
         {
             var scale = canvas.Scale == UIScaleMode.ScaleWithScreen ? screen.Y / MathF.Max(1, canvas.ReferenceHeight) : 1f;
             foreach (var element in elements) DrawElement(element, painter, scale);
+            if (UINavigation.Focused is { } focused && elements.Contains(focused))
+            {
+                var grow = new Vector2(4 * scale);
+                painter.RectOutline(focused.ScreenPosition - grow, focused.ScreenPosition + focused.ScreenSize + grow, new Vector4(1, 1, 1, 0.9f), 12 * scale, 3 * scale);
+            }
         }
     }
 
@@ -470,38 +485,50 @@ public static class UISystem
         if (_pressed is UISlider { Interactable: true } slider && down && pointer is { } at && slider.ScreenSize.X > 0)
         {
             var value = slider.Min + (slider.Max - slider.Min) * Math.Clamp((at.X - slider.ScreenPosition.X) / slider.ScreenSize.X, 0, 1);
-            if (value != slider.Value) { (slider.Value, slider.Changed) = (value, true); slider.Entity?.Get<UISettingBinding>()?.Apply(); }
+            SetSlider(slider, value);
         }
         foreach (var button in elements.OfType<UIButton>()) button.Pressed = button == _pressed && button.Hovered && down;
 
         if (!down && _pressed is not null)
         {
             // Released over what was pressed: a click.
-            if (_pressed == hit)
-            {
-                switch (hit)
-                {
-                    case UIButton button:
-                        button.Clicked = true;
-                        if (!string.IsNullOrWhiteSpace(button.MenuTarget)) UIMenu.Show(scene, button.MenuTarget);
-                        else if (!string.IsNullOrWhiteSpace(button.SceneTarget))
-                            Game.LoadScene(button.SceneTarget, string.IsNullOrWhiteSpace(button.LoadingScene) ? null : button.LoadingScene);
-                        else if (!string.IsNullOrWhiteSpace(button.TransitionId) && !string.IsNullOrWhiteSpace(button.LoadingScene))
-                            Game.LoadRoute(button.TransitionId, button.LoadingScene);
-                        Call(button);
-                        break;
-                    case UIToggle toggle:
-                        toggle.IsOn = !toggle.IsOn;
-                        toggle.Changed = true;
-                        toggle.Entity?.Get<UISettingBinding>()?.Apply();
-                        break;
-                }
-            }
+            if (_pressed == hit && hit is not null) Activate(scene, hit);
             _pressed = null;
         }
         _previousDown = down;
         PointerOverUI = hit is not null;
         return hit is not null;
+    }
+
+    /// <summary>What clicking an element does (the mouse, or a gamepad's A): a button's menu, scene or method, a toggle's switch.</summary>
+    internal static void Activate(Scene scene, UIElement element)
+    {
+        switch (element)
+        {
+            case UIButton { Interactable: true } button:
+                button.Clicked = true;
+                if (!string.IsNullOrWhiteSpace(button.MenuTarget)) UIMenu.Show(scene, button.MenuTarget);
+                else if (!string.IsNullOrWhiteSpace(button.SceneTarget))
+                    Game.LoadScene(button.SceneTarget, string.IsNullOrWhiteSpace(button.LoadingScene) ? null : button.LoadingScene);
+                else if (!string.IsNullOrWhiteSpace(button.TransitionId) && !string.IsNullOrWhiteSpace(button.LoadingScene))
+                    Game.LoadRoute(button.TransitionId, button.LoadingScene);
+                Call(button);
+                break;
+            case UIToggle { Interactable: true } toggle:
+                toggle.IsOn = !toggle.IsOn;
+                toggle.Changed = true;
+                toggle.Entity?.Get<UISettingBinding>()?.Apply();
+                break;
+        }
+    }
+
+    /// <summary>Sets a slider's value (from a drag or a gamepad nudge), telling scripts and any setting it controls.</summary>
+    internal static void SetSlider(UISlider slider, float value)
+    {
+        value = Math.Clamp(value, MathF.Min(slider.Min, slider.Max), MathF.Max(slider.Min, slider.Max));
+        if (value == slider.Value) return;
+        (slider.Value, slider.Changed) = (value, true);
+        slider.Entity?.Get<UISettingBinding>()?.Apply();
     }
 
     /// <summary>The mouse is over a button, slider or toggle (so a script can ignore that click for the game).</summary>
@@ -547,5 +574,9 @@ public static class UISystem
     }
 
     /// <summary>A new Play: nothing pressed.</summary>
-    internal static void Reset() => (_pressed, _previousDown, _pointerOverUI) = (null, false, false);
+    internal static void Reset()
+    {
+        (_pressed, _previousDown, _pointerOverUI) = (null, false, false);
+        UINavigation.Reset();
+    }
 }

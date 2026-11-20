@@ -2,11 +2,50 @@ using System.Numerics;
 
 namespace Geewiz;
 
-/// <summary>A smooth path through local-space control points: rails, roads, camera dollies and patrol routes.</summary>
+/// <summary>
+/// A smooth path through 3D control points (in the object's own space): rails, roads, camera dollies, patrol routes, and
+/// with a <see cref="SplineMesh"/> a tube to draw, such as a rubber limb. Edit the points in the Scene view.
+/// </summary>
 public sealed class Spline : Component
 {
     public List<Vector3> Points { get; set; } = [Vector3.Zero, new(0, 0, -5), new(5, 0, -10)];
     public bool Closed { get; set; }
+
+    /// <summary>How many curved pieces there are between control points (a closed loop has one more than an open path).</summary>
+    [System.Text.Json.Serialization.JsonIgnore, Hide]
+    public int Spans => Points.Count < 2 ? 0 : Closed ? Points.Count : Points.Count - 1;
+
+    /// <summary>The control point in world space.</summary>
+    public Vector3 WorldPoint(int index) => Entity is null ? Points[index] : Vector3.Transform(Points[index], Entity.Transform.WorldMatrix());
+
+    /// <summary>Moves a control point to a world position.</summary>
+    public void SetWorldPoint(int index, Vector3 world)
+    {
+        if (Entity is not null && Matrix4x4.Invert(Entity.Transform.WorldMatrix(), out var inverse)) world = Vector3.Transform(world, inverse);
+        Points[index] = world;
+    }
+
+    /// <summary>Adds a control point on the curve at <paramref name="t"/> (0..1), between its neighbours, and returns its index. The curve keeps its shape closely.</summary>
+    public int InsertAt(float t)
+    {
+        if (Points.Count < 2) { Points.Add(Points.Count == 0 ? Vector3.Zero : Points[0] + Vector3.UnitZ); return Points.Count - 1; }
+        t = Closed ? t - MathF.Floor(t) : Math.Clamp(t, 0, 1);
+        var index = Math.Min((int)(t * Spans), Spans - 1) + 1;
+        Points.Insert(index, EvaluateLocal(t));
+        return index;
+    }
+
+    /// <summary>The path run backwards: the first point becomes the last.</summary>
+    public void Reverse() => Points.Reverse();
+
+    /// <summary>Changes whenever the shape does (points, closed), so anything built from it knows to rebuild.</summary>
+    public int Signature()
+    {
+        var hash = new HashCode();
+        hash.Add(Closed);
+        foreach (var point in Points) hash.Add(point);
+        return hash.ToHashCode();
+    }
 
     /// <summary>A position on the path, where t is 0..1. Returned in world space.</summary>
     public Vector3 Evaluate(float t) => Entity is null ? EvaluateLocal(t) : Vector3.Transform(EvaluateLocal(t), Entity.Transform.WorldMatrix());
@@ -50,7 +89,8 @@ public sealed class Spline : Component
         if (faceForward) target.Transform.SetWorldRotation(Look(Tangent(t)));
     }
 
-    Vector3 EvaluateLocal(float t)
+    /// <summary>A position on the path (in the object's own space), where t is 0..1.</summary>
+    public Vector3 EvaluateLocal(float t)
     {
         if (Points.Count == 0) return Vector3.Zero;
         if (Points.Count == 1) return Points[0];

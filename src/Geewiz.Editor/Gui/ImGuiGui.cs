@@ -1705,6 +1705,48 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         }
     }
 
+    public override bool RowButton(string id, RowIcon icon, int slot = 0)
+    {
+        var side = ImGui.GetFrameHeight() - 2;
+        var x = ImGui.GetWindowContentRegionMax().X - (slot + 1) * (side + 2);
+        ImGui.SameLine(MathF.Max(x, ImGui.GetCursorPosX()));
+        ImGui.PushID(id);
+        var clicked = ImGui.InvisibleButton("##rowbutton", new Vector2(side, side));
+        var hovered = ImGui.IsItemHovered();
+        ImGui.PopID();
+
+        var min = ImGui.GetItemRectMin();
+        var draw = ImGui.GetWindowDrawList();
+        var centre = min + new Vector2(side, side) / 2;
+        if (hovered) draw.AddRectFilled(min, min + new Vector2(side, side), ImGui.GetColorU32(ImGuiCol.ButtonHovered), 3);
+        var colour = ImGui.GetColorU32(icon == RowIcon.Remove && hovered ? new Vector4(1f, 0.45f, 0.4f, 1) : hovered ? new Vector4(1, 1, 1, 1) : new Vector4(0.72f, 0.75f, 0.82f, 1));
+        var r = side * 0.24f;
+        switch (icon)
+        {
+            case RowIcon.Add:
+                draw.AddLine(centre - new Vector2(r, 0), centre + new Vector2(r, 0), colour, 1.6f);
+                draw.AddLine(centre - new Vector2(0, r), centre + new Vector2(0, r), colour, 1.6f);
+                break;
+            case RowIcon.Remove:
+                draw.AddLine(centre - new Vector2(r, r), centre + new Vector2(r, r), colour, 1.6f);
+                draw.AddLine(centre - new Vector2(r, -r), centre + new Vector2(r, -r), colour, 1.6f);
+                break;
+            case RowIcon.Up:
+                draw.AddLine(centre + new Vector2(-r, r * 0.5f), centre + new Vector2(0, -r * 0.5f), colour, 1.6f);
+                draw.AddLine(centre + new Vector2(0, -r * 0.5f), centre + new Vector2(r, r * 0.5f), colour, 1.6f);
+                break;
+            case RowIcon.Down:
+                draw.AddLine(centre + new Vector2(-r, -r * 0.5f), centre + new Vector2(0, r * 0.5f), colour, 1.6f);
+                draw.AddLine(centre + new Vector2(0, r * 0.5f), centre + new Vector2(r, -r * 0.5f), colour, 1.6f);
+                break;
+            case RowIcon.Duplicate:
+                draw.AddRect(centre + new Vector2(-r, -r * 0.4f), centre + new Vector2(r * 0.5f, r), colour, 1, ImDrawFlags.None, 1.3f);
+                draw.AddRect(centre + new Vector2(-r * 0.5f, -r), centre + new Vector2(r, r * 0.5f), colour, 1, ImDrawFlags.None, 1.3f);
+                break;
+        }
+        return clicked;
+    }
+
     public override bool RowToggle(string id, ref bool value)
     {
         var size = ImGui.GetFrameHeight();

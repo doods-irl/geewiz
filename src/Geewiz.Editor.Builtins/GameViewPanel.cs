@@ -101,7 +101,8 @@ public sealed class GameViewPanel : EditorPanel
                 return;
             }
             var viewProjection = camera.View() * camera.Projection(pixels.X / pixels.Y);
-            SceneRenderer.Render(context, scene, new SceneView(viewProjection, camera.Background, Sky: camera.Clear == CameraClear.Sky, Antialiasing: camera.Antialiasing));
+            var (eyeView, eye) = camera.EyeView();
+            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing));
             if (showDebug) DebugDrawing.DrawLines(context, viewProjection);
         });
         var input = gui.Viewport("##game", _target, area, preset.Aspect);
@@ -122,6 +123,7 @@ public sealed class GameViewPanel : EditorPanel
         {
             Vector2? pointer = input.Hovered || input.LeftDown ? input.MousePosition / toScreen : null;
             UISystem.HandlePointer(scene, pixels, pointer, input.LeftDown);
+            UINavigation.Update(scene, pixels); // gamepad and keyboard in menus
         }
         var painter = new OverlayPainter(gui, toScreen);
         UISystem.Draw(scene, pixels, painter);

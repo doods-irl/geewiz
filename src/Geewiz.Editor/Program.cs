@@ -18,6 +18,6 @@ catch (ArgumentException e)
     return 2;
 }
 
-using var app = new EditorApp(options);
-app.Run();
+using (var app = new EditorApp(options)) app.Run();
+if (DevReload.Requested) return DevReload.Relaunch(args); // the reload button built the latest changes: start again (after the window and GPU resources are gone)
 return 0;

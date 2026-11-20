@@ -477,8 +477,36 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
 /// <param name="Clouds">The scene's clouds, if any (surfaces get their shadows).</param>
 /// <param name="Reflections">Screen-space reflections: how strongly glossy surfaces show last frame's on-screen reflections (0: off).</param>
 /// <param name="Hdr">Draw light itself (linear, brighter than white allowed) for <see cref="IRenderContext.PostProcess"/> to finish, not finished colours.</param>
-public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 CameraPosition, Lighting Lighting, float Time, ShadowView? Shadow = null, FogView? Fog = null, CloudView? Clouds = null, bool Hdr = false, float Reflections = 0)
+/// <param name="Origin">
+/// The point the frame's geometry is drawn relative to (see <see cref="OriginFor"/>): world matrices are rebased by it on their way to the GPU, and the
+/// shadow cascades are fitted in this space, so nothing is transformed at its full distance from the world's centre.
+/// </param>
+/// <param name="RelativeViewProjection">
+/// The view-projection for positions relative to <paramref name="Origin"/>, built without ever adding the camera's world position in (exact at any distance).
+/// When null it is worked out from <paramref name="ViewProjection"/>, which is as precise as that matrix was.
+/// </param>
+public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 CameraPosition, Lighting Lighting, float Time, ShadowView? Shadow = null, FogView? Fog = null, CloudView? Clouds = null, bool Hdr = false, float Reflections = 0,
+    Vector3 Origin = default, Matrix4x4? RelativeViewProjection = null)
 {
+    /// <summary>How far apart the render origin's snapped positions are, metres: big enough that it rarely moves, small enough that nothing near the camera is far from it.</summary>
+    public const float OriginStep = 256f;
+
+    /// <summary>The render origin for a camera at <paramref name="eye"/>: the eye snapped to a coarse grid, so the origin holds still while the camera moves (shadow maps stay steady) and every rebasing sum is exact.</summary>
+    public static Vector3 OriginFor(Vector3 eye) =>
+        new(MathF.Round(eye.X / OriginStep) * OriginStep, MathF.Round(eye.Y / OriginStep) * OriginStep, MathF.Round(eye.Z / OriginStep) * OriginStep);
+
+    /// <summary>The view-projection for positions relative to <see cref="Origin"/>.</summary>
+    public Matrix4x4 RelativeVP => RelativeViewProjection ?? Matrix4x4.CreateTranslation(Origin) * ViewProjection;
+
+    /// <summary>A world matrix with its position taken relative to <see cref="Origin"/> (a small, exact sum: positions and the origin are both multiples of the same coarse units).</summary>
+    public Matrix4x4 Rebase(Matrix4x4 world)
+    {
+        world.M41 -= Origin.X;
+        world.M42 -= Origin.Y;
+        world.M43 -= Origin.Z;
+        return world;
+    }
+
     /// <summary>The direction the view looks, from its view-projection matrix.</summary>
     public static Vector3 ForwardOf(Matrix4x4 viewProjection)
     {
@@ -538,11 +566,26 @@ public readonly record struct LocalLight(Vector3 Position, Vector3 Color, float 
 
 public enum LightShape { Point, Rectangle, Sphere, Box, Capsule }
 
-/// <summary>The main directional light plus ambient fill, and up to <see cref="MaxLocalLights"/> point and spot lights.</summary>
+/// <summary>An extra directional light (a second sun, a moon): its direction of travel and its colour × intensity.</summary>
+public readonly record struct DirectionalLight(Vector3 Direction, Vector3 Color);
+
+/// <summary>
+/// The main directional light plus ambient fill, up to <see cref="MaxExtraSuns"/> more directional lights (they add light without shadows),
+/// and up to <see cref="MaxLocalLights"/> point and spot lights.
+/// </summary>
 /// <param name="Direction">The way the light travels (e.g. downward for a sun overhead). Normalized when used.</param>
 public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3 Ambient)
 {
     public const int MaxLocalLights = 8;
+
+    /// <summary>Directional lights besides the main one that light things at once (so four in all).</summary>
+    public const int MaxExtraSuns = Shaders.MaxExtraSuns;
+
+    /// <summary>
+    /// The directional lights after the main one, in scene order: each adds its light from its direction, with no shadow and no tint from the sky
+    /// (a moon, a second sun, a coloured fill). Only the first <see cref="MaxExtraSuns"/> are used.
+    /// </summary>
+    public DirectionalLight[] Suns { get; init; } = [];
 
     public LocalLight[] Locals { get; init; } = [];
 
@@ -568,7 +611,9 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         }
 
         static Vector3 Rgb(Light l) => new Vector3(l.Color.X, l.Color.Y, l.Color.Z) * l.Intensity;
-        var sun = lights.FirstOrDefault(l => l.Kind == LightType.Directional);
+        var directionals = lights.Where(l => l.Kind == LightType.Directional).ToList();
+        var sun = directionals.FirstOrDefault();
+        var suns = directionals.Skip(1).Take(MaxExtraSuns).Select(l => new DirectionalLight(l.Entity!.Transform.Forward(), Rgb(l))).ToArray();
         var shadowIndex = 0;
         var locals = lights.Where(l => l.Kind != LightType.Directional).Take(MaxLocalLights)
             .Select(l => Local(l, l.Shadows != ShadowMode.None && shadowIndex < MaxLocalShadows ? shadowIndex++ : -1))
@@ -591,7 +636,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }
         }
-        return new Lighting(direction, color, ambientSky) { Locals = locals, AmbientBelow = ambientGround, SunLight = sunLight }
+        return new Lighting(direction, color, ambientSky) { Locals = locals, Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight }
             .WithReflections(environment, rawSky);
     }
 
@@ -679,6 +724,13 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         PrimitiveShape.Quad => light with { Shape = LightShape.Rectangle, Extents = new Vector3(0.5f * scale.X, 0.5f * scale.Y, 0), TwoSided = true },
         _ => light with { Shape = LightShape.Sphere, Extents = new Vector3(0.5f * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z)), 0, 0) },
     };
+
+    /// <summary>
+    /// Every active directional light in the scene, in scene order. The first is the main one (shadows, sky tint, fog); the next
+    /// <see cref="MaxExtraSuns"/> light things too; any more are left out.
+    /// </summary>
+    public static IReadOnlyList<Light> DirectionalLights(Scene? scene) =>
+        scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>()).Where(l => l.Enabled && l.Kind == LightType.Directional).ToList() ?? [];
 
     /// <summary>The light that casts shadows: the first active directional light with shadows on, if any.</summary>
     public static Light? ShadowCaster(Scene? scene) =>

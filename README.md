@@ -17,6 +17,8 @@ With the sample project (its scripts compile inside the editor):
 dotnet run --project src/Geewiz.Editor -- --project samples/SampleProject
 ```
 
+**Reloading while you develop:** when Geewiz runs from a checkout of this repository, a circular arrow appears at the right end of the menu bar (also **Tools > Rebuild and Reload Geewiz**). It builds the latest changes in the background (the arrow turns), then closes the window and starts Geewiz again in the same process, with the same project and settings, so the terminal you started it from keeps showing it. If the build fails the arrow turns red, its tooltip names the first error, and the Console has them all. It saves the workspace and open scene the way quitting does. It isn't shown in an installed or built copy.
+
 With the sample extension DLL:
 
 ```bash
@@ -133,7 +135,7 @@ A scene is a tree of **entities**, each with a **transform** (position, rotation
 | `Outline` | Comic-book ink lines (see Shaders below) |
 | `SceneLink` | Goes to another scene (see Scene kinds and loading below) |
 
-The primitives use Unity's sizes: 1-unit cube and sphere, 2-unit-tall cylinder and capsule, a 10×10 plane and a 1×1 quad. They're lit by the scene's first light, with gamma-correct shading.
+The primitives use Unity's sizes: 1-unit cube and sphere, 2-unit-tall cylinder and capsule, a 10×10 plane and a 1×1 quad. They're lit by the scene's lights, with gamma-correct shading.
 
 - **Creating:** the **GameObject** menu or the Hierarchy's **Create…** list. New objects appear where the Scene view is looking.
 - **Selecting:** click in the Scene view or the Hierarchy; Cmd/Ctrl-click adds to the selection. Selected objects get an orange outline. Cameras and lights show as **icons** in the Scene view (a camera, a sun, a bulb, a cone...; lights in their own colour): click one to select it, even with a mesh behind it. **Icons** in the Scene view's toolbar hides them.
@@ -192,7 +194,7 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 - **Join things by dragging** from a dot on the right of a node to the dot on the left of another, from either end. While you drag, the places it can end light up and a refused one says why. What it does depends on the dots: **Game Start** to a scene sets the game's first scene; a scene's **go to** makes a Scene Link (starting as "on start": change it in the Inspector); a menu button to a menu shows it, to a scene loads it, to a loading screen makes a fresh route; a loading screen's **then load** or **route** dot to a scene says where it goes. Drop a link on empty space for a menu to make a new scene (or menu) right there and join it.
 - **Select and change:** click a node or a link and the **Inspector** shows it: a scene's kind, Open Scene, Set as Game Start, what reaches it and what it goes to, its menus and routes; a menu's name (buttons that show it follow a rename), whether it shows at start, its buttons (rename, remove, add); a link's trigger, delay and loading screen. **Delete** removes a selected link (it undoes what made it: the Scene Link component, the button's target, the route). With nothing selected the Inspector shows the first scene and the **problems**: no first scene, scenes the game never reaches, links to scenes that don't exist, loading screens with nowhere to go.
 - **Right-click** for what fits: new scenes on empty space; Open Scene, Set as Game Start, Add Menu or Add Route on a scene; Add Button on a menu; Delete Link on a link. Double-click a node to open its scene.
-- **Moving around:** the wheel zooms around the pointer (the panel never scrolls), middle or right drag (or Space and left drag) pans, **F** or **Frame All** shows everything, drag on empty space to box-select, drag nodes to arrange them (they snap to the grid; hold Option to move freely). A small map in the corner shows where you are; click it to jump. **Auto Layout** arranges the nodes left to right by how the game gets to them. Where you put nodes is kept in `ProjectSettings/SceneFlow.json` and nodes never move by themselves.
+- **Moving around:** the wheel only zooms, around the pointer (the panel never scrolls and sideways scrolling is ignored); **dragging on empty space moves the view** (the **Grab** tool, the default), and the **Select** button next to it in the corner switches that drag to a selection box (Shift adds; hold Space to move the view meanwhile); middle or right drag also pans in either tool; **F** or **Frame All** shows everything; drag nodes to arrange them (they snap to the grid; hold Option to move freely). A small map in the corner shows where you are; click it to jump. **Auto Layout** arranges the nodes left to right by how the game gets to them. Where you put nodes is kept in `ProjectSettings/SceneFlow.json` and nodes never move by themselves.
 - **Safe to use with scenes open:** the scene open in the editor is changed in memory (and marked unsaved, like any edit); other scenes are changed in their files.
 
 - **The runtime model is in `Geewiz.Runtime`** (namespace `Geewiz`: `Scene`, `Entity`, `Transform`, `MeshRenderer`, `Camera`, `Light`, `Primitives`, `SceneFile`). Editor code changes scenes through `Editor.Scenes` (`IScenes`) so edits are undoable.
@@ -218,12 +220,35 @@ var zoom = Input.Axis("Zoom");              // −1..1, for an action you add
   - **Two keys** for an axis (− and +), or **four** for a vector (up, down, left, right).
   - **An analog control:** a gamepad stick or trigger, mouse movement or the scroll wheel.
   - When several bindings are active, the strongest wins.
-- **Gamepads:** the first connected gamepad is read (buttons, d-pad, triggers and sticks, with a small dead zone).
+- **Gamepads:** every connected gamepad is read (buttons, d-pad, triggers and sticks). Project Settings lists the ones plugged in and has a **Stick dead zone** (how far a stick must move before it counts; saved in `Input.json`). More in [Gamepads](#gamepads).
 - **Raw input still works:**
   - `Input.Down(Key.Space)`, `Input.MouseDown(0)`, `Input.MousePosition`, `Input.MouseDelta` and `Input.Scroll`.
   - `Input.Raw("Gamepad Left Trigger")` for any control by name.
   - `Input.Horizontal` / `Input.Vertical` follow the Move action.
 - **Mistakes:** asking for an action that doesn't exist logs a warning once, listing the actions the project has.
+
+### Gamepads
+
+```csharp
+var move = Input.Vector("Move", player: 1);       // only the second gamepad (slots 0, 1, 2…); -1, the default, is everything
+if (Input.Pressed("Jump", player: 0)) Jump();
+if (Gamepad.DisconnectedThisFrame.Count > 0) ShowPause("Reconnect a controller");
+Log(Input.Prompt("Jump"));                        // "Space", or "A" / "Cross" / "B" if the player is on a gamepad
+Gamepad.Rumble(low: 0.6f, high: 0.2f, seconds: 0.3f);
+```
+
+- **Several gamepads:** `Gamepad.Count`, `Gamepad.IsConnected(slot)`, `Gamepad.Name(slot)` and `Gamepad.Kind(slot)` (Xbox, PlayStation, Nintendo or Generic, guessed from the name). A gamepad keeps its slot while it's plugged in, so a player keeps their pad when another is pulled out. `Gamepad.ConnectedThisFrame` and `DisconnectedThisFrame` list the slots that changed.
+- **Local multiplayer:** give any action query a `player` (a slot) to read only that gamepad; with none, the keyboard, mouse and every gamepad all count. Players never read the keyboard.
+- **Button prompts:** `Input.LastDevice` says whether the player last touched the keyboard and mouse or a gamepad. `Input.Prompt("Jump")` gives the name of the control to press on that device, labelled for the kind of gamepad (`Gamepad.Label` does one control). Empty if the action has nothing bound there.
+- **Rumble:** `Gamepad.Rumble(low, high, seconds, player)` (the heavy and light motors, 0..1) and `Gamepad.StopRumble()`. Scripts can use it now, but the editor's input backend (GLFW) can't shake a gamepad, so nothing moves yet; it will once the backend can.
+
+#### Using menus with a gamepad
+
+While a menu (a `UIMenu`) is showing, the D-pad or left stick (or the arrow keys) moves a white ring between the buttons, sliders and toggles on screen, to the nearest one that way. **A** or **Enter** presses it (a button does what a click does; a toggle switches), **left / right** nudge a slider, **Tab** goes to the next, and **B** or **Escape** shows the menu's **Back Menu** (set on the `UIMenu`). Holding a direction repeats it. The first press only shows the ring; moving the mouse hides it again.
+
+- On a `UIMenu`, **Navigable** (on by default) turns this off for menus that are really a HUD. With no navigable menu showing, nothing moves, so a HUD never steals the left stick from your `Move` action.
+- `UINavigation.Focus(button)` picks where the ring starts, and `UINavigation.Focused` says where it is.
+- Try it: play the sample project's **Title** scene and press the arrow keys, or plug in a gamepad.
 
 ### The mouse
 
@@ -364,10 +389,19 @@ Add **Depth Of Field** to a Volume to blur what's nearer or farther than the foc
 - It's applied before bloom and exposure (and after volumetric fog, so distant haze blurs too). The sample's **Depth Of Field Demo** has rows of coloured balls with the focus on the middle ones.
 - Not here yet: bokeh shapes, separate near and far blur settings, and motion blur.
 
+## Far from the centre
+
+A float holds about seven digits, so a camera a million metres from the world's centre cannot place things to better than centimetres, and a view matrix that carries its position makes every vertex wobble. The renderer avoids that: each frame is drawn **relative to a render origin** (the camera's position snapped to a 256 m grid, so it holds still while you move).
+
+- **Meshes, particles and shadows** are drawn from that origin, with the view built from the camera's own rotation and its exact position (`Camera.EyeView()`, `SceneView.From(...)`), so a cube 8,000 km out sits as steadily as one at the centre.
+- **Lighting is done relative to it too:** local lights, probes, the camera and the cascaded shadow maps are given relative to the origin, so spotlight edges, shadows and specular highlights stay clean instead of streaking.
+- **Surface shaders are unchanged:** `WorldPosition` is still the real world position (the origin added back), so world-space patterns keep working. At extreme distances it is only as exact as a float can be, so for tiling or noise far from the centre, prefer `LocalPosition` or `UV`.
+- Not yet relative: screen-space reflections, volumetric fog, clouds and the sky's cloud noise (they still use absolute positions: fine to a few hundred kilometres), and positions you keep in your own scripts, which are floats like every transform. Things that must be exact at planetary scale need the Universe's double-precision positions (see `docs/universe-plan.md`).
+
 ## Lights and shadows
 
 - **Kinds of light:**
-  - **Directional** lights shine everywhere from one direction, like the sun. The first active one is the scene's main light.
+  - **Directional** lights shine everywhere from one direction, like the sun. **A scene can have several** (a sun and a moon, a coloured fill): the first active one in the scene is the **main** light, which casts the shadows, gets the physical sky's tint and lights the fog; the next **three** add their light and colour from their own directions, without shadows and without the sky's tint (any more are left out). Each light's Inspector says which it is. Their highlights show on shiny surfaces too, and they light everything the main light does (built-in shaders, PBR, terrain).
   - **Point** lights shine all around and fade out by their **Range**.
   - **Spot** lights shine in a cone, **Spot Angle** wide.
   - **Area** lights shine from a rectangle (**Area Size**), from its front (−Z) side only: windows, panels, light boxes.
@@ -390,6 +424,8 @@ Add **Depth Of Field** to a Volume to blur what's nearer or farther than the foc
 - **In shaders:** `Lit()` includes every light and the shadows, so all the built-in shaders get them. Custom shaders can also use:
   - `Shadow`: 1 lit, 0 shadowed.
   - `OtherLights()`: the light falling from point and spot lights.
+  - `OtherSuns()`: the light falling from the scene's extra directional lights (no shadows). `Lit()` and `PBR()` include them; add it yourself when you build lighting by hand from `Diffuse()`.
+  - `SunSpecular(smoothness)`: the highlights of every directional light, as a colour (`Specular()` is the main light's alone, shadowed, as a number).
   - `Diffuse()` and `Specular()`: these are shadowed.
 - **Gizmos:** point lights show their range, spot lights their cone, and area lights their rectangle and which way it faces, when selected.
 - The sample's **Lights** scene is a night scene: a dim moon with shadows, a campfire-coloured point light, a blue point light and a spot light.
@@ -779,6 +815,7 @@ surface {
   - `SkyReflection(direction, roughness)`: the surroundings seen in a direction: the sky's captured cube, and the probe you're inside.
   - `Diffuse()`
   - `Specular(smoothness)`
+  - `OtherSuns()`, `SunSpecular(smoothness)`
   - `Fresnel(power)`
   - `ToLinear` and `ToSrgb`
 - **Colours are sRGB** going in and out.
@@ -930,7 +967,10 @@ A `Timeline` component plays a file-backed `TimelineAsset`. Tracks can animate a
 
 ### Splines
 
-Add a `Spline` component and give it local-space control points. It uses a smooth Catmull–Rom curve and can be open or closed.
+A `Spline` is a smooth 3D curve (Catmull–Rom) through control points in the object's own space, open or closed. **GameObject > 3D Object > Spline** makes one with **Edit Spline** already on:
+
+- **In the Scene view:** click a point to select it and drag it (in the plane facing you), or drag one of its three arrows along an axis (Shift snaps to 0.25 m). **Cmd/Ctrl+click** on the curve adds a point there; Cmd/Ctrl+click elsewhere adds one on the end, on the ground under the mouse. **Delete** removes the selected point (a spline keeps at least two). A drag is one undo step.
+- **In the Inspector:** the points as numbers, **Closed**, **Reverse**, **Add Point**, the length, and **Draw as Tube**.
 
 ```csharp
 var rail = Find("Camera Rail").Get<Spline>();
@@ -939,9 +979,76 @@ var point = rail.Evaluate(0.75f);       // world position
 var direction = rail.Tangent(0.75f);   // world direction
 var nearest = rail.Closest(Position);  // 0..1
 var metres = rail.Length();
+rail.Points[1] = new Vector3(0, 2, -4); // moving a point is enough: anything drawn from it follows
 ```
 
-The same API works for roads, patrol routes and navigation hints; `Place` handles parent transforms and optional facing.
+The same API works for roads, patrol routes and navigation hints; `Place` handles parent transforms and optional facing. `WorldPoint(i)` / `SetWorldPoint(i, p)` read and move a control point in world space, and `InsertAt(t)` adds one on the curve.
+
+#### Spline tubes
+
+Put a **`SplineMesh`** next to the `Spline` (and a `MeshRenderer`) and the spline is drawn as a tube: a rubber limb, cable, pipe, rope or vine (**GameObject > 3D Object > Spline Tube** makes all three). The tube is an ordinary mesh drawn by the Mesh Renderer, so **any shader**, shadows, outline and clicking work, and it follows the spline as points move (from the Scene view or a script, every frame if you like).
+
+- **Radius** and a **Profile** curve along its length (thick shoulders, thin wrists, a bulging knuckle); the surface normals lean with the profile so shading stays smooth.
+- **Sides** (3–32), **Detail** (pieces per curve between two points), **Ends**: None (a pipe), Flat or Round; a loop has no ends and meets itself exactly.
+- **Twist** turns the tube about its length (degrees end to end) and **Texture Repeat** sets repeats per metre along it (0: once along the whole tube).
+- **Texture coordinates** run round the tube (U, 0..1, with the seam doubled so it never smears) and along it (V), for stripes, stretch effects or scrolling in a shader. The rings are carried along the curve without twisting, so a tube doesn't pinch where it bends.
+
+### Grids
+
+A **`Grid`** is a grid of **square or hexagonal** cells that other objects are painted or generated into: tiles, units, plants, rooms. **GameObject > 3D Object > Grid (Square)** or **Grid (Hex)** makes one on the ground with a green and a stone block to paint with.
+
+- **Layout:** Shape (Square or Hex), Orientation (hex: pointy-top or flat-top), Plane (XZ is the ground; XY and YZ are walls), Cell Size (the distance between neighbouring centres), Diagonals (square: eight neighbours), and the Columns × Rows block that is drawn and filled.
+- **Each tile is a normal child object** with a `GridTile` (its cell, brush and turn), so it's a prefab instance you can select, change, move or delete like any other, and tiles made by hand are found too.
+- **Palette:** a list of brushes. A brush places a **prefab or a 3D model** in each cell, or, with none, a plain block that fits the cell (a hexagonal block on a hex grid; there's a new **Hexagon** primitive for it) with its own colour and thickness. **Weight** says how likely it is picked at random.
+- **Painting** (turn on **Paint** in the Inspector, then work in the Scene view; the cell under the mouse lights up):
+  - **Paint** puts the selected brush in each cell you drag over (painting over a tile replaces it), **Erase** clears them, **Box** fills the rectangle between where you press and let go (a true rectangle on a hex grid too).
+  - **R** turns the brush a step (a quarter turn on a square grid, a sixth on a hex grid), or turn on **Random rotation**; **Random brush** picks from the palette by weight. A stroke is one undo step and the grid stays selected so you can keep painting; Shift+drag pans.
+- **Generate** fills an area (the grid's block, or a radius round the middle) by a pattern: **Solid**, **Random** (by weight), **Scatter** (a density; the rest stays empty), **Checker** (two brushes on a square grid, three on a hex grid so no neighbours match) and **Border**. The same seed gives the same result, and a cell gets the same answer whatever area it's generated in. **Replace what's there** off leaves existing tiles; **Clear Area** and **Clear All** remove them. One undo step each.
+
+```csharp
+var grid = Find("Board").Get<Grid>();
+var cell = grid.WorldToCell(Position);                  // or grid.RayToCell(ray)
+foreach (var next in grid.Neighbors(cell))
+    if (grid.Get<Enemy>(next) is { } enemy) enemy.Hit();   // what's in a cell
+int steps = grid.Distance(a, b);                        // hex or square, with or without diagonals
+var reach = grid.Range(cell, 3);                        // everything within 3 steps
+var path = grid.Line(a, b);                             // the cells between
+Position = grid.CellToWorld(cell);                      // the middle of a cell
+grid.Place(cell, brushIndex);                           // while playing: put a tile in a cell
+grid.Clear(cell);
+var made = GridGenerator.Generate(grid, grid.Rectangle(10, 10), GridPattern.Scatter, brush: 0, seed: 7, density: 0.2f); // what a pattern would place
+```
+
+On a hex grid a `GridCell` is **axial** (q, r); `FromOffset(column, row)` and `ToOffset(cell)` convert to rows and columns. Cells are centred on whole-number positions, so cell (0, 0) is at the grid's origin and the grid moves, turns and scales with its object.
+
+### Vehicles: tyres, cars and bullets
+
+**GameObject > Vehicle > Car** makes a rear-wheel-drive car with four tyres; **Tyre** and **Bullet** make one each.
+
+- **A `Tyre` is one object** under a body with a `Rigidbody`: the object sits where the wheel is at rest, and the same object's `MeshRenderer` draws the wheel dropping and rising on its suspension, steering and spinning, **without the object moving** (so the Hierarchy stays `Car → Front Left, Front Right, …` with no mesh children). Set **Mesh Rotation** so the model's axle points along X (a cylinder needs `(0, 0, 90)`).
+  - **Suspension:** travel, spring rate and damper, with a read-out of the weight the wheel carries, how far it sags and how bouncy it is. It raycasts down, ignores its own body, and pushes the body (and whatever it stands on, if that is a dynamic body) where it touches.
+  - **Grip:** a friction coefficient (scaled by the ground collider's Friction), how much is left when sliding, and the slip at which grip peaks. The tyre shares its grip between pushing along and across, so it breaks away smoothly and doesn't jitter when it comes to rest. The wheel's spin is solved against the engine, brake and ground together, so it stays steady.
+  - **On its own:** set `DriveTorque`, `BrakeTorque` and `SteerAngle` from a script for a trike, a cart or any odd vehicle. Read `IsGrounded`, `Load`, `Compression`, `SlipRatio`, `SlipAngle`, `IsSkidding`, `Rpm`, `ContactPoint` and `Ground` for sound, skid marks and smoke.
+  - **In a car**, the tyre says how it takes part: **Steer Factor** (1 front, 0 rear, negative for four-wheel steering), and **Drive**, **Brake** and **Handbrake Shares**.
+- **A `Car`** goes on the body object (Rigidbody and a body collider) and finds the tyres under it:
+  - Steering with speed fade and Ackermann geometry; an engine with a torque curve, revs, idle and redline; an automatic gearbox (shifting by road speed) or manual `ShiftUp()` / `ShiftDown()`; reverse; engine braking; **traction control** (holds the power at each wheel to what its grip can pass on; lower it for burnouts); brakes and handbrake by share; an **anti-roll bar** per axle; air drag and downforce.
+  - **Play it** with the Move action (up/down throttle, brake and reverse; left/right steer) and the Jump action as the handbrake, or turn **Player Controlled** off and set `Throttle`, `Brake`, `Steer` and `Handbrake` for an AI driver. Read `Speed`, `SpeedKmh`, `Rpm`, `Gear` and `WheelsOnGround`.
+  - Per-wheel settings stay on the tyres, so a car is just the engine and the controls: a four-wheel-drive or a three-wheeler only changes the tyres' shares.
+- **A `Bullet`** sweeps a ball of its **Radius** along its path every physics step, so fast bullets can't pass through thin things, and arcs with **Gravity** and **Drag**. It keeps its shooter out of the way, can **Pierce** through things (losing damage), kicks the bodies it hits, and leaves an **Impact Prefab** facing out of the surface. The thing it hits, and the bullet's own scripts, get `OnBulletHit(BulletHit hit)` (the point, normal, velocity and damage).
+
+```csharp
+var shot = Spawn("Bullet");
+shot.Transform.SetWorldPosition(muzzle);
+shot.Get<Bullet>().Fire(aim, inherit: car.Get<Rigidbody>().Velocity, shooter: Entity);   // inherit: the shooter's own velocity
+
+void OnBulletHit(BulletHit hit) => health -= hit.Damage;                                 // on what gets hit
+
+car.Get<Car>().PlayerControlled = false;                                                  // an AI driver
+car.Get<Car>().Throttle = 0.8f; car.Get<Car>().Steer = -0.2f;
+foreach (var tyre in car.Get<Car>().Tyres) if (tyre.IsSkidding) Smoke(tyre.ContactPoint);
+```
+
+Tyres, cars and bullets act once per physics step, after scripts' `FixedUpdate` (so controls set there take effect in the same step). `Rigidbody` also gained `CenterOfMassWorld` and `GetPointVelocity(point)`, and forces at a point now act about the body's real centre of mass. Any component can draw its object's mesh at an offset pose (what the tyre does) by implementing `IVisualPose`.
 
 ### Runtime console
 
@@ -1087,6 +1194,64 @@ Attributes on a script's fields change how they look in the Inspector, without a
 | `[InspectorName("...")]` | The label, instead of the field's name made readable. |
 
 They work on game scripts, data assets (below) and any component with public fields. A layout's own `slider 0..10`, `tooltip "..."` and `readonly` win over an attribute on the same field.
+
+### Lists of your own classes
+
+A script (or data asset) can hold **lists of its own small classes**, edited in the Inspector as an orderable list with a **+** in the corner. This is how you build something modular, like a gun made of pieces: a base class, a class for each piece, and a list of them.
+
+```csharp
+// GunActions.cs
+public abstract class GunAction { public abstract void Run(Gun gun); }
+
+public class Recoil : GunAction
+{
+    public float kick = 0.15f;
+    public override void Run(Gun gun) => gun.Kick(kick);
+    public override string ToString() => $"{kick} m";            // shown beside the name in the list
+}
+
+public class SpawnObject : GunAction
+{
+    public string prefab = "Crate";
+    public Vector3 offset = new(0, 0, -1);
+    public override void Run(Gun gun) => gun.SpawnAt(prefab, offset);
+}
+
+// Gun.cs
+public List<GunAction> actions = new();
+public void Fire() { foreach (var action in actions) action.Run(this); }
+```
+
+- **The list:** its header shows the count and a **+**. If the list's type can stand for several classes (an abstract class, or one with classes extending it), **+** opens a menu of every one that fits (by its name made readable, or its `[InspectorName("...")]`). If only one class fits, it adds one at once.
+- **Each item** is a foldout titled with its number, its class and, if the class overrides `ToString()`, a short summary. Open it to edit its own fields (any visibility, like a script's), including nested lists and objects. A foldout stays with its item when it moves.
+- **Reordering and editing the list:** drag an item onto another, or use its arrows; **×** removes it; right-click for Duplicate (a full copy, with its own copies of anything inside it), Move Up, Move Down and Remove. Every change is one undo step.
+- **Also works for** arrays (`GunAction[]`), a single field of a class (`Tuning tuning;`, shown as None with + until you create one), and plain lists of numbers, text, vectors, enums, curves, scene objects and data assets (one field per item, with × and a right-click menu).
+- **Saved in the scene** with each item's class (`"$type": "Recoil"`), so the list comes back as the same pieces in the same order, in scenes, prefabs, data assets and play mode. An item whose class has since been deleted or renamed is left out with a warning in the Console (the rest stay); an item's class needs a constructor with no parameters.
+- A class counts as yours if it is declared in the project's scripts (or marked `[Serializable]`); scripts, components, data assets and scene objects are not held this way (use a field of that type instead). Items can point at scene objects.
+- **Three ways to say what a list can hold,** whichever suits: a **base class** (`List<GunAction>`, as above), an **interface** (`List<IGunAction>`, every class that implements it is offered), or, for classes that share nothing, name them with **`[Accepts(...)]`** on a `List<object>`:
+
+  ```csharp
+  public class Recoil { public Vector2 pitch, yaw, spin; }
+  public class MuzzleFlash { public string prefab = "Flash"; public float size = 1; }
+  public class EjectCase { public int count = 1; }
+
+  [Accepts(typeof(Recoil), typeof(MuzzleFlash), typeof(EjectCase))]
+  public List<object> custom = new();       // + offers exactly these three, in this order
+
+  void Fire()
+  {
+      foreach (var step in custom)
+          switch (step)
+          {
+              case Recoil r: Kick(r.pitch, r.yaw, r.spin); break;
+              case MuzzleFlash f: Spawn(f.prefab); break;
+              case EjectCase e: /* ... */ break;
+          }
+  }
+  ```
+
+  The list is ordered the way the pieces take effect, each item shows its own fields (three `Vector2`s here), and it is saved with each item's class like any other. `[Accepts]` works on a single `object` field too (None, with + to choose one of the listed classes).
+- The sample project's **Scripts Demo** scene has a **Blaster** with a `Gun` built this way (`Assets/Scripts/Gun.cs` and `GunActions.cs`): press Fire while playing and watch the pieces run in order. Add a class that extends `GunAction` and it joins the + menu. Next to it is a **Rifle** built the other way, with `[Accepts]` on a `List<object>` (`Assets/Scripts/Rifle.cs` and `RifleParts.cs`): its list offers Kick (three `Vector2` ranges: pitch, yaw, spin), Muzzle Flash and Eject Case, and **E** (the Interact action) fires them in the order you've set.
 
 ### Data assets
 

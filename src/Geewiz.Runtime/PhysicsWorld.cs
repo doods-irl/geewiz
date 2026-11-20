@@ -512,6 +512,13 @@ public sealed partial class PhysicsWorld : IDisposable
         return (Vector3.Zero, Vector3.Zero);
     }
 
+    /// <summary>Where a body's weight is balanced, in the world (a body's shape decides it), or null if it isn't simulated.</summary>
+    internal Vector3? CenterOfMass(Rigidbody rigidbody)
+    {
+        var item = ItemOf(rigidbody);
+        return item?.Body is { } body && item.Mobility == Mobility.Dynamic ? body.CenterOfMassPosition : null;
+    }
+
     internal void SetVelocity(Rigidbody rigidbody, Vector3? linear, Vector3? angular)
     {
         var item = ItemOf(rigidbody);

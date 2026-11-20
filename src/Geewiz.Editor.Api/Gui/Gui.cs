@@ -72,6 +72,9 @@ public readonly record struct SlotResult(string? Chosen = null, bool Cleared = f
     public bool Changed => Chosen is not null || Cleared;
 }
 
+/// <summary>The pictures a <see cref="Gui.RowButton"/> can show.</summary>
+public enum RowIcon { Add, Remove, Up, Down, Duplicate }
+
 /// <summary>
 /// Immediate-mode drawing for panels. Call widgets every frame from <see cref="EditorPanel.OnGui"/>;
 /// inputs take the value by <c>ref</c> and return true on the frame it changed.
@@ -364,6 +367,13 @@ public abstract class Gui
     /// </summary>
     /// <param name="leaf">A node without children or an arrow (e.g. a file); still call TreePop when it returns true.</param>
     public abstract bool TreeNode(string label, bool defaultOpen = false, bool selected = false, bool leaf = false, TextTone tone = TextTone.Normal);
+
+    /// <summary>
+    /// A small icon button at the right end of the current row (after a <see cref="TreeNode"/>, or a field that left room with <see cref="NextItemWidth"/>):
+    /// add, remove, move. <paramref name="slot"/> 0 is the far right, 1 the one beside it, and so on. Give it a tooltip with <see cref="Tooltip"/> straight after.
+    /// Call it after the row's own item checks (clicks, drags), as it becomes the last item.
+    /// </summary>
+    public virtual bool RowButton(string id, RowIcon icon, int slot = 0) => false;
 
     /// <summary>
     /// A small checkbox at the right end of the current row (after a <see cref="TreeNode"/>, say), e.g. to turn an
