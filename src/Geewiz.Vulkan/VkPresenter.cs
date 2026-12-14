@@ -9,7 +9,7 @@ namespace Geewiz.Vulkan;
 /// <summary>
 /// What the editor's window shows, drawn by Vulkan: each frame a command buffer opens on the next image of the window's swapchain, in a pass cleared to the
 /// editor's background, for the interface to draw into; closing it submits and presents. Offscreen (a hidden window: captures, benchmarks, tests) it draws into
-/// an image of its own instead and presents nothing, so a compositor that never shows the window can't hold it up. Two frames in flight, as the scene renderer.
+/// an image of its own instead and presents nothing, so a compositor that never shows the window can't hold it up. <see cref="Frames"/> frames in flight (the scene renderer has its own two).
 /// A frame can be read back (<see cref="End"/>) for <c>--capture</c>.
 /// </summary>
 public sealed unsafe class VkPresenter : IDisposable
@@ -39,7 +39,7 @@ public sealed unsafe class VkPresenter : IDisposable
     /// <summary>The command buffer of the frame being drawn (valid between <see cref="Begin"/> and <see cref="End"/>).</summary>
     public CommandBuffer Commands => _commands[_slot];
 
-    /// <summary>Which of the frames in flight this is (0 or 1): what the interface's per-frame memory is kept by.</summary>
+    /// <summary>Which of the frames in flight this is (0 to <see cref="Frames"/> − 1): what the interface's per-frame memory is kept by.</summary>
     public int Slot => _slot;
 
     public VkPresenter(VkGpu gpu, int width, int height, bool vsync, bool offscreen)
@@ -61,24 +61,62 @@ public sealed unsafe class VkPresenter : IDisposable
         Build(width, height);
     }
 
-    Format ChooseFormat()
+    SurfaceFormatKHR _surfaceFormat = new(Format.B8G8R8A8Unorm, ColorSpaceKHR.SpaceSrgbNonlinearKhr);
+
+    /// <summary>
+    /// The window's pixel format and colour space, as one of the pairs the surface reports (Vulkan takes them only together). The one in use is kept while the
+    /// surface still offers it; otherwise plain 8-bit values shown as sRGB (the interface's colours are already as shown), then any 8-bit pair shown as sRGB,
+    /// then any pair shown as sRGB, then the first offered. A lone UNDEFINED entry means the surface takes any format.
+    /// </summary>
+    public static SurfaceFormatKHR PickSurfaceFormat(IReadOnlyList<SurfaceFormatKHR> offered, SurfaceFormatKHR? current = null)
     {
-        if (_offscreen) return Format.B8G8R8A8Unorm;
+        var srgb = ColorSpaceKHR.SpaceSrgbNonlinearKhr;
+        var plain = new SurfaceFormatKHR(Format.B8G8R8A8Unorm, srgb);
+        if (offered.Count == 0) return plain;
+        if (offered.Count == 1 && offered[0].Format == Format.Undefined) return current ?? new SurfaceFormatKHR(Format.B8G8R8A8Unorm, offered[0].ColorSpace);
+        bool Offered(SurfaceFormatKHR f) => offered.Any(o => o.Format == f.Format && o.ColorSpace == f.ColorSpace);
+        if (current is { } kept && Offered(kept)) return kept;
+        foreach (var wanted in new[] { plain, new SurfaceFormatKHR(Format.R8G8B8A8Unorm, srgb) })
+            if (Offered(wanted)) return wanted;
+        foreach (var o in offered) if (o.ColorSpace == srgb && o.Format is Format.B8G8R8A8Unorm or Format.R8G8B8A8Unorm or Format.A8B8G8R8UnormPack32) return o;
+        foreach (var o in offered) if (o.ColorSpace == srgb) return o;
+        return offered[0];
+    }
+
+    /// <summary>How the window's alpha meets what is behind it: opaque where the surface allows it, else the first it does (the picture's alpha is 1 anyway).</summary>
+    public static CompositeAlphaFlagsKHR PickCompositeAlpha(CompositeAlphaFlagsKHR supported)
+    {
+        foreach (var mode in new[] { CompositeAlphaFlagsKHR.OpaqueBitKhr, CompositeAlphaFlagsKHR.PreMultipliedBitKhr, CompositeAlphaFlagsKHR.PostMultipliedBitKhr, CompositeAlphaFlagsKHR.InheritBitKhr })
+            if ((supported & mode) != 0) return mode;
+        return CompositeAlphaFlagsKHR.OpaqueBitKhr;
+    }
+
+    SurfaceFormatKHR ChooseFormat()
+    {
+        if (_offscreen) return new SurfaceFormatKHR(Format.B8G8R8A8Unorm, ColorSpaceKHR.SpaceSrgbNonlinearKhr);
         uint count = 0;
         _gpu._surfaceExtension!.GetPhysicalDeviceSurfaceFormats(_gpu.Physical, _gpu.Surface, &count, null);
         var formats = new SurfaceFormatKHR[count];
         fixed (SurfaceFormatKHR* f = formats) _gpu._surfaceExtension.GetPhysicalDeviceSurfaceFormats(_gpu.Physical, _gpu.Surface, &count, f);
-        // Plain 8-bit values, written as they are (the interface's colours are already as shown, as OpenGL's default framebuffer took them).
-        foreach (var wanted in new[] { Format.B8G8R8A8Unorm, Format.R8G8B8A8Unorm })
-            if (formats.Any(f => f.Format == wanted)) return wanted;
-        return formats.Length > 0 ? formats[0].Format : Format.B8G8R8A8Unorm;
+        return PickSurfaceFormat(formats, Pass.Handle != 0 ? _surfaceFormat : null);
     }
+
+    /// <summary>Counts each time <see cref="Pass"/> is made again (the surface stopped offering its format): whatever was built for the old pass is rebuilt.</summary>
+    public int PassVersion { get; private set; }
 
     void Build(int width, int height)
     {
         var vk = _gpu.Vk;
-        Format = ChooseFormat();
+        var chosen = ChooseFormat();
         (Width, Height) = (Math.Max(1, width), Math.Max(1, height));
+        // The pass is made for one format: a different one needs a new pass (the device is idle here, or nothing has used the old one).
+        if (Pass.Handle != 0 && chosen.Format != Format)
+        {
+            vk.DestroyRenderPass(_gpu.Device, Pass, null);
+            Pass = default;
+            PassVersion++;
+        }
+        (_surfaceFormat, Format) = (chosen, chosen.Format);
         if (Pass.Handle == 0) Pass = MakePass();
 
         if (_offscreen)
@@ -107,9 +145,9 @@ public sealed unsafe class VkPresenter : IDisposable
             var usage = ImageUsageFlags.ColorAttachmentBit | ((caps.SupportedUsageFlags & ImageUsageFlags.TransferSrcBit) != 0 ? ImageUsageFlags.TransferSrcBit : 0);
             var info = new SwapchainCreateInfoKHR
             {
-                SType = StructureType.SwapchainCreateInfoKhr, Surface = _gpu.Surface, MinImageCount = images, ImageFormat = Format, ImageColorSpace = ColorSpaceKHR.SpaceSrgbNonlinearKhr,
+                SType = StructureType.SwapchainCreateInfoKhr, Surface = _gpu.Surface, MinImageCount = images, ImageFormat = _surfaceFormat.Format, ImageColorSpace = _surfaceFormat.ColorSpace,
                 ImageExtent = new Extent2D((uint)Width, (uint)Height), ImageArrayLayers = 1, ImageUsage = usage, ImageSharingMode = SharingMode.Exclusive,
-                PreTransform = caps.CurrentTransform, CompositeAlpha = CompositeAlphaFlagsKHR.OpaqueBitKhr, PresentMode = mode, Clipped = true, OldSwapchain = _swapchain,
+                PreTransform = caps.CurrentTransform, CompositeAlpha = PickCompositeAlpha(caps.SupportedCompositeAlpha), PresentMode = mode, Clipped = true, OldSwapchain = _swapchain,
             };
             SwapchainKHR swapchain;
             VkGpu.Check(_gpu.Swapchains!.CreateSwapchain(_gpu.Device, &info, null, &swapchain), "creating the window's swapchain");

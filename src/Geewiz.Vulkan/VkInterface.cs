@@ -23,7 +23,8 @@ public sealed unsafe class VkInterface : IDisposable
     readonly DescriptorSetLayout _setLayout;
     readonly DescriptorPool _pool;
     readonly PipelineLayout _layout;
-    readonly Pipeline _pipeline;
+    Pipeline _pipeline;
+    RenderPass _pass;
     readonly (VkBuffer Buffer, DeviceMemory Memory, nint Mapped, ulong Size)[] _vertices = new (VkBuffer, DeviceMemory, nint, ulong)[Frames];
     readonly (VkBuffer Buffer, DeviceMemory Memory, nint Mapped, ulong Size)[] _indices = new (VkBuffer, DeviceMemory, nint, ulong)[Frames];
     readonly Dictionary<object, nint> _ids = [];
@@ -98,7 +99,7 @@ public sealed unsafe class VkInterface : IDisposable
         PipelineLayout layout;
         VkGpu.Check(vk.CreatePipelineLayout(gpu.Device, &layoutInfo, null, &layout), "creating the interface's pipeline layout");
         _layout = layout;
-        _pipeline = MakePipeline(pass);
+        (_pipeline, _pass) = (MakePipeline(pass), pass);
     }
 
     Pipeline MakePipeline(RenderPass pass)
@@ -162,6 +163,17 @@ public sealed unsafe class VkInterface : IDisposable
             vk.DestroyShaderModule(_gpu.Device, fragment, null);
             SilkMarshal.Free((nint)entry);
         }
+    }
+
+    /// <summary>
+    /// Draws into <paramref name="pass"/> from now on: the pipeline is made again when the window's pass was (its format changed). Call while nothing in flight
+    /// uses the old one (the window remakes its pass only after the device has gone idle).
+    /// </summary>
+    public void UsePass(RenderPass pass)
+    {
+        if (pass.Handle == _pass.Handle) return;
+        _gpu.Vk.DestroyPipeline(_gpu.Device, _pipeline, null);
+        (_pipeline, _pass) = (MakePipeline(pass), pass);
     }
 
     /// <summary>A new frame in <paramref name="slot"/> (the window's: that frame has finished): frees what was let go two frames ago, and sets unused a while.</summary>

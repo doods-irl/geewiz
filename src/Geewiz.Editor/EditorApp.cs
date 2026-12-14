@@ -106,6 +106,7 @@ public sealed class EditorApp : IDisposable
         bool opened;
         using (Profiler.Scope("Vulkan: Wait for the window")) opened = _presenter!.Begin(framebuffer.X, framebuffer.Y, new System.Numerics.Vector4(0.08f, 0.08f, 0.09f, 1f));
         if (!opened) return false;
+        _ui!.UsePass(_presenter.Pass);   // (made again if the window's format changed)
         _ui!.BeginFrame(_presenter.Slot);
         using (Profiler.Scope("ImGui: Update")) _imgui!.Update(delta);
         body();
