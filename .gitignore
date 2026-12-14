@@ -14,3 +14,10 @@ samples/SampleProject/Builds/
 # Third-party asset pack archives (too big for GitHub, and not ours to redistribute)
 samples/SampleProject/Assets/POLYGON_*.zip
 samples/SampleProject/Assets/POLYGON_*.zip.meta
+# Synty asset packs (licensed for use in games, not for redistribution): kept locally, never committed
+samples/SampleProject/Assets/Apocalypse/
+samples/SampleProject/Assets/SK_*.fbx
+samples/SampleProject/Assets/SK_*.fbx.meta
+samples/SampleProject/Assets/SM_*.fbx
+samples/SampleProject/Assets/SM_*.fbx.meta
+samples/SampleProject/Assets/**/Polygon*_Texture_*
