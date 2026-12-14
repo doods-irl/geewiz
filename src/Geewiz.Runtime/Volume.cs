@@ -26,6 +26,8 @@ public enum Antialiasing
     None,
     /// <summary>Fast approximate anti-aliasing: smooths jagged edges after the frame is drawn.</summary>
     FXAA,
+    /// <summary>Accumulate jittered samples using camera motion and scene depth.</summary>
+    TAA,
 }
 
 /// <summary>One effect's settings on a <see cref="Volume"/>; they only count while <see cref="Active"/>.</summary>
@@ -92,6 +94,41 @@ public sealed class WhiteBalanceOverride : VolumeOverride
     public float Tint { get; set; }
 }
 
+/// <summary>
+/// The colourist's three wheels: lift tints and raises (or sinks) the shadows, gamma the midtones, gain the highlights. Each has a colour (white changes nothing) and
+/// an amount (−1..1). Worked on the finished picture, after the tonemapper.
+/// </summary>
+public sealed class LiftGammaGainOverride : VolumeOverride
+{
+    public Vector4 LiftColor { get; set; } = Vector4.One;
+
+    /// <summary>−1..1: sinks (−) or raises (+) the blacks.</summary>
+    public float Lift { get; set; }
+
+    public Vector4 GammaColor { get; set; } = Vector4.One;
+
+    /// <summary>−1..1: darkens (−) or brightens (+) the midtones, leaving black and white where they are.</summary>
+    public float Gamma { get; set; }
+
+    public Vector4 GainColor { get; set; } = Vector4.One;
+
+    /// <summary>−1..1: dims (−) or brightens (+) the highlights: −1 halves them, +1 doubles them.</summary>
+    public float Gain { get; set; }
+}
+
+/// <summary>
+/// A grade made in another program (a photo editor or a colour grading tool), as a lookup table: an image of N squares of N × N side by side (256 × 16 or 1024 × 32)
+/// that says what every colour becomes. Grade a screenshot that has a neutral table pasted in, save the graded table, and the game looks like the screenshot.
+/// </summary>
+public sealed class ColorLookupOverride : VolumeOverride
+{
+    /// <summary>The table's image, by project path (e.g. "Assets/Textures/LUTs/Warm.png").</summary>
+    public string? Texture { get; set; }
+
+    /// <summary>0..1: how much of the table's grade is used.</summary>
+    public float Contribution { get; set; } = 1f;
+}
+
 /// <summary>Darkens the corners of the picture.</summary>
 public sealed class VignetteOverride : VolumeOverride
 {
@@ -149,6 +186,13 @@ public sealed class VolumetricFogOverride : VolumeOverride
     /// <summary>The fog stops this far from the camera, in metres (beyond it, things are seen through clear air).</summary>
     public float MaxDistance { get; set; } = 120f;
 
+    /// <summary>
+    /// 0..1: the share of the fog's density that carries on past <see cref="MaxDistance"/> as a smooth tail: the same height falloff, worked out in one sum (no stepping, so it costs nothing and
+    /// reaches the horizon), lit by the sun and sky without shadows. Local mist is thick (a visibility of tens of metres) and far haze is thin, so this is small: 0.1 gives a tenth of the
+    /// density, hazing distant land and sea and gathering at the horizon where the fog ends in the sky. 0 stops the fog at the maximum distance.
+    /// </summary>
+    public float Distant { get; set; }
+
     /// <summary>Height (world Y) below which the fog is at full density.</summary>
     public float BaseHeight { get; set; }
 
@@ -179,6 +223,41 @@ public sealed class ScreenSpaceReflectionsOverride : VolumeOverride
 }
 
 /// <summary>
+/// Beams of sunlight streaming past whatever stands in front of the sun: trees, buildings, the edges of clouds. Seen when looking towards the sun; they fade as it leaves the picture.
+/// </summary>
+public sealed class LightShaftsOverride : VolumeOverride
+{
+    /// <summary>How bright the beams are.</summary>
+    public float Intensity { get; set; } = 0.6f;
+
+    /// <summary>0..1: how far across the picture they reach from the sun.</summary>
+    public float Length { get; set; } = 0.75f;
+
+    /// <summary>Tints the beams (white: the sun's own colour).</summary>
+    public Vector4 Tint { get; set; } = Vector4.One;
+}
+
+/// <summary>
+/// Light and shadow at close range, worked out from what the camera sees: light bounced off nearby surfaces (a red wall tints the floor by it, a sunlit path lights the
+/// underside of a bench) and small contact shadows where things meet (a cup on a table, grass at a wall's foot) that the shadow maps are too coarse for. It adds to the
+/// light probes' bounce where they are too far apart to see such detail. What is off the screen can't bounce light into it.
+/// </summary>
+public sealed class ScreenLightingOverride : VolumeOverride
+{
+    /// <summary>How strongly the light bounced off nearby surfaces counts (0: none; 1: as it is).</summary>
+    public float Bounce { get; set; } = 1f;
+
+    /// <summary>How far away (metres) a surface can be and still bounce light onto a point.</summary>
+    public float Radius { get; set; } = 3f;
+
+    /// <summary>Small shadows where things touch, cast by the sun.</summary>
+    public bool ContactShadows { get; set; } = true;
+
+    /// <summary>How long contact shadows reach, in metres.</summary>
+    public float ContactLength { get; set; } = 0.6f;
+}
+
+/// <summary>
 /// Post-processing for the camera, like HDRP's volumes. A global volume applies everywhere; a local one applies
 /// while the camera is inside its box, fading in over <see cref="BlendDistance"/> outside it. Each effect counts
 /// only if its override is active. With several volumes, higher <see cref="Priority"/> wins, blended by
@@ -205,12 +284,16 @@ public sealed class Volume : Component
     public BloomOverride Bloom { get; set; } = new();
     public ColorAdjustmentsOverride ColorAdjustments { get; set; } = new();
     public WhiteBalanceOverride WhiteBalance { get; set; } = new();
+    public LiftGammaGainOverride LiftGammaGain { get; set; } = new();
+    public ColorLookupOverride ColorLookup { get; set; } = new();
     public VignetteOverride Vignette { get; set; } = new();
     public FilmGrainOverride FilmGrain { get; set; } = new();
     public AmbientOcclusionOverride AmbientOcclusion { get; set; } = new();
     public ScreenSpaceReflectionsOverride ScreenSpaceReflections { get; set; } = new();
     public VolumetricFogOverride VolumetricFog { get; set; } = new();
     public DepthOfFieldOverride DepthOfField { get; set; } = new();
+    public LightShaftsOverride LightShafts { get; set; } = new();
+    public ScreenLightingOverride ScreenLighting { get; set; } = new();
 
     /// <summary>How much the volume applies for a camera at <paramref name="position"/>: 0 none, 1 fully (before <see cref="Weight"/>).</summary>
     public float InfluenceAt(Vector3 position)
@@ -230,6 +313,24 @@ public sealed class Volume : Component
 /// The post-processing a camera ends up with, after blending every <see cref="Volume"/> that reaches it. The
 /// defaults do nothing: the picture is shown as drawn.
 /// </summary>
+/// <summary>One of a camera's screen shaders, ready to run: the shader and its properties' values (and images, for texture properties), in the shader's order.</summary>
+public sealed record ScreenPass(Shader Shader, Vector4[] Values, string?[] Textures)
+{
+    /// <summary>A camera's screen shaders that are on, are screen shaders and read without errors.</summary>
+    public static ScreenPass[] For(Camera? camera)
+    {
+        if (camera is null || camera.ScreenShaders.Count == 0) return [];
+        var passes = new List<ScreenPass>();
+        foreach (var layer in camera.ScreenShaders)
+        {
+            if (!layer.Enabled || Shaders.Find(layer.Shader) is not { IsScreen: true, Error: null } shader) continue;
+            passes.Add(new ScreenPass(shader, [.. shader.Properties.Select(layer.Value)],
+                [.. shader.Properties.Select(p => p.Kind == ShaderPropertyKind.Texture ? layer.Textures.GetValueOrDefault(p.Name) : null)]));
+        }
+        return [.. passes];
+    }
+}
+
 public sealed class PostSettings
 {
     public ExposureMode ExposureMode = ExposureMode.Fixed;
@@ -245,17 +346,57 @@ public sealed class PostSettings
     public float GrainIntensity;
     public float AmbientOcclusion, AmbientOcclusionRadius = 0.6f;
     public float Reflections, ReflectionDistance = 25f;
-    public float FogDensity, FogAnisotropy = 0.6f, FogIntensity = 1f, FogMaxDistance = 120f, FogBaseHeight, FogHeightFalloff, FogAmbient = 0.4f;
+    /// <summary>The fog volumes near the camera (<see cref="FogVolume"/>), drawn by the volumetric fog pass (even when the scene's own fog is off).</summary>
+    public FogVolumeView[] FogVolumes = [];
+
+    public float FogDensity, FogAnisotropy = 0.6f, FogIntensity = 1f, FogMaxDistance = 120f, FogBaseHeight, FogHeightFalloff, FogAmbient = 0.4f, FogDistant;
     public float FocusDistance = 10f, FocusRange = 2f, BlurSize;
     public Vector4 FogTint = Vector4.One;
     public bool FogLocalLights = true;
     public Antialiasing Antialiasing = Antialiasing.None;
 
+    /// <summary>Sunbeams: how bright, how far they reach (0..1 of the way across the picture) and their tint.</summary>
+    public float ShaftIntensity, ShaftLength = 0.75f;
+
+    /// <summary>Close-range light from what the camera sees (<see cref="ScreenLightingOverride"/>): bounce strength and reach, contact shadows' strength (0..1) and length.</summary>
+    public float ScreenBounce, ScreenBounceRadius = 3, ContactShadows, ContactLength = 0.6f;
+    public Vector4 ShaftTint = Vector4.One;
+
+    /// <summary>Lift, gamma and gain: colours (white: no change) and amounts (−1..1).</summary>
+    public Vector4 LiftColor = Vector4.One, GammaColor = Vector4.One, GainColor = Vector4.One;
+    public float Lift, Gamma, Gain;
+
+    /// <summary>
+    /// Up to two colour lookup tables (project paths) and how much of each: the second is applied after the first. Two, so that walking from one volume's table into
+    /// another's fades from one grade to the other.
+    /// </summary>
+    public string? LookupA, LookupB;
+    public float LookupAWeight, LookupBWeight;
+
+    /// <summary>Dirt, drops and frost on the camera's lens (null: a clean lens).</summary>
+    public LensOverlay? Overlay;
+
+    /// <summary>The lights the lens makes flares of.</summary>
+    public FlareSource[] Flares = [];
+
+    /// <summary>The camera's lens, when it is a physical one: it then sets the exposure (the volume's exposure compensation still counts) and, if asked, the depth of field.</summary>
+    public LensSettings? Lens;
+
+    /// <summary>The camera's screen shaders (<see cref="Camera.ScreenShaders"/>), run in order over the finished picture: each with its values for the shader's properties.</summary>
+    public ScreenPass[] ScreenShaders = [];
+
     /// <summary>Nothing to do: the frame can be drawn straight to the screen, as without post-processing.</summary>
     public bool IsNeutral =>
-        ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0
+        Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0
         && PostExposure == 0 && Contrast == 0 && Saturation == 0 && ColorFilter == Vector4.One && Temperature == 0 && Tint == 0
-        && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None;
+        && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None
+        && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
+
+    /// <summary>Lift, gamma or gain changes something.</summary>
+    public bool HasLiftGammaGain => Lift != 0 || Gamma != 0 || Gain != 0 || LiftColor != Vector4.One || GammaColor != Vector4.One || GainColor != Vector4.One;
+
+    /// <summary>What the shader is given for lift, gamma and gain.</summary>
+    public (Vector3 Lift, Vector3 Gamma, Vector3 Gain) LiftGammaGainTerms => LensEffects.LiftGammaGain(LiftColor, Lift, GammaColor, Gamma, GainColor, Gain);
 
     /// <summary>The sky and lights are drawn as raw light for the tonemapper to shape (rather than shaping the sky on its own).</summary>
     public bool TonemapsSky => Tonemapping != Tonemapping.None;
@@ -270,17 +411,53 @@ public sealed class PostSettings
         }
     }
 
+    /// <summary>
+    /// Exposes for editing rather than for a shot: a scene that is exposed at all is metered from what this view shows, bright enough to work in, whatever its camera's lens
+    /// is set to (and without that lens's depth of field and grain). <paramref name="stops"/> brightens or darkens it from there.
+    /// </summary>
+    public void ForEditing(float stops)
+    {
+        Overlay = null;                            // nothing on the lens of a view to work in
+        ScreenShaders = [];                        // and none of the game camera's screen shaders: the scene as it is
+        if (Lens is null && Tonemapping == Tonemapping.None && ExposureMode == ExposureMode.Fixed)
+        {
+            ExposureCompensation += stops;         // colours drawn as they are: only what the user asks for
+            return;
+        }
+        // (The blades stay, so a light's flare looks as it will in the game.)
+        Lens = new LensSettings(8, 1 / 125f, 100, 24, 24, Auto: true, MinEv: -6, MaxEv: 21, Speed: 3, Compensation: 1 + stops, DepthOfField: false, FocusDistance: 10)
+        {
+            Blades = Lens is { } lens ? lens.Blades : 6, BladeRotation = Lens?.BladeRotation ?? 0,
+        };
+        ExposureMode = ExposureMode.Fixed;
+        (ExposureCompensation, PostExposure, BlurSize, GrainIntensity) = (0, 0, 0, 0);
+        if (Tonemapping == Tonemapping.None) Tonemapping = Tonemapping.ACES;
+    }
+
     /// <summary>Blends the scene's volumes for a camera at <paramref name="cameraPosition"/>, lowest priority first.</summary>
     public static PostSettings Blend(Scene scene, Vector3 cameraPosition, Antialiasing antialiasing = Antialiasing.None)
     {
-        var result = new PostSettings { Antialiasing = antialiasing };
-        var volumes = scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Volume>()).Where(v => v.Enabled)
+        var result = new PostSettings
+        {
+            Antialiasing = antialiasing, Lens = scene.Active<Camera>().FirstOrDefault(c => c.Enabled && c.PhysicalLens)?.Lens, Overlay = Camera.MainIn(scene)?.Overlay,
+            Flares = LensEffects.Flares(scene),
+            ScreenShaders = ScreenPass.For(Camera.MainIn(scene)),
+            FogVolumes = FogVolume.Near(scene, cameraPosition),
+        };
+        var volumes = scene.Active<Volume>().Where(v => v.Enabled)
             .OrderBy(v => v.Priority).ToList();
         foreach (var volume in volumes)
         {
             var k = Math.Clamp(volume.Weight, 0, 1) * volume.InfluenceAt(cameraPosition);
             if (k <= 0) continue;
             result.Apply(volume, k);
+        }
+        if (result.Lens is { } lens)
+        {
+            // A real lens: its aperture decides how much is out of focus (the volume's depth of field is replaced), and a high ISO is grainy.
+            if (lens.DepthOfField) { result.FocusDistance = MathF.Max(lens.FocusDistance, 0.1f); result.BlurSize = 0.06f; result.FocusRange = 0; }
+            if (result.Tonemapping == Tonemapping.None) result.Tonemapping = Tonemapping.ACES;   // a camera's film curve: the frame is light, and it is exposed and tonemapped like a photograph
+            result.GrainIntensity = MathF.Max(result.GrainIntensity, Math.Clamp(MathF.Log2(MathF.Max(lens.Iso, 100f) / 100f) * 0.035f - 0.02f, 0, 0.35f));
         }
         return result;
     }
@@ -327,6 +504,16 @@ public sealed class PostSettings
                 result.Temperature = Mix(result.Temperature, balance.Temperature, k);
                 result.Tint = Mix(result.Tint, balance.Tint, k);
             }
+            if (volume.LiftGammaGain is { Active: true } lgg)
+            {
+                result.LiftColor = Vector4.Lerp(result.LiftColor, lgg.LiftColor, k);
+                result.GammaColor = Vector4.Lerp(result.GammaColor, lgg.GammaColor, k);
+                result.GainColor = Vector4.Lerp(result.GainColor, lgg.GainColor, k);
+                result.Lift = Mix(result.Lift, Math.Clamp(lgg.Lift, -1, 1), k);
+                result.Gamma = Mix(result.Gamma, Math.Clamp(lgg.Gamma, -1, 1), k);
+                result.Gain = Mix(result.Gain, Math.Clamp(lgg.Gain, -1, 1), k);
+            }
+            if (volume.ColorLookup is { Active: true, Texture: { Length: > 0 } table } lookup) result.BlendLookup(table, Math.Clamp(lookup.Contribution, 0, 1), k);
             if (volume.Vignette is { Active: true } vignette)
             {
                 result.VignetteIntensity = Mix(result.VignetteIntensity, Math.Clamp(vignette.Intensity, 0, 1), k);
@@ -350,12 +537,26 @@ public sealed class PostSettings
                 result.FocusRange = Mix(result.FocusRange, MathF.Max(focus.FocusRange, 0), k);
                 result.BlurSize = Mix(result.BlurSize, Math.Clamp(focus.BlurSize, 0, 0.2f), k);
             }
+            if (volume.ScreenLighting is { Active: true } screen)
+            {
+                result.ScreenBounce = Mix(result.ScreenBounce, MathF.Max(0, screen.Bounce), k);
+                result.ScreenBounceRadius = Mix(result.ScreenBounceRadius, Math.Clamp(screen.Radius, 0.25f, 20), k);
+                result.ContactShadows = Mix(result.ContactShadows, screen.ContactShadows ? 1 : 0, k);
+                result.ContactLength = Mix(result.ContactLength, Math.Clamp(screen.ContactLength, 0.05f, 5), k);
+            }
+            if (volume.LightShafts is { Active: true } shafts)
+            {
+                result.ShaftIntensity = Mix(result.ShaftIntensity, MathF.Max(0, shafts.Intensity), k);
+                result.ShaftLength = Mix(result.ShaftLength, Math.Clamp(shafts.Length, 0, 1), k);
+                result.ShaftTint = Vector4.Lerp(result.ShaftTint, shafts.Tint, k);
+            }
             if (volume.VolumetricFog is { Active: true } fog)
             {
                 result.FogDensity = Mix(result.FogDensity, Math.Clamp(fog.Density, 0, 2), k);
                 result.FogAnisotropy = Mix(result.FogAnisotropy, Math.Clamp(fog.Anisotropy, -0.95f, 0.95f), k);
                 result.FogIntensity = Mix(result.FogIntensity, MathF.Max(0, fog.Intensity), k);
                 result.FogMaxDistance = Mix(result.FogMaxDistance, Math.Clamp(fog.MaxDistance, 1, 2000), k);
+                result.FogDistant = Mix(result.FogDistant, Math.Clamp(fog.Distant, 0, 1), k);
                 result.FogBaseHeight = Mix(result.FogBaseHeight, fog.BaseHeight, k);
                 result.FogHeightFalloff = Mix(result.FogHeightFalloff, Math.Clamp(fog.HeightFalloff, 0, 5), k);
                 result.FogAmbient = Mix(result.FogAmbient, Math.Clamp(fog.Ambient, 0, 4), k);
@@ -363,6 +564,35 @@ public sealed class PostSettings
                 result.FogLocalLights = fog.LocalLights;
             }
         }
+    }
+
+    /// <summary>
+    /// Blends a lookup table in with strength <paramref name="k"/>: the same table as one already there blends its amount; a different one goes after it, the earlier
+    /// fading as it comes in (a third pushes out the oldest).
+    /// </summary>
+    void BlendLookup(string table, float contribution, float k)
+    {
+        static float Mix(float a, float b, float t) => a + (b - a) * t;
+        if (LookupA is null || LookupA == table && LookupB is null)
+        {
+            (LookupA, LookupAWeight) = (table, Mix(LookupA is null ? 0 : LookupAWeight, contribution, k));
+            return;
+        }
+        if (LookupA == table)
+        {
+            LookupAWeight = Mix(LookupAWeight, contribution, k);
+            LookupBWeight *= 1 - k;
+            return;
+        }
+        if (LookupB is null || LookupB == table)
+        {
+            LookupBWeight = Mix(LookupB is null ? 0 : LookupBWeight, contribution, k);
+            LookupB = table;
+            if (LookupA != table) LookupAWeight *= 1 - k;
+            return;
+        }
+        (LookupA, LookupAWeight) = (LookupB, LookupBWeight * (1 - k));
+        (LookupB, LookupBWeight) = (table, contribution * k);
     }
 
     // ---------------------------------------------------------------- the shaders' sums, for previews
@@ -383,6 +613,7 @@ public sealed class PostSettings
         var grey = Vector3.Dot(c, new Vector3(0.2126f, 0.7152f, 0.0722f));
         c = Vector3.Max(Vector3.Lerp(new Vector3(grey), c, MathF.Max(0, 1 + Saturation / 100f)), Vector3.Zero);
         c = new Vector3(Tonemap(Tonemapping, c.X), Tonemap(Tonemapping, c.Y), Tonemap(Tonemapping, c.Z));
+        if (HasLiftGammaGain) c = LensEffects.ApplyLiftGammaGain(Vector3.Clamp(c, Vector3.Zero, Vector3.One), LiftGammaGainTerms);
         const float gamma = 1 / 2.2f;
         return new Vector3(MathF.Pow(Math.Clamp(c.X, 0, 1), gamma), MathF.Pow(Math.Clamp(c.Y, 0, 1), gamma), MathF.Pow(Math.Clamp(c.Z, 0, 1), gamma));
     }

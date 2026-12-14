@@ -42,11 +42,26 @@ public static class SceneFile
         var copy = JsonSerializer.Deserialize<Component>(json, Json)!;
         ComponentConverter.ResolveEntityReferences(into);
         copy.Enabled = source.Enabled;
+        copy.CopiedFrom(source);
         return copy;
     }
 
     /// <summary>A complete copy of a scene with the same ids (Play mode runs on one so Stop can restore the original).</summary>
-    public static Scene Copy(Scene scene) => Deserialize(Serialize(scene));
+    public static Scene Copy(Scene scene)
+    {
+        var copy = Deserialize(Serialize(scene));
+        var originals = scene.All().ToDictionary(e => e.Id);
+        foreach (var entity in copy.All())
+            if (originals.TryGetValue(entity.Id, out var original)) NotifyCopied(original, entity);
+        return copy;
+    }
+
+    /// <summary>Tells each component of a copied entity which component it was copied from (see <see cref="Component.CopiedFrom"/>).</summary>
+    static void NotifyCopied(Entity original, Entity copy)
+    {
+        for (var i = 0; i < Math.Min(original.Components.Count, copy.Components.Count); i++)
+            if (original.Components[i].GetType() == copy.Components[i].GetType()) copy.Components[i].CopiedFrom(original.Components[i]);
+    }
 
     /// <summary>
     /// Re-creates every script component from its saved fields, using the current <see cref="ScriptTypes"/>.
@@ -88,6 +103,7 @@ public static class SceneFile
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         Prefabs.RecordOverrides(scene); // what each prefab instance changed, so later prefab edits can reach it
+        foreach (var terrain in scene.All().SelectMany(e => e.Components.OfType<Terrain>())) terrain.PrepareToSave(); // tiles go to their folder; the scene keeps the path
         var temp = path + ".tmp";
         File.WriteAllText(temp, Serialize(scene));
         File.Move(temp, path, overwrite: true);
@@ -100,6 +116,7 @@ public static class SceneFile
         StripIds(node);
         var copy = node.Deserialize<Entity>(Json)!;
         Relink(copy);
+        foreach (var (from, to) in entity.SelfAndDescendants().Zip(copy.SelfAndDescendants())) NotifyCopied(from, to);
         if (entity.Scene is { } source) ComponentConverter.ResolveEntityReferences(source); // references keep pointing where they did
         return copy;
 

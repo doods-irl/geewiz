@@ -172,6 +172,19 @@ public sealed class ProjectSettingsPanel : EditorPanel
     void DrawGraphics(Gui gui)
     {
         var settings = GraphicsSettings.Current;
+        gui.Heading("Level of detail");
+        gui.Paragraph("Over everything's own settings: turn these down for slower machines, up for a prettier picture.", TextTone.Muted);
+        void Scale(string label, float value, Action<GraphicsSettings, float> set, float low, float high, string tip)
+        {
+            var v = value;
+            if (gui.Slider(label, ref v, low, high)) ChangeGraphics("Change " + label, s => set(s, v), merge: true);
+            gui.Tooltip(tip);
+        }
+        Scale("Vegetation distance", settings.VegetationDistance, (s, v) => s.VegetationDistance = v, 0.25f, 3, "How far grass, flowers and ground cover are drawn");
+        Scale("Vegetation density", settings.VegetationDensity, (s, v) => s.VegetationDensity = v, 0.1f, 2, "How thick they grow");
+        Scale("Tree detail", settings.TreeDetail, (s, v) => s.TreeDetail = v, 0.25f, 4, "How far out trees keep their detail before simpler meshes and billboards");
+        Scale("Water detail", settings.WaterDetail, (s, v) => s.WaterDetail = v, 0.25f, 3, "How fine the water surface's grid is");
+
         gui.Heading("Main light shadows");
         gui.Paragraph("The directional light's shadow is split into cascades: detail levels by distance. Each has the same " +
             "pixels, so near ones are sharp and far ones cover more ground. Neighbours blend into each other.", TextTone.Muted);
@@ -226,6 +239,12 @@ public sealed class ProjectSettingsPanel : EditorPanel
         var quality = (int)settings.CloudQuality;
         if (gui.Dropdown("Cloud quality", ref quality, CloudQualityNames)) ChangeGraphics("Change Cloud Quality", s => s.CloudQuality = (CloudQuality)quality);
         gui.Tooltip("Samples through the clouds per pixel: more is smoother and less grainy");
+        var temporal = settings.TemporalClouds;
+        if (gui.Toggle("Temporal clouds", ref temporal)) ChangeGraphics("Change Temporal Clouds", s => s.TemporalClouds = temporal);
+        gui.Tooltip("Combine cloud samples across frames to smooth grain. Uses extra video memory at the selected sky resolution.");
+        var quarter = settings.LowResolutionReflections;
+        if (gui.Toggle("Quarter-resolution water reflections", ref quarter)) ChangeGraphics("Change Water Reflection Resolution", s => s.LowResolutionReflections = quarter);
+        gui.Tooltip("Use a quarter of the view width and height instead of half for planar reflections. Best for rippled water.");
         var fogQuality = (int)settings.FogQuality;
         if (gui.Dropdown("Volumetric fog quality", ref fogQuality, FogQualityNames)) ChangeGraphics("Change Fog Quality", s => s.FogQuality = (FogQuality)fogQuality);
         gui.Tooltip("Samples through the fog per pixel (Volume > Volumetric Fog): more makes smoother light shafts");

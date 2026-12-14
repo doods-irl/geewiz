@@ -1,0 +1,113 @@
+{
+  "scene": "Fog Demo",
+  "date": "2026-12-15 01:39",
+  "renderer": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+  "width": 2560,
+  "height": 1440,
+  "frames": 900,
+  "seconds": 2.3,
+  "otherEnginesAtStart": 0,
+  "otherEnginesMost": 0,
+  "frame": {
+    "mean": 2.567,
+    "median": 2.097,
+    "p95": 2.991,
+    "p99": 5.146,
+    "max": 57.362
+  },
+  "cpu": {
+    "mean": 2.161,
+    "median": 2.081,
+    "p95": 2.917,
+    "p99": 3.543,
+    "max": 5.887
+  },
+  "gpu": {
+    "mean": 0.019,
+    "median": 0.019,
+    "p95": 0.02,
+    "p99": 0.024,
+    "max": 0.058
+  },
+  "hitches": 8,
+  "passes": {
+    "Sky": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Underwater check": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Local shadows": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Solids": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Objects": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Particles": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Gather": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Reflections": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Lighting": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Post settings": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Sun shadows": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    }
+  },
+  "clean": true
+}

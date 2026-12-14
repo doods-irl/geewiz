@@ -1,0 +1,233 @@
+using System.Numerics;
+
+namespace Geewiz;
+
+/// <summary>
+/// The meshes ground cover is drawn with, in three levels of detail each: a fern (fronds arching out from one place, each a card cut out of the fern picture) and fallen leaves
+/// (flat cards lying on the ground). Texture coordinates as for blades and leaf cards: U across the card, V is the card's number plus <c>0.01 + 0.97</c> of how far along it is
+/// (see <see cref="GrassMesh.Blade"/> and <see cref="GrassMesh.Along"/>).
+/// </summary>
+public static class CoverMesh
+{
+    /// <summary>A fern <paramref name="size"/> metres across: seven fronds (with a bend in each) up close, five, then three.</summary>
+    public static Mesh[] Ferns(float size, int seed = 1) =>
+    [
+        Fern("Fern", size, seed, fronds: 7, segments: 2),
+        Fern("Fern (mid)", size, seed, fronds: 5, segments: 1),
+        Fern("Fern (far)", size * 1.1f, seed, fronds: 3, segments: 1),
+    ];
+
+    /// <summary>Fallen leaves on a patch <paramref name="size"/> metres square: two cards laid over each other up close, then one.</summary>
+    public static Mesh[] Litter(float size, int seed = 1) =>
+    [
+        FlatCards("Litter", size, seed, cards: 2),
+        FlatCards("Litter (mid)", size, seed, cards: 1),
+        FlatCards("Litter (far)", size * 1.1f, seed, cards: 1),
+    ];
+
+    /// <summary>Triangles in a fern made with these settings (see <see cref="Ferns"/>: 28, 10 and 6).</summary>
+    public static int FernTriangles(int fronds, int segments) => fronds * segments * 2;
+
+    static Mesh Fern(string name, float size, int seed, int fronds, int segments)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 31 + 5);
+        for (var f = 0; f < fronds; f++)
+        {
+            var azimuth = MathF.Tau * (f + random.Range(-0.25f, 0.25f)) / fronds;
+            var outward = new Vector3(MathF.Cos(azimuth), 0, MathF.Sin(azimuth));
+            var side = new Vector3(-outward.Z, 0, outward.X);
+            var length = size * random.Range(0.5f, 0.62f);
+            var width = length * random.Range(0.55f, 0.7f);
+            var rise = random.Range(0.45f, 0.8f);                                     // how steeply it leaves the ground
+            Vector3 At(float t) => outward * (length * (0.12f + 0.88f * t) * 0.85f) + Vector3.UnitY * (length * (rise * t - rise * 0.85f * t * t) + 0.01f);
+            var rows = new (int Left, int Right)[segments + 1];
+            for (var i = 0; i <= segments; i++)
+            {
+                var t = (float)i / segments;
+                var centre = At(t);
+                var normal = Vector3.Normalize(Vector3.UnitY * 0.8f + outward * 0.35f);
+                var v = f + 0.01f + 0.97f * t;
+                rows[i] = (builder.AddVertex(centre - side * (width * 0.5f), normal, new Vector2(0, v)), builder.AddVertex(centre + side * (width * 0.5f), normal, new Vector2(1, v)));
+            }
+            for (var i = 0; i < segments; i++)
+            {
+                builder.AddTriangle(rows[i].Left, rows[i].Right, rows[i + 1].Right);
+                builder.AddTriangle(rows[i].Left, rows[i + 1].Right, rows[i + 1].Left);
+            }
+        }
+        return builder.ToMesh(name);
+    }
+
+    static Mesh FlatCards(string name, float size, int seed, int cards)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 17 + 3);
+        for (var c = 0; c < cards; c++)
+        {
+            var turn = random.Range(0, MathF.Tau);
+            var (cos, sin) = (MathF.Cos(turn), MathF.Sin(turn));
+            var half = size * 0.5f * (1 - 0.18f * c);
+            var y = 0.012f + 0.012f * c;                                              // each card a little above the one beneath
+            int Corner(float x, float z, float u, float t) =>
+                builder.AddVertex(new Vector3(x * cos - z * sin, y, x * sin + z * cos), Vector3.UnitY, new Vector2(u, c + 0.01f + 0.97f * t));
+            var (a, b, d, e) = (Corner(-half, -half, 0, 0), Corner(half, -half, 1, 0), Corner(half, half, 1, 1), Corner(-half, half, 0, 1));
+            builder.AddTriangle(a, b, d);
+            builder.AddTriangle(a, d, e);
+        }
+        return builder.ToMesh(name);
+    }
+
+    // ---------------------------------------------------------------- low weeds
+
+    /// <summary>Clover and low weeds: flat cards (two laid over each other up close, then one) cut out of a picture of three-lobed leaves.</summary>
+    public static Mesh[] Clover(float size, int seed = 1) =>
+    [
+        FlatCards("Clover", size, seed, cards: 2),
+        FlatCards("Clover (mid)", size, seed, cards: 1),
+        FlatCards("Clover (far)", size * 1.1f, seed, cards: 1),
+    ];
+
+    // ---------------------------------------------------------------- solid things
+
+    /// <summary>Mushrooms: a little group of three (stem, cap, gills underneath; V's whole part is 0, 1 and 2), the biggest about <paramref name="size"/> × 10 cm high. Up close 9 sides to the caps, then 6, then 4.</summary>
+    public static Mesh[] Mushrooms(float size, int seed = 1) =>
+    [
+        MushroomGroup("Mushrooms", size, seed, sides: 9, rings: 3),
+        MushroomGroup("Mushrooms (mid)", size, seed, sides: 6, rings: 2),
+        MushroomGroup("Mushrooms (far)", size * 1.2f, seed, sides: 4, rings: 1),
+    ];
+
+    /// <summary>Pebbles: four stones of different sizes, rough in outline, half buried; the biggest about <paramref name="size"/> × 14 cm across.</summary>
+    public static Mesh[] Pebbles(float size, int seed = 1) =>
+    [
+        PebbleGroup("Pebbles", size, seed, sides: 8, rings: 4, stones: 4),
+        PebbleGroup("Pebbles (mid)", size, seed, sides: 6, rings: 3, stones: 3),
+        PebbleGroup("Pebbles (far)", size, seed, sides: 5, rings: 2, stones: 2),
+    ];
+
+    /// <summary>A fallen branch about <paramref name="size"/> metres long, bent, with twigs: round in section, thinning to its end.</summary>
+    public static Mesh[] Branches(float size, int seed = 1) =>
+    [
+        Branch("Branch", size, seed, steps: 6, sides: 6, twigs: 2),
+        Branch("Branch (mid)", size, seed, steps: 3, sides: 4, twigs: 1),
+        Branch("Branch (far)", size, seed, steps: 2, sides: 3, twigs: 0),
+    ];
+
+    /// <summary>
+    /// Turns a profile (radius and height pairs, in order along it) round the vertical axis at (<paramref name="ox"/>, <paramref name="oz"/>). Normals are the profile's own, so a dome
+    /// is smooth. V is <paramref name="part"/> plus 0.01 + 0.97 of how far along the profile a ring is; U goes round. <paramref name="rough"/> scales a vertex's radius (for stones).
+    /// </summary>
+    static void Lathe(MeshBuilder builder, (float Radius, float Y)[] profile, int sides, int part, float ox, float oz, Func<int, int, float>? rough = null)
+    {
+        var rings = new int[profile.Length][];
+        for (var i = 0; i < profile.Length; i++)
+        {
+            var (before, after) = (profile[Math.Max(i - 1, 0)], profile[Math.Min(i + 1, profile.Length - 1)]);
+            var (dr, dy) = (after.Radius - before.Radius, after.Y - before.Y);
+            var tangent = new Vector2(dy, -dr);
+            tangent = tangent.LengthSquared() < 1e-12f ? Vector2.UnitY : Vector2.Normalize(tangent);
+            rings[i] = new int[sides + 1];
+            for (var j = 0; j <= sides; j++)
+            {
+                var angle = MathF.Tau * (j % sides) / sides;
+                var (cos, sin) = (MathF.Cos(angle), MathF.Sin(angle));
+                var radius = profile[i].Radius * (rough?.Invoke(i, j % sides) ?? 1);
+                var normal = Vector3.Normalize(new Vector3(cos * tangent.X, tangent.Y, sin * tangent.X));
+                var t = profile.Length > 1 ? i / (float)(profile.Length - 1) : 0;
+                rings[i][j] = builder.AddVertex(new Vector3(ox + cos * radius, profile[i].Y, oz + sin * radius), normal, new Vector2(j / (float)sides, part + 0.01f + 0.97f * t));
+            }
+        }
+        for (var i = 0; i + 1 < profile.Length; i++)
+            for (var j = 0; j < sides; j++)
+            {
+                if (profile[i].Radius < 1e-6f) builder.AddTriangle(rings[i][j], rings[i + 1][j + 1], rings[i + 1][j]);
+                else if (profile[i + 1].Radius < 1e-6f) builder.AddTriangle(rings[i][j], rings[i][j + 1], rings[i + 1][j]);
+                else { builder.AddTriangle(rings[i][j], rings[i][j + 1], rings[i + 1][j + 1]); builder.AddTriangle(rings[i][j], rings[i + 1][j + 1], rings[i + 1][j]); }
+            }
+    }
+
+    static Mesh MushroomGroup(string name, float size, int seed, int sides, int rings)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 53 + 11);
+        float[] scales = [1f, 0.72f, 0.5f];
+        for (var m = 0; m < scales.Length; m++)
+        {
+            var s = size * scales[m] * random.Range(0.9f, 1.1f);
+            var (ox, oz) = (m == 0 ? 0f : random.Range(0.4f, 0.8f) * size * 0.12f * MathF.Cos(m * 2.4f + 1), m == 0 ? 0f : random.Range(0.4f, 0.8f) * size * 0.12f * MathF.Sin(m * 2.4f + 1));
+            var height = 0.1f * s;
+            var stemTop = height * 0.7f;
+            var capRadius = 0.05f * s;
+            // The stem, a little wider at the foot, in 6 sides.
+            Lathe(builder, [(0.011f * s, 0), (0.0085f * s, stemTop * 0.5f), (0.0095f * s, stemTop)], Math.Min(sides, 6), 0, ox, oz);
+            // The cap: a dome, widest at its rim, with the rim turned under a little.
+            var cap = new List<(float, float)> { (capRadius * 0.92f, stemTop - height * 0.03f), (capRadius, stemTop + height * 0.02f) };
+            for (var k = 1; k <= rings; k++)
+            {
+                var a = MathF.PI / 2 * k / rings;
+                cap.Add((capRadius * MathF.Cos(a) * 0.98f, stemTop + height * 0.02f + height * 0.38f * MathF.Sin(a)));
+            }
+            cap[^1] = (0, cap[^1].Item2);
+            Lathe(builder, [.. cap], sides, 1, ox, oz);
+            // The gills under it, a ring of the cap's underside.
+            if (rings > 1) Lathe(builder, [(0.0095f * s, stemTop - height * 0.01f), (capRadius * 0.93f, stemTop - height * 0.03f)], sides, 2, ox, oz);
+        }
+        return builder.ToMesh(name);
+    }
+
+    static Mesh PebbleGroup(string name, float size, int seed, int sides, int rings, int stones)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 71 + 5);
+        float[] scales = [1f, 0.7f, 0.55f, 0.4f];
+        for (var p = 0; p < stones; p++)
+        {
+            var s = size * scales[p] * random.Range(0.85f, 1.15f);
+            var (width, height) = (0.07f * s, 0.045f * s * random.Range(0.7f, 1.2f));
+            var angle = random.Range(0, MathF.Tau);
+            var (ox, oz) = p == 0 ? (0f, 0f) : (MathF.Cos(angle) * 0.085f * size * random.Range(0.8f, 1.4f), MathF.Sin(angle) * 0.085f * size * random.Range(0.8f, 1.4f));
+            var jitter = new float[(rings + 1) * sides];
+            for (var k = 0; k < jitter.Length; k++) jitter[k] = random.Range(0.78f, 1.18f);
+            var profile = new (float, float)[rings + 1];
+            for (var k = 0; k <= rings; k++)
+            {
+                var a = MathF.PI * 0.55f * k / rings;                        // from the top down a little past the equator: the rest is under the ground
+                profile[k] = (width * MathF.Sin(a), height * (MathF.Cos(a) * 0.9f + 0.35f));
+            }
+            Lathe(builder, profile, sides, 0, ox, oz, (ring, side) => jitter[ring * sides + side]);
+        }
+        return builder.ToMesh(name);
+    }
+
+    static Mesh Branch(string name, float length, int seed, int steps, int sides, int twigs)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 97 + 29);
+        var circle = Enumerable.Range(0, sides).Select(i => new Vector2(MathF.Cos(MathF.Tau * i / sides), MathF.Sin(MathF.Tau * i / sides))).ToArray();
+        var heading = random.Range(0, MathF.Tau);
+        Vector3[] Path(Vector3 start, float yaw, float reach, int count, float bend)
+        {
+            var points = new Vector3[count + 1];
+            points[0] = start;
+            var direction = yaw;
+            for (var i = 1; i <= count; i++)
+            {
+                direction += random.Range(-bend, bend);
+                var lift = 0.012f * MathF.Sin(i * 1.7f + yaw);
+                points[i] = points[i - 1] + new Vector3(MathF.Cos(direction), 0, MathF.Sin(direction)) * (reach / count) + Vector3.UnitY * lift;
+            }
+            return points;
+        }
+        var main = Path(new Vector3(0, 0.03f * length, 0), heading, length, steps, 0.28f);
+        // Thick at the break, thin at the end, and not much more than a finger.
+        builder.Sweep(circle, PathFrames.Build(main), closedProfile: true, metresPerV: 1e6f, scale: t => (0.028f - 0.018f * t) * length);
+        for (var k = 0; k < twigs; k++)
+        {
+            var at = main[Math.Clamp(2 + k * 2, 1, steps)];
+            var twig = Path(at, heading + (k % 2 == 0 ? 0.9f : -0.8f) + random.Range(-0.2f, 0.2f), length * random.Range(0.25f, 0.38f), Math.Max(2, steps / 2), 0.35f);
+            builder.Sweep(circle, PathFrames.Build(twig), closedProfile: true, metresPerV: 1e6f, scale: t => (0.011f - 0.007f * t) * length);
+        }
+        return builder.ToMesh(name);
+    }
+}

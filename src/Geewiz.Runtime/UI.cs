@@ -313,7 +313,7 @@ public static class UISystem
     public static IReadOnlyList<(Canvas Canvas, IReadOnlyList<UIElement> Elements)> Layout(Scene scene, Vector2 screen)
     {
         var result = new List<(Canvas, IReadOnlyList<UIElement>)>();
-        foreach (var canvas in scene.All().Where(e => e.IsActiveInHierarchy()).Select(e => e.Get<Canvas>()).OfType<Canvas>().Where(c => c.Enabled).OrderBy(c => c.Order))
+        foreach (var canvas in scene.Active<Canvas>().Where(c => c.Enabled).OrderBy(c => c.Order))
         {
             var scale = canvas.Scale == UIScaleMode.ScaleWithScreen ? screen.Y / MathF.Max(1, canvas.ReferenceHeight) : 1f;
             var elements = new List<UIElement>();

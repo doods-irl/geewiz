@@ -28,7 +28,9 @@ public static class Icons
             ".animator" => new Icon(IconShape.Page, Rgb(0.95f, 0.55f, 0.4f), "ANI"),
             ".asset" => new Icon(IconShape.Page, Rgb(0.92f, 0.78f, 0.35f), "DAT"),
             ".htn" => new Icon(IconShape.Page, Rgb(0.4f, 0.72f, 0.92f), "AI"),
+            ".universe" => new Icon(IconShape.Page, Rgb(0.6f, 0.5f, 0.95f), "Space"),
             ".preset" => new Icon(IconShape.Page, Rgb(0.78f, 0.62f, 0.3f), "PRE"),
+            ".terrainstyle" => new Icon(IconShape.Page, Rgb(0.5f, 0.72f, 0.4f), "LAND"),
             ".layout" => new Icon(IconShape.Page, Rgb(0.25f, 0.65f, 0.6f), "UI"),
             ".json" => new Icon(IconShape.Page, Rgb(0.9f, 0.6f, 0.25f), "JSON"),
             ".geewiz" or ".gwpkg" => new Icon(IconShape.Page, Rgb(0.85f, 0.45f, 0.35f), "PKG"),
@@ -44,6 +46,7 @@ public static class Icons
         BuiltInKind.Component => new Icon(IconShape.Cube, BuiltInColor),
         BuiltInKind.Script => new Icon(IconShape.Page, BuiltInColor, "C#"),
         BuiltInKind.Preset => new Icon(IconShape.Page, BuiltInColor, "PRE"),
+        BuiltInKind.TerrainStyle => new Icon(IconShape.Page, BuiltInColor, "LAND"),
         _ => new Icon(IconShape.Sphere, ShaderColor(Shaders.Find(item.Name)) ?? BuiltInColor),
     };
 

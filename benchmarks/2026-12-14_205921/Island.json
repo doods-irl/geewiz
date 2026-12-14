@@ -1,0 +1,183 @@
+{
+  "scene": "Island",
+  "date": "2026-12-14 21:00",
+  "renderer": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+  "width": 2560,
+  "height": 1440,
+  "frames": 900,
+  "seconds": 14.2,
+  "otherEnginesAtStart": 0,
+  "otherEnginesMost": 0,
+  "frame": {
+    "mean": 15.717,
+    "median": 13.14,
+    "p95": 23.85,
+    "p99": 49.638,
+    "max": 1507.225
+  },
+  "cpu": {
+    "mean": 15.379,
+    "median": 13.104,
+    "p95": 23.23,
+    "p99": 33.71,
+    "max": 1507.199
+  },
+  "gpu": {
+    "mean": 15.66,
+    "median": 13.957,
+    "p95": 21.546,
+    "p99": 22.62,
+    "max": 1148.653
+  },
+  "hitches": 25,
+  "passes": {
+    "Objects": {
+      "mean": 7.149,
+      "median": 6.686,
+      "p95": 13.257,
+      "p99": 14.574,
+      "max": 15.113
+    },
+    "Planar Reflection": {
+      "mean": 2.884,
+      "median": 1.522,
+      "p95": 2.538,
+      "p99": 3.112,
+      "max": 1136.722
+    },
+    "Post Processing": {
+      "mean": 2.512,
+      "median": 2.421,
+      "p95": 3.232,
+      "p99": 3.508,
+      "max": 37.112
+    },
+    "Sun shadows": {
+      "mean": 1.3,
+      "median": 1.245,
+      "p95": 1.858,
+      "p99": 2.493,
+      "max": 2.723
+    },
+    "Sky": {
+      "mean": 0.946,
+      "median": 1.111,
+      "p95": 1.659,
+      "p99": 2.26,
+      "max": 2.621
+    },
+    "Volumetric Fog": {
+      "mean": 0.933,
+      "median": 0.89,
+      "p95": 1.194,
+      "p99": 1.792,
+      "max": 1.866
+    },
+    "Light Shafts": {
+      "mean": 0.375,
+      "median": 0.353,
+      "p95": 0.568,
+      "p99": 0.601,
+      "max": 0.61
+    },
+    "Temporal AA": {
+      "mean": 0.207,
+      "median": 0.198,
+      "p95": 0.22,
+      "p99": 0.554,
+      "max": 1.35
+    },
+    "Particles": {
+      "mean": 0.089,
+      "median": 0.063,
+      "p95": 0.222,
+      "p99": 0.945,
+      "max": 0.976
+    },
+    "Cloud reconstruction": {
+      "mean": 0.073,
+      "median": 0.012,
+      "p95": 0.381,
+      "p99": 0.924,
+      "max": 1.189
+    },
+    "Post Composite": {
+      "mean": 0.064,
+      "median": 0.056,
+      "p95": 0.062,
+      "p99": 0.336,
+      "max": 0.974
+    },
+    "Particles (GPU)": {
+      "mean": 0.021,
+      "median": 0.015,
+      "p95": 0.016,
+      "p99": 0.288,
+      "max": 0.919
+    },
+    "Underwater check": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.001
+    },
+    "Solids": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Lighting": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Probe sun bounce": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Gather": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Post settings": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.001
+    },
+    "Reflections": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Local shadows": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.001
+    },
+    "Probe coefficients": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    }
+  },
+  "clean": true
+}

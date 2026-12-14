@@ -15,10 +15,11 @@ namespace Geewiz.Editor.Tests;
 /// <item>Pop: Bone1 jumps from y = 0 to y = 1 at 0.5 s (steps).</item>
 /// <item>Still: Bone1 stays put for 1 s.</item>
 /// </list>
+/// With <c>morph</c>, the strip also has a blend shape "Lift" (the top two vertices 1 m towards +Z) and a clip "Smile" that turns it from 0 to 1 over 1 s.
 /// </summary>
 public static class TestGlb
 {
-    public static string Write(string folder, string name = "Rig.glb")
+    public static string Write(string folder, string name = "Rig.glb", bool morph = false)
     {
         var binary = new MemoryStream();
         var views = new JsonArray();
@@ -77,8 +78,8 @@ public static class TestGlb
             foreach (var t in tracks)
             {
                 var input = Accessor(Floats(t.Times), 5126, "SCALAR", t.Times.Length, [t.Times.Min()], [t.Times.Max()]);
-                var width = t.Path == "rotation" ? 4 : 3;
-                var output = Accessor(Floats(t.Values), 5126, width == 4 ? "VEC4" : "VEC3", t.Values.Length / width);
+                var width = t.Path == "rotation" ? 4 : t.Path == "weights" ? 1 : 3;
+                var output = Accessor(Floats(t.Values), 5126, width switch { 4 => "VEC4", 1 => "SCALAR", _ => "VEC3" }, t.Values.Length / width);
                 samplers.Add(new JsonObject { ["input"] = input, ["output"] = output, ["interpolation"] = t.Mode });
                 channels.Add(new JsonObject { ["sampler"] = samplers.Count - 1, ["target"] = new JsonObject { ["node"] = t.Node, ["path"] = t.Path } });
             }
@@ -92,6 +93,8 @@ public static class TestGlb
         Animate("Cubic", (1, "translation", [0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0], "CUBICSPLINE"));
         Animate("Pop", (1, "translation", [0, 0.5f], [0, 0, 0, 0, 1, 0], "STEP"));
         Animate("Still", (1, "translation", [0, 1], [0, 0, 0, 0, 0, 0], "LINEAR"));
+        if (morph) Animate("Smile", (3, "weights", [0, 1], [0, 1], "LINEAR"));
+        var lift = Accessor(Floats([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1]), 5126, "VEC3", 6);
 
         var gltf = new JsonObject
         {
@@ -109,7 +112,10 @@ public static class TestGlb
                 {
                     ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal, ["JOINTS_0"] = jointIds, ["WEIGHTS_0"] = weightValues },
                     ["indices"] = index,
+                    ["targets"] = morph ? new JsonArray(new JsonObject { ["POSITION"] = lift }) : null,
                 }),
+                ["extras"] = morph ? new JsonObject { ["targetNames"] = new JsonArray("Lift") } : null,
+                ["weights"] = morph ? new JsonArray(0.25f) : null,
             }),
             ["skins"] = new JsonArray(new JsonObject { ["name"] = "Rig", ["joints"] = new JsonArray(1, 2), ["inverseBindMatrices"] = inverseBind }),
             ["animations"] = animations,

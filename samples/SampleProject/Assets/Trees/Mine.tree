@@ -1,0 +1,93 @@
+{
+  "name": "Oak",
+  "height": 20,
+  "trunkRadius": 0.34,
+  "trunkTaper": 0.22,
+  "trunkBend": 5,
+  "trunkLean": 0,
+  "flare": 0.7,
+  "sides": 8,
+  "segmentLength": 0.9,
+  "levels": 2,
+  "crown": "round",
+  "branches": 9,
+  "branchStart": 0.24,
+  "branchEnd": 0.96,
+  "branchLength": 0.5,
+  "branchAngle": 52,
+  "branchAngleVariance": 14,
+  "branchRadius": 0.42,
+  "childBranches": 5,
+  "childLength": 0.55,
+  "childAngle": 48,
+  "childRadius": 0.5,
+  "gravity": 0.12,
+  "upward": 0.15,
+  "twist": 30,
+  "method": "growth",
+  "growthCycles": 20,
+  "vigour": 1.1,
+  "apical": 0.1,
+  "competition": 0.6,
+  "phototropism": 0.8,
+  "shedding": 0.35,
+  "reach": 0.62,
+  "foliage": 1700,
+  "leaves": "cluster",
+  "leafSize": 1,
+  "leavesPerBranch": 14,
+  "lodDistance1": 45,
+  "lodDistance2": 130,
+  "billboardDistance": 220,
+  "billboardFade": 40,
+  "bark": {
+    "shader": "Bark",
+    "properties": {
+      "Color": [
+        0.42,
+        0.33,
+        0.26,
+        1
+      ],
+      "Sway": [
+        0.3
+      ],
+      "Furrow": [
+        0.85
+      ],
+      "Ridges": [
+        13
+      ],
+      "Moss": [
+        0.35
+      ]
+    }
+  },
+  "leaf": {
+    "shader": "Leaves",
+    "properties": {
+      "Color": [
+        0.22,
+        0.36,
+        0.14,
+        1
+      ],
+      "Sway": [
+        1.1
+      ],
+      "Flutter": [
+        0.4
+      ],
+      "Variation": [
+        0.4
+      ],
+      "CanopyShade": [
+        0.6
+      ],
+      "Translucency": [
+        0.8
+      ]
+    }
+  },
+  "castShadows": true
+}

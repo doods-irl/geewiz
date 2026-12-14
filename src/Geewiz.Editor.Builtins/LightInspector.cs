@@ -11,7 +11,29 @@ public static class LightInspector
 
         Field(nameof(Light.Kind), style: FieldStyle.Segmented);
         Field(nameof(Light.Color));
-        Field(nameof(Light.Intensity), 0, 8);
+        Field(nameof(Light.Intensity), 0, light.Kind == LightType.Mesh ? 100 : 8);
+        if (light.Kind == LightType.Mesh)
+        {
+            gui.Tooltip("Surface brightness. A larger emitting surface sends more light at the same intensity.");
+            Field(nameof(Light.GlowingMesh));
+            gui.Tooltip("Display the emitter in the light colour. Turn off to keep the object's material while it lights nearby surfaces.");
+            var mesh = light.Entity?.Get<MeshRenderer>();
+            if (mesh is null)
+                gui.Callout("Add a MeshRenderer to define the emitter. The fallback is a sphere one metre across before scaling.", TextTone.Warning);
+            else if (mesh.Entity?.Get<Animator>() is { Enabled: true } && !string.IsNullOrEmpty(mesh.Model))
+                gui.Text("Animated model · bounds approximation", TextTone.Muted);
+            else if (!string.IsNullOrEmpty(mesh.Model) || mesh.Entity?.Get<SplineMesh>() is { Enabled: true })
+                gui.Text("Model · up to four emitting regions", TextTone.Muted);
+            else
+                gui.Text(mesh.Shape switch
+                {
+                    PrimitiveShape.Plane or PrimitiveShape.Quad => "Panel · emits from both faces",
+                    PrimitiveShape.Cylinder => "Tube · flat ends",
+                    PrimitiveShape.Capsule => "Tube · rounded ends",
+                    PrimitiveShape.Cube => "Box · six emitting faces",
+                    _ => "Sphere · radial emission",
+                }, TextTone.Muted);
+        }
         if (light.Kind != LightType.Directional) Field(nameof(Light.Range), 0.1f, 100);
         if (light.Kind == LightType.Spot)
         {
@@ -19,8 +41,6 @@ public static class LightInspector
         }
         if (light.Kind is LightType.Point or LightType.Spot) Field(nameof(Light.Radius), 0, 2);
         if (light.Kind == LightType.Area) Field(nameof(Light.AreaSize));
-        if (light.Kind == LightType.Mesh && light.Entity?.Get<MeshRenderer>() is null)
-            gui.Callout("A mesh light shines from this object's MeshRenderer, and there isn't one: a 1 m sphere is used.", TextTone.Warning);
 
         var environment = editor.Scenes.Active.Environment;
         if (light.Kind == LightType.Directional && light.Entity?.Scene == editor.Scenes.Active)
@@ -31,6 +51,7 @@ public static class LightInspector
         }
 
         if (light.Kind == LightType.Directional) DrawInSky(gui, light, (n, lo, hi) => Field(n, lo, hi));
+        DrawLensFlare(gui, light, (n, lo, hi) => Field(n, lo, hi));
 
         Field(nameof(Light.Shadows));
         if (light.Shadows == ShadowMode.None) return;
@@ -74,6 +95,28 @@ public static class LightInspector
             gui.Callout("An extra directional light: it adds its light and colour from its direction, but casts no shadows and isn't tinted by the sky. The first directional light in the scene is the main one.", TextTone.Accent);
         else
             gui.Callout($"Only {Lighting.MaxExtraSuns + 1} directional lights light the scene at once (the first one and {Lighting.MaxExtraSuns} more); this one is left out.", TextTone.Warning);
+    }
+
+    /// <summary>The flare the camera's lens makes of this light: how strong, and how much of each part.</summary>
+    static void DrawLensFlare(Gui gui, Light light, Action<string, float?, float?> field)
+    {
+        void Field(string name, float? min = null, float? max = null) => field(name, min, max);
+        if (!gui.Section("Lens Flare##flare", defaultOpen: light.LensFlare > 0)) return;
+        using var indent = gui.Indent();
+        Field(nameof(Light.LensFlare), 0, 4);
+        gui.Tooltip("How bright a flare the camera's lens makes of this light (0: none). Measured from the picture each frame, so a hidden light makes no flare");
+        if (light.LensFlare <= 0) { gui.Text("Raise it to give this light a flare in the camera.", TextTone.Muted); return; }
+        Field(nameof(Light.FlareGhosts), 0, 4);
+        gui.Tooltip("Soft shapes of the aperture strung on a line through the middle of the picture");
+        Field(nameof(Light.FlareHalo), 0, 4);
+        gui.Tooltip("A faint rainbow ring around the light");
+        Field(nameof(Light.FlareStarburst), 0, 4);
+        gui.Tooltip("Spikes from the aperture's blades: more blades, more spikes; a smaller aperture, longer spikes");
+        Field(nameof(Light.FlareVeilingGlare), 0, 4);
+        gui.Tooltip("Light scattered inside the lens, washing out the picture's contrast, most near the light");
+        gui.Text(light.Kind == LightType.Directional
+            ? "Its brightness is read from its disc in the sky: hills, walls and cloud in front of it dim the flare."
+            : "Hidden from the camera behind anything solid, it makes no flare.", TextTone.Muted);
     }
 
     /// <summary>How a directional light looks in the sky: its disc (sun or moon) and the glow around it.</summary>

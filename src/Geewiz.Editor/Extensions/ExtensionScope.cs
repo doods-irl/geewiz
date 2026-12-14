@@ -70,6 +70,13 @@ public sealed class ExtensionScope : IEditorContext
             return texture;
         }
 
+        public RenderTexture CreateGameTexture()
+        {
+            var texture = inner.CreateGameTexture();
+            _textures.Add(texture);
+            return texture;
+        }
+
         public void DisposeAll()
         {
             foreach (var texture in _textures) texture.Dispose(); // Dispose is idempotent

@@ -518,7 +518,7 @@ internal static class FbxReader
         var materialIndices = Longs(materialLayer?.Child("Materials"));
         var allSame = Text(materialLayer?.Child("MappingInformationType")) == "AllSame";
 
-        var builders = new SortedDictionary<int, MeshBuilder>();
+        var builders = new SortedDictionary<int, ModelMeshBuilder>();
         var corners = new List<(Vector3, Vector3?, Vector2)>();
         var sources = new List<int>();
         int polygon = 0, start = 0;
@@ -534,7 +534,7 @@ internal static class FbxReader
             sources.Add(vertex);
             if (!last) continue;
             var material = materialIndices.Length == 0 ? 0 : (int)materialIndices[allSame ? 0 : Math.Min(polygon, materialIndices.Length - 1)];
-            if (!builders.TryGetValue(material, out var builder)) builders[material] = builder = new MeshBuilder($"{name}") { HasUVs = uvs.Values.Length > 0 };
+            if (!builders.TryGetValue(material, out var builder)) builders[material] = builder = new ModelMeshBuilder($"{name}") { HasUVs = uvs.Values.Length > 0 };
             builder.Polygon(corners, sources);
             corners.Clear();
             sources.Clear();
@@ -602,14 +602,14 @@ internal static class ObjReader
         var colors = new Dictionary<string, Vector4>(StringComparer.Ordinal);
         var images = new Dictionary<string, string>(StringComparer.Ordinal);
         var parts = new List<ModelPart>();
-        var builders = new List<(string Name, string Material, MeshBuilder Builder)>();
+        var builders = new List<(string Name, string Material, ModelMeshBuilder Builder)>();
         string group = name, material = "";
-        MeshBuilder? current = null;
+        ModelMeshBuilder? current = null;
 
-        MeshBuilder Current()
+        ModelMeshBuilder Current()
         {
             if (current is not null) return current;
-            current = new MeshBuilder(group) { HasUVs = uvs.Count > 0 };
+            current = new ModelMeshBuilder(group) { HasUVs = uvs.Count > 0 };
             builders.Add((material.Length > 0 && builders.Any(b => b.Name == group) ? $"{group} ({material})" : group, material, current));
             return current;
         }
@@ -793,7 +793,12 @@ internal static class GltfReader
             var built = new List<(Mesh Mesh, Vector4 Color, string? Image)>();
             if (node.TryGetProperty("mesh", out var meshIndex))
             {
-                foreach (var primitive in meshes[meshIndex.GetInt32()].GetProperty("primitives").EnumerateArray())
+                var meshJson = meshes[meshIndex.GetInt32()];
+                // Blend shapes: their names (an exporters' convention in extras) and how much of each the mesh starts with.
+                var targetNames = meshJson.TryGetProperty("extras", out var extras) && extras.ValueKind == JsonValueKind.Object && extras.TryGetProperty("targetNames", out var tn) && tn.ValueKind == JsonValueKind.Array ? tn.EnumerateArray().Select(e => e.GetString() ?? "").ToArray() : [];
+                var meshWeights = node.TryGetProperty("weights", out var nw) && nw.ValueKind == JsonValueKind.Array ? nw.EnumerateArray().Select(e => e.GetSingle()).ToArray()
+                    : meshJson.TryGetProperty("weights", out var mw) && mw.ValueKind == JsonValueKind.Array ? mw.EnumerateArray().Select(e => e.GetSingle()).ToArray() : [];
+                foreach (var primitive in meshJson.GetProperty("primitives").EnumerateArray())
                 {
                     if (primitive.TryGetProperty("mode", out var mode) && mode.GetInt32() != 4) continue; // triangles only
                     var attributes = primitive.GetProperty("attributes");
@@ -841,7 +846,24 @@ internal static class GltfReader
                         }
                         if (pbr.TryGetProperty("baseColorTexture", out var baseTexture)) image = ImageOf(baseTexture.GetProperty("index").GetInt32());
                     }
-                    built.Add((new Mesh(nodeName, positions, normals, indices, uvs, meshSkin), color, image));
+                    var morphs = new List<MorphTarget>();
+                    if (primitive.TryGetProperty("targets", out var targets) && targets.ValueKind == JsonValueKind.Array)
+                    {
+                        var k = 0;
+                        foreach (var target in targets.EnumerateArray())
+                        {
+                            Vector3[] Deltas(JsonElement accessor)
+                            {
+                                var values = Read(accessor.GetInt32(), out _);
+                                return [.. Enumerable.Range(0, vertexCount).Select(i => i * 3 + 2 < values.Length ? new Vector3(values[i * 3], values[i * 3 + 1], values[i * 3 + 2]) : Vector3.Zero)];
+                            }
+                            var moved = target.TryGetProperty("POSITION", out var tp) ? Deltas(tp) : new Vector3[vertexCount];
+                            var turned = target.TryGetProperty("NORMAL", out var tnor) ? Deltas(tnor) : null;
+                            morphs.Add(new MorphTarget(k < targetNames.Length && targetNames[k].Length > 0 ? targetNames[k] : $"Shape {k + 1}", moved, turned, k < meshWeights.Length ? meshWeights[k] : 0));
+                            k++;
+                        }
+                    }
+                    built.Add((new Mesh(nodeName, positions, normals, indices, uvs, meshSkin) { Morphs = morphs }, color, image));
                 }
             }
             var self = parts.Count;
@@ -888,6 +910,14 @@ internal static class GltfReader
             }
 
         // Animations: channels move nodes (found by their names), each sampled over time.
+        // A node whose mesh has several pieces is a part with a child part for each piece: the pieces are what blend shapes move.
+        IEnumerable<int> PartsOfNode(int node)
+        {
+            var self = nodePart[node];
+            if (parts[self].Mesh is not null) return [self];
+            return Enumerable.Range(self + 1, parts.Count - self - 1).Where(p => parts[p].Parent == self && parts[p].Mesh is { Morphs.Count: > 0 });
+        }
+
         var clips = new List<AnimationClip>();
         if (json.TryGetProperty("animations", out var animationList))
             foreach (var animation in animationList.EnumerateArray())
@@ -901,7 +931,7 @@ internal static class GltfReader
                     var target = channel.GetProperty("target");
                     if (!target.TryGetProperty("node", out var targetNode) || !nodePart.TryGetValue(targetNode.GetInt32(), out var partIndex)) continue;
                     var path = target.GetProperty("path").GetString();
-                    if (path is not ("translation" or "rotation" or "scale")) continue; // morph weights aren't supported
+                    if (path is not ("translation" or "rotation" or "scale" or "weights")) continue;
                     var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
                     var times = Read(sampler.GetProperty("input").GetInt32(), out _);
                     var output = Read(sampler.GetProperty("output").GetInt32(), out var width);
@@ -909,6 +939,18 @@ internal static class GltfReader
                     if (times.Length == 0) continue;
                     duration = MathF.Max(duration, times[^1]);
                     var builder = builders.TryGetValue(parts[partIndex].Name, out var known) ? known : builders[parts[partIndex].Name] = new TrackBuilder(parts[partIndex].Name);
+                    if (path == "weights")
+                    {
+                        // One number per blend shape per moment (three per shape for cubic: tangents round each value). Every part made from the node's mesh moves together.
+                        var shapes = times.Length == 0 ? 0 : output.Length / times.Length / (mode == "CUBICSPLINE" ? 3 : 1);
+                        var flat = mode == "CUBICSPLINE" ? [.. Enumerable.Range(0, times.Length).SelectMany(t => Enumerable.Range(0, shapes).Select(c => output[(t * 3 + 1) * shapes + c]))] : output;
+                        foreach (var p in PartsOfNode(targetNode.GetInt32()))
+                        {
+                            var b = builders.TryGetValue(parts[p].Name, out var kn) ? kn : builders[parts[p].Name] = new TrackBuilder(parts[p].Name);
+                            b.AddWeights(times, flat, shapes, mode == "STEP");
+                        }
+                        continue;
+                    }
                     builder.Add(path!, times, output, width, mode ?? "LINEAR");
                 }
                 clips.Add(new AnimationClip(clipName, duration, [.. builders.Values.Select(b => b.Build())]));
@@ -980,8 +1022,15 @@ internal static class GltfReader
             return ([.. outTimes], outValues);
         }
 
+        float[] _weightTimes = [], _weights = [];
+        int _weightCount;
+        bool _stepWeights;
+
+        public void AddWeights(float[] times, float[] values, int count, bool step) => (_weightTimes, _weights, _weightCount, _stepWeights) = (times, values, count, step);
+
         public BoneTrack Build() => new(bone)
         {
+            WeightTimes = _weightTimes, Weights = _weights, WeightCount = _weightCount, StepWeights = _stepWeights,
             PositionTimes = _positionTimes, Positions = _positions, RotationTimes = _rotationTimes, Rotations = _rotations, ScaleTimes = _scaleTimes, Scales = _scales,
             StepPositions = _stepPosition, StepRotations = _stepRotation, StepScales = _stepScale,
         };

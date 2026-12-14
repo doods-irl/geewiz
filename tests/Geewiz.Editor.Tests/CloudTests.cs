@@ -60,7 +60,8 @@ public class CloudTests
         var before = Clouds(time: 0);
         var after = Clouds(time: 20);
         foreach (var x in new[] { 100f, 1300f, 4200f })
-            Assert.Equal(before.DensityAt(new Vector2(x, 500), 2100), after.DensityAt(new Vector2(x, 300), 2100), 4);
+            // The broad shape moves as one; the fine detail runs a little ahead of it, so clouds change as they go.
+            Assert.Equal(before.DensityAt(new Vector2(x, 500), 2100, withDetail: false), after.DensityAt(new Vector2(x, 300), 2100, withDetail: false), 4);
     }
 
     [Fact]

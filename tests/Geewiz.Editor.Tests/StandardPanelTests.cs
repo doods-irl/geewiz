@@ -125,6 +125,75 @@ public class SceneViewTests
     }
 
     [Fact]
+    public void WASD_FliesTheWayItLooks_AndRightDragLooksAroundFromWhereItStands()
+    {
+        var start = OrbitCamera.Default;
+        var forward = Vector3.Normalize(start.Target - start.Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var ahead = start.Fly(new Vector3(0, 0, 1), 0.5f, fast: false);
+        var moved = ahead.Position - start.Position;
+        Assert.True(moved.Length() > 1 && Vector3.Dot(Vector3.Normalize(moved), forward) > 0.999f);
+        Assert.Equal((start.Yaw, start.Pitch, start.Distance), (ahead.Yaw, ahead.Pitch, ahead.Distance));
+        Assert.True(Vector3.Dot(start.Fly(new Vector3(1, 0, 0), 0.5f, false).Position - start.Position, right) > 1);
+        Assert.True(start.Fly(new Vector3(0, -1, 0), 0.5f, false).Position.Y < start.Position.Y);
+        Assert.Equal(moved.Length() * 4, (start.Fly(new Vector3(0, 0, 1), 0.5f, fast: true).Position - start.Position).Length(), 2);
+        Assert.Equal(moved.Length(), (start.Fly(new Vector3(1, 0, 1), 0.5f, false).Position - start.Position).Length(), 2);   // no faster on a diagonal
+        Assert.Equal(start, start.Fly(Vector3.Zero, 0.5f, false));
+        var far = start with { Distance = 400 };
+        Assert.True((far.Fly(new Vector3(0, 0, 1), 0.5f, false).Position - far.Position).Length() > moved.Length() * 5);
+
+        var look = new ViewportInput(true, true, default, new Vector2(40, 10), false, true, false, 0, KeyModifiers.None, false);
+        var turned = start.Apply(look, 500);
+        Assert.NotEqual(start.Yaw, turned.Yaw);
+        Assert.Equal(0, Vector3.Distance(start.Position, turned.Position), 3);
+
+        Assert.All(new[] { "W", "a", "S", "D", "Q", "E" }, key => Assert.True(Host.Commands.ShortcutRouter.IsMovementKey(key)));
+        Assert.False(Host.Commands.ShortcutRouter.IsMovementKey("R"));
+    }
+
+    [Fact]
+    public void ShiftClick_InTheHierarchy_SelectsEveryRowBetween()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(ProjectPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var made = Enumerable.Range(0, 6).Select(i => editor.Scenes.CreateEntity($"E{i}")).ToList();
+        editor.Selection.Clear();
+        var hierarchy = editor.Panels.Open("geewiz.hierarchy");
+        void ClickOn(Entity entity, KeyModifiers held)
+        {
+            hierarchy.OnGui(new FakeGui());                                  // a frame to know the rows by
+            hierarchy.OnGui(new FakeGui { HeldModifiers = held, Click = { entity.Name } });
+        }
+        ClickOn(made[1], KeyModifiers.None);
+        ClickOn(made[4], KeyModifiers.Shift);
+        Assert.Equal(made.GetRange(1, 4).ToHashSet(), editor.Selection.Objects.Cast<Entity>().ToHashSet());
+        Assert.Same(made[4], editor.Selection.Active);
+        ClickOn(made[0], KeyModifiers.Shift);                                 // from the same start, the other way
+        Assert.Equal(made.GetRange(0, 2).ToHashSet(), editor.Selection.Objects.Cast<Entity>().ToHashSet());
+        ClickOn(made[5], KeyModifiers.Primary);
+        Assert.Equal(3, editor.Selection.Objects.Count);
+    }
+
+    [Fact]
+    public void TheEditingView_ExposesForItself_NotAsTheGamesCameraDoes()
+    {
+        var shot = new PostSettings
+        {
+            Lens = new LensSettings(2, 1 / 4000f, 100, 85, 24, Auto: false, MinEv: 8, MaxEv: 9, Speed: 1, Compensation: -2, DepthOfField: true, FocusDistance: 3),
+            Tonemapping = Tonemapping.ACES, ExposureCompensation = -1, PostExposure = -1, GrainIntensity = 0.3f, BlurSize = 0.06f,
+        };
+        shot.ForEditing(0.5f);
+        Assert.True(shot.Lens is { Auto: true, DepthOfField: false } lens && lens.Compensation == 1.5f && lens.MaxEv - lens.MinEv > 20);
+        Assert.Equal((0f, 0f, 0f, 0f), (shot.ExposureCompensation, shot.PostExposure, shot.GrainIntensity, shot.BlurSize));
+
+        var plain = new PostSettings();
+        plain.ForEditing(0);
+        Assert.Null(plain.Lens);                          // nothing was being exposed: left as it was
+        Assert.True(plain.IsNeutral);
+    }
+
+    [Fact]
     public void Grid_FadesOutTowardsTheEdge_AndColoursTheAxes()
     {
         var grid = SceneGrid.Build(coloredAxes: true);
@@ -420,7 +489,7 @@ public class StandardPanelsTests
         var extension = new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
 
         Assert.Empty(extension.Errors);
-        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.profiler", "geewiz.project", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.universe"], extension.Panels);
+        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.pick.water", "geewiz.profiler", "geewiz.project", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.shadergraph", "geewiz.terrain.map", "geewiz.terrain.tools", "geewiz.universe", "geewiz.universeeditor"], extension.Panels);
 
         Log.Error("an error for the console to show");
         editor.PlayMode.Play();

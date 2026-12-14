@@ -12,25 +12,53 @@ public static class TerrainRenderer
             if (entity.IsActiveInHierarchy() && entity.Get<Terrain>() is { Enabled: true } terrain) yield return (entity, terrain);
     }
 
-    /// <summary>Draws every terrain with the Terrain shader.</summary>
+    /// <summary>Draws every terrain with the Terrain shader: the nodes its quadtree picks for the camera, skipping the ones out of view.</summary>
     public static void Draw(IRenderContext context, Scene scene, RenderView view)
     {
-        var shader = Shaders.Find("Terrain");
-        if (shader is null) return;
+        var nodes = new List<Terrain.TerrainNode>();
         foreach (var (entity, terrain) in In(scene))
         {
+            if (ShaderFor(terrain) is not { } shader) continue;
             var world = entity.Transform.WorldMatrix();
             var (values, textures) = Settings(shader, terrain);
-            for (var cz = 0; cz < terrain.ChunksAcross; cz++)
-                for (var cx = 0; cx < terrain.ChunksAcross; cx++)
+            var camera = ToLocal(world, view.CameraPosition, out var scale);
+            terrain.PrefetchAround(camera, PrefetchRadius(terrain));
+            nodes.Clear();
+            terrain.SelectNodes(camera, nodes, (min, max) => InView(min, max, world, view.ViewProjection), 0, DrawLimit(terrain, scale));
+            var groundView = entity.Get<Watershed>() is { Enabled: true, Map: { } runoff } ? view with { RunoffMap = runoff } : view;
+            foreach (var node in nodes)
+                context.DrawMesh(terrain.NodeMesh(node), world, shader, values, groundView, receiveShadows: true, textures);
+            if (terrain.ContinueBeyondEdges)
+            {
+                // The land carried on past the edges: the same shader and paint, in its own squares.
+                var beyond = new List<TerrainBeyond.Node>();
+                terrain.Beyond.Select(camera, beyond, (min, max) => InView(min, max, world, view.ViewProjection));
+                var bands = new (Vector4[] Values, string?[] Textures)?[3];
+                foreach (var node in beyond)
                 {
-                    var centre = Vector3.Transform(terrain.ChunkCenter(cx, cz), world);
-                    if (!Visible(terrain, world, cx, cz, view.ViewProjection)) continue;
-                    var lod = terrain.LodFor(Vector3.Distance(centre, view.CameraPosition));
-                    context.DrawMesh(terrain.ChunkMesh(cx, cz, lod), world, shader, values, view, receiveShadows: true, textures);
+                    var band = TerrainBeyond.BandOf(node);
+                    var (own, maps) = bands[(int)band] ??= BeyondSettings(shader, terrain, values, textures, band);
+                    context.DrawMesh(terrain.Beyond.NodeMesh(node), world, shader, own, view, receiveShadows: true, maps);
                 }
+            }
         }
     }
+
+    /// <summary>A world position in a terrain's own space, and the terrain's world scale.</summary>
+    static Vector3 ToLocal(Matrix4x4 world, Vector3 position, out float scale)
+    {
+        scale = MathF.Max(new Vector3(world.M11, world.M12, world.M13).Length(), 1e-4f);
+        return Matrix4x4.Invert(world, out var inverse) ? Vector3.Transform(position, inverse) : position;
+    }
+
+    /// <summary>How far from the camera nodes may be, in the terrain's own metres (0: no limit).</summary>
+    static float DrawLimit(Terrain terrain, float scale) => terrain.EffectiveDrawDistance > 0 ? terrain.EffectiveDrawDistance / scale : 0;
+
+    /// <summary>How far around the camera tiles are loaded ahead: past the finest rings, and at least a few chunks.</summary>
+    static float PrefetchRadius(Terrain terrain) => Terrain.ChunkCells * MathF.Max(terrain.CellSize.X, terrain.CellSize.Y) * MathF.Max(terrain.DetailDistance * 2, 4);
+
+    /// <summary>The shader a terrain is drawn with: the four-layer Terrain shader, or TerrainLayers when it has more layers.</summary>
+    public static Shader? ShaderFor(Terrain terrain) => Shaders.Find(terrain.UsesLayerAtlas ? "TerrainLayers" : "Terrain");
 
     /// <summary>The terrain shader's values and textures for a terrain's layers and paint.</summary>
     public static (Vector4[] Values, string?[] Textures) Settings(Shader shader, Terrain terrain)
@@ -44,6 +72,12 @@ public static class TerrainRenderer
             switch (p.Name)
             {
                 case "Splat": textures[i] = terrain.PaintTexture; break;
+                case "Paint1": textures[i] = terrain.PaintTextureFor(0); break;
+                case "Paint2" or "Paint3" or "Paint4":
+                    if (p.Name[5] - '1' is var group && group * 4 < terrain.Data.LayerCount) textures[i] = terrain.PaintTextureFor(group);
+                    break;
+                case "Atlas": textures[i] = terrain.LayerAtlasTexture; break;
+                case "Tiles1" or "Tiles2" or "Tiles3" or "Tiles4": values[i] = terrain.LayerTilings()[p.Name[5] - '1']; break;
                 case "SizeX": values[i] = new Vector4(terrain.Size.X); break;
                 case "SizeZ": values[i] = new Vector4(terrain.Size.Z); break;
                 default:
@@ -56,19 +90,31 @@ public static class TerrainRenderer
         return (values, textures);
     }
 
+    /// <summary>The terrain's settings with its paint swapped for the carried-on land's own paint maps.</summary>
+    static (Vector4[] Values, string?[] Textures) BeyondSettings(Shader shader, Terrain terrain, Vector4[] values, string?[] textures, TerrainBeyond.PaintBand band)
+    {
+        var (own, maps) = ((Vector4[])values.Clone(), (string?[])textures.Clone());
+        for (var i = 0; i < own.Length; i++)
+        {
+            var name = shader.Properties[i].Name;
+            var group = name == "Splat" ? 0 : name.Length == 6 && name.StartsWith("Paint") ? name[5] - '1' : -1;
+            if (group < 0 || maps[i] is null) continue;
+            maps[i] = terrain.Beyond.PaintTexture(group, band);
+            own[i] = terrain.Beyond.PaintTiling(band);
+        }
+        return (own, maps);
+    }
+
     static TerrainLayer? LayerAt(Terrain terrain, int index) => index < terrain.Layers.Count ? terrain.Layers[index] : null;
 
-    /// <summary>False when the chunk's box is wholly outside one side of the view.</summary>
-    static bool Visible(Terrain terrain, Matrix4x4 world, int cx, int cz, Matrix4x4 viewProjection)
+    /// <summary>False when a box (in the terrain's space) is wholly outside one side of the view.</summary>
+    static bool InView(Vector3 min, Vector3 max, Matrix4x4 world, Matrix4x4 viewProjection)
     {
-        var cell = terrain.CellSize;
-        float x0 = (cx * Terrain.ChunkCells - (terrain.Resolution - 1) / 2f) * cell.X, x1 = x0 + Terrain.ChunkCells * cell.X;
-        float z0 = (cz * Terrain.ChunkCells - (terrain.Resolution - 1) / 2f) * cell.Y, z1 = z0 + Terrain.ChunkCells * cell.Y;
         Span<int> outside = stackalloc int[4];
         var behind = 0;
         for (var i = 0; i < 8; i++)
         {
-            var corner = Vector3.Transform(new Vector3((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? 0 : terrain.Size.Y, (i & 4) == 0 ? z0 : z1), world);
+            var corner = Vector3.Transform(new Vector3((i & 1) == 0 ? min.X : max.X, (i & 2) == 0 ? min.Y : max.Y, (i & 4) == 0 ? min.Z : max.Z), world);
             var clip = Vector4.Transform(new Vector4(corner, 1), viewProjection);
             if (clip.W <= 0) { behind++; continue; }
             if (clip.X < -clip.W) outside[0]++;
@@ -84,35 +130,41 @@ public static class TerrainRenderer
     /// <summary>Terrain pieces that block light (at a middling detail level). With a light position and range, only those it can reach.</summary>
     public static void AddCasters(List<ShadowCaster> casters, Scene scene, Vector3 cameraPosition, Vector3? light = null, float range = 0)
     {
+        var nodes = new List<Terrain.TerrainNode>();
         foreach (var (entity, terrain) in In(scene))
         {
             if (!terrain.CastShadows) continue;
             var world = entity.Transform.WorldMatrix();
-            var reach = Terrain.ChunkCells * MathF.Max(terrain.CellSize.X, terrain.CellSize.Y);
-            for (var cz = 0; cz < terrain.ChunksAcross; cz++)
-                for (var cx = 0; cx < terrain.ChunksAcross; cx++)
-                {
-                    var centre = Vector3.Transform(terrain.ChunkCenter(cx, cz), world);
-                    if (light is { } at && Vector3.Distance(centre, at) > range + reach) continue;
-                    var lod = Math.Max(1, terrain.LodFor(Vector3.Distance(centre, cameraPosition)));
-                    casters.Add(new ShadowCaster(terrain.ChunkMesh(cx, cz, lod), world));
-                }
+            var camera = ToLocal(world, cameraPosition, out var scale);
+            Func<Vector3, Vector3, bool>? reaches = null;
+            if (light is { } at)
+            {
+                var lamp = ToLocal(world, at, out _);
+                var reach = range / scale;
+                reaches = (min, max) => (Vector3.Clamp(lamp, min, max) - lamp).Length() <= reach;
+            }
+            nodes.Clear();
+            terrain.SelectNodes(camera, nodes, reaches, 1, DrawLimit(terrain, scale));
+            foreach (var node in nodes) casters.Add(new ShadowCaster(terrain.NodeMesh(node), world));
         }
     }
 
     /// <summary>Terrain pieces as solid (un-inked) objects, for what needs every surface's depth: ambient occlusion and volumetric fog.</summary>
-    public static void AddSolids(List<OutlineObject> objects, Scene scene, Vector3 cameraPosition, ref int nextId)
+    public static void AddSolids(List<OutlineObject> objects, Scene scene, Vector3 cameraPosition, ref int nextId, Matrix4x4? viewProjection = null)
     {
+        var nodes = new List<Terrain.TerrainNode>();
         foreach (var (entity, terrain) in In(scene))
         {
             var world = entity.Transform.WorldMatrix();
             var id = (nextId++ - 1) % 255 + 1;
-            for (var cz = 0; cz < terrain.ChunksAcross; cz++)
-                for (var cx = 0; cx < terrain.ChunksAcross; cx++)
-                {
-                    var lod = terrain.LodFor(Vector3.Distance(Vector3.Transform(terrain.ChunkCenter(cx, cz), world), cameraPosition));
-                    objects.Add(new OutlineObject(terrain.ChunkMesh(cx, cz, lod), world, default, 0, 0, 180, 0, false, false, id));
-                }
+            var camera = ToLocal(world, cameraPosition, out var scale);
+            nodes.Clear();
+            terrain.SelectNodes(camera, nodes, null, 0, DrawLimit(terrain, scale));
+            foreach (var node in nodes) objects.Add(new OutlineObject(terrain.NodeMesh(node), world, default, 0, 0, 180, 0, false, false, id));
+            if (!terrain.ContinueBeyondEdges) continue;
+            var beyond = new List<TerrainBeyond.Node>();
+            terrain.Beyond.Select(camera, beyond, viewProjection is { } seen ? (min, max) => InView(min, max, world, seen) : null);   // far and many: only those in view
+            foreach (var node in beyond) objects.Add(new OutlineObject(terrain.Beyond.NodeMesh(node), world, default, 0, 0, 180, 0, false, false, id));
         }
     }
 

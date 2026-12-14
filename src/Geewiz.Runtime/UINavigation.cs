@@ -167,11 +167,11 @@ public static class UINavigation
     // ---------------------------------------------------------------- which menus
 
     static List<UIMenu> NavigableMenus(Scene scene) =>
-        [.. scene.All().Where(e => e.IsActiveInHierarchy()).Select(e => e.Get<UIMenu>()).OfType<UIMenu>().Where(m => m.Navigable && m.Enabled)];
+        [.. scene.Active<UIMenu>().Where(m => m.Navigable && m.Enabled)];
 
     /// <summary>Inside a showing menu that has navigation turned off (so a gamepad doesn't wander into it).</summary>
     static bool InsideLeftAlone(Scene scene, Entity? entity) =>
-        scene.All().Where(e => e.IsActiveInHierarchy()).Select(e => e.Get<UIMenu>()).OfType<UIMenu>().Any(m => !m.Navigable && IsWithin(entity, m.Entity));
+        scene.Active<UIMenu>().Any(m => !m.Navigable && IsWithin(entity, m.Entity));
 
     static bool IsWithin(Entity? entity, Entity? ancestor)
     {

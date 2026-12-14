@@ -37,7 +37,7 @@ public static class SceneIcons
     static Kind? KindOf(Entity entity, out Vector4 color)
     {
         color = new Vector4(0.86f, 0.88f, 0.92f, 1);
-        if (entity.Get<Light>() is { Enabled: true } light)
+        if (entity.Components.OfType<ILightSource>().FirstOrDefault() is { Enabled: true } light)
         {
             // The light's own colour, kept bright enough to see.
             var c = new Vector3(light.Color.X, light.Color.Y, light.Color.Z);

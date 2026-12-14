@@ -54,7 +54,7 @@ public sealed class Timeline : Component
 
     internal static void UpdateAll(Scene scene, float seconds)
     {
-        foreach (var timeline in scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Timeline>()).Where(t => t.Enabled).ToList())
+        foreach (var timeline in scene.Active<Timeline>().Where(t => t.Enabled).ToList())
             timeline.Tick(seconds);
     }
 

@@ -1152,16 +1152,21 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return clicked;
     }
 
-    public override ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, float? aspect = null)
+    public override ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, float? aspect = null) => ViewportAt(id, texture, size, aspect, null);
+
+    public override ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, Vector2 imageSize) => ViewportAt(id, texture, size, null, imageSize);
+
+    ViewportInput ViewportAt(string id, RenderTexture texture, Vector2 size, float? aspect, Vector2? exact)
     {
         size = Vector2.Max(size, Vector2.One);
         var io = ImGui.GetIO();
         var areaOrigin = ImGui.GetCursorScreenPos();
 
-        // Letterbox: the image keeps its aspect, centred, with dark bars filling the rest.
-        var imageSize = aspect is { } a ? Vector2.Max(Viewports.Fit(size, a), Vector2.One) : size;
+        // Letterbox: the image keeps its aspect (or is exactly the size asked for), centred, with dark bars filling the rest. Exact sizes land on whole pixels.
+        var imageSize = exact is { } e ? Vector2.Max(e, Vector2.One) : aspect is { } a ? Vector2.Max(Viewports.Fit(size, a), Vector2.One) : size;
         var origin = areaOrigin + (size - imageSize) * 0.5f;
-        if (aspect is not null)
+        if (exact is not null) origin = new Vector2(MathF.Round(origin.X * io.DisplayFramebufferScale.X) / io.DisplayFramebufferScale.X, MathF.Round(origin.Y * io.DisplayFramebufferScale.Y) / io.DisplayFramebufferScale.Y);
+        if (aspect is not null || exact is not null)
             ImGui.GetWindowDrawList().AddRectFilled(areaOrigin, areaOrigin + size, ImGui.GetColorU32(new Vector4(0.05f, 0.05f, 0.055f, 1f)));
 
         // An invisible button owns the area, so drags with any button belong to the viewport, not the window.
@@ -1174,9 +1179,9 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         _overlayOrigin = origin;
         _overlayMax = origin + imageSize;
 
-        // GL textures are stored bottom-up, so flip vertically.
-        if (texture is GlRenderTexture { TextureId: not 0 } gl)
-            ImGui.GetWindowDrawList().AddImage((nint)gl.TextureId, origin, origin + imageSize, new Vector2(0, 1), new Vector2(1, 0));
+        // GL textures are stored bottom-up, so flip vertically (Vulkan's are top-down already).
+        if (texture is Graphics.IUiTexture { UiId: not 0 and var uiId })
+            ImGui.GetWindowDrawList().AddImage(uiId, origin, origin + imageSize, Vector2.Zero, Vector2.One);
 
         var modifiers = Modifiers;
         return new ViewportInput(
@@ -1356,9 +1361,9 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override void OverlayImage(RenderTexture texture, Vector2 min, Vector2 max)
     {
-        if (texture is not GlRenderTexture { TextureId: not 0 } gl) return;
+        if (texture is not Graphics.IUiTexture { UiId: not 0 and var uiId }) return;
         var draw = BeginOverlay();
-        draw.AddImage((nint)gl.TextureId, _overlayOrigin + min, _overlayOrigin + max, new Vector2(0, 1), new Vector2(1, 0)); // GL images are bottom-up
+        draw.AddImage(uiId, _overlayOrigin + min, _overlayOrigin + max, Vector2.Zero, Vector2.One);
         draw.PopClipRect();
     }
 
@@ -1388,6 +1393,15 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         if (borders) flags |= ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersInnerH;
         if (resizable) flags |= ImGuiTableFlags.Resizable | ImGuiTableFlags.BordersInnerV;
         return ImGui.BeginTable(id, Math.Clamp(columns, 1, 64), flags) ? EndTableScope : NoScope;
+    }
+
+    public override IDisposable Table(string id, IReadOnlyList<float> widths, bool resizable = true)
+    {
+        var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX;
+        if (resizable) flags |= ImGuiTableFlags.Resizable | ImGuiTableFlags.BordersInnerV;
+        if (!ImGui.BeginTable(id, Math.Clamp(widths.Count, 1, 64), flags)) return NoScope;
+        for (var i = 0; i < widths.Count; i++) ImGui.TableSetupColumn($"##{i}", ImGuiTableColumnFlags.WidthStretch, MathF.Max(widths[i], 0.01f));
+        return EndTableScope;
     }
 
     public override void NextCell() => ImGui.TableNextColumn();
@@ -1424,6 +1438,22 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     public override void EndMenu() => ImGui.EndMenu();
 
     public override void FocusNext() => ImGui.SetKeyboardFocusHere();
+
+    long _flownAt = long.MinValue / 2;
+
+    /// <summary>The pointer was over a view that can be flown through in the last few frames (its movement letters are not shortcuts then).</summary>
+    public bool OverFlyingView => Environment.TickCount64 - _flownAt < 250;
+
+    public override Vector3 FlyKeys(bool overView, out bool fast)
+    {
+        var io = ImGui.GetIO();
+        fast = io.KeyShift;
+        if (!overView || io.WantTextInput) return default;
+        _flownAt = Environment.TickCount64;
+        if (io.KeyCtrl || io.KeySuper || io.KeyAlt) return default;
+        float Held(ImGuiKey key) => ImGui.IsKeyDown(key) ? 1 : 0;
+        return new Vector3(Held(ImGuiKey.D) - Held(ImGuiKey.A), Held(ImGuiKey.E) - Held(ImGuiKey.Q), Held(ImGuiKey.W) - Held(ImGuiKey.S));
+    }
 
     public override bool KeyPressed(string key)
     {

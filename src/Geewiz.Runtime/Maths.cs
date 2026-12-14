@@ -404,7 +404,7 @@ public static class Maths
     public static Vector3 RandomInSphere(float radius = 1) => RandomDirection() * radius * MathF.Cbrt(Random());
 }
 
-/// <summary>Smooth, repeatable noise (Perlin) for terrain, wobble and organic motion. Results are about -1..1.</summary>
+/// <summary>Smooth, repeatable noise (Perlin) for terrain, wobble and organic motion. Results are about -1..1. Always the same world: for seeds, simplex, cellular, tiling and ridged or billowy layers use <see cref="NoiseSource"/>.</summary>
 public static class Noise
 {
     static readonly int[] P = BuildPermutation();

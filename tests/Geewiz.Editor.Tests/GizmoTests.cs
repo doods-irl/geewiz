@@ -378,9 +378,8 @@ public class CameraPreviewTests
         Assert.Equal(0, off.OverlayImages);
 
         camera.Get<Camera>()!.Enabled = true;
-        var hidden = new FakeGui();
-        hidden.Click.Add("Preview");
+        var hidden = new FakeGui { ShownPopups = { "sceneShow" } };   // the switch is in the View menu
         view.OnGui(hidden); // the toggle's FakeGui never changes values, so just prove it's offered
-        Assert.Contains("Preview", hidden.Drawn);
+        Assert.Contains(hidden.Drawn, d => d.EndsWith("Camera preview"));
     }
 }

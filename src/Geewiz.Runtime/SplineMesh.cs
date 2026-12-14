@@ -245,36 +245,22 @@ public static class Tube
     }
 
     /// <summary>
-    /// Two directions across the tube at every ring, carried along without twisting (each turned the least that keeps it
-    /// across the tube), so a tube never pinches where it bends. A loop spreads its leftover turn evenly so it closes.
+    /// Two directions across the tube at every ring, carried along without twisting (see <see cref="PathFrames"/>), so a tube never pinches where it bends. A loop spreads its
+    /// leftover turn evenly so it closes; <paramref name="twist"/> adds a deliberate turn along the length.
     /// </summary>
     static (Vector3[] N, Vector3[] B) Frames(Vector3[] centres, Vector3[] tangents, bool closed, float twist, float[] length, float total)
     {
+        var reference = MathF.Abs(tangents[0].Y) < 0.95f ? Vector3.UnitY : Vector3.UnitZ;
+        var frames = PathFrames.Build(centres, reference, closed);
         var n = new Vector3[centres.Length];
         var b = new Vector3[centres.Length];
-        var reference = MathF.Abs(tangents[0].Y) < 0.95f ? Vector3.UnitY : Vector3.UnitZ;
-        n[0] = Vector3.Normalize(reference - tangents[0] * Vector3.Dot(reference, tangents[0]));
-        for (var i = 1; i < centres.Length; i++)
-        {
-            var carried = n[i - 1] - tangents[i] * Vector3.Dot(n[i - 1], tangents[i]);
-            n[i] = carried.LengthSquared() > 1e-10f ? Vector3.Normalize(carried) : n[i - 1];
-        }
-        var leftover = 0f;
-        if (closed)
-        {
-            // How far round the first frame is from where the last has arrived.
-            var arrived = n[^1] - tangents[0] * Vector3.Dot(n[^1], tangents[0]);
-            if (arrived.LengthSquared() > 1e-10f)
-            {
-                arrived = Vector3.Normalize(arrived);
-                leftover = MathF.Atan2(Vector3.Dot(Vector3.Cross(arrived, n[0]), tangents[0]), Vector3.Dot(arrived, n[0]));
-            }
-        }
         for (var i = 0; i < centres.Length; i++)
         {
             var fraction = total > 0 ? length[i] / total : 0;
-            var turn = leftover * fraction + twist * fraction;
-            if (turn != 0) n[i] = Vector3.Transform(n[i], Quaternion.CreateFromAxisAngle(tangents[i], turn));
+            // The frames were built from the points; the tube's own tangents are the exact ones, so settle the normal across them.
+            var normal = frames[i].Normal - tangents[i] * Vector3.Dot(frames[i].Normal, tangents[i]);
+            n[i] = normal.LengthSquared() > 1e-10f ? Vector3.Normalize(normal) : frames[i].Normal;
+            if (twist != 0) n[i] = Vector3.Transform(n[i], Quaternion.CreateFromAxisAngle(tangents[i], twist * fraction));
             b[i] = Vector3.Normalize(Vector3.Cross(tangents[i], n[i]));
         }
         return (n, b);

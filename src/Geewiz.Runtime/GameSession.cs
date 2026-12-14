@@ -175,6 +175,7 @@ public sealed class GameSession : IDisposable
     public void Tick(float seconds)
     {
         Current = this;
+        MainThread.Pump(); // finishes background jobs (Jobs.Run(...).Then(...)) on the game's thread
         UISettingBinding.SyncAll(Scene);
         Runner.Tick(seconds);
         CheckLinks();
@@ -200,7 +201,7 @@ public sealed class GameSession : IDisposable
 
     void CheckLinks()
     {
-        foreach (var link in Scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<SceneLink>()).Where(l => l.Enabled && !l.Used).ToList())
+        foreach (var link in Scene.Active<SceneLink>().Where(l => l.Enabled && !l.Used).ToList())
         {
             var go = link.When switch
             {

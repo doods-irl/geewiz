@@ -53,6 +53,22 @@ public sealed class EnvironmentSettings
     /// <summary>Physical sky: how much air (scatters blue light: the blue sky and red sunsets). 1 is Earth's.</summary>
     public float AirDensity { get; set; } = 1;
 
+    /// <summary>
+    /// Physical sky: the colour a clear sky takes, which is how much of each colour of light the air scatters. The default is Earth's blue; a dusty tan gives a Martian sky
+    /// (and bluer sunsets). With <see cref="AirDensity"/>, which says how much of that air there is.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Vector4 AirColor { get; set; } = Atmosphere.EarthAirColor;
+
+    /// <summary>Saved only when it isn't Earth's, so scene files made before stay as they were.</summary>
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("airColor")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal Vector4? SavedAirColor
+    {
+        get => AirColor == Atmosphere.EarthAirColor ? null : AirColor;
+        set => AirColor = value ?? Atmosphere.EarthAirColor;
+    }
+
     /// <summary>Physical sky: how quickly the air thins with height, in km (it's ~37% as dense this high up).</summary>
     public float AirHeight { get; set; } = 8;
 
@@ -96,8 +112,23 @@ public sealed class EnvironmentSettings
     /// <summary>Volumetric clouds: a layer of 3D cloud lit by the main light, casting shadows on the scene.</summary>
     public bool Clouds { get; set; }
 
+    /// <summary>Procedural weather's map of the sky, while it runs: the clouds are shaped by it. Not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore, Hide] public StormField? Storms { get; set; }
+
+    /// <summary>How far simulated weather's wind has carried the cloud pattern (null: worked out from the wind and the time). Not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore, Hide] public System.Numerics.Vector2? CloudDrift { get; set; }
+
+    /// <summary>With a storm map: how much of the layer's depth fair-weather cloud reaches (null: about half). Not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore, Hide] public float? CloudFair { get; set; }
+
     /// <summary>How much of the sky they cover, 0..1.</summary>
     public float CloudCoverage { get; set; } = 0.45f;
+
+    /// <summary>Altocumulus: a thin broken sheet around 4 km up, 0 to 1 of the sky.</summary>
+    public float CloudMiddle { get; set; }
+
+    /// <summary>Cirrus: wisps of ice around 8 km up, drawn out by the wind, 0 to 1 of the sky.</summary>
+    public float CloudHigh { get; set; }
 
     /// <summary>How thick (dark and solid) they are. 1 is fair-weather cumulus.</summary>
     public float CloudDensity { get; set; } = 1f;
@@ -110,6 +141,9 @@ public sealed class EnvironmentSettings
 
     /// <summary>How big the clouds are: metres across the cloud pattern.</summary>
     public float CloudSize { get; set; } = 5000f;
+
+    /// <summary>The kind of low cloud: 0 heaped (cumulus), 1 flat layered sheets (stratus), with greyer, mottled lighting.</summary>
+    public float CloudLayering { get; set; }
 
     /// <summary>Wispy, eroded edges (0: smooth puffs).</summary>
     public float CloudDetail { get; set; } = 0.5f;
@@ -156,6 +190,14 @@ public sealed class EnvironmentSettings
     /// <summary>How bright the ambient light is.</summary>
     public float AmbientIntensity { get; set; } = 0.45f;
 
+    /// <summary>
+    /// 0 to 1: how much the sky's ambient depends on which way a surface faces. 0 is the flat model (one colour for everything facing up, another for facing down); 1 is the sky's own light
+    /// from every direction, as nine spherical-harmonic coefficients (see <see cref="SkyIrradiance"/>): walls take the warmth of a sunset on one side and the cool of the sky on the other, the
+    /// lit ground lights what faces down, and by day vertical faces get 2 to 3 times what the flat model gave them (the sky is brighter at the horizon than overhead). Between the two is a
+    /// blend; surfaces facing straight up are the same at any setting. Needs the sky to be physical or a gradient (a flat-colour sky has nothing to vary).
+    /// </summary>
+    public float DirectionalAmbient { get; set; } = 0.6f;
+
     // ---------------------------------------------------------------- fog
 
     public FogMode Fog { get; set; } = FogMode.Off;
@@ -172,6 +214,35 @@ public sealed class EnvironmentSettings
 
     /// <summary>Exponential fog: how thick it is.</summary>
     public float FogDensity { get; set; } = 0.03f;
+
+    /// <summary>
+    /// Exponential fog: how high it reaches, in metres. It is thickest at <see cref="FogFloor"/> and thins upwards (to about a third this high above it), so mist lies in
+    /// the valleys and the sky clears overhead. 0: the same thickness all the way up.
+    /// </summary>
+    public float FogHeight { get; set; }
+
+    /// <summary>Exponential fog with a height: the height (world Y, metres) where it is thickest: the ground, or the sea.</summary>
+    public float FogFloor { get; set; }
+
+    // ---------------------------------------------------------------- wind
+
+    // The wind's direction and speed (WindDirection, WindSpeed) are with the clouds above: the one wind moves both.
+
+    /// <summary>
+    /// How hard the wind pushes things that sway in it (a shader's <c>vertex</c> block calls <c>Wind(...)</c>; the built-in Foliage shader does).
+    /// 0 is still air, 1 a strong wind, 2 a storm.
+    /// </summary>
+    public float WindStrength { get; set; } = 0.5f;
+
+    /// <summary>How uneven the wind is: 0 is a steady push, 1 is gusts that come and go in waves across the land.</summary>
+    public float WindGustiness { get; set; } = 0.5f;
+
+    /// <summary>The direction the wind blows towards, as a unit vector in the ground plane.</summary>
+    public Vector3 WindVector()
+    {
+        var a = WindDirection * MathF.PI / 180;
+        return new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
+    }
 
     // ---------------------------------------------------------------- derived
 

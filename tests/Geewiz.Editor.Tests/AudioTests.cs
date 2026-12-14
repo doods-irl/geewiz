@@ -279,6 +279,75 @@ public sealed class AudioTests : IDisposable
         Assert.Equal(1f, _backend.Voices.Single().State.Gain, 3);
     }
 
+    // ---------------------------------------------------------------- the space sounds are in
+
+    [Fact]
+    public void ReverbZone_EchoesInsideItsBox_FadesInAtItsEdge_AndTheHigherPriorityWins()
+    {
+        var scene = new Scene { Name = "Rooms" };
+        Add(scene, "Hall", Vector3.Zero, new ReverbZone { Preset = ReverbPreset.Hall, Size = new Vector3(20, 10, 20), BlendDistance = 4 });
+        Add(scene, "Bathroom", new Vector3(5, 0, 5), new ReverbZone { Preset = ReverbPreset.Bathroom, Size = new Vector3(3, 3, 3), BlendDistance = 0, Priority = 1 });
+
+        Assert.Equal(0, AudioEnvironment.At(scene, new Vector3(100, 0, 0)).Wet);                                 // outdoors: dry
+        Assert.Equal(AudioEnvironment.Of(ReverbPreset.Hall), AudioEnvironment.At(scene, new Vector3(-5, 0, 0)));  // in the hall
+        var edge = AudioEnvironment.At(scene, new Vector3(12, 0, 0));                                             // 2 m outside, halfway through the blend
+        Assert.Equal(AudioEnvironment.Of(ReverbPreset.Hall).Wet / 2, edge.Wet, 3);
+        Assert.Equal(AudioEnvironment.Of(ReverbPreset.Bathroom), AudioEnvironment.At(scene, new Vector3(5, 0, 5))); // the bathroom inside the hall wins
+    }
+
+    [Fact]
+    public void UnderWater_EverythingInTheWorldIsMuffled_ButMusicStaysClear()
+    {
+        var clip = Clip("splash");
+        var music = Clip("tune", channels: 2);
+        Entity ears = null!;
+        var (audio, scene) = Playing(s =>
+        {
+            Add(s, "Sea", Vector3.Zero, new Water { Infinite = true, UseWind = false, WaveHeight = 0 });
+            ears = Add(s, "Ears", new Vector3(0, 5, 0), new AudioListener());
+            Add(s, "Splash", new Vector3(2, 0, 0), new AudioSource { Clip = clip, Loop = true, MaxDistance = 100 });
+            Add(s, "Music", Vector3.Zero, new AudioSource { Clip = music, Loop = true, Spatial = false, Bus = "Music" });
+        });
+        audio.Update(scene, 0.016f);
+        var splash = _backend.Voices.Single(v => v.Clip.Channels == 1);
+        var tune = _backend.Voices.Single(v => v.Clip.Channels == 2);
+        Assert.Equal(0, splash.State.Muffle);
+        Assert.Equal(1, splash.State.Reverb);  // positional sounds are sent into the space's echo
+        Assert.Equal(0, tune.State.Reverb);    // music isn't
+
+        ears.Transform.Position = new Vector3(0, -2, 0);
+        audio.Update(scene, 0.016f);
+        Assert.True(splash.State.Muffle > 0.8f);
+        Assert.Equal(0, tune.State.Muffle);
+        Assert.True(audio.Environment.Wet > 0);
+    }
+
+    [Fact]
+    public void TheSoundDevice_IsOnlyToldWhenTheSpaceChanges()
+    {
+        var told = new List<AudioEnvironment>();
+        var backend = new TellingBackend(told);
+        var scene = new Scene { Name = "Cave" };
+        var ears = Add(scene, "Ears", new Vector3(50, 0, 0), new AudioListener());
+        Add(scene, "Cave", Vector3.Zero, new ReverbZone { Preset = ReverbPreset.Cave, BlendDistance = 0 });
+        var audio = new AudioSystem(backend);
+        audio.Update(scene, 0.016f);
+        audio.Update(scene, 0.016f);
+        ears.Transform.Position = Vector3.Zero;
+        audio.Update(scene, 0.016f);
+        audio.Update(scene, 0.016f);
+        Assert.Equal([AudioEnvironment.Open, AudioEnvironment.Of(ReverbPreset.Cave)], told);
+    }
+
+    sealed class TellingBackend(List<AudioEnvironment> told) : IAudioBackend
+    {
+        readonly NullAudioBackend _quiet = new();
+        public void SetListener(Vector3 position, Vector3 forward, Vector3 up) { }
+        public IAudioVoice Start(AudioClip clip, in VoiceState state, float startTime = 0) => _quiet.Start(clip, state, startTime);
+        public void SetEnvironment(in AudioEnvironment environment) => told.Add(environment);
+        public void Dispose() { }
+    }
+
     [Fact]
     public void NonSpatial_KeepsStereo_AndIgnoresDistance()
     {

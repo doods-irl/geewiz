@@ -1,24 +1,30 @@
-using Silk.NET.OpenGL;
-
 namespace Geewiz.Editor.Host;
 
 /// <summary>
-/// Dev/test hook: <c>--capture out.bmp</c> renders a few frames, saves the framebuffer and quits.
+/// Dev/test hook: <c>--capture out.bmp</c> renders a few frames, saves the window's picture and quits.
 /// Lets the editor UI be checked without screen-recording permissions or a human looking at it.
 /// </summary>
 public static class FrameCapture
 {
-    /// <summary>Reads the current back buffer and writes it as a 32-bit BMP.</summary>
-    public static void SaveBmp(GL gl, int width, int height, string path)
+    /// <summary>Writes a picture (RGBA, 8 bits each, top row first) as a 32-bit BMP.</summary>
+    public static void SaveBmp(byte[] rgba, int width, int height, string path)
     {
+        // BMP keeps rows bottom-up and each pixel as blue, green, red, alpha.
         var pixels = new byte[width * height * 4];
-        unsafe
+        var row = width * 4;
+        for (var y = 0; y < height; y++)
         {
-            fixed (byte* p = pixels)
-                gl.ReadPixels(0, 0, (uint)width, (uint)height, PixelFormat.Bgra, PixelType.UnsignedByte, p);
+            var from = (height - 1 - y) * row;
+            var to = y * row;
+            for (var x = 0; x < row; x += 4)
+            {
+                pixels[to + x] = rgba[from + x + 2];
+                pixels[to + x + 1] = rgba[from + x + 1];
+                pixels[to + x + 2] = rgba[from + x];
+                pixels[to + x + 3] = rgba[from + x + 3];
+            }
         }
 
-        // GL's origin is bottom-left, which is exactly BMP's default bottom-up row order.
         const int headerSize = 14 + 40;
         using var w = new BinaryWriter(File.Create(path));
         w.Write((byte)'B'); w.Write((byte)'M');

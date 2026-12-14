@@ -11,6 +11,15 @@ public sealed class Texture(string name, int width, int height, byte[] pixels)
     public int Height { get; } = height;
     public byte[] Pixels { get; } = pixels;
 
+    /// <summary>
+    /// For a data texture (the ocean's displacement and slopes): four 32-bit floats a pixel instead of <see cref="Pixels"/>, which is then empty. Null for an ordinary image.
+    /// </summary>
+    public float[]? Floats { get; private init; }
+
+    /// <summary>A texture of floats: <paramref name="floats"/> holds red, green, blue and alpha for each pixel, rows from the top. Change them and call <see cref="Touch"/>.</summary>
+    public static Texture OfFloats(string name, int width, int height, float[] floats) =>
+        floats.Length == width * height * 4 ? new Texture(name, width, height, []) { Floats = floats } : throw new ArgumentException("A float texture needs four floats a pixel.", nameof(floats));
+
     /// <summary>Goes up whenever the pixels were changed after creation (<see cref="Touch"/>), so the GPU copy is refreshed.</summary>
     public int Version { get; private set; }
 
@@ -22,7 +31,7 @@ public sealed class Texture(string name, int width, int height, byte[] pixels)
     }
 
     /// <summary>Some pixels aren't fully opaque (for see-through shaders).</summary>
-    public bool HasAlpha => _hasAlpha ??= Enumerable.Range(0, Width * Height).Any(i => Pixels[i * 4 + 3] < 255);
+    public bool HasAlpha => _hasAlpha ??= Floats is null && Enumerable.Range(0, Width * Height).Any(i => Pixels[i * 4 + 3] < 255);
     bool? _hasAlpha;
 }
 
@@ -82,6 +91,12 @@ public static class Textures
     {
         var image = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
         return new Texture(name, image.Width, image.Height, image.Data);
+    }
+
+    /// <summary>Forgets an image made with <see cref="AddEmbedded"/>.</summary>
+    public static void RemoveEmbedded(string key)
+    {
+        lock (Lock) Embedded.Remove(key);
     }
 
     /// <summary>Makes an image inside another file (a .glb's) available under <paramref name="key"/>.</summary>

@@ -44,6 +44,54 @@ public class AnimationTests : IDisposable
     // ---------------------------------------------------------------- reading
 
     [Fact]
+    public void BlendShapes_AreRead_Animated_AndSetByScripts()
+    {
+        var path = TestGlb.Write(_dir.Path, "Face.glb", morph: true);
+        var model = Models.Load(path) ?? throw new InvalidOperationException(Models.ErrorOf(path));
+        var lift = Assert.Single(model.Parts[3].Mesh!.Morphs);
+        Assert.Equal("Lift", lift.Name);
+        Assert.Equal(0.25f, lift.Default);                       // how much the file says the mesh starts with
+        Assert.Equal(new Vector3(0, 0, 1), lift.Positions[5]);
+
+        // The clip turns the shape from 0 to 1: halfway, the top vertices are half a metre forward, and the bottom ones stay put.
+        var rig = ModelRig.Of(model);
+        var (mixer, pose) = (new PoseMixer(rig), new ModelPose(rig));
+        var skin = SkinnedModel.For(model);
+        var mesh = skin.CreateMesh();
+        Assert.Equal(0.25f, pose.Morph[3][0]);
+        mixer.Add(model.Clip("Smile")!, 0.5f, 1);
+        mixer.Resolve(pose);
+        Assert.Equal(0.5f, pose.Morph[3][0], 3);
+        skin.Skin(pose, mesh);
+        Near(new Vector3(0.5f, 2, 0.5f), mesh.Positions[5]);
+        Near(new Vector3(0.5f, 0, 0), mesh.Positions[1]);
+
+        // A clip that doesn't touch the shape leaves it at the file's weight.
+        mixer.Clear();
+        mixer.Add(model.Clip("Still")!, 0.5f, 1);
+        mixer.Resolve(pose);
+        Assert.Equal(0.25f, pose.Morph[3][0], 3);
+
+        // Scripts set it by name, over the animation, and on a model that isn't animating.
+        var scene = new Scene { Name = "Face" };
+        var entity = new Entity { Name = "Face" };
+        entity.Add(new MeshRenderer { Model = path });
+        var animator = new Animator { PlayOnAwake = false };
+        entity.Add(animator);
+        scene.Attach(entity, null);
+        Animator.UpdateAll(scene, 1 / 60f);
+        Assert.Equal(["Lift"], animator.MorphNames);
+        animator.SetMorph("Lift", 1);
+        Assert.Equal(1f, animator.GetMorph("Lift"));
+        Near(new Vector3(0.5f, 2, 1), animator.MeshFor(animator.Model!)!.Positions[5]);
+        Animator.UpdateAll(scene, 1 / 60f);
+        Near(new Vector3(0.5f, 2, 1), animator.MeshFor(animator.Model!)!.Positions[5]);
+        animator.ClearMorph("Lift");
+        Animator.UpdateAll(scene, 1 / 60f);
+        Assert.Equal(0.25f, animator.GetMorph("Lift"), 3);
+    }
+
+    [Fact]
     public void AGlb_ComesWithItsSkeleton_Weights_AndClips()
     {
         var model = Rig();

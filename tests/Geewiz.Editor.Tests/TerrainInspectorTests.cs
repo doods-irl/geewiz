@@ -181,6 +181,19 @@ public class TerrainInspectorTests
     }
 
     [Fact]
+    public void ErodeButton_WeathersTheGround_AndCanBeUndone()
+    {
+        var (terrain, editor, _) = Draw(setup: t => t.Generate(4, 4, 6, .8f, .1f), gui: g => { g.SectionsOpen = true; g.Click.Add("Erode"); });
+        var before = new Terrain { Resolution = 65, Size = terrain.Size };
+        before.Generate(4, 4, 6, .8f, .1f);
+        var changed = Enumerable.Range(0, 65 * 65).Any(i => terrain.HeightAtGrid(i % 65, i / 65) != before.HeightAtGrid(i % 65, i / 65));
+        Assert.True(changed, "Erode should have changed the heights");
+        Assert.True(editor.Scenes.HasUnsavedChanges);
+        editor.Undo.Undo();
+        Assert.Equal(before.HeightAtGrid(20, 20), terrain.HeightAtGrid(20, 20), 4);
+    }
+
+    [Fact]
     public void AutoPaintPreview_MatchesAutoPaint_AndLeavesThePaintAlone()
     {
         var (_, terrain) = Make();

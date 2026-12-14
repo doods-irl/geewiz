@@ -57,14 +57,5 @@ public static class GridGenerator
     }
 
     /// <summary>A number from 0 up to (not including) 1 for a cell, the same each time for the same seed, cell and purpose.</summary>
-    public static float Hash(int seed, GridCell cell, int purpose)
-    {
-        unchecked
-        {
-            var h = (uint)seed * 374761393u + (uint)cell.X * 668265263u + (uint)cell.Y * 2246822519u + (uint)purpose * 3266489917u;
-            h = (h ^ (h >> 13)) * 1274126177u;
-            h ^= h >> 16;
-            return (h & 0xFFFFFF) / (float)0x1000000;
-        }
-    }
+    public static float Hash(int seed, GridCell cell, int purpose) => Hashing.Hash01(cell.X, cell.Y, purpose, (uint)seed);
 }

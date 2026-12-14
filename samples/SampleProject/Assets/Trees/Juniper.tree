@@ -1,0 +1,99 @@
+{
+  "name": "Juniper",
+  "height": 6.5,
+  "trunkRadius": 0.2,
+  "trunkTaper": 0.06,
+  "trunkBend": 2.5,
+  "trunkLean": 0,
+  "flare": 0.4,
+  "sides": 8,
+  "segmentLength": 0.9,
+  "levels": 2,
+  "crown": "conical",
+  "branches": 24,
+  "branchStart": 0.08,
+  "branchEnd": 0.98,
+  "branchLength": 0.42,
+  "branchAngle": 78,
+  "branchAngleVariance": 8,
+  "branchRadius": 0.28,
+  "childBranches": 4,
+  "childLength": 0.4,
+  "childAngle": 55,
+  "childRadius": 0.5,
+  "gravity": 0.45,
+  "upward": 0.08,
+  "twist": 20,
+  "method": "growth",
+  "growthCycles": 20,
+  "vigour": 1.1,
+  "apical": 0.45,
+  "competition": 0.9,
+  "phototropism": 0.4,
+  "shedding": 0.25,
+  "reach": 0.42,
+  "foliage": 800,
+  "leaves": "spray",
+  "leafSize": 1,
+  "leavesPerBranch": 9,
+  "trunkStiffness": 0.6,
+  "branchSway": 0.7,
+  "leafFlutter": 0.4,
+  "lodDistance1": 55,
+  "lodDistance2": 150,
+  "billboardDistance": 220,
+  "billboardFade": 40,
+  "bark": {
+    "shader": "Bark",
+    "properties": {
+      "Color": [
+        0.4,
+        0.27,
+        0.2,
+        1
+      ],
+      "Sway": [
+        0.25
+      ],
+      "Furrow": [
+        1
+      ],
+      "Ridges": [
+        15
+      ],
+      "Moss": [
+        0.15
+      ]
+    }
+  },
+  "leaf": {
+    "shader": "Leaves",
+    "properties": {
+      "Color": [
+        0.17,
+        0.28,
+        0.2,
+        1
+      ],
+      "Sway": [
+        0.7
+      ],
+      "Flutter": [
+        0.2
+      ],
+      "Variation": [
+        0.35
+      ],
+      "CanopyShade": [
+        0.5
+      ],
+      "Translucency": [
+        0.3
+      ],
+      "Softness": [
+        0.3
+      ]
+    }
+  },
+  "castShadows": true
+}

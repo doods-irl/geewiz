@@ -241,9 +241,9 @@ public sealed class DebugViewToggleTests
         new Host.Extensions.ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Geewiz Standard Panels");
         foreach (var id in new[] { "geewiz.scene", "geewiz.game" })
         {
-            var gui = new FakeGui();
+            var gui = new FakeGui { ShownPopups = { "sceneShow" } };       // the Scene view keeps it in its View menu
             editor.Panels.Open(id).OnGui(gui);
-            Assert.Contains("Debug", gui.Drawn);
+            Assert.Contains(gui.Drawn, d => d == "Debug" || d.EndsWith("Debug"));
         }
     }
 }

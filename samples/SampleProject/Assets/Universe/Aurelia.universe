@@ -1,0 +1,37 @@
+{
+  // Aurelia: a small orange star with a ringed rocky world, its big moon, and a distant gas giant.
+  // Periods are left out where Kepler's third law can work them out from the masses.
+  "name": "Aurelia",
+  "bodies": [
+    { "id": "aurelia", "name": "Aurelia", "kind": "star", "radiusKm": 650000, "massKg": 1.5e30, "temperatureK": 4600, "luminosity": 0.35, "rotationHours": 700,
+      "look": { "style": "star", "colorA": [1.0, 0.72, 0.42], "colorB": [1.0, 0.46, 0.2] } },
+
+    // A rocky planet with rings tilted 25 degrees from its orbit, like Saturn's on a world you can stand on.
+    { "id": "valtor", "name": "Valtor", "kind": "rocky", "parent": "aurelia", "radiusKm": 7200, "massKg": 7.5e24, "rotationHours": 26, "bondAlbedo": 0.3,
+      "pole": { "ra": 0, "dec": 65, "w0": 0 },
+      "orbit": { "type": "kepler", "semiMajorAu": 0.62, "eccentricity": 0.03, "inclination": 1.2, "node": 40, "periapsis": 90, "meanLongitude": 30 },
+      "look": { "style": "earth", "colorA": [0.02, 0.1, 0.2], "colorB": [0.22, 0.14, 0.3], "scale": 3.5, "cap": 0.88, "clouds": 0.4,
+                "atmosphere": { "color": [0.55, 0.5, 0.95], "height": 0.022 } },
+      "rings": [
+        { "innerRadii": 1.45, "outerRadii": 1.75, "opacity": 0.45, "color": [0.62, 0.66, 0.74] },
+        { "innerRadii": 1.80, "outerRadii": 2.45, "opacity": 0.88, "color": [0.8, 0.82, 0.88] },
+        { "innerRadii": 2.50, "outerRadii": 2.62, "opacity": 0.35, "color": [0.7, 0.72, 0.78] }
+      ] },
+
+    // A moon big enough to hide the star completely: total solar eclipses.
+    { "id": "orsa", "name": "Orsa", "kind": "moon", "parent": "valtor", "radiusKm": 1900, "massKg": 2.5e22, "tidallyLocked": true,
+      "orbit": { "type": "moon", "semiMajorKm": 140000, "eccentricity": 0.02, "inclination": 5, "meanLongitude": 80 },
+      "look": { "style": "rock", "colorA": [0.62, 0.58, 0.52], "colorB": [0.25, 0.22, 0.2], "scale": 4 } },
+
+    // A small, quick inner moon.
+    { "id": "kite", "name": "Kite", "kind": "moon", "parent": "valtor", "radiusKm": 320, "massKg": 3e19, "tidallyLocked": true,
+      "orbit": { "type": "moon", "semiMajorKm": 52000, "inclination": 1, "meanLongitude": 200 },
+      "look": { "style": "rock", "colorA": [0.5, 0.46, 0.44], "colorB": [0.22, 0.2, 0.2], "scale": 6 } },
+
+    // The outer giant: a bright point in the night sky.
+    { "id": "titanus", "name": "Titanus", "kind": "gasGiant", "parent": "aurelia", "radiusKm": 82000, "massKg": 5e26, "rotationHours": 9,
+      "pole": { "ra": 0, "dec": 80 },
+      "orbit": { "type": "kepler", "semiMajorAu": 2.4, "eccentricity": 0.05, "inclination": 2, "node": 120, "periapsis": 10, "meanLongitude": 250 },
+      "look": { "style": "gas", "colorA": [0.45, 0.72, 0.7], "colorB": [0.22, 0.38, 0.52], "scale": 8 } }
+  ]
+}

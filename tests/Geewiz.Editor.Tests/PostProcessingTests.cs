@@ -30,6 +30,20 @@ public class PostProcessingTests
     }
 
     [Fact]
+    public void LightShafts_AreAVolumeEffect_ThatBlendsByWeight_AndNeedsThePostPass()
+    {
+        var scene = new Scene();
+        var volume = AddVolume(scene, "Sunbeams", v => (v.LightShafts.Active, v.LightShafts.Intensity, v.LightShafts.Length) = (true, 1.2f, 0.5f));
+        var settings = PostSettings.Blend(scene, Vector3.Zero);
+        Assert.Equal((1.2f, 0.5f), (settings.ShaftIntensity, settings.ShaftLength));
+        Assert.False(settings.IsNeutral);
+        volume.Weight = 0.5f;
+        Assert.Equal(0.6f, PostSettings.Blend(scene, Vector3.Zero).ShaftIntensity, 4);
+        volume.LightShafts.Active = false;
+        Assert.True(PostSettings.Blend(scene, Vector3.Zero).IsNeutral);
+    }
+
+    [Fact]
     public void GlobalVolume_AppliesItsActiveOverrides_ByWeight()
     {
         var scene = new Scene();
@@ -157,8 +171,10 @@ public class PostProcessingTests
         Assert.All(new[] { raw.SkyTop, raw.SkyHorizon, raw.SkyGround }, c => Assert.True(float.IsFinite(c.Length()) && c.Length() > 0));
     }
 
-    [Fact]
-    public void Volumes_AndCameraAntialiasing_SaveWithTheScene()
+    [Theory]
+    [InlineData(Antialiasing.FXAA)]
+    [InlineData(Antialiasing.TAA)]
+    public void Volumes_AndCameraAntialiasing_SaveWithTheScene(Antialiasing mode)
     {
         var scene = new Scene();
         AddVolume(scene, "Cave", v =>
@@ -168,7 +184,7 @@ public class PostProcessingTests
             (v.Vignette.Active, v.Vignette.Color) = (true, new Vector4(0.2f, 0, 0, 1));
         });
         var eye = new Entity { Name = "Camera" };
-        eye.Add(new Camera { Antialiasing = Antialiasing.FXAA });
+        eye.Add(new Camera { Antialiasing = mode });
         scene.Attach(eye, null);
 
         var loaded = SceneFile.Deserialize(SceneFile.Serialize(scene));
@@ -176,7 +192,7 @@ public class PostProcessingTests
         Assert.Equal((false, new Vector3(3, 4, 5), 2f), (volume.IsGlobal, volume.Size, volume.Priority));
         Assert.Equal((true, ExposureMode.Automatic, -1.5f), (volume.Exposure.Active, volume.Exposure.Mode, volume.Exposure.Compensation));
         Assert.Equal((true, new Vector4(0.2f, 0, 0, 1), false), (volume.Vignette.Active, volume.Vignette.Color, volume.Bloom.Active));
-        Assert.Equal(Antialiasing.FXAA, loaded.Roots[1].Get<Camera>()!.Antialiasing);
+        Assert.Equal(mode, loaded.Roots[1].Get<Camera>()!.Antialiasing);
     }
 
     [Fact]

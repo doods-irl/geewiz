@@ -51,7 +51,7 @@ public class TerrainTests
         Assert.Equal(10f, terrain.HeightAtLocal(500, 0), 2); // past the edge: the edge's height
 
         // The mesh's own vertices agree with what HeightAtLocal says at each of them.
-        var mesh = terrain.ChunkMesh(0, 0, 0);
+        var mesh = terrain.ChunkMesh(0, 0);
         foreach (var p in mesh.Positions.Where((_, i) => i % 7 == 0).Take(40))
             if (p.Y > -1) Assert.Equal(terrain.HeightAtLocal(p.X, p.Z), p.Y, 2);
     }
@@ -282,22 +282,23 @@ public class TerrainTests
     {
         var (_, _, terrain) = Make();
         Assert.Equal(2, terrain.ChunksAcross); // 64 cells in chunks of 32
-        var mesh = terrain.ChunkMesh(0, 0, 0);
-        Assert.Same(mesh, terrain.ChunkMesh(0, 0, 0));
+        var mesh = terrain.ChunkMesh(0, 0);
+        Assert.Same(mesh, terrain.ChunkMesh(0, 0));
         Assert.Equal(33 * 33 + 4 * 32 * 2, mesh.Positions.Count); // grid + two skirt points per edge cell... per edge: 32 cells × 2 drops
         Assert.True(mesh.Positions.Min(p => p.Y) < -0.1f); // skirts hang below the ground
         Assert.All(mesh.Normals.Take(33 * 33), n => Assert.True(n.Y > 0.99f));
         Assert.Equal(-32f, mesh.Bounds.Min.X, 1);
         Assert.Equal(0f, mesh.Bounds.Max.X, 1);
 
-        var coarse = terrain.ChunkMesh(0, 0, 2);
-        Assert.True(coarse.TriangleCount < mesh.TriangleCount / 8);
+        var coarse = terrain.NodeMesh(new Terrain.TerrainNode(1, 0, 0)); // all four chunks as one mesh with as many triangles as one chunk
+        Assert.Equal(mesh.TriangleCount, coarse.TriangleCount);
+        Assert.True(coarse.Bounds.Max.X > mesh.Bounds.Max.X + 20);
 
         terrain.Brush(TerrainTool.Raise, new Vector3(-20, 0, -20), 4, 1, 1, 1);
-        Assert.NotSame(mesh, terrain.ChunkMesh(0, 0, 0)); // changed under it
-        var far = terrain.ChunkMesh(1, 1, 0);
+        Assert.NotSame(mesh, terrain.ChunkMesh(0, 0)); // changed under it
+        var far = terrain.ChunkMesh(1, 1);
         terrain.Brush(TerrainTool.Raise, new Vector3(-20, 0, -20), 4, 1, 1, 1);
-        Assert.Same(far, terrain.ChunkMesh(1, 1, 0)); // untouched chunks keep theirs
+        Assert.Same(far, terrain.ChunkMesh(1, 1)); // untouched chunks keep theirs
     }
 
     [Fact]
@@ -305,7 +306,7 @@ public class TerrainTests
     {
         var (_, _, terrain) = Make();
         Ramp(terrain);
-        var mesh = terrain.ChunkMesh(0, 0, 0);
+        var mesh = terrain.ChunkMesh(0, 0);
         for (var i = 0; i < mesh.Indices.Count; i += 3)
         {
             var a = mesh.Positions[(int)mesh.Indices[i]];
@@ -327,16 +328,123 @@ public class TerrainTests
         }
     }
 
-    [Fact]
-    public void Detail_DropsWithDistance()
+    static List<Terrain.TerrainNode> Select(Terrain terrain, Vector3 camera, Func<Vector3, Vector3, bool>? visible = null, int minLevel = 0, float maxDistance = 0)
     {
-        var (_, _, terrain) = Make(t => t.DetailDistance = 2);
-        var width = Terrain.ChunkCells * terrain.CellSize.X;
-        Assert.Equal(0, terrain.LodFor(width));
-        Assert.Equal(1, terrain.LodFor(width * 3));
-        Assert.Equal(2, terrain.LodFor(width * 9));
+        var nodes = new List<Terrain.TerrainNode>();
+        terrain.SelectNodes(camera, nodes, visible, minLevel, maxDistance);
+        return nodes;
+    }
+
+    /// <summary>The chunks a node set covers: each chunk exactly once.</summary>
+    static void AssertCoversOnce(Terrain terrain, List<Terrain.TerrainNode> nodes)
+    {
+        var seen = new int[terrain.ChunksAcross, terrain.ChunksAcross];
+        foreach (var n in nodes)
+            for (var z = n.Z << n.Level; z < n.Z + 1 << n.Level && z < terrain.ChunksAcross; z++)
+                for (var x = n.X << n.Level; x < n.X + 1 << n.Level && x < terrain.ChunksAcross; x++) seen[x, z]++;
+        for (var z = 0; z < terrain.ChunksAcross; z++)
+            for (var x = 0; x < terrain.ChunksAcross; x++) Assert.True(seen[x, z] == 1, $"chunk {x},{z} covered {seen[x, z]} times");
+    }
+
+    static Terrain Big(Action<Terrain>? setup = null) => Make(t => { t.Resolution = 513; t.Size = new Vector3(1600, 100, 1600); setup?.Invoke(t); }).Terrain;
+
+    [Fact]
+    public void Nodes_FormAQuadtree_FineNearTheCamera_AndCoarseFarAway()
+    {
+        var terrain = Big();
+        Assert.Equal(16, terrain.ChunksAcross);
+        Assert.Equal(4, terrain.TopLevel);
+        var nodes = Select(terrain, new Vector3(-700, 5, -700)); // near a corner
+        AssertCoversOnce(terrain, nodes);
+        Assert.Contains(nodes, n => n.Level == 0);
+        Assert.Contains(nodes, n => n.Level >= 2);
+        var nearest = nodes.OrderBy(n => Vector3.Distance(terrain.NodeBounds(n).Min, new Vector3(-700, 0, -700))).First();
+        Assert.Equal(0, nearest.Level);
+        Assert.True(nodes.Count < 100, $"{nodes.Count} nodes for 256 chunks");
+        var farthest = nodes.OrderByDescending(n => Vector3.Distance(terrain.NodeBounds(n).Max, new Vector3(-700, 0, -700))).First();
+        Assert.True(farthest.Level >= 2, $"the far corner is level {farthest.Level}");
+    }
+
+    [Fact]
+    public void Nodes_Detail_Controls_HowFarFullDetailReaches()
+    {
+        var terrain = Big(t => t.DetailDistance = 2);
+        var few = Select(terrain, Vector3.Zero).Count(n => n.Level == 0);
+        terrain.DetailDistance = 8;
+        var many = Select(terrain, Vector3.Zero).Count(n => n.Level == 0);
+        Assert.True(many > few * 2, $"{few} then {many}");
         terrain.DetailDistance = 0;
-        Assert.Equal(0, terrain.LodFor(100000));
+        var all = Select(terrain, Vector3.Zero);
+        Assert.Equal(256, all.Count);
+        Assert.All(all, n => Assert.Equal(0, n.Level));
+    }
+
+    [Fact]
+    public void Nodes_AreSkipped_WhenOutOfView_OrBeyondTheDrawLimit_AndNeverFinerThanTheMinimum()
+    {
+        var terrain = Big();
+        var all = Select(terrain, Vector3.Zero);
+        var half = Select(terrain, Vector3.Zero, (min, max) => max.X > 0); // only the +X half is in view
+        Assert.True(half.Count < all.Count);
+        Assert.All(half, n => Assert.True(terrain.NodeBounds(n).Max.X > 0));
+        var near = Select(terrain, new Vector3(-780, 5, -780), maxDistance: 300);
+        Assert.NotEmpty(near);
+        Assert.All(near, n => Assert.True(terrain.NodeBounds(n).Min.X < -780 + 300));
+        Assert.All(Select(terrain, Vector3.Zero, minLevel: 2), n => Assert.True(n.Level >= 2));
+    }
+
+    [Fact]
+    public void Nodes_CoverTerrainsThatAreNotAPowerOfTwoWide()
+    {
+        var terrain = Make(t => { t.Resolution = 600; t.Size = new Vector3(1200, 50, 1200); }).Terrain;
+        Assert.Equal(19, terrain.ChunksAcross);
+        AssertCoversOnce(terrain, Select(terrain, new Vector3(500, 5, 500)));
+        foreach (var node in Select(terrain, new Vector3(-500, 5, -500)))
+        {
+            var mesh = terrain.NodeMesh(node);
+            Assert.True(mesh.Bounds.Max.X <= 600.1f && mesh.Bounds.Min.X >= -600.1f, $"{node} reaches {mesh.Bounds.Min.X}..{mesh.Bounds.Max.X}");
+        }
+    }
+
+    [Fact]
+    public void NodeMeshes_AreRebuilt_OnlyWhereTheGroundChanged_AtEveryLevel()
+    {
+        var terrain = Big();
+        var low = terrain.NodeMesh(new Terrain.TerrainNode(0, 0, 0));
+        var coarse = terrain.NodeMesh(new Terrain.TerrainNode(2, 0, 0)); // covers chunks 0..3
+        var elsewhere = terrain.NodeMesh(new Terrain.TerrainNode(2, 3, 3));
+        var farChunk = terrain.NodeMesh(new Terrain.TerrainNode(0, 9, 9));
+        terrain.Brush(TerrainTool.Raise, new Vector3(-790, 0, -790), 4, 1, 1, 1);
+        Assert.NotSame(low, terrain.NodeMesh(new Terrain.TerrainNode(0, 0, 0)));
+        Assert.NotSame(coarse, terrain.NodeMesh(new Terrain.TerrainNode(2, 0, 0)));
+        Assert.Same(elsewhere, terrain.NodeMesh(new Terrain.TerrainNode(2, 3, 3)));
+        Assert.Same(farChunk, terrain.NodeMesh(new Terrain.TerrainNode(0, 9, 9)));
+    }
+
+    [Fact]
+    public void NodeMeshes_NeighboursAtDifferentLevels_ShareTheirEdgeHeightsAtTheCoarserSpacing()
+    {
+        // The coarse node's edge points are a subset of the fine node's, so seams differ only between points (the skirts cover that).
+        var terrain = Big();
+        for (var i = 0; i < 40; i++) terrain.SetHeightAtGrid(i * 7 % 513, i * 11 % 513, 50);
+        terrain.Refresh();
+        var coarse = terrain.NodeMesh(new Terrain.TerrainNode(1, 1, 0)); // chunks 2..3 across, 0..1 down
+        var fine = terrain.NodeMesh(new Terrain.TerrainNode(0, 1, 0));   // chunk 1: its east edge is the coarse node's west edge
+        var fineEdge = fine.Positions.Take(33 * 33).Where(p => MathF.Abs(p.X - fine.Bounds.Max.X) < 0.01f).ToDictionary(p => MathF.Round(p.Z, 1), p => p.Y);
+        var shared = 0;
+        foreach (var p in coarse.Positions.Take(33 * 33).Where(p => MathF.Abs(p.X - coarse.Bounds.Min.X) < 0.01f))
+            if (fineEdge.TryGetValue(MathF.Round(p.Z, 1), out var y)) { Assert.Equal(y, p.Y, 3); shared++; }
+        Assert.True(shared >= 16, $"{shared} shared edge points");
+    }
+
+    [Fact]
+    public void FarNodesCost_NoMoreTrianglesThanNearOnes()
+    {
+        var terrain = Big();
+        var nodes = Select(terrain, new Vector3(-700, 5, -700));
+        var triangles = nodes.Sum(n => terrain.NodeMesh(n).TriangleCount);
+        var flat = 256 * terrain.NodeMesh(new Terrain.TerrainNode(0, 0, 0)).TriangleCount;
+        Assert.True(triangles < flat / 3, $"{triangles} of {flat}");
     }
 
     // ---------------------------------------------------------------- physics
@@ -481,6 +589,20 @@ public class TerrainEditorTests
     }
 
     [Fact]
+    public void ATerrainWithManyLayers_IsDrawnWithTheLayersShader()
+    {
+        var scene = new Scene { Name = "Draw" };
+        var terrain = Land(scene);
+        terrain.SetLayerCount(6);
+        var context = new DrawRecorder();
+        SceneRenderer.Render(context, scene, new SceneView(ViewFrom(new Vector3(0, 30, 50), Vector3.Zero), new Vector4(0, 0, 0, 1)));
+        Assert.NotEmpty(context.Meshes);
+        var shader = Shaders.Find("TerrainLayers")!;
+        var atlas = shader.Properties.ToList().FindIndex(p => p.Name == "Atlas");
+        Assert.All(context.Meshes, m => Assert.Equal(terrain.LayerAtlasTexture, m.Textures[atlas]));
+    }
+
+    [Fact]
     public void Chunks_OutOfView_AreSkipped_AndFarOnesUseLessDetail()
     {
         var scene = new Scene { Name = "Cull" };
@@ -492,8 +614,9 @@ public class TerrainEditorTests
 
         Assert.True(looking.Meshes.Count > away.Meshes.Count);
         Assert.True(looking.Meshes.Count < terrain.ChunksAcross * terrain.ChunksAcross + 1);
-        var triangles = looking.Meshes.Select(m => m.Mesh.TriangleCount).Distinct().Count();
-        Assert.True(triangles > 1, "near chunks and far chunks have different detail");
+        // every mesh has the same triangle count; far ones just cover more ground (coarser)
+        var widths = looking.Meshes.Select(m => MathF.Round(m.Mesh.Bounds.Max.X - m.Mesh.Bounds.Min.X)).Distinct().Count();
+        Assert.True(widths > 1, "near ground and far ground are cut into different sized pieces");
     }
 
     [Fact]
@@ -508,7 +631,7 @@ public class TerrainEditorTests
 
         var on = new DrawRecorder();
         SceneRenderer.Render(on, scene, view);
-        Assert.Equal(4, on.Casters.Count);
+        Assert.NotEmpty(on.Casters);
 
         terrain.CastShadows = false;
         var off = new DrawRecorder();
@@ -637,7 +760,7 @@ public class TerrainEditorTests
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static WeakReference FirstMesh(Terrain terrain) => new(terrain.ChunkMesh(0, 0, 0));
+    static WeakReference FirstMesh(Terrain terrain) => new(terrain.ChunkMesh(0, 0));
 
     [Fact]
     public void ChunkMeshes_FreeTheirGpuCopies_WhenReplaced()
@@ -647,7 +770,7 @@ public class TerrainEditorTests
         var terrain = Land(scene);
         var weak = FirstMesh(terrain);
         terrain.Brush(TerrainTool.Raise, new Vector3(-20, 0, -20), 5, 1, 1, 1);
-        terrain.ChunkMesh(0, 0, 0);
+        terrain.ChunkMesh(0, 0);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();

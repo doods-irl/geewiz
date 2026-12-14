@@ -76,6 +76,54 @@ public sealed class MoveWithKeys : Script
     }
 }
 
+[Description("Walks the object back and forth along its own forward direction (with a CharacterController it walks on the ground, up stairs and slopes; without, it just moves), turning round at each end. For showing off animation and inverse kinematics.")]
+public sealed class PaceAlong : Script
+{
+    float speed = 1.3f;      // metres per second
+    float distance = 6;      // how far one way
+    float travelled;
+
+    void Update()
+    {
+        if (Get<Ragdoll>() is { Active: true, State: not RagdollState.Standing and not RagdollState.Stumbling }) return;   // knocked down: it stays where it fell
+        travelled += speed * Time.Delta;
+        if (travelled >= distance) { travelled = 0; Entity.Transform.Rotation += new Vector3(0, 180, 0); }
+        var forward = Entity.Transform.Forward();
+        var motion = new Vector3(forward.X, 0, forward.Z) * speed;
+        if (Get<CharacterController>() is { } body) body.SimpleMove(motion);
+        else Move(motion * Time.Delta);
+    }
+}
+
+[Description("Hits ragdoll characters: click one to shove it along the camera's view (Force is how hard), press K to knock down the one under the mouse. Set Interval to also hit a random one every so many seconds by itself (a good demo).")]
+public sealed class Shover : Script
+{
+    float force = 320;       // kg·m/s: about 4.5 m/s on a 70 kg body
+    float interval = 0;      // seconds between hits by itself (0: only when clicked)
+    [Hide] float timer;
+    [Hide] readonly Random random = new(11);
+
+    void Update()
+    {
+        if (Camera.Main is { } camera && (Input.MousePressed(0) || Input.Pressed(Key.K))
+            && Physics.Raycast(camera.ScreenPointToRay(Input.MousePosition), out var hit) && hit.Entity.Get<Ragdoll>() is { } target)
+        {
+            if (Input.Pressed(Key.K)) target.Collapse();
+            else target.Hit(hit.Point, Vector3.Normalize(camera.Entity!.Transform.Forward()) * force);
+        }
+        if (interval <= 0) return;
+        timer += Time.Delta;
+        if (timer < interval) return;
+        timer = 0;
+        var all = Entity.Scene!.Active<Ragdoll>().Where(r => r.Enabled && r.Active).ToList();
+        if (all.Count == 0) return;
+        var victim = all[random.Next(all.Count)];
+        var angle = random.NextSingle() * MathF.Tau;
+        var push = new Vector3(MathF.Cos(angle), 0.1f, MathF.Sin(angle)) * force * (0.3f + random.NextSingle() * 1.1f);
+        victim.Hit(victim.Entity!.Transform.WorldPosition() + Vector3.UnitY * 1.2f, push);
+    }
+}
+
 [Description("Destroys the object after a number of seconds (bullets, effects).")]
 public sealed class Lifetime : Script
 {

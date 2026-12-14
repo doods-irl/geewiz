@@ -36,26 +36,33 @@ public sealed class TerrainLayer
 }
 
 /// <summary>A terrain's heights and paint, to put back (undo).</summary>
-public sealed record TerrainState(int Resolution, ushort[] Heights, byte[] Splat);
+public sealed record TerrainState(TerrainData Data, Vector3 Size, List<TerrainLayer> Layers);
 
 /// <summary>
-/// Hills and valleys: a square of ground made from a grid of heights, painted with up to four layers of ground texture.
+/// Hills and valleys: a square of ground made from a grid of heights, painted with up to 16 layers of ground texture.
 /// Sculpt and paint it with the brushes in its Inspector; its height and slope are available to scripts
 /// (<see cref="HeightAt(Vector3)"/>), and it's solid to physics. The object's position is the middle of its footprint and the
 /// level of its lowest ground; its height range is <see cref="Size"/>.Y above that.
 /// </summary>
-public sealed class Terrain : Component
+public sealed partial class Terrain : Component
 {
     /// <summary>The ground is drawn in chunks this many cells wide, each at a detail level by its distance.</summary>
     public const int ChunkCells = 32;
 
     public const int Layer = 4;
 
+    /// <summary>Most layers a terrain can have (stored four to a paint map; the Terrain shader draws four, the TerrainLayers shader up to this many).</summary>
+    public const int MaxLayers = TerrainData.MaxLayers;
+
     public static readonly int[] Resolutions = [65, 129, 257];
 
     // ---------------------------------------------------------------- settings
 
-    int _resolution = 129;
+    /// <summary>The most grid points a side can have. Maps bigger than about 1,000 points are for the data and scripts; drawing and collision for them is limited until tiled rendering lands.</summary>
+    public const int MaxResolution = TerrainData.MaxResolution;
+
+    /// <summary>The most points a side can have and still be saved inside the scene file; bigger terrains are saved as a folder of tiles.</summary>
+    public const int InlineLimit = 513;
 
     /// <summary>Grid points along each side (more is finer and heavier). Changing it resamples the ground.</summary>
     public int Resolution
@@ -63,7 +70,7 @@ public sealed class Terrain : Component
         get => _resolution;
         set
         {
-            value = Math.Clamp(value, 17, 513);
+            value = Math.Clamp(value, 17, MaxResolution);
             if (value != _resolution) Resample(value);
         }
     }
@@ -79,8 +86,52 @@ public sealed class Terrain : Component
     /// <summary>Solid to physics (raycasts and rigid bodies stand on it).</summary>
     public bool Collide { get; set; } = true;
 
-    /// <summary>Chunks farther than this many of their own widths from the camera use half the detail, and so on (0: always full).</summary>
+    /// <summary>How many chunk widths from the camera ground stays at full detail; each ring beyond that, twice as far, has half the detail (0: always full).</summary>
     public float DetailDistance { get; set; } = 4f;
+
+    /// <summary>Chunks farther than this many metres from the camera aren't drawn (0: no limit, except that terrains over 1,025 points a side stop at 1,500 m until they're drawn in tiles).</summary>
+    public float DrawDistance { get; set; }
+
+    /// <summary>
+    /// Carry the land on past this terrain's edges, made from the terrain itself and joined to it without a seam, getting coarser with distance (see <see cref="TerrainBeyond"/>).
+    /// It is scenery: nothing stands or collides on it, and it isn't sculpted.
+    /// </summary>
+    public bool ContinueBeyondEdges { get; set; }
+
+    /// <summary>How far past the edges the land carries on, in metres.</summary>
+    public float BeyondDistance { get; set; } = 60000;
+
+    /// <summary>How much the carried-on land rises and falls of its own accord and bends the patches it is made of (0 to 1).</summary>
+    public float BeyondVariation { get; set; } = 0.6f;
+
+    /// <summary>What the carried-on land is like: more of this terrain, or country of another kind.</summary>
+    public LandGeography BeyondGeography { get; set; }
+
+    /// <summary>How tall that country's features are, in metres (0: about as tall as this terrain). Not used for more of the same.</summary>
+    public float BeyondRelief { get; set; }
+
+    /// <summary>How wide its features are (a mountain, a hill, a mesa), in metres.</summary>
+    public float BeyondFeature { get; set; } = 2500;
+
+    /// <summary>Which way its ranges run, or which way the sea lies, in degrees from +x towards +z.</summary>
+    public float BeyondDirection { get; set; }
+
+    /// <summary>How far past the edges the carried-on land keeps its full relief, in metres; over the same distance again it sinks to <see cref="BeyondFarRelief"/>.</summary>
+    public float BeyondDetail { get; set; } = 4000;
+
+    /// <summary>How much of its relief is left far away: 0 dead flat to the horizon, 1 no falloff.</summary>
+    public float BeyondFarRelief { get; set; } = 0.12f;
+
+    /// <summary>Another number gives other country of the same kind.</summary>
+    public int BeyondSeed { get; set; } = 1;
+
+    TerrainBeyond? _beyond;
+
+    /// <summary>The land past the edges (what it is like, and the squares it is drawn in).</summary>
+    [JsonIgnore, Hide] public TerrainBeyond Beyond => _beyond ??= new TerrainBeyond(this);
+
+    /// <summary>How far chunks are drawn, in metres, or 0 for no limit.</summary>
+    [JsonIgnore, Hide] public float EffectiveDrawDistance => DrawDistance > 0 ? DrawDistance : _resolution > 1025 ? 1500 : 0;
 
     static List<TerrainLayer> DefaultLayers() =>
     [
@@ -92,16 +143,93 @@ public sealed class Terrain : Component
 
     // ---------------------------------------------------------------- data
 
-    ushort[] _heights = new ushort[129 * 129];
-    byte[] _splat = NewSplat(128);
+    TerrainData? _data;
+    string? _dataPath;
     int _version, _heightVersion;
-    int[] _chunkVersions = [];
     string? _encodedHeights, _encodedSplat;
     int _encodedHeightsAt = -1, _encodedSplatAt = -1;
 
+    /// <summary>Grid points along each side (the same as <see cref="Resolution"/>).</summary>
+    int _resolution => Data.Resolution;
+
     /// <summary>Grid points of the paint map along a side.</summary>
-    [JsonIgnore, Hide] public int SplatResolution => _splatResolution;
-    int _splatResolution = 128;
+    [JsonIgnore, Hide] public int SplatResolution => Data.PaintResolution;
+    int _splatResolution => Data.PaintResolution;
+
+    /// <summary>
+    /// The ground itself: heights and paint in tiles (see <see cref="TerrainData"/>). Changing it directly doesn't tell the drawing and physics; call
+    /// <see cref="Refresh"/> afterwards.
+    /// </summary>
+    [JsonIgnore, Hide]
+    public TerrainData Data
+    {
+        get => _data ??= OpenData();
+        set { _data = value; Touch(heights: true); }
+    }
+
+    /// <summary>
+    /// Where the tiles are saved, a folder relative to the project (for example "Assets/Terrain/Hills.terrain"), or null while the ground is saved inside the scene
+    /// file. Big terrains (more than <see cref="InlineLimit"/> points a side, or more than four layers) are always saved as tiles: the scene file then holds only this path.
+    /// </summary>
+    [Hide, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DataPath
+    {
+        get => _dataPath;
+        set
+        {
+            if (_dataPath == value) return;
+            _dataPath = value;
+            _data = null; // read again from there when next needed
+            Edits++;
+            _version++;
+            _heightVersion++;
+        }
+    }
+
+    /// <summary>True when this terrain is saved as a folder of tiles rather than inside the scene file.</summary>
+    [JsonIgnore, Hide] public bool UsesFiles => _dataPath is not null || _resolution > InlineLimit || Data.LayerCount > 4;
+
+    TerrainData OpenData()
+    {
+        if (_dataPath is { } path)
+        {
+            var folder = ResolveFolder(path);
+            try
+            {
+                if (TerrainData.Exists(folder)) return TerrainData.Open(folder);
+                Log.Warning($"The terrain data at {path} is missing; the terrain starts flat.");
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Log.Warning($"The terrain data at {path} couldn't be read ({e.Message}); the terrain starts flat.");
+            }
+        }
+        return TerrainData.Create(129, 128, 4);
+    }
+
+    static string ResolveFolder(string path) =>
+        Path.IsPathRooted(path) ? path : Path.Combine(Textures.ProjectRoot ?? Directory.GetCurrentDirectory(), path);
+
+    /// <summary>Writes the tiles that changed to this terrain's folder (choosing one the first time) so the scene file can refer to it. Terrains small enough to live inside the scene do nothing.</summary>
+    internal void PrepareToSave()
+    {
+        if (!UsesFiles) return;
+        _dataPath ??= $"Assets/Terrain/{Sanitise(Entity?.Name ?? "Terrain")}-{(Entity?.Id ?? Guid.NewGuid()).ToString("N")[..8]}.terrain";
+        var folder = ResolveFolder(_dataPath);
+        var data = Data;
+        if (data.IsDirty || data.Folder is null || !string.Equals(Path.GetFullPath(data.Folder), Path.GetFullPath(folder), StringComparison.Ordinal)) data.Save(folder);
+    }
+
+    static string Sanitise(string name) => new(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+
+    /// <summary>A copy of the scene (Play mode, duplicating) shares this terrain's ground, tile for tile, until either side changes it, so unsaved edits come along.</summary>
+    protected internal override void CopiedFrom(Component source)
+    {
+        if (source is Terrain original && original.UsesFiles) _data = original.Data.Fork();
+    }
+
+    /// <summary>Counts every change to any terrain, so what stands on the land can notice one at once.</summary>
+    internal static int Edits;
 
     /// <summary>Changes whenever the ground's shape or paint changes.</summary>
     [JsonIgnore, Hide] public int Version => _version;
@@ -111,24 +239,19 @@ public sealed class Terrain : Component
 
     [JsonIgnore, Hide] public int ChunksAcross => (_resolution - 1 + ChunkCells - 1) / ChunkCells;
 
-    static byte[] NewSplat(int resolution)
-    {
-        var splat = new byte[resolution * resolution * 4];
-        for (var i = 0; i < splat.Length; i += 4) splat[i] = 255; // all of the first layer
-        return splat;
-    }
-
     /// <summary>The heights, as saved: a deflated, base64 grid.</summary>
     [Hide]
     public string HeightData
     {
         get
         {
+            if (UsesFiles) return ""; // the tiles hold them
             if (_encodedHeightsAt != _heightVersion || _encodedHeights is null)
             {
-                var bytes = new byte[4 + _heights.Length * 2];
+                var heights = Data.AllHeights();
+                var bytes = new byte[4 + heights.Length * 2];
                 BitConverter.TryWriteBytes(bytes, _resolution);
-                Buffer.BlockCopy(_heights, 0, bytes, 4, _heights.Length * 2);
+                Buffer.BlockCopy(heights, 0, bytes, 4, heights.Length * 2);
                 (_encodedHeights, _encodedHeightsAt) = (Pack(bytes), _heightVersion);
             }
             return _encodedHeights;
@@ -140,10 +263,10 @@ public sealed class Terrain : Component
             {
                 var bytes = Unpack(value);
                 var resolution = BitConverter.ToInt32(bytes, 0);
-                if (resolution is < 17 or > 513 || bytes.Length != 4 + resolution * resolution * 2) throw new InvalidDataException("the height grid is the wrong size");
-                _resolution = resolution;
-                _heights = new ushort[resolution * resolution];
-                Buffer.BlockCopy(bytes, 4, _heights, 0, _heights.Length * 2);
+                if (resolution is < 17 or > InlineLimit || bytes.Length != 4 + resolution * resolution * 2) throw new InvalidDataException("the height grid is the wrong size");
+                var heights = new ushort[resolution * resolution];
+                Buffer.BlockCopy(bytes, 4, heights, 0, heights.Length * 2);
+                Data.SetAllHeights(resolution, heights);
                 Touch(heights: true);
             }
             catch (Exception e) when (e is FormatException or InvalidDataException or IOException or ArgumentException)
@@ -159,11 +282,13 @@ public sealed class Terrain : Component
     {
         get
         {
+            if (UsesFiles) return "";
             if (_encodedSplatAt != _version || _encodedSplat is null)
             {
-                var bytes = new byte[4 + _splat.Length];
+                var splat = Data.AllPaint(0);
+                var bytes = new byte[4 + splat.Length];
                 BitConverter.TryWriteBytes(bytes, _splatResolution);
-                Buffer.BlockCopy(_splat, 0, bytes, 4, _splat.Length);
+                Buffer.BlockCopy(splat, 0, bytes, 4, splat.Length);
                 (_encodedSplat, _encodedSplatAt) = (Pack(bytes), _version);
             }
             return _encodedSplat;
@@ -176,9 +301,9 @@ public sealed class Terrain : Component
                 var bytes = Unpack(value);
                 var resolution = BitConverter.ToInt32(bytes, 0);
                 if (resolution is < 8 or > 1024 || bytes.Length != 4 + resolution * resolution * 4) throw new InvalidDataException("the paint grid is the wrong size");
-                _splatResolution = resolution;
-                _splat = new byte[resolution * resolution * 4];
-                Buffer.BlockCopy(bytes, 4, _splat, 0, _splat.Length);
+                var splat = new byte[resolution * resolution * 4];
+                Buffer.BlockCopy(bytes, 4, splat, 0, splat.Length);
+                Data.SetAllPaint(0, resolution, splat);
                 Touch(heights: false);
             }
             catch (Exception e) when (e is FormatException or InvalidDataException or IOException or ArgumentException)
@@ -204,21 +329,26 @@ public sealed class Terrain : Component
         return output.ToArray();
     }
 
-    void Touch(bool heights, int? chunk = null)
+    void Touch(bool heights)
     {
+        Edits++;
         _version++;
         if (heights) _heightVersion++;
-        EnsureChunks();
-        if (chunk is { } c) _chunkVersions[c]++;
-        else for (var i = 0; i < _chunkVersions.Length; i++) _chunkVersions[i]++;
-        _paint?.Update(_splat, _splatResolution);
+        _meshes.Clear();
+        _chunkVersions = [];
+        _allChunks++;
     }
 
-    void EnsureChunks()
+    int[] _chunkVersions = [];
+    int _allChunks;
+
+    /// <summary>Changes whenever the ground under chunk (<paramref name="cx"/>, <paramref name="cz"/>) is edited (or everything changes), so what was built from it (a physics tile) knows to rebuild.</summary>
+    public int ChunkVersion(int cx, int cz)
     {
-        var count = ChunksAcross * ChunksAcross;
-        if (_chunkVersions.Length != count) _chunkVersions = new int[count];
+        var index = cz * ChunksAcross + cx;
+        return _allChunks * 100003 + (index < _chunkVersions.Length ? _chunkVersions[index] : 0);
     }
+
 
     // ---------------------------------------------------------------- reading the ground
 
@@ -228,7 +358,7 @@ public sealed class Terrain : Component
     float Metres(ushort h) => h / 65535f * Size.Y;
 
     /// <summary>The height at grid point (x, z) in metres above the terrain's base.</summary>
-    public float HeightAtGrid(int x, int z) => Metres(_heights[Math.Clamp(z, 0, _resolution - 1) * _resolution + Math.Clamp(x, 0, _resolution - 1)]);
+    public float HeightAtGrid(int x, int z) => Metres(Data.GetHeight(x, z));
 
     /// <summary>
     /// The ground's height at a point in the terrain's own space (x and z from the middle of its footprint), on the same
@@ -266,6 +396,26 @@ public sealed class Terrain : Component
         return Vector3.Transform(new Vector3(l.X, HeightAtLocal(l.X, l.Z), l.Z), World).Y;
     }
 
+    /// <summary>
+    /// The ground under a world point in one lookup: whether the point is over the terrain's footprint, and if so the ground's height (world Y) and, when asked for, which way it faces. Cheaper than
+    /// <see cref="Contains"/> then <see cref="HeightAt"/> then <see cref="NormalAt"/> (each works out the terrain's transform again), which matters when placing thousands of things.
+    /// </summary>
+    public bool TryGround(Vector3 world, out float height, out Vector3 normal, bool withNormal = true)
+    {
+        (height, normal) = (world.Y, Vector3.UnitY);
+        var matrix = World;
+        if (!Matrix4x4.Invert(matrix, out var inverse)) return false;
+        var l = Vector3.Transform(world, inverse);
+        if (MathF.Abs(l.X) > Size.X / 2 || MathF.Abs(l.Z) > Size.Z / 2) return false;
+        height = Vector3.Transform(new Vector3(l.X, HeightAtLocal(l.X, l.Z), l.Z), matrix).Y;
+        if (withNormal)
+        {
+            var transformed = Vector3.TransformNormal(LocalNormal(l.X, l.Z), matrix);
+            normal = transformed.LengthSquared() > 1e-12f ? Vector3.Normalize(transformed) : Vector3.UnitY;
+        }
+        return true;
+    }
+
     /// <summary>Which way the ground faces at a world point: straight up on flat ground, tilted on slopes.</summary>
     public Vector3 NormalAt(Vector3 world)
     {
@@ -288,7 +438,7 @@ public sealed class Terrain : Component
 
     /// <summary>The first terrain (in the running game's scene) whose footprint is under <paramref name="world"/>, or null.</summary>
     public static Terrain? Under(Vector3 world) =>
-        ScriptRunner.ActiveScene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Terrain>()).FirstOrDefault(t => t.Enabled && t.Contains(world));
+        ScriptRunner.ActiveScene?.Active<Terrain>().FirstOrDefault(t => t.Enabled && t.Contains(world));
 
     /// <summary>The ground's height under a point in the running game, or null when there's no terrain there. For standing things on it.</summary>
     public static float? GroundHeight(Vector3 world) => Under(world)?.HeightAt(world);
@@ -363,76 +513,104 @@ public sealed class Terrain : Component
     // ---------------------------------------------------------------- editing
 
     /// <summary>The ground and its paint now, to restore later.</summary>
-    public TerrainState Capture() => new(_resolution, (ushort[])_heights.Clone(), (byte[])_splat.Clone());
+    public TerrainState Capture() => new(Data.Fork(), Size, Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, Tiling = l.Tiling }).ToList());
 
     /// <summary>Puts back what <see cref="Capture"/> took.</summary>
     public void Restore(TerrainState state)
     {
-        _resolution = state.Resolution;
-        _heights = (ushort[])state.Heights.Clone();
-        _splatResolution = (int)MathF.Sqrt(state.Splat.Length / 4);
-        _splat = (byte[])state.Splat.Clone();
+        _data = state.Data.Fork(); // a fork, so restoring twice (undo, redo, undo) never writes into the saved state
+        Size = state.Size;
+        // Layers are only swapped if they differ, so edits that hold on to a layer (a texture change to undo) keep working.
+        if (!LayersMatch(state.Layers, Layers))
+            Layers = state.Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, Tiling = l.Tiling }).ToList();
         Touch(heights: true);
     }
+
+    static bool LayersMatch(List<TerrainLayer> a, List<TerrainLayer> b) =>
+        a.Count == b.Count && a.Zip(b).All(p => p.First.Name == p.Second.Name && p.First.Color == p.Second.Color && p.First.Texture == p.Second.Texture && p.First.Tiling == p.Second.Tiling);
 
     /// <summary>Changes how many grid points there are, keeping the shape and the paint.</summary>
     void Resample(int resolution)
     {
-        var old = _heights;
-        var oldResolution = _resolution;
-        var heights = new ushort[resolution * resolution];
-        for (var z = 0; z < resolution; z++)
-            for (var x = 0; x < resolution; x++)
+        var data = Data;
+        var oldResolution = data.Resolution;
+        if (data.HeightsAreFlat) data.ResetHeights(resolution); // nothing written: nothing to carry over
+        else
+        {
+            var old = data.AllHeights();
+            var heights = new ushort[resolution * resolution];
+            Jobs.ParallelFor(0, resolution, z =>
             {
-                float fx = x / (float)(resolution - 1) * (oldResolution - 1), fz = z / (float)(resolution - 1) * (oldResolution - 1);
-                int ix = Math.Min((int)fx, oldResolution - 2), iz = Math.Min((int)fz, oldResolution - 2);
-                float ax = fx - ix, az = fz - iz;
-                float Of(int px, int pz) => old[pz * oldResolution + px];
-                var top = Of(ix, iz) * (1 - ax) + Of(ix + 1, iz) * ax;
-                var bottom = Of(ix, iz + 1) * (1 - ax) + Of(ix + 1, iz + 1) * ax;
-                heights[z * resolution + x] = (ushort)Math.Clamp(top * (1 - az) + bottom * az, 0, 65535);
-            }
-        _heights = heights;
-        _resolution = resolution;
-
-        var splatResolution = Math.Max(16, resolution - 1);
-        var splat = new byte[splatResolution * splatResolution * 4];
-        for (var z = 0; z < splatResolution; z++)
-            for (var x = 0; x < splatResolution; x++)
-            {
-                var sx = x * _splatResolution / splatResolution;
-                var sz = z * _splatResolution / splatResolution;
-                Buffer.BlockCopy(_splat, (sz * _splatResolution + sx) * 4, splat, (z * splatResolution + x) * 4, 4);
-            }
-        _splat = splat;
-        _splatResolution = splatResolution;
+                for (var x = 0; x < resolution; x++)
+                {
+                    float fx = x / (float)(resolution - 1) * (oldResolution - 1), fz = z / (float)(resolution - 1) * (oldResolution - 1);
+                    int ix = Math.Min((int)fx, oldResolution - 2), iz = Math.Min((int)fz, oldResolution - 2);
+                    float ax = fx - ix, az = fz - iz;
+                    float Of(int px, int pz) => old[pz * oldResolution + px];
+                    var top = Of(ix, iz) * (1 - ax) + Of(ix + 1, iz) * ax;
+                    var bottom = Of(ix, iz + 1) * (1 - ax) + Of(ix + 1, iz + 1) * ax;
+                    heights[z * resolution + x] = (ushort)Math.Clamp(top * (1 - az) + bottom * az, 0, 65535);
+                }
+            });
+            data.SetAllHeights(resolution, heights);
+        }
+        data.ResizePaint(Math.Clamp(Math.Max(16, resolution - 1), 1, TerrainData.MaxPaintResolution));
         Touch(heights: true);
     }
 
     /// <summary>Every grid point to one height (metres above the base).</summary>
     public void Flatten(float height)
     {
-        Array.Fill(_heights, (ushort)Math.Clamp(height / MathF.Max(Size.Y, 1e-4f) * 65535f, 0, 65535));
+        Data.FillHeights((ushort)Math.Clamp(height / MathF.Max(Size.Y, 1e-4f) * 65535f, 0, 65535));
         Touch(heights: true);
     }
 
     /// <summary>Hills made of fractal noise: <paramref name="scale"/> is how many bumps fit across, <paramref name="amplitude"/> how much of the height range they use (0..1).</summary>
     public void Generate(int seed, float scale = 3f, int octaves = 5, float amplitude = 0.6f, float baseLevel = 0.15f)
     {
-        var offset = new Vector2((seed * 37 % 1000) * 0.731f, (seed * 91 % 1000) * 0.417f);
-        for (var z = 0; z < _resolution; z++)
-            for (var x = 0; x < _resolution; x++)
+        var noise = new NoiseSource(seed); // every seed is its own world, not a shifted copy of one
+        var size = _resolution;
+        var heights = new ushort[size * size];
+        octaves = Math.Clamp(octaves, 1, 8);
+        Jobs.ParallelFor(0, size, z =>
+        {
+            for (var x = 0; x < size; x++)
             {
-                var n = Noise.Fractal(x / (float)(_resolution - 1) * scale + offset.X, z / (float)(_resolution - 1) * scale + offset.Y, Math.Clamp(octaves, 1, 8));
+                var n = noise.Fbm(x / (float)(size - 1) * scale, z / (float)(size - 1) * scale, 0, octaves);
                 var h = baseLevel + (n * 0.5f + 0.5f) * amplitude;
-                _heights[z * _resolution + x] = (ushort)Math.Clamp(h * 65535f, 0, 65535);
+                heights[z * size + x] = (ushort)Math.Clamp(h * 65535f, 0, 65535);
             }
+        });
+        Data.SetAllHeights(size, heights);
+        Touch(heights: true);
+    }
+
+    /// <summary>
+    /// Weathers the ground: rain drops run downhill carving valleys and building fans (<paramref name="drops"/>; a few tens of thousands for a map), and cliffs
+    /// steeper than <paramref name="talus"/> (metres of drop per metre across) crumble into slopes. The same seed gives the same erosion.
+    /// </summary>
+    public void Erode(int drops = 40000, int seed = 0, int thermalPasses = 6, float talus = 1f)
+    {
+        var field = new Field2D(_resolution, _resolution);
+        var heights = Data.AllHeights();
+        for (var i = 0; i < heights.Length; i++) field.Data[i] = heights[i] / 65535f;
+        if (drops > 0) field.HydraulicErode(drops, seed);
+        if (thermalPasses > 0)
+        {
+            // A talus in metres per metre across, as a share of the height range per grid cell.
+            var cell = MathF.Max(Size.X, Size.Z) / MathF.Max(_resolution - 1, 1);
+            field.ThermalErode(thermalPasses, talus * cell / MathF.Max(Size.Y, 1e-4f));
+        }
+        for (var i = 0; i < heights.Length; i++) heights[i] = (ushort)Math.Clamp(field.Data[i] * 65535f, 0, 65535);
+        Data.SetAllHeights(_resolution, heights);
         Touch(heights: true);
     }
 
     /// <summary>Sets the ground from an image's brightness (black low, white high), stretched over the whole terrain.</summary>
     public void ImportHeightmap(Texture image)
     {
+        var n = _resolution;
+        var heights = new ushort[n * n];
         for (var z = 0; z < _resolution; z++)
             for (var x = 0; x < _resolution; x++)
             {
@@ -440,16 +618,82 @@ public sealed class Terrain : Component
                 var pz = Math.Min((int)(z / (float)(_resolution - 1) * (image.Height - 1) + 0.5f), image.Height - 1);
                 var i = (pz * image.Width + px) * 4;
                 var brightness = (image.Pixels[i] * 0.299f + image.Pixels[i + 1] * 0.587f + image.Pixels[i + 2] * 0.114f) / 255f;
-                _heights[z * _resolution + x] = (ushort)(brightness * 65535f);
+                heights[z * n + x] = (ushort)(brightness * 65535f);
             }
+        Data.SetAllHeights(n, heights);
         Touch(heights: true);
     }
+
+    /// <summary>
+    /// Makes this terrain the land a simulation produced (see <see cref="TerrainSimulator"/>): its shape, its size and, when <paramref name="materials"/> is given,
+    /// paint worked out from the simulation's masks (and the material set's layers, unless <paramref name="applyLayers"/> is off). Maps larger than
+    /// <see cref="MaxResolution"/> points are sampled down.
+    /// </summary>
+    public void ApplySimulation(TerrainSimulationResult map, TerrainMaterialSet? materials = null, bool applyLayers = true)
+    {
+        var n = Math.Clamp(map.Resolution, 17, MaxResolution);
+        var heights = new ushort[n * n];
+        Jobs.ParallelFor(0, n, z =>
+        {
+            for (var x = 0; x < n; x++)
+            {
+                var h = n == map.Resolution ? map.Height.Data[z * n + x]
+                    : map.Height.Sample(x / (float)(n - 1) * (map.Resolution - 1), z / (float)(n - 1) * (map.Resolution - 1));
+                heights[z * n + x] = (ushort)Math.Clamp(MathF.Round(h * 65535f), 0, 65535);
+            }
+        });
+        Size = map.Size;
+        Data.SetAllHeights(n, heights);
+
+        var splatResolution = Math.Clamp(Math.Max(16, n - 1), 1, TerrainData.MaxPaintResolution);
+        if (materials is { } set)
+        {
+            var count = applyLayers && set.Layers.Count > 0 ? Math.Clamp(set.Layers.Count, Layer, MaxLayers) : Data.LayerCount;
+            Data.SetLayerCount(count);
+            Data.ClearPaint(splatResolution);
+            var groups = set.ToPaint(map, splatResolution, count);
+            for (var g = 0; g < groups.Length; g++) Data.SetAllPaint(g, splatResolution, groups[g]);
+            if (applyLayers && set.Layers.Count > 0)
+            {
+                var old = Layers;
+                Layers = set.Layers.Take(MaxLayers).Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
+            }
+        }
+        else Data.ClearPaint(splatResolution);
+        Touch(heights: true);
+    }
+
+    /// <summary>
+    /// Makes this terrain the big ground <see cref="TerrainDetailer"/> built: its size, its ground and (if it has paint) its paint and layers. One quick step on the main thread:
+    /// the work was done on a background job. Without paint in <paramref name="detailed"/>, the paint already here is carried over, resampled.
+    /// </summary>
+    public void ApplyDetailed(TerrainDetailResult detailed)
+    {
+        var data = detailed.Data;
+        if (detailed.Layers is null)
+        {
+            // Keep the existing paint, resampled to the new paint grid (and its layers).
+            var old = Data;
+            data.SetLayerCount(old.LayerCount);
+            for (var g = 0; g < (old.LayerCount + 3) / 4; g++) data.SetAllPaint(g, data.PaintResolution, old.ReadPaintScaled(g, data.PaintResolution));
+        }
+        Size = detailed.Size;
+        if (detailed.Layers is { } layers)
+        {
+            var old = Layers;
+            Layers = layers.Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
+        }
+        Data = data;
+    }
+
+    /// <summary>Tells the terrain that the grid points from (x0, z0) to (x1, z1) were written through <see cref="Data"/>, so only what's drawn and collided there is rebuilt.</summary>
+    public void RegionEdited(int x0, int z0, int x1, int z1) => MarkDirty(x0, z0, x1, z1);
 
     /// <summary>Sets one grid point's height (metres above the base). For scripts building ground by hand; call <see cref="Refresh"/> after many.</summary>
     public void SetHeightAtGrid(int x, int z, float height)
     {
         if (x < 0 || z < 0 || x >= _resolution || z >= _resolution) return;
-        _heights[z * _resolution + x] = (ushort)Math.Clamp(height / MathF.Max(Size.Y, 1e-4f) * 65535f, 0, 65535);
+        Data.SetHeight(x, z, (ushort)Math.Clamp(height / MathF.Max(Size.Y, 1e-4f) * 65535f, 0, 65535));
     }
 
     /// <summary>Tells the terrain its grid was changed with <see cref="SetHeightAtGrid"/>.</summary>
@@ -462,7 +706,10 @@ public sealed class Terrain : Component
     public void AutoPaint(float sandBelow = 0.12f, float snowAbove = 0.7f, float rockSlope = 35f)
     {
         var n = _splatResolution;
-        for (var z = 0; z < n; z++)
+        var splat = new byte[n * n * 4];
+        Jobs.ParallelFor(0, n, z =>
+        {
+            Span<float> weights = stackalloc float[4];
             for (var x = 0; x < n; x++)
             {
                 float u = (x + 0.5f) / n, v = (z + 0.5f) / n;
@@ -472,18 +719,19 @@ public sealed class Terrain : Component
                 var sand = 1 - Smooth(sandBelow - 0.04f, sandBelow + 0.04f, height);
                 var snow = Smooth(snowAbove - 0.05f, snowAbove + 0.05f, height);
                 var rock = Smooth(rockSlope - 6, rockSlope + 6, slope);
-                var weights = new float[4];
                 weights[0] = (1 - sand) * (1 - snow) * (1 - rock);
                 weights[1] = rock;
                 weights[2] = sand * (1 - rock);
                 weights[3] = snow * (1 - rock);
-                var total = weights.Sum();
+                var total = weights[0] + weights[1] + weights[2] + weights[3];
                 var i = (z * n + x) * 4;
-                for (var c = 0; c < 4; c++) _splat[i + c] = (byte)Math.Clamp(MathF.Round(weights[c] / total * 255), 0, 255);
+                for (var c = 0; c < 4; c++) splat[i + c] = (byte)Math.Clamp(MathF.Round(weights[c] / total * 255), 0, 255);
             }
+        });
+        Data.ClearPaint(n); // layers past the fourth start empty
+        Data.SetAllPaint(0, n, splat);
+        Edits++;
         _version++;
-        _paint?.Update(_splat, _splatResolution);
-
         static float Smooth(float a, float b, float t)
         {
             var f = Math.Clamp((t - a) / (b - a), 0, 1);
@@ -503,8 +751,9 @@ public sealed class Terrain : Component
     {
         var ix = Math.Clamp((int)((x / Size.X + 0.5f) * _splatResolution), 0, _splatResolution - 1);
         var iz = Math.Clamp((int)((z / Size.Z + 0.5f) * _splatResolution), 0, _splatResolution - 1);
-        var i = (iz * _splatResolution + ix) * 4;
-        return new Vector4(_splat[i], _splat[i + 1], _splat[i + 2], _splat[i + 3]) / 255f;
+        Span<byte> weights = stackalloc byte[4];
+        Data.GetWeights(ix, iz, weights);
+        return new Vector4(weights[0], weights[1], weights[2], weights[3]) / 255f;
     }
 
     /// <summary>How strongly a brush acts at <paramref name="distance"/> (0 at the centre, 1 at the edge): full out to <paramref name="hardness"/>, then a smooth fade to nothing.</summary>
@@ -517,16 +766,47 @@ public sealed class Terrain : Component
         return 1 - f * f * (3 - 2 * f);
     }
 
-    /// <summary>How much of the ground each of the four layers covers (fractions that add up to 1).</summary>
+    /// <summary>How much of the ground each layer covers (fractions that add up to 1; at least four entries).</summary>
     public float[] Coverage()
     {
-        var totals = new double[4];
+        var count = Math.Max(Layer, Data.LayerCount);
+        var totals = new double[count];
         var cells = _splatResolution * _splatResolution;
-        for (var i = 0; i < cells; i++)
-            for (var c = 0; c < 4; c++) totals[c] += _splat[i * 4 + c];
+        for (var group = 0; group * 4 < Data.LayerCount; group++)
+        {
+            var paint = Data.AllPaint(group);
+            for (var i = 0; i < cells; i++)
+                for (var c = 0; c < 4 && group * 4 + c < count; c++) totals[group * 4 + c] += paint[i * 4 + c];
+        }
         var sum = totals.Sum();
-        return sum <= 0 ? [1, 0, 0, 0] : totals.Select(t => (float)(t / sum)).ToArray();
+        if (sum <= 0) { var none = new float[count]; none[0] = 1; return none; }
+        return totals.Select(t => (float)(t / sum)).ToArray();
     }
+
+    /// <summary>Every layer's weight (0..1) at a point in the terrain's own space; returns how many layers it filled in.</summary>
+    public int WeightsAtLocal(float x, float z, Span<float> weights)
+    {
+        var ix = Math.Clamp((int)((x / Size.X + 0.5f) * _splatResolution), 0, _splatResolution - 1);
+        var iz = Math.Clamp((int)((z / Size.Z + 0.5f) * _splatResolution), 0, _splatResolution - 1);
+        Span<byte> stored = stackalloc byte[MaxLayers];
+        Data.GetWeights(ix, iz, stored);
+        var count = Math.Min(Data.LayerCount, weights.Length);
+        for (var i = 0; i < count; i++) weights[i] = stored[i] / 255f;
+        return count;
+    }
+
+    /// <summary>Changes how many layers the terrain has (1 to 16): new ones start empty and look grey, dropped ones stop contributing.</summary>
+    public void SetLayerCount(int count)
+    {
+        count = Math.Clamp(count, 1, MaxLayers);
+        Data.SetLayerCount(count);
+        while (Layers.Count > count) Layers.RemoveAt(Layers.Count - 1);
+        while (Layers.Count < count) Layers.Add(new TerrainLayer { Name = $"Layer {Layers.Count + 1}", Color = new Vector4(0.55f, 0.55f, 0.55f, 1) });
+        Touch(heights: false);
+    }
+
+    /// <summary>True when the terrain has more layers than the four-layer Terrain shader draws, so the TerrainLayers shader is used.</summary>
+    [JsonIgnore, Hide] public bool UsesLayerAtlas => Layers.Count > Layer || Data.LayerCount > Layer;
 
     /// <summary>
     /// Applies a brush at a world position for <paramref name="seconds"/> (call each frame while the mouse is down).
@@ -545,7 +825,7 @@ public sealed class Terrain : Component
 
         if (tool == TerrainTool.Paint)
         {
-            PaintBrush(center, localRadius, strength, seconds, Math.Clamp(layer, 0, 3), Weight);
+            PaintBrush(center, localRadius, strength, seconds, Math.Clamp(layer, 0, Data.LayerCount - 1), Weight);
             return;
         }
 
@@ -556,15 +836,20 @@ public sealed class Terrain : Component
         int z1 = Math.Min(_resolution - 1, (int)MathF.Ceiling((center.Z + localRadius) / cell.Y + (_resolution - 1) / 2f));
         if (x1 < x0 || z1 < z0) return;
 
-        var source = tool == TerrainTool.Smooth ? (ushort[])_heights.Clone() : _heights;
+        // Work on a copy of the rectangle the brush reaches (with a one-point margin for Smooth to read), then write it back.
+        int width = x1 - x0 + 1, rows = z1 - z0 + 1;
+        var region = new ushort[width * rows];
+        Data.ReadHeights(x0, z0, width, rows, region);
+        var around = new ushort[(width + 2) * (rows + 2)];
+        if (tool == TerrainTool.Smooth) Data.ReadHeights(x0 - 1, z0 - 1, width + 2, rows + 2, around);
         var rate = strength * seconds * 65535f;
         for (var z = z0; z <= z1; z++)
             for (var x = x0; x <= x1; x++)
             {
                 var w = Weight((x - (_resolution - 1) / 2f) * cell.X - center.X, (z - (_resolution - 1) / 2f) * cell.Y - center.Z);
                 if (w <= 0) continue;
-                var i = z * _resolution + x;
-                float h = _heights[i];
+                var i = (z - z0) * width + (x - x0);
+                float h = region[i];
                 switch (tool)
                 {
                     case TerrainTool.Raise: h += rate * w * 0.25f; break;
@@ -582,29 +867,38 @@ public sealed class Terrain : Component
                         for (var dz = -1; dz <= 1; dz++)
                             for (var dx = -1; dx <= 1; dx++)
                             {
-                                int nx = Math.Clamp(x + dx, 0, _resolution - 1), nz = Math.Clamp(z + dz, 0, _resolution - 1);
-                                sum += source[nz * _resolution + nx];
+                                sum += around[(z - z0 + 1 + dz) * (width + 2) + (x - x0 + 1 + dx)];
                                 count++;
                             }
                         h += (sum / count - h) * Math.Min(1, w * strength * seconds * 10);
                         break;
                     }
                 }
-                _heights[i] = (ushort)Math.Clamp(h, 0, 65535);
+                region[i] = (ushort)Math.Clamp(h, 0, 65535);
             }
+        Data.WriteHeights(x0, z0, width, rows, region);
         MarkDirty(x0, z0, x1, z1);
     }
 
     void MarkDirty(int x0, int z0, int x1, int z1)
     {
+        Edits++;
         _version++;
         _heightVersion++;
-        EnsureChunks();
         // A chunk's normals look one point past its edge, so neighbours of an edited point are redrawn too.
         int cx0 = Math.Max(0, (x0 - 1) / ChunkCells), cx1 = Math.Min(ChunksAcross - 1, (x1 + 1) / ChunkCells);
         int cz0 = Math.Max(0, (z0 - 1) / ChunkCells), cz1 = Math.Min(ChunksAcross - 1, (z1 + 1) / ChunkCells);
+        if (_chunkVersions.Length != ChunksAcross * ChunksAcross) _chunkVersions = new int[ChunksAcross * ChunksAcross];
         for (var cz = cz0; cz <= cz1; cz++)
             for (var cx = cx0; cx <= cx1; cx++) _chunkVersions[cz * ChunksAcross + cx]++;
+        List<(int, int, int)>? stale = null;
+        foreach (var key in _meshes.Keys)
+        {
+            var (level, nx, nz) = key;
+            if (nx << level > cx1 || (nx + 1 << level) - 1 < cx0 || nz << level > cz1 || (nz + 1 << level) - 1 < cz0) continue;
+            (stale ??= []).Add(key);
+        }
+        if (stale is not null) foreach (var key in stale) _meshes.Remove(key);
     }
 
     void PaintBrush(Vector3 center, float localRadius, float strength, float seconds, int layer, Func<float, float, float> weight)
@@ -613,105 +907,238 @@ public sealed class Terrain : Component
         float cellX = Size.X / n, cellZ = Size.Z / n;
         int x0 = Math.Max(0, (int)MathF.Floor((center.X - localRadius) / cellX + n / 2f)), x1 = Math.Min(n - 1, (int)MathF.Ceiling((center.X + localRadius) / cellX + n / 2f));
         int z0 = Math.Max(0, (int)MathF.Floor((center.Z - localRadius) / cellZ + n / 2f)), z1 = Math.Min(n - 1, (int)MathF.Ceiling((center.Z + localRadius) / cellZ + n / 2f));
+        var data = Data;
+        var layers = data.LayerCount;
+        Span<float> weights = stackalloc float[TerrainData.MaxLayers];
+        Span<byte> stored = stackalloc byte[TerrainData.MaxLayers];
         for (var z = z0; z <= z1; z++)
             for (var x = x0; x <= x1; x++)
             {
                 var w = weight((x + 0.5f - n / 2f) * cellX - center.X, (z + 0.5f - n / 2f) * cellZ - center.Z);
                 if (w <= 0) continue;
-                var i = (z * n + x) * 4;
-                Span<float> weights = [_splat[i], _splat[i + 1], _splat[i + 2], _splat[i + 3]];
+                data.GetWeights(x, z, stored);
+                var total = 0f;
+                for (var c = 0; c < layers; c++) { weights[c] = stored[c]; total += weights[c]; }
                 var add = Math.Min(255f - weights[layer], 255f * strength * w * seconds * 3f);
                 if (add <= 0) continue;
-                var others = weights[0] + weights[1] + weights[2] + weights[3] - weights[layer];
+                var others = total - weights[layer];
                 weights[layer] += add;
                 if (others > 1e-3f)
-                    for (var c = 0; c < 4; c++)
+                    for (var c = 0; c < layers; c++)
                         if (c != layer) weights[c] *= Math.Max(0, others - add) / others;
-                for (var c = 0; c < 4; c++) _splat[i + c] = (byte)Math.Clamp(MathF.Round(weights[c]), 0, 255);
+                for (var c = 0; c < layers; c++) stored[c] = (byte)Math.Clamp(MathF.Round(weights[c]), 0, 255);
+                data.SetWeights(x, z, stored[..layers]);
             }
+        Edits++;
         _version++;
-        _paint?.Update(_splat, _splatResolution);
     }
 
     // ---------------------------------------------------------------- paint map as an image
 
-    sealed class PaintImage
+    /// <summary>The paint map is shown to the shader as one picture, at most this many texels a side (bigger maps are sampled down until tiled drawing).</summary>
+    public const int PaintPictureLimit = 1024;
+
+    sealed class PaintImage(int group)
     {
         public Texture? Texture;
         public readonly string Key = $"terrain:{Guid.NewGuid():N}";
+        public int BuiltAt = -1;
 
-        public void Update(byte[] splat, int resolution)
+        public void Update(TerrainData data, int version)
         {
-            if (Texture is null || Texture.Width != resolution)
+            var size = Math.Min(data.PaintResolution, PaintPictureLimit);
+            var pixels = data.PaintResolution <= PaintPictureLimit ? data.AllPaint(group) : data.ReadPaintScaled(group, size);
+            if (Texture is null || Texture.Width != size)
             {
-                Texture = new Texture("terrain paint", resolution, resolution, (byte[])splat.Clone());
+                Texture = new Texture("terrain paint", size, size, pixels);
                 Textures.AddEmbedded(Key, Texture);
             }
             else
             {
-                Buffer.BlockCopy(splat, 0, Texture.Pixels, 0, splat.Length);
+                Buffer.BlockCopy(pixels, 0, Texture.Pixels, 0, pixels.Length);
                 Texture.Touch();
             }
+            BuiltAt = version;
         }
     }
 
-    PaintImage? _paint;
+    readonly List<PaintImage> _paints = [];
 
-    /// <summary>The paint map as a texture key the renderer's shader can use (red, green, blue and alpha are the four layers).</summary>
-    public string PaintTexture
+    /// <summary>The paint map as a texture key the renderer's shader can use (red, green, blue and alpha are the first four layers). Rebuilt when the paint changed.</summary>
+    public string PaintTexture => PaintTextureFor(0);
+
+    /// <summary>One paint map (four layers: group 0 is layers 1 to 4, group 1 is 5 to 8, ...) as a texture key. Rebuilt when the paint changed.</summary>
+    public string PaintTextureFor(int group)
+    {
+        group = Math.Clamp(group, 0, (Data.LayerCount - 1) / 4);
+        while (_paints.Count <= group) _paints.Add(new PaintImage(_paints.Count));
+        var image = _paints[group];
+        if (image.Texture is null || image.BuiltAt != _version) image.Update(Data, _version);
+        return image.Key;
+    }
+
+    string? _atlasKey, _atlasSignature;
+    Texture? _atlas;
+
+    /// <summary>The layers packed into one picture (see <see cref="TerrainLayerAtlas"/>) as a texture key, rebuilt when a layer's look changes.</summary>
+    public string LayerAtlasTexture
     {
         get
         {
-            _paint ??= new PaintImage();
-            if (_paint.Texture is null) _paint.Update(_splat, _splatResolution);
-            return _paint.Key;
+            var signature = TerrainLayerAtlas.Signature(Layers);
+            if (_atlas is null || _atlasSignature != signature)
+            {
+                var pixels = TerrainLayerAtlas.Build(Layers);
+                if (_atlas is null)
+                {
+                    _atlas = new Texture("terrain layers", TerrainLayerAtlas.Size, TerrainLayerAtlas.Size, pixels);
+                    _atlasKey = $"terrain:{Guid.NewGuid():N}";
+                    Textures.AddEmbedded(_atlasKey, _atlas);
+                }
+                else
+                {
+                    Buffer.BlockCopy(pixels, 0, _atlas.Pixels, 0, pixels.Length);
+                    _atlas.Touch();
+                }
+                _atlasSignature = signature;
+            }
+            return _atlasKey!;
         }
+    }
+
+    /// <summary>Metres per repeat of each layer, four to a vector (layers 1 to 4 in the first), for the TerrainLayers shader.</summary>
+    public Vector4[] LayerTilings()
+    {
+        var tilings = new Vector4[4];
+        for (var group = 0; group < 4; group++)
+        {
+            Span<float> t = [4, 4, 4, 4];
+            for (var c = 0; c < 4; c++)
+                if (group * 4 + c < Layers.Count) t[c] = MathF.Max(Layers[group * 4 + c].Tiling, 0.05f);
+            tilings[group] = new Vector4(t[0], t[1], t[2], t[3]);
+        }
+        return tilings;
     }
 
     // ---------------------------------------------------------------- meshes
 
-    readonly Dictionary<(int Chunk, int Lod), (int Version, Mesh Mesh)> _meshes = [];
+    readonly Dictionary<(int Level, int X, int Z), (Mesh Mesh, long Used)> _meshes = [];
+    long _selections;
 
-    /// <summary>Detail levels: 0 is every grid point, 1 every second, 2 every fourth.</summary>
-    public const int Lods = 3;
+    /// <summary>
+    /// A square of ground drawn as one mesh: <c>Level</c> 0 is one chunk (32 cells) at full detail, level 1 is 2 × 2 chunks with the same
+    /// number of triangles (every second point), level 2 is 4 × 4, and so on. Far ground is a few big coarse nodes, near ground many fine ones.
+    /// </summary>
+    public readonly record struct TerrainNode(int Level, int X, int Z);
 
-    /// <summary>How coarse a chunk should be when its centre is <paramref name="distance"/> metres from the camera.</summary>
-    public int LodFor(float distance)
+    /// <summary>The level of the single node that covers the whole terrain.</summary>
+    [JsonIgnore, Hide]
+    public int TopLevel
     {
-        if (DetailDistance <= 0) return 0;
-        var widths = distance / MathF.Max(ChunkCells * MathF.Max(CellSize.X, CellSize.Y), 1e-3f);
-        return widths < DetailDistance ? 0 : widths < DetailDistance * 2 ? 1 : 2;
+        get
+        {
+            var level = 0;
+            while (1 << level < ChunksAcross) level++;
+            return level;
+        }
     }
 
-    /// <summary>The chunk's centre in the terrain's space (for distances).</summary>
-    public Vector3 ChunkCenter(int cx, int cz)
+    /// <summary>A node's box in the terrain's own space (clipped to the footprint; the height range is the whole terrain's).</summary>
+    public (Vector3 Min, Vector3 Max) NodeBounds(TerrainNode node)
     {
         var cell = CellSize;
-        var x = ((cx + 0.5f) * ChunkCells - (_resolution - 1) / 2f) * cell.X;
-        var z = ((cz + 0.5f) * ChunkCells - (_resolution - 1) / 2f) * cell.Y;
-        return new Vector3(x, HeightAtLocal(x, z), z);
+        var span = ChunkCells << node.Level;
+        float half = (_resolution - 1) / 2f;
+        float x0 = (node.X * span - half) * cell.X, x1 = (Math.Min((node.X + 1) * span, _resolution - 1) - half) * cell.X;
+        float z0 = (node.Z * span - half) * cell.Y, z1 = (Math.Min((node.Z + 1) * span, _resolution - 1) - half) * cell.Y;
+        return (new Vector3(x0, 0, z0), new Vector3(x1, Size.Y, z1));
     }
 
-    /// <summary>A chunk's ground as a mesh at a detail level, rebuilt only when the ground under it changed. Skirts hang from its edges so neighbours at other levels leave no cracks.</summary>
-    public Mesh ChunkMesh(int cx, int cz, int lod)
+    /// <summary>
+    /// Chooses the nodes to draw from a camera position (in the terrain's space): a node splits into its four children while the camera
+    /// is within <see cref="DetailDistance"/> / 2 of its widths, so detail halves with each ring outwards. Nodes beyond
+    /// <paramref name="maxDistance"/> or failing <paramref name="visible"/> (given a node's box) are skipped, and none finer than
+    /// <paramref name="minLevel"/> are chosen. With <see cref="DetailDistance"/> 0 every node is a chunk at full detail.
+    /// </summary>
+    public void SelectNodes(Vector3 camera, List<TerrainNode> nodes, Func<Vector3, Vector3, bool>? visible = null, int minLevel = 0, float maxDistance = 0)
     {
-        EnsureChunks();
-        lod = Math.Clamp(lod, 0, Lods - 1);
-        var chunk = cz * ChunksAcross + cx;
-        if (_meshes.TryGetValue((chunk, lod), out var cached) && cached.Version == _chunkVersions[chunk]) return cached.Mesh;
-        var mesh = BuildChunk(cx, cz, 1 << lod);
-        _meshes[(chunk, lod)] = (_chunkVersions[chunk], mesh);
+        _selections++;
+        if (_meshes.Count > 2500) TrimMeshes();
+        var across = ChunksAcross;
+        var width = ChunkCells * MathF.Max(CellSize.X, CellSize.Y);
+        var ratio = DetailDistance / 2;
+
+        void Visit(TerrainNode node)
+        {
+            var (min, max) = NodeBounds(node);
+            var d = new Vector3(MathF.Max(MathF.Max(min.X - camera.X, camera.X - max.X), 0), MathF.Max(MathF.Max(min.Y - camera.Y, camera.Y - max.Y), 0), MathF.Max(MathF.Max(min.Z - camera.Z, camera.Z - max.Z), 0)).Length();
+            if (maxDistance > 0 && d > maxDistance) return;
+            if (visible is not null && !visible(min, max)) return;
+            if (node.Level > minLevel && (DetailDistance <= 0 || d < ratio * width * (1 << node.Level)))
+            {
+                int cx = node.X * 2, cz = node.Z * 2, level = node.Level - 1;
+                for (var j = 0; j < 2; j++)
+                    for (var i = 0; i < 2; i++)
+                        if (cx + i << level < across && cz + j << level < across) Visit(new TerrainNode(level, cx + i, cz + j));
+                return;
+            }
+            nodes.Add(node);
+        }
+        Visit(new TerrainNode(TopLevel, 0, 0));
+    }
+
+    Vector2 _prefetchedAt = new(float.NaN);
+
+    /// <summary>
+    /// Starts loading the tiles around a camera position (in the terrain's space) so ground that is about to be drawn isn't read from disk
+    /// on the frame it's needed, and lets go of far tiles when memory is over its limit. Does nothing until the camera has moved a good way.
+    /// </summary>
+    public void PrefetchAround(Vector3 camera, float radius)
+    {
+        if (!UsesFiles || radius <= 0) return;
+        if (!float.IsNaN(_prefetchedAt.X) && Vector2.Distance(_prefetchedAt, new Vector2(camera.X, camera.Z)) < radius * 0.25f) return;
+        _prefetchedAt = new Vector2(camera.X, camera.Z);
+        var cell = CellSize;
+        var half = (_resolution - 1) / 2f;
+        int x0 = (int)MathF.Floor((camera.X - radius) / cell.X + half), x1 = (int)MathF.Ceiling((camera.X + radius) / cell.X + half);
+        int z0 = (int)MathF.Floor((camera.Z - radius) / cell.Y + half), z1 = (int)MathF.Ceiling((camera.Z + radius) / cell.Y + half);
+        Data.Trim();
+        Data.Prefetch(x0, z0, x1, z1);
+    }
+
+    void TrimMeshes()
+    {
+        var old = _meshes.Where(m => m.Value.Used < _selections - 64).Select(m => m.Key).ToList();
+        foreach (var key in old) _meshes.Remove(key);
+    }
+
+    /// <summary>The chunk at (<paramref name="cx"/>, <paramref name="cz"/>) at full detail.</summary>
+    public Mesh ChunkMesh(int cx, int cz) => NodeMesh(new TerrainNode(0, cx, cz));
+
+    /// <summary>A node's ground as a mesh, rebuilt only when the ground under it changed. Skirts hang from its edges so neighbours at other levels leave no cracks.</summary>
+    public Mesh NodeMesh(TerrainNode node)
+    {
+        var key = (node.Level, node.X, node.Z);
+        if (_meshes.TryGetValue(key, out var cached))
+        {
+            _meshes[key] = (cached.Mesh, _selections);
+            return cached.Mesh;
+        }
+        var mesh = BuildNode(node);
+        _meshes[key] = (mesh, _selections);
         return mesh;
     }
 
-    Mesh BuildChunk(int cx, int cz, int stride)
+    Mesh BuildNode(TerrainNode node)
     {
-        var cells = ChunkCells / stride;
+        var stride = 1 << node.Level;
+        var cells = ChunkCells;
         var n = cells + 1;
         var cell = CellSize;
-        var gx0 = cx * ChunkCells;
-        var gz0 = cz * ChunkCells;
-        var skirt = Size.Y * 0.03f + MathF.Max(cell.X, cell.Y) * 2 * stride;
+        var gx0 = node.X * cells * stride;
+        var gz0 = node.Z * cells * stride;
+        var last = _resolution - 1;
+        var skirt = Size.Y * 0.03f + MathF.Min(MathF.Max(cell.X, cell.Y) * 2 * stride, Size.Y * 0.25f);
 
         var positions = new List<Vector3>(n * n + 4 * n);
         var normals = new List<Vector3>(n * n + 4 * n);
@@ -719,12 +1146,12 @@ public sealed class Terrain : Component
         for (var j = 0; j < n; j++)
             for (var i = 0; i < n; i++)
             {
-                int gx = gx0 + i * stride, gz = gz0 + j * stride;
-                var x = (gx - (_resolution - 1) / 2f) * cell.X;
-                var z = (gz - (_resolution - 1) / 2f) * cell.Y;
+                int gx = Math.Min(gx0 + i * stride, last), gz = Math.Min(gz0 + j * stride, last);
+                var x = (gx - last / 2f) * cell.X;
+                var z = (gz - last / 2f) * cell.Y;
                 positions.Add(new Vector3(x, HeightAtGrid(gx, gz), z));
                 normals.Add(GridNormal(gx, gz));
-                uvs.Add(new Vector2(gx / (float)(_resolution - 1), gz / (float)(_resolution - 1)));
+                uvs.Add(new Vector2(gx / (float)last, gz / (float)last));
             }
         var indices = new List<uint>(cells * cells * 6 + cells * 24);
         for (var j = 0; j < cells; j++)
@@ -755,7 +1182,7 @@ public sealed class Terrain : Component
             Edge((uint)(i * n), (uint)((i + 1) * n), flip: true);                                         // x = 0 (faces −X)
             Edge((uint)(i * n + cells), (uint)((i + 1) * n + cells), flip: false);                        // far x (faces +X)
         }
-        return new Mesh($"Terrain {cx},{cz} x{stride}", [.. positions], [.. normals], [.. indices], [.. uvs]);
+        return new Mesh($"Terrain {node.X},{node.Z} x{stride}", [.. positions], [.. normals], [.. indices], [.. uvs]);
     }
 
     Vector3 GridNormal(int x, int z)
@@ -766,17 +1193,105 @@ public sealed class Terrain : Component
         return Vector3.Normalize(new Vector3(-(R - L) / (sx * cell.X), 1, -(U - D) / (sz * cell.Y)));
     }
 
+    // ---------------------------------------------------------------- collision tiles
+
+    /// <summary>Samples in a side of a collision tile: a chunk's 32 cells.</summary>
+    public const int TileSamples = ChunkCells + 1;
+
+    /// <summary>
+    /// The heights (metres above the base, row by row) of chunk (<paramref name="cx"/>, <paramref name="cz"/>)'s <see cref="TileSamples"/> squared
+    /// points, for a physics heightfield. Points beyond the terrain's edge (in a last chunk that isn't full) are <paramref name="outside"/>.
+    /// </summary>
+    internal void TileHeights(int cx, int cz, float[] samples, float outside)
+    {
+        int gx0 = cx * ChunkCells, gz0 = cz * ChunkCells;
+        for (var j = 0; j < TileSamples; j++)
+            for (var i = 0; i < TileSamples; i++)
+            {
+                int gx = gx0 + i, gz = gz0 + j;
+                samples[j * TileSamples + i] = gx < _resolution && gz < _resolution ? HeightAtGrid(gx, gz) : outside;
+            }
+    }
+
+    /// <summary>The terrain-space position of a chunk's first sample (its minimum corner).</summary>
+    internal Vector2 TileOrigin(int cx, int cz)
+    {
+        var cell = CellSize;
+        var half = (_resolution - 1) / 2f;
+        return new Vector2((cx * ChunkCells - half) * cell.X, (cz * ChunkCells - half) * cell.Y);
+    }
+
+    /// <summary>The chunks whose ground a box (in the terrain's space) could touch, or false if it is wholly outside the footprint.</summary>
+    internal bool ChunksTouching(Vector3 min, Vector3 max, out int cx0, out int cz0, out int cx1, out int cz1)
+    {
+        var cell = CellSize;
+        var half = (_resolution - 1) / 2f;
+        cx0 = (int)MathF.Floor((min.X / cell.X + half) / ChunkCells);
+        cx1 = (int)MathF.Floor((max.X / cell.X + half) / ChunkCells);
+        cz0 = (int)MathF.Floor((min.Z / cell.Y + half) / ChunkCells);
+        cz1 = (int)MathF.Floor((max.Z / cell.Y + half) / ChunkCells);
+        if (cx1 < 0 || cz1 < 0 || cx0 >= ChunksAcross || cz0 >= ChunksAcross) return false;
+        (cx0, cz0, cx1, cz1) = (Math.Max(cx0, 0), Math.Max(cz0, 0), Math.Min(cx1, ChunksAcross - 1), Math.Min(cz1, ChunksAcross - 1));
+        return true;
+    }
+
+    // ---------------------------------------------------------------- navigation
+
+    /// <summary>
+    /// The ground inside a box (in the terrain's space) as triangles, for baking a navigation mesh, at the terrain's own resolution (every cell, however big the
+    /// map; only if the box holds more than <paramref name="maxTriangles"/> are points skipped evenly). Cells that touch the box at all are included. Heights are
+    /// read a rectangle at a time, so tiles outside the box are never loaded.
+    /// </summary>
+    internal (Vector3 A, Vector3 B, Vector3 C)[] NavTriangles(Vector3 min, Vector3 max, int maxTriangles = 2_000_000)
+    {
+        var cell = CellSize;
+        var half = (_resolution - 1) / 2f;
+        int x0 = Math.Clamp((int)MathF.Floor(min.X / cell.X + half), 0, _resolution - 1), x1 = Math.Clamp((int)MathF.Ceiling(max.X / cell.X + half), 0, _resolution - 1);
+        int z0 = Math.Clamp((int)MathF.Floor(min.Z / cell.Y + half), 0, _resolution - 1), z1 = Math.Clamp((int)MathF.Ceiling(max.Z / cell.Y + half), 0, _resolution - 1);
+        if (max.X < -Size.X / 2 || min.X > Size.X / 2 || max.Z < -Size.Z / 2 || min.Z > Size.Z / 2 || x1 <= x0 || z1 <= z0) return [];
+
+        var cells = (long)(x1 - x0) * (z1 - z0);
+        var step = cells * 2 > maxTriangles ? (int)Math.Ceiling(Math.Sqrt(cells * 2.0 / maxTriangles)) : 1;
+        int nx = (x1 - x0 + step - 1) / step, nz = (z1 - z0 + step - 1) / step;
+
+        // Read the rectangle once; point (i, j) of the triangles is grid point (x0 + i * step, z0 + j * step), clamped to the edge.
+        int width = x1 - x0 + 1, rows = z1 - z0 + 1;
+        var raw = new ushort[width * rows];
+        Data.ReadHeights(x0, z0, width, rows, raw);
+        Vector3 P(int i, int j)
+        {
+            int gx = Math.Min(x0 + i * step, x1), gz = Math.Min(z0 + j * step, z1);
+            return new Vector3((gx - half) * cell.X, Metres(raw[(gz - z0) * width + gx - x0]), (gz - half) * cell.Y);
+        }
+        var triangles = new (Vector3, Vector3, Vector3)[nx * nz * 2];
+        var k = 0;
+        for (var j = 0; j < nz; j++)
+            for (var i = 0; i < nx; i++)
+            {
+                triangles[k++] = (P(i, j), P(i, j + 1), P(i + 1, j + 1));
+                triangles[k++] = (P(i, j), P(i + 1, j + 1), P(i + 1, j));
+            }
+        return triangles;
+    }
+
     // ---------------------------------------------------------------- collision
 
     /// <summary>The ground as triangles in the terrain's space, for physics.</summary>
     internal (Vector3 A, Vector3 B, Vector3 C)[] CollisionTriangles()
     {
+        // A huge map would be tens of millions of triangles: past 513 points a side this sees every few-th point. (Physics no longer uses it: it makes a heightfield per chunk. The navigation mesh builder does.)
+        var step = Math.Max(1, (_resolution - 1 + 511) / 512);
+        var cells = (_resolution - 1 + step - 1) / step;
         var cell = CellSize;
-        var triangles = new (Vector3, Vector3, Vector3)[(_resolution - 1) * (_resolution - 1) * 2];
+        var triangles = new (Vector3, Vector3, Vector3)[cells * cells * 2];
         var k = 0;
-        Vector3 P(int x, int z) => new((x - (_resolution - 1) / 2f) * cell.X, HeightAtGrid(x, z), (z - (_resolution - 1) / 2f) * cell.Y);
-        for (var z = 0; z < _resolution - 1; z++)
-            for (var x = 0; x < _resolution - 1; x++)
+        Vector3 P(int x, int z)
+        {
+            int gx = Math.Min(x * step, _resolution - 1), gz = Math.Min(z * step, _resolution - 1);
+            return new((gx - (_resolution - 1) / 2f) * cell.X, HeightAtGrid(gx, gz), (gz - (_resolution - 1) / 2f) * cell.Y);
+        }
+        for (var z = 0; z < cells; z++)
+            for (var x = 0; x < cells; x++)
             {
                 triangles[k++] = (P(x, z), P(x, z + 1), P(x + 1, z + 1));
                 triangles[k++] = (P(x, z), P(x + 1, z + 1), P(x + 1, z));

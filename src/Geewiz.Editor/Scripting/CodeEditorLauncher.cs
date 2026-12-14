@@ -14,6 +14,7 @@ public static class CodeEditorLauncher
 
     public static void Open(string file, int line = 1, int column = 1, string? commandTemplate = null)
     {
+        if (InsteadOfLaunching is { } instead) { instead(file); return; }
         try
         {
             if (!string.IsNullOrWhiteSpace(commandTemplate))
@@ -43,8 +44,12 @@ public static class CodeEditorLauncher
     }
 
     /// <summary>Shows a file (selected in its folder) or a folder in Finder / Explorer / the file manager.</summary>
+    /// <summary>Set by the tests: gets the path in place of any program being started, so a test run opens nothing on the desktop.</summary>
+    internal static Action<string>? InsteadOfLaunching { get; set; }
+
     public static void Reveal(string path)
     {
+        if (InsteadOfLaunching is { } instead) { instead(path); return; }
         try
         {
             var isFile = File.Exists(path);

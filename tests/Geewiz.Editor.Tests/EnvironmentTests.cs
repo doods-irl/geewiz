@@ -68,11 +68,12 @@ public class EnvironmentTests
     }
 
     [Fact]
-    public void Shaders_GetFogAndTwoToneAmbient()
+    public void Shaders_GetFogAndTheSkysAmbient_TwoToneWhenTheSceneHasNoCoefficients()
     {
         var glsl = Shaders.FragmentSource(Shaders.Find("Lit")!);
         Assert.Contains("FogAmount(", glsl);
-        Assert.Contains("Ambient = mix(uAmbientBelow, uAmbient", glsl);
+        Assert.Contains("return mix(uAmbientBelow, uAmbient, n.y * 0.5 + 0.5);", glsl);   // the flat model, when the scene has no coefficients
+        Assert.Contains("Ambient = AmbientAt(Normal);", glsl);
     }
 
     [Fact]

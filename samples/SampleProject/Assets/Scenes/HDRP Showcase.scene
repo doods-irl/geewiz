@@ -4,6 +4,7 @@
   "kind": "World",
   "loading": {
     "target": null,
+    "routes": {},
     "minimumSeconds": 1,
     "continue": "Automatically",
     "fadeSeconds": 0.3,
@@ -98,6 +99,24 @@
     "fogStart": 10,
     "fogEnd": 80,
     "fogDensity": 0.03
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
   },
   "roots": [
     {
@@ -321,6 +340,12 @@
               "w": 1
             },
             "localLights": true,
+            "active": false
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
             "active": false
           }
         }
@@ -1014,7 +1039,7 @@
       "transform": {
         "position": {
           "x": 5.503429,
-          "y": 0.6,
+          "y": 4.013651,
           "z": 2.2
         },
         "rotation": {
@@ -1055,7 +1080,7 @@
               1
             ],
             "EmissionIntensity": [
-              10
+              42.051
             ]
           }
         },
@@ -1068,7 +1093,7 @@
             "z": 0.15,
             "w": 1
           },
-          "intensity": 2.5,
+          "intensity": 2.09,
           "range": 6,
           "spotAngle": 45,
           "radius": 0.1,

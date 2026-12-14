@@ -33,7 +33,7 @@ public static class ProbeDiagrams
     {
         var center = probe.Entity?.Transform.WorldPosition() ?? Vector3.Zero;
         var others = new List<(Vector3, Vector3)>();
-        foreach (var other in scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<ReflectionProbe>()))
+        foreach (var other in scene.Active<ReflectionProbe>())
             if (other != probe && other.Enabled && other.Entity is { } entity) others.Add((entity.Transform.WorldPosition(), Vector3.Abs(other.Size)));
 
         var objects = new List<ProbeObject>();

@@ -25,22 +25,64 @@ public sealed class NavMeshSurface : Component
     /// <summary>The size of the grid the ground is sampled on, in metres. 0: a third of the agent's radius. Smaller follows the scenery more closely and takes longer to bake.</summary>
     public float VoxelSize { get; set; }
 
+    /// <summary>
+    /// The width, height and depth of the box, centred on this object, that is baked, in metres. A big map can't be baked whole, so this is the part agents can
+    /// walk on. Width or depth 0: the whole scene (except that a large terrain, over 513 points a side, is baked <see cref="BigTerrainArea"/> metres round this
+    /// object); height 0: any height.
+    /// </summary>
+    public Vector3 AreaSize { get; set; }
+
+    /// <summary>
+    /// With an area: keep the ground round every NavAgent (the first eight) baked, in the background, tile by tile, a little ahead of where each is going, and drop
+    /// the tiles left behind, so the walkable ground goes with the agents over a map of any size.
+    /// </summary>
+    public bool Follow { get; set; }
+
+    /// <summary>
+    /// How wide, in metres, the square tiles a big area is baked in are. 0: 256 voxels (about 43 m for a 0.5 m agent). Tiles are baked side by side on every core, which is
+    /// what makes a big area quick; the area is rounded out to whole tiles. Smaller tiles follow an agent more closely and cost more at the seams.
+    /// </summary>
+    public float TileSize { get; set; }
+
+    /// <summary>How wide the square round the object is baked on a large terrain when no Area Size is set.</summary>
+    public const float BigTerrainArea = 512;
+
+    /// <summary>The box that will be baked with the surface where it is (or null for the whole scene), after the large-terrain default.</summary>
+    [JsonIgnore, Hide] public Vector3? EffectiveAreaSize => AreaSize.X > 0 && AreaSize.Z > 0 ? AreaSize : Entity?.Scene is { } scene && HasBigTerrain(scene) ? new Vector3(BigTerrainArea, 0, BigTerrainArea) : null;
+
+    static bool HasBigTerrain(Scene scene) =>
+        scene.All().Any(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true, Collide: true } t && t.Resolution > Terrain.InlineLimit);
+
+    /// <summary>The box to bake when centred on a point, or null for the whole scene.</summary>
+    public NavArea? AreaAround(Vector3 centre)
+    {
+        if (EffectiveAreaSize is not { } size) return null;
+        var half = new Vector3(size.X / 2, size.Y > 0 ? size.Y / 2 : 1e6f, size.Z / 2);
+        return new NavArea(centre - half, centre + half);
+    }
+
+    /// <summary>The settings to bake with, for an area centred on a point (the surface's own position by default).</summary>
+    public NavMeshSettings SettingsAround(Vector3 centre) =>
+        new(AgentRadius, AgentHeight, MaxSlope, StepHeight, VoxelSize, AreaAround(centre), TileSize, Tiled: Follow && EffectiveAreaSize is not null);
+
     /// <summary>A bake made in the editor to look at (the Scene view draws it while this is selected). Playing bakes its own.</summary>
     [JsonIgnore, Hide] public NavMeshData? Preview { get; set; }
 
     /// <summary>What went wrong with the last bake made for a preview, or null.</summary>
     [JsonIgnore, Hide] public string? PreviewProblem { get; set; }
 
-    public NavMeshSettings Settings => new(AgentRadius, AgentHeight, MaxSlope, StepHeight, VoxelSize);
+    public NavMeshSettings Settings => SettingsAround(Entity?.Transform.WorldPosition() ?? Vector3.Zero);
 
     /// <summary>The surface that decides a scene's navigation mesh: the first enabled one on an active object.</summary>
     public static NavMeshSurface? Of(Scene scene) =>
-        scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<NavMeshSurface>()).FirstOrDefault(s => s.Enabled);
+        scene.Active<NavMeshSurface>().FirstOrDefault(s => s.Enabled);
 
     /// <summary>Bakes the mesh a scene's surface asks for (reporting why not), or null with no surface.</summary>
     internal static NavMeshData? BakeFor(Scene scene)
     {
         if (Of(scene) is not { } surface) return null;
+        if (surface.AreaSize.X <= 0 || surface.AreaSize.Z <= 0)
+            if (surface.EffectiveAreaSize is not null) Log.Info($"Navigation: the terrain is large, so the {BigTerrainArea:0} m square round the NavMeshSurface is baked (set its Area Size to change that, and Follow to keep it round an agent).");
         var mesh = NavMeshData.Bake(scene, surface.Settings, out var problem);
         if (mesh is null && problem is not null) NavMesh.Report(problem);
         return mesh;

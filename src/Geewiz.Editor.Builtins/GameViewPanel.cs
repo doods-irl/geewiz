@@ -29,13 +29,29 @@ public sealed class GameViewPanel : EditorPanel
     static readonly Vector4 NoCameraBackground = new(0.08f, 0.08f, 0.09f, 1f);
 
     [Persist] int _preset;
+    [Persist] int _debugView;
+
+    /// <summary>A debug view for a run of the game from the command line (<c>GEEWIZ_DEBUG_VIEW=Normals</c>): for comparing pictures without the editor.</summary>
+    static readonly DebugView PlayerDebugView = Enum.TryParse<DebugView>(Environment.GetEnvironmentVariable("GEEWIZ_DEBUG_VIEW"), true, out var view) ? view : DebugView.Lit;
 
     RenderTexture? _target;
+    static readonly string? Benchmark = Environment.GetEnvironmentVariable("GEEWIZ_CAMERA_BENCHMARK");
+    int _benchmarkFrame;
+
+    // A fixed frame path, independent of the speed of the GPU. Only overrides
+    // the rendered player pose, never the camera component or simulation.
+    internal static (float Yaw, float Offset) BenchmarkPose(int frame)
+    {
+        int i = (frame - 60) % 180;
+        if (i < 0 || i >= 150) return default;
+        float t = i / 150f;
+        return (0.21f * MathF.Sin(2 * MathF.PI * t) + (i >= 120 ? .58f : 0), 2 * MathF.Sin(MathF.PI * t));
+    }
 
     static readonly bool LogScale = Environment.GetEnvironmentVariable("GEEWIZ_LOG_FPS") is { Length: > 0 };
     float _loggedScale = 1;
     ResolutionScaler? _scaler;
-    long _lastFrame;
+    long _lastFrame, _warmFrom;
 
     /// <summary>
     /// How much of the window's pixels the game is drawn at: the project's Render Scale; and in a built game, less than that while it can't keep
@@ -45,10 +61,13 @@ public sealed class GameViewPanel : EditorPanel
     {
         var settings = GraphicsSettings.Current;
         var scale = Math.Clamp(settings.RenderScale, 0.25f, 1f);
-        if (!Editor.IsPlayer || !settings.AdaptiveResolution) return scale;
+        if (!Editor.IsPlayer || !settings.AdaptiveResolution || Benchmark != null) return scale;
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_scaler is null || MathF.Abs(_scaler.Maximum - scale) > 1e-4f) _scaler = new ResolutionScaler(MathF.Min(ResolutionScaler.DefaultMinimum, scale), scale);
-        else if (_lastFrame != 0) _scaler.Frame((float)System.Diagnostics.Stopwatch.GetElapsedTime(_lastFrame, now).TotalSeconds);
+        // The first seconds are loading and building shaders, not what the picture costs. Counted, they drop the resolution at the start, and it then climbs back a
+        // step every couple of seconds, the whole picture jumping at each.
+        if (_warmFrom == 0) _warmFrom = now;
+        if (_lastFrame != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_warmFrom, now).TotalSeconds > 10) _scaler.Frame((float)System.Diagnostics.Stopwatch.GetElapsedTime(_lastFrame, now).TotalSeconds);
         _lastFrame = now;
         if (LogScale && MathF.Abs(_scaler.Scale - _loggedScale) >= 0.02f)
         {
@@ -60,7 +79,24 @@ public sealed class GameViewPanel : EditorPanel
 
     [Persist] bool _showDebug = true;
 
-    protected override void OnOpen() => _target = Editor.Graphics.CreateRenderTexture();
+    /// <summary>
+    /// The size to draw a picture <paramref name="height"/> pixels tall at, for a view of <paramref name="display"/> device pixels: smooth, exactly that tall and as wide as the
+    /// view's shape; sharp, the nearest height that goes into the view a whole number of times (each pixel then that many screen pixels square), and the size to show it at
+    /// (in logical pixels). A view smaller than the height asked for is drawn at its own size.
+    /// </summary>
+    public static (Vector2? Pixels, Vector2? Shown) LowResolution(Vector2 display, int height, CameraUpscale upscale, float density)
+    {
+        height = Math.Max(height, 16);
+        if (display.Y <= height) return (null, null);
+        if (upscale == CameraUpscale.Smooth)
+            return (new Vector2(MathF.Max(1, MathF.Round(display.X * height / display.Y)), height), null);
+        var scale = MathF.Max(1, MathF.Round(display.Y / height));
+        if (display.Y / scale < height * 0.75f || display.X / scale < 1) scale = MathF.Max(1, MathF.Floor(display.Y / height));
+        var pixels = Vector2.Max(new Vector2(MathF.Floor(display.X / scale), MathF.Floor(display.Y / scale)), Vector2.One);
+        return (pixels, pixels * scale / MathF.Max(density, 0.01f));
+    }
+
+    protected override void OnOpen() => _target = Editor.Graphics.CreateGameTexture();
 
     protected override void OnClose() => _target?.Dispose();
 
@@ -70,7 +106,7 @@ public sealed class GameViewPanel : EditorPanel
         _preset = Math.Clamp(_preset, 0, GameViewPreset.All.Length - 1);
         var preset = GameViewPreset.All[_preset];
         var scene = Editor.Scenes.Active;
-        var camera = scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Camera>()).FirstOrDefault(c => c.Enabled);
+        var camera = Camera.MainIn(scene);
 
         var play = Editor.PlayMode;
         if (!Editor.IsPlayer) // a built game has no header: just the picture
@@ -79,6 +115,10 @@ public sealed class GameViewPanel : EditorPanel
             gui.Dropdown("##resolution", ref _preset, GameViewPreset.DisplayNames);
             gui.SameLine();
             gui.Toggle("Debug", ref _showDebug);
+            gui.SameLine();
+            gui.NextItemWidth(130);
+            gui.Dropdown("##show", ref _debugView, DebugViews.Names);
+            gui.Tooltip("What the Game view shows: the finished picture, or one part of it (each surface's colour, normals, the light alone, shadows, overdraw...). A built game always shows the finished picture");
             gui.Tooltip("Show what scripts draw with Debug.DrawLine, DrawSphere, DrawText and the rest (the editor only: a built game doesn't)");
             gui.SameLine();
             if (camera is null) gui.Text("No camera in the scene: add one with GameObject > Camera.", TextTone.Warning);
@@ -90,7 +130,18 @@ public sealed class GameViewPanel : EditorPanel
         if (area.X < 2 || area.Y < 2 || _target is null) return;
 
         var shown = preset.Aspect is { } aspect ? Viewports.Fit(area, aspect) : area;
-        var pixels = preset.Resolution ?? Vector2.Max(shown * Editor.Graphics.PixelDensity * RenderScaleNow(), new Vector2(2));
+        var benchmark = Editor.IsPlayer && Benchmarking.Active;
+        var pixels = benchmark ? Benchmarking.Size : preset.Resolution ?? Vector2.Max(shown * Editor.Graphics.PixelDensity * RenderScaleNow(), new Vector2(2));
+        // A camera that draws at a pixel height of its own: that many lines, scaled up to the view (sharp: by a whole number, so every pixel is the same size).
+        var (lowPixels, exact) = benchmark || camera is not { PixelHeight: > 0 } low ? (null, null) : LowResolution(shown * Editor.Graphics.PixelDensity, low.PixelHeight, low.Upscale, Editor.Graphics.PixelDensity);
+        var uiPixels = pixels;
+        if (lowPixels is { } drawn)
+        {
+            uiPixels = shown * Editor.Graphics.PixelDensity;
+            pixels = drawn;
+            if (exact is { } image) { shown = image; uiPixels = image * Editor.Graphics.PixelDensity; }
+        }
+        _target.Sharp = lowPixels is not null && camera!.Upscale == CameraUpscale.Sharp;
         var showDebug = _showDebug && !Editor.IsPlayer && camera is not null;
         var cameraMatrix = camera is null ? Matrix4x4.Identity : camera.View() * camera.Projection(pixels.X / pixels.Y);
         _target.Render((int)pixels.X, (int)pixels.Y, context =>
@@ -102,12 +153,31 @@ public sealed class GameViewPanel : EditorPanel
             }
             var viewProjection = camera.View() * camera.Projection(pixels.X / pixels.Y);
             var (eyeView, eye) = camera.EyeView();
-            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing));
+            var aa = camera.Antialiasing;
+            if (Editor.IsPlayer && Benchmarking.Active && play.State == PlayState.Playing)
+            {
+                // The benchmark's camera path, from wherever the scene's camera is (only the picture moves: the camera component and the game are left alone).
+                var (yaw, pitch, offset) = Benchmarking.Pose(Benchmarking.Frame);
+                Matrix4x4.Invert(eyeView, out var cameraToWorld);
+                eye += Vector3.TransformNormal(offset, cameraToWorld);
+                eyeView *= Matrix4x4.CreateRotationY(float.DegreesToRadians(-yaw)) * Matrix4x4.CreateRotationX(float.DegreesToRadians(pitch));
+                Benchmarking.Drawn();
+            }
+            else if (Editor.IsPlayer && Benchmark != null && Enum.TryParse<Antialiasing>(Benchmark, true, out var mode) && Enum.IsDefined(mode))
+            {
+                aa = mode;
+                var pose = BenchmarkPose(_benchmarkFrame++);
+                eye += Vector3.TransformNormal(Vector3.UnitX, Matrix4x4.Transpose(eyeView)) * pose.Offset;
+                eyeView *= Matrix4x4.CreateRotationY(pose.Yaw);
+            }
+            using (DebugViews.Use(Editor.IsPlayer ? PlayerDebugView : (DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
+                SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: aa) with { CameraId = camera.Entity!.Id });
             if (showDebug) DebugDrawing.DrawLines(context, viewProjection);
         });
-        var input = gui.Viewport("##game", _target, area, preset.Aspect);
-        Screen.SetGameView(input.Origin, shown, pixels); // for Input.MousePosition, Camera.ScreenPointToRay, ...
-        DrawUI(gui, scene, input, shown, pixels);
+        var input = exact is { } exactSize ? gui.Viewport("##game", _target, area, exactSize) : gui.Viewport("##game", _target, area, preset.Aspect);
+        // (Mouse positions and the UI are in the view's own pixels, however few the picture is drawn with: menus stay crisp on a pixelated game.)
+        Screen.SetGameView(input.Origin, shown, uiPixels); // for Input.MousePosition, Camera.ScreenPointToRay, ...
+        DrawUI(gui, scene, input, shown, uiPixels);
         if (showDebug) DebugDrawing.DrawLabels(gui, cameraMatrix, pixels, shown / pixels);
     }
 

@@ -19,6 +19,11 @@ public sealed class ShortcutRouter
     /// <summary>When true (Play mode), shortcuts without Cmd/Ctrl/Alt are left to the game (W, A, S, D, F...).</summary>
     public Func<bool> LeavePlainKeysToGame { get; set; } = () => false;
 
+    /// <summary>True while the pointer is over a view flown with the keyboard: plain W, A, S, D, Q and E move it and aren't shortcuts.</summary>
+    public Func<bool> LeaveMovementToView { get; set; } = () => false;
+
+    public static bool IsMovementKey(string key) => key.ToUpperInvariant() is "W" or "A" or "S" or "D" or "Q" or "E";
+
     public ShortcutRouter(ICommandRegistry commands, IInputContext input, Action<string> enqueue)
     {
         _commands = commands;
@@ -36,6 +41,7 @@ public sealed class ShortcutRouter
 
         var chord = new Shortcut(key.ToString(), ReadModifiers(keyboard));
         if ((chord.Modifiers & (KeyModifiers.Primary | KeyModifiers.Alt)) == 0 && LeavePlainKeysToGame()) return;
+        if ((chord.Modifiers & (KeyModifiers.Primary | KeyModifiers.Alt)) == 0 && IsMovementKey(chord.Key) && LeaveMovementToView()) return;
         if (Lookup(chord) is { } id) _enqueue(id);
     }
 

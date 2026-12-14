@@ -52,6 +52,17 @@ public class InspectorKitTests
         Assert.Equal(LightType.Spot, light.Kind);
     }
 
+    [Theory]
+    [InlineData(LightType.Mesh, true)]
+    [InlineData(LightType.Point, false)]
+    public void OnlyMeshLightsOfferTheGlowingSurface(LightType kind, bool visible)
+    {
+        var (editor, entity) = NewEntity(e => e.Add(new Light { Kind = kind }));
+        var gui = new FakeGui();
+        LightInspector.Draw(gui, editor, entity.Get<Light>()!, new MemberEditor());
+        Assert.Equal(visible, gui.Drawn.Contains("Glowing Mesh"));
+    }
+
     [Fact]
     public void SpotAngle_IsShownOnlyForSpotLights_AndNoDrawingIsAddedToIt()
     {

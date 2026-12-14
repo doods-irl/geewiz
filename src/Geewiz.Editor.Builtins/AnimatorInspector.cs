@@ -38,6 +38,7 @@ public static class AnimatorInspector
         var playing = editor.PlayMode.State != PlayState.Editing;
         if (playing) DrawRunning(gui, animator);
         else if (animator.Model is { Clips.Count: > 0 }) DrawPreview(gui, animator);
+        DrawMorphs(gui, animator);
         gui.Paragraph("From a script: Get<Animator>().SetFloat(\"speed\", 2), SetTrigger(\"jump\"), Play(\"Wave\"), CrossFade(\"Run\", 0.2f). A method OnAnimationEvent(string name) hears a state's events.", TextTone.Muted);
     }
 
@@ -101,6 +102,21 @@ public static class AnimatorInspector
                 editor.Project.OpenInCodeEditor(Path.Combine(root, reference), problem.Line);
         }
         if (problems.Count > 6) gui.Text($"…and {problems.Count - 6} more", TextTone.Muted);
+    }
+
+    // ---------------------------------------------------------------- blend shapes
+
+    /// <summary>A slider for each of the model's blend shapes, to try them out (scripts call SetMorph with the same names).</summary>
+    static void DrawMorphs(Gui gui, Animator animator)
+    {
+        var names = animator.MorphNames.ToList();
+        if (names.Count == 0 || !gui.Section($"Blend Shapes ({names.Count})", defaultOpen: false)) return;
+        foreach (var name in names)
+        {
+            var weight = animator.GetMorph(name);
+            if (gui.Slider($"{name}##morph", ref weight, 0, 1)) animator.SetMorph(name, weight);
+        }
+        gui.Paragraph("Tried out here, not saved. From a script: Get<Animator>().SetMorph(\"Smile\", 0.8f); ClearMorph gives a shape back to the animation.", TextTone.Muted);
     }
 
     // ---------------------------------------------------------------- previewing

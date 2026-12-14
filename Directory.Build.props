@@ -2,6 +2,8 @@
   <!-- Shared settings for every project in the solution. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- macOS leaves binary ._* metadata files beside real ones on copied folders; they aren't source. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/._*</DefaultItemExcludes>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

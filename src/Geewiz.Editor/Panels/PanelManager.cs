@@ -25,6 +25,7 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
     readonly List<PanelState> _dormant = [];
     readonly Dictionary<EditorPanel, Exception> _faulted = [];
     readonly HashSet<EditorPanel> _focusRequests = [];
+    readonly HashSet<EditorPanel> _hosted = [];
     ExtensionScope? _defaultOwner;
 
     public IReadOnlyCollection<PanelDescriptor> Descriptors => _kinds.Values.Select(k => k.Descriptor).ToList();
@@ -62,6 +63,9 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
             // Like a window menu: bring a hidden or unfocused panel forward; close it only if it's already focused.
             Execute = () =>
             {
+                if (ShowInTab?.Invoke(id) == true) { Host(id); return; }
+                // A panel left behind by a tab that is now hidden is not on screen: asking for it shows it rather than closing it.
+                if (_open.FirstOrDefault(p => p.Descriptor.Id == id && _hosted.Contains(p)) is { } hidden) { _hosted.Remove(hidden); Focus(hidden); return; }
                 var existing = descriptor.AllowMultiple ? null : _open.FirstOrDefault(p => p.Descriptor.Id == id);
                 if (existing is null) Open(id);
                 else if (existing.IsFocused) Close(existing);
@@ -101,6 +105,8 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
 
     public EditorPanel Open(string descriptorId)
     {
+        if (ShowInTab?.Invoke(descriptorId) == true && Host(descriptorId) is { } inTab) return inTab;
+        Release(descriptorId);                  // its tab is not showing: it opens in the docked layout like any panel
         var panel = OpenInstance(descriptorId, instanceId: null, data: null);
         Focus(panel);
         return panel;
@@ -149,6 +155,7 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
         if (!_open.Remove(panel)) return;
         _faulted.Remove(panel);
         _focusRequests.Remove(panel);
+        _hosted.Remove(panel);
 
         try { panel.OnClose(); }
         catch (Exception e) { Log.Error($"Panel '{panel.InstanceId}' threw in OnClose: {e}"); }
@@ -221,6 +228,7 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
         foreach (var panel in _open.ToArray())
         {
             if (!_open.Contains(panel)) continue; // closed by an earlier panel this frame
+            if (_hosted.Contains(panel)) continue; // lives in a workspace tab, drawn by DrawHosted
             DrawPanel(panel, layout, gui);
         }
     }
@@ -256,6 +264,68 @@ public sealed class PanelManager(ICommandRegistry commands) : IPanelService
 
         ImGui.End();
         if (!open) Close(panel);
+    }
+
+    // ---------------------------------------------------------------- panels that fill a workspace tab
+
+    /// <summary>
+    /// Makes the panel of a kind (opening it if it is not open) belong to a workspace tab: from now on it is drawn only by <see cref="DrawHosted"/>, never in the docked layout. Null when
+    /// no such kind is registered.
+    /// </summary>
+    /// <summary>
+    /// Set by the editor: shows the workspace tab that owns a kind of panel, returning false when no tab does. A panel that lives in a tab is opened there, whether asked for from the
+    /// Window menu or by code (opening a .universe file goes to the Universe tab).
+    /// </summary>
+    public Func<string, bool>? ShowInTab { get; set; }
+
+    /// <summary>Set by the editor: selects a workspace tab by id.</summary>
+    public Func<string, bool>? SelectTab { get; set; }
+
+    public bool ShowTab(string id) => SelectTab?.Invoke(id) ?? false;
+
+    /// <summary>An open panel of a kind (opening it, without focusing it, if it is not), for a tab that shows a panel the classic layout also has. Null when no such kind is registered.</summary>
+    public EditorPanel? Borrow(string descriptorId) =>
+        !_kinds.ContainsKey(descriptorId) ? null : _open.FirstOrDefault(p => p.Descriptor.Id == descriptorId) ?? OpenInstance(descriptorId, instanceId: null, data: null);
+
+    public EditorPanel? Host(string descriptorId)
+    {
+        if (!_kinds.ContainsKey(descriptorId)) return null;
+        var panel = _open.FirstOrDefault(p => p.Descriptor.Id == descriptorId) ?? OpenInstance(descriptorId, instanceId: null, data: null);
+        _hosted.Add(panel);
+        return panel;
+    }
+
+    /// <summary>Takes a panel that is already open (restored with the workspace) into its tab, without opening one if it is not. Cheap: called every frame.</summary>
+    public void AdoptIfOpen(string descriptorId)
+    {
+        foreach (var panel in _open)
+            if (panel.Descriptor.Id == descriptorId) _hosted.Add(panel);
+    }
+
+    public bool IsHosted(EditorPanel panel) => _hosted.Contains(panel);
+
+    /// <summary>Gives a hosted panel back to the docked layout (its tab is hidden and it was asked for by name).</summary>
+    public void Release(string descriptorId) => _hosted.RemoveWhere(p => p.Descriptor.Id == descriptorId);
+
+    /// <summary>Draws a hosted panel filling the rectangle (no title bar, not dockable, not movable).</summary>
+    public void DrawHosted(EditorPanel panel, Vector2 position, Vector2 size, Gui gui)
+    {
+        ImGui.SetNextWindowPos(position, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        ImGui.SetNextWindowViewport(ImGui.GetMainViewport().ID);
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings |
+            ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoBringToFrontOnFocus;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        var visible = ImGui.Begin($"{panel.Title}###{panel.InstanceId}_tab", flags);
+        ImGui.PopStyleVar(2);
+        panel.IsFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+        if (visible)
+        {
+            if (_faulted.TryGetValue(panel, out var error)) DrawFault(panel, error);
+            else DrawContents(panel, gui);
+        }
+        ImGui.End();
     }
 
     static readonly Dictionary<string, string> PanelNames = [];

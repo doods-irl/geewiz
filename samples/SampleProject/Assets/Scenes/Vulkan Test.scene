@@ -1,0 +1,336 @@
+{
+  "format": 1,
+  "name": "Vulkan Test",
+  "environment": {
+    "sky": "Color",
+    "skyTop": {
+      "x": 0.02,
+      "y": 0.03,
+      "z": 0.08,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.08,
+      "y": 0.1,
+      "z": 0.18,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.03,
+      "y": 0.03,
+      "z": 0.04,
+      "w": 1
+    },
+    "horizonSharpness": 2,
+    "sunDisc": false,
+    "sunSize": 2,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.35,
+      "y": 0.38,
+      "z": 0.45,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.04,
+    "directionalAmbient": 0,
+    "clouds": false
+  },
+  "roots": [
+    {
+      "id": "08d0e9ad-d51b-5bd0-b959-da188eeedfd1",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -40,
+          "y": 30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.95,
+            "z": 0.85,
+            "w": 1
+          },
+          "intensity": 1.6,
+          "shadows": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6e80cde1-c62a-5938-8392-6572b2ecca0a",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.2,
+          "z": 6.5
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 55,
+          "nearClip": 0.1,
+          "farClip": 100,
+          "clear": "Color",
+          "background": {
+            "x": 0.3,
+            "y": 0.42,
+            "z": 0.6,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "faf85da5-584e-5533-a3b7-05d08f4a7c77",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 12,
+          "y": 1,
+          "z": 12
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": false,
+          "receiveShadows": false,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.6,
+              0.6,
+              0.58,
+              1
+            ],
+            "Shine": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "31ee14be-01ab-5bea-9af3-002f3082c7c5",
+      "name": "Red Cube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.8,
+          "y": 0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": false,
+          "receiveShadows": false,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.8,
+              0.15,
+              0.12,
+              1
+            ],
+            "Shine": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "72820574-86a4-51d7-b0bd-7c4392d4038c",
+      "name": "Blue Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.7,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": false,
+          "receiveShadows": false,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.15,
+              0.35,
+              0.85,
+              1
+            ],
+            "Shine": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f500e68a-112e-5d2b-bcc2-456d7ebe3667",
+      "name": "Green Pillar",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.9,
+          "y": 0.75,
+          "z": 0.3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 1.5,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": false,
+          "receiveShadows": false,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.2,
+              0.7,
+              0.25,
+              1
+            ],
+            "Shine": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

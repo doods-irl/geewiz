@@ -1,0 +1,607 @@
+{
+  "format": 1,
+  "name": "Road Transitions",
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.1,
+      "y": 0.11,
+      "z": 0.14,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.14,
+      "y": 0.15,
+      "z": 0.17,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.05,
+      "y": 0.05,
+      "z": 0.05,
+      "w": 1
+    },
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.59,
+      "y": 0.65,
+      "z": 0.76,
+      "w": 1
+    },
+    "ambientIntensity": 0.68,
+    "fog": "Off",
+    "sunDisc": false,
+    "clouds": false
+  },
+  "roots": [
+    {
+      "id": "7aca655c-0803-5a4a-9aa4-5b1c09b448b4",
+      "name": "Overview",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 46,
+          "z": 24
+        },
+        "rotation": {
+          "x": -64,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 55,
+          "nearClip": 0.15,
+          "farClip": 250,
+          "clear": "Sky",
+          "antialiasing": "FXAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9cb38c2b-e83a-54b3-b7b9-d701f32a6918",
+      "name": "Afternoon",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -58,
+          "y": -33,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "intensity": 1.45,
+          "color": {
+            "x": 1,
+            "y": 0.92,
+            "z": 0.79,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "43bc3d2a-4a12-5a34-a9af-0f4e105329a7",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.15,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 180,
+          "y": 0.3,
+          "z": 160
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.33,
+              0.43,
+              0.225,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9edf5a10-a491-5bf7-99dd-0ca2a597a3e2",
+      "name": "West - concrete",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": -70,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": -29,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 7,
+          "surface": "Concrete",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "cbc304d8-61ff-5114-aed1-c2e9f8f6b3a5",
+      "name": "West - arterial",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": -29,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": -12,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 7,
+          "surface": "Asphalt",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3ac5deaa-c49e-53b8-b7aa-3303b1e16283",
+      "name": "Through road",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": -12,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": 15,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 7,
+          "surface": "Asphalt",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4820b1a7-4a8a-5910-9ecf-e343700ac484",
+      "name": "East - arterial",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": 15,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": 32,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 7,
+          "surface": "Asphalt",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "50f9cc6a-ab9f-5dcb-8dd2-51483518e02f",
+      "name": "East - track",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": 32,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": 70,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 7,
+          "surface": "Dirt",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b8b8e448-0417-51fd-9eb1-dd27d0944ccc",
+      "name": "Farm road",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": -12,
+              "y": 0,
+              "z": 60
+            },
+            {
+              "x": -12,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 4.5,
+          "surface": "Dirt",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 1
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "65fd606c-bfc3-5217-bf11-252fde294e18",
+      "name": "Village lane",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": 15,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": 15,
+              "y": 0,
+              "z": -60
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 5,
+          "surface": "Cobble",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d84be49e-457e-5fea-aab9-8063080c5600",
+      "name": "Concrete approach",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Spline",
+          "points": [
+            {
+              "x": 15,
+              "y": 0,
+              "z": 60
+            },
+            {
+              "x": 15,
+              "y": 0,
+              "z": 0
+            }
+          ]
+        },
+        {
+          "type": "Road",
+          "width": 6,
+          "surface": "Concrete",
+          "shoulder": 0.8,
+          "bridges": false,
+          "wear": 0.25,
+          "height": "Spline",
+          "lanes": 2
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e68987a6-4ab0-5498-aadb-741813c7b86f",
+      "name": "T junction",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "RoadJunction",
+          "throughTraffic": true,
+          "reach": 4,
+          "radius": 3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "10bc4e08-c672-5b0c-99fa-de4b69546ea6",
+      "name": "Crossroads",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 15,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "RoadJunction",
+          "throughTraffic": true,
+          "reach": 4,
+          "radius": 3
+        }
+      ],
+      "children": []
+    }
+  ]
+}

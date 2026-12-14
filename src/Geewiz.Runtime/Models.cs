@@ -97,7 +97,7 @@ public static class Models
     static readonly Dictionary<string, (DateTime Written, Model? Model, string? Error)> Cache = new(StringComparer.Ordinal);
     static readonly object Lock = new();
 
-    public static bool IsModel(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    public static bool IsModel(string path) => path == HumanoidModel.Path || Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A model by path (relative to the project, or absolute), or null if it's missing or unreadable (see <see cref="ErrorOf"/>).</summary>
     public static Model? Load(string path) => Entry(path).Model;
@@ -105,8 +105,14 @@ public static class Models
     /// <summary>Why a model couldn't be read, or null.</summary>
     public static string? ErrorOf(string path) => Entry(path).Error;
 
+    static readonly Dictionary<string, Model> Builtins = new(StringComparer.Ordinal);
+
     static (DateTime Written, Model? Model, string? Error) Entry(string path)
     {
+        if (path == HumanoidModel.Path)
+        {
+            lock (Lock) return (DateTime.MinValue, Builtins.TryGetValue(path, out var built) ? built : Builtins[path] = HumanoidModel.Create(), null);
+        }
         var full = ProjectRoot is { } root && !Path.IsPathRooted(path) ? Path.Combine(root, path) : path;
         lock (Lock)
         {
@@ -151,8 +157,8 @@ public static class Models
     }
 }
 
-/// <summary>Builds a mesh from polygon corners, sharing identical vertices.</summary>
-internal sealed class MeshBuilder(string name)
+/// <summary>Builds a mesh from imported model polygons (corners in file order), sharing identical vertices and remembering each one's source for skinning. For procedural meshes use <see cref="MeshBuilder"/>.</summary>
+internal sealed class ModelMeshBuilder(string name)
 {
     readonly List<Vector3> _positions = [], _normals = [];
     readonly List<Vector2> _uvs = [];

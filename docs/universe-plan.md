@@ -152,6 +152,18 @@ Three levels, so the vision is reachable in stages:
 | **U7** | **Anchors, landing and gravity**: ship in space, descent, the local terrain patch fading in, gravity wells | Fly down to a planet without a loading screen | U2, plus the terrain tiles of the nature plan |
 | **U8** (optional) | **Cube-sphere planetary terrain** | Walk anywhere on a planet | U7, large |
 
+### Status
+
+| Step | State |
+|---|---|
+| **U1** space renderer | **Built, in the sky pass.** Planets and moons are analytic spheres in unit distance (radius ÷ distance), so the sky pass is exact at any range without a log depth buffer: bodies are the background layer and scene meshes draw in front. Positions are double precision. |
+| **U2** data, orbits, clock, anchor, stars as lights | **Built** (catalogue, ephemeris, real eclipses, anchor with a Fly-to focus, Sun drives the main light). |
+| **U3** generator and cubemaps | **Procedural in the shader instead** (per-kind surfaces); baked cubemaps remain a later upgrade for hero planets. |
+| **U4** atmosphere from space | **A glow at the limb and a lit rim**, not full scattering from orbit; handover to the ground sky is by scene (surface scenes draw the Moon as a sphere, in real phase). |
+| **U5** eclipses and shine | **Built for the sky**: sun-disc overlap shadows on spheres, ring shadows, earthshine. Not yet: planet-shine as lights on nearby objects, soft ring and cloud shadows from the Moon onto ground scenes. |
+| **U6** tiers and impostors | Not needed yet: at most 8 spheres per frame, each costing nothing off the screen. |
+| **U7, U8** landing and walkable planets | Not started. |
+
 The cheap, high-value path is **U1 to U3**: a correct, good-looking solar system in the sky. U4 and U5 are what make it special. U7 is what makes it a game.
 
 ---

@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Geewiz.Scripting\Geewiz.Scripting.csproj" />
     <ProjectReference Include="..\Geewiz.Editor.Builtins\Geewiz.Editor.Builtins.csproj" />
     <ProjectReference Include="..\Geewiz.Projects\Geewiz.Projects.csproj" />
+    <ProjectReference Include="..\Geewiz.Vulkan\Geewiz.Vulkan.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,7 +28,7 @@
   <ItemGroup>
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.OpenGL.Extensions.ImGui" Version="2.23.0" />
+    <PackageReference Include="ImGui.NET" Version="1.90.8.1" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
   </ItemGroup>
 

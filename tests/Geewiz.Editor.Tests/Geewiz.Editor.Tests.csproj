@@ -25,6 +25,7 @@
          (a compile-time reference would load it into the default context and make unloading impossible). -->
     <ProjectReference Include="..\..\samples\HelloExtension\HelloExtension.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Geewiz.Projects\Geewiz.Projects.csproj" />
+    <ProjectReference Include="..\..\src\Geewiz.Vulkan\Geewiz.Vulkan.csproj" />
   </ItemGroup>
 
 </Project>

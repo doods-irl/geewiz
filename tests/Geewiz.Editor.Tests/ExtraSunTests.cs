@@ -139,7 +139,7 @@ public class ExtraSunTests
         Assert.Contains($"uniform vec3 uSunColor[{Shaders.MaxExtraSuns}]", glsl);
         Assert.Contains("vec3 OtherSuns()", glsl);
         Assert.Contains("vec3 SunSpecular(float smoothness)", glsl);
-        Assert.Contains("Ambient + LightColor * Diffuse() + OtherSuns() + OtherLights()", glsl);   // Lit() adds them
+        Assert.Contains("Ambient + LightColor * Diffuse() * Caustics() + OtherSuns() + OtherLights()", glsl);   // Lit() adds them
         Assert.Contains("for (int i = 0; i < uSunCount; i++)", glsl);
 
         foreach (var name in new[] { "Lit", "Terrain", "Standard" })

@@ -14,14 +14,67 @@ public static class CameraInspector
         _ => "a fisheye lens",
     };
 
+    /// <summary>What kind of light an exposure value suits.</summary>
+    static string EvScene(float ev) => ev switch
+    {
+        >= 15 => "full sun",
+        >= 13 => "hazy or bright cloud",
+        >= 11 => "overcast",
+        >= 8 => "shade, dusk or a bright interior",
+        >= 5 => "twilight or a lit street",
+        _ => "night",
+    };
+
     [ComponentInspector(typeof(Camera))]
     public static void Draw(Gui gui, IEditorContext editor, Camera camera, MemberEditor members)
     {
         var all = ReflectionInspector.Members(typeof(Camera)).ToDictionary(m => m.Name);
         void Field(string name, float? min = null, float? max = null, FieldStyle style = FieldStyle.Auto) => members.Draw(gui, editor, camera, all[name], min: min, max: max, style: style);
 
-        Field(nameof(Camera.FieldOfView), 1, 179);
-        gui.Text($"{InspectorDiagrams.HorizontalFov(camera.FieldOfView, 16f / 9):0}° across at 16:9 · like {LensName(camera.FieldOfView)} (about {InspectorDiagrams.FocalLength(camera.FieldOfView):0} mm)", TextTone.Muted);
+        Field(nameof(Camera.PhysicalLens));
+        gui.Tooltip("Behave like a real camera: the view comes from the lens, the picture is exposed by aperture, shutter and ISO, and the aperture blurs what is out of focus");
+        if (camera.PhysicalLens)
+        {
+            Field(nameof(Camera.FocalLength), 8, 800);
+            gui.Tooltip("The lens, in millimetres: 24 wide, 35 street, 50 normal, 85 portrait, 200 telephoto");
+            Field(nameof(Camera.SensorHeight), 5, 70);
+            gui.Tooltip("The sensor's height in millimetres (24 is full frame, 15.6 a crop sensor)");
+            var fov = camera.VerticalFieldOfView;
+            gui.Text($"{fov:0.#}° top to bottom, {InspectorDiagrams.HorizontalFov(fov, 16f / 9):0}° across at 16:9 · {LensName(fov)}", TextTone.Muted);
+            Field(nameof(Camera.AutoExposure));
+            gui.Tooltip("Meter the scene and pick the exposure, adapting over time like an eye. The aperture still decides the blur");
+            if (!camera.AutoExposure)
+            {
+                Field(nameof(Camera.Aperture), 0.95f, 32);
+                gui.Tooltip("The f-number: small is wide open (more light, more blur), 8 is the sharp middle, 16 is closed down");
+                Field(nameof(Camera.Shutter), 1, 8000);
+                gui.Tooltip("1/this many seconds: 125 is 1/125 s");
+                Field(nameof(Camera.Iso), 50, 25600);
+                gui.Tooltip("The sensor's sensitivity: double it for a stop more light (and more grain)");
+                var ev = PhysicalCamera.Ev100(camera.Aperture, 1f / MathF.Max(camera.Shutter, 1e-3f), camera.Iso);
+                gui.Text($"EV {ev:0.0} at ISO 100 · {EvScene(ev)}", TextTone.Muted);
+            }
+            else
+            {
+                Field(nameof(Camera.Aperture), 0.95f, 32);
+                gui.Tooltip("Sets only the blur here: the meter changes the exposure");
+                Field(nameof(Camera.MinEv), -6, 20);
+                Field(nameof(Camera.MaxEv), -6, 20);
+                gui.Tooltip("The darkest and brightest scenes (EV at ISO 100) it adapts to: night street 4, overcast 12, full sun 15");
+                Field(nameof(Camera.AdaptSpeed), 0.1f, 10);
+            }
+            Field(nameof(Camera.ExposureCompensation), -5, 5);
+            gui.Tooltip("Stops brighter (+) or darker (−) than the settings or the meter give");
+            Field(nameof(Camera.DepthOfField));
+            gui.Tooltip("Blur what is nearer or farther than the focus the way this lens and aperture would");
+            if (camera.DepthOfField) { Field(nameof(Camera.FocusDistance), 0.1f, 5000); gui.Tooltip("How far the lens is focused, in metres"); }
+            DrawLensCharacter(gui, camera, (n, lo, hi) => Field(n, lo, hi));
+        }
+        else
+        {
+            Field(nameof(Camera.FieldOfView), 1, 179);
+            gui.Text($"{InspectorDiagrams.HorizontalFov(camera.FieldOfView, 16f / 9):0}° across at 16:9 · like {LensName(camera.FieldOfView)} (about {InspectorDiagrams.FocalLength(camera.FieldOfView):0} mm)", TextTone.Muted);
+        }
 
         Field(nameof(Camera.NearClip));
         Field(nameof(Camera.FarClip));
@@ -31,5 +84,130 @@ public static class CameraInspector
         Field(nameof(Camera.Clear), style: FieldStyle.Segmented);
         if (camera.Clear == CameraClear.Color) Field(nameof(Camera.Background));
         Field(nameof(Camera.Antialiasing), style: FieldStyle.Segmented);
+        gui.Tooltip("FXAA smooths a single frame. TAA combines frames for steadier distant detail in perspective views. Fast moving objects may trail.");
+        Field(nameof(Camera.Priority), -100, 100);
+        gui.Tooltip("Which camera shows: the enabled one with the highest priority. Raise one's priority from a script or a trigger to switch to it");
+        Field(nameof(Camera.BlendIn), 0, 10);
+        gui.Tooltip("Seconds the view takes to glide over to this camera when it takes over (0: a cut)");
+
+        if (gui.Section("Resolution##cameraResolution", defaultOpen: camera.PixelHeight > 0))
+        {
+            using var indent = gui.Indent();
+            Field(nameof(Camera.PixelHeight), 0, 2160);
+            gui.Tooltip("Draw the picture this many pixels tall and scale it up to the screen: fewer pixels to draw, and with Sharp, a pixelated look (240 to 480 is typical). 0: the screen's own resolution");
+            if (camera.PixelHeight > 0)
+            {
+                Field(nameof(Camera.Upscale), style: FieldStyle.Segmented);
+                gui.Tooltip("Smooth blends the pixels when scaling up. Sharp keeps them hard-edged squares, each the same whole number of screen pixels (the height is rounded to fit)");
+                if (camera.Upscale == CameraUpscale.Sharp && camera.Antialiasing == Antialiasing.TAA)
+                    gui.Callout("TAA softens edges across frames, which blurs a pixelated look. FXAA or None keep the pixels crisp.", TextTone.Muted);
+            }
+        }
+
+        DrawScreenShaders(gui, editor, camera, members);
+
+        if (gui.Section("On The Lens##overlay", defaultOpen: camera.Overlay is not null))
+        {
+            using var indent = gui.Indent();
+            Field(nameof(Camera.LensDirt), 0, 1);
+            gui.Tooltip("Smudges and dust: invisible in soft light, glowing when a bright light shines into the lens");
+            Field(nameof(Camera.LensRain), 0, 1);
+            gui.Tooltip("Rain drops: they bend the picture behind them, run down, and catch bright light");
+            Field(nameof(Camera.LensFrost), 0, 1);
+            gui.Tooltip("Frost creeping in from the edges: it frosts the picture and lights up in bright light");
+            if (camera.Overlay is not null)
+            {
+                Field(nameof(Camera.OverlayGlow), 0, 4);
+                gui.Tooltip("How strongly dirt, drops and frost light up when bright light (the sun, lamps, their flares) falls on the lens");
+            }
+        }
+    }
+
+    /// <summary>The camera's screen shaders: each a section (on/off, its shader and settings, move up or down, remove), and a slot to add another.</summary>
+    static void DrawScreenShaders(Gui gui, IEditorContext editor, Camera camera, MemberEditor members)
+    {
+        if (!gui.Section($"Screen Shaders ({camera.ScreenShaders.Count})##screenShaders", defaultOpen: camera.ScreenShaders.Count > 0)) return;
+        using var indent = gui.Indent();
+        gui.Paragraph("Run over the finished picture, top to bottom: outlines, pixel styles, scanlines, tints. Make your own with a screen { } block in a .shader file.", TextTone.Muted);
+        var list = camera.ScreenShaders;
+        for (var i = 0; i < list.Count; i++)
+        {
+            var layer = list[i];
+            using var id = gui.Id($"screen{i}");
+            var enabled = layer.Enabled;
+            var name = System.IO.Path.GetFileNameWithoutExtension(layer.Shader);
+            if (!gui.Section($"{i + 1}. {name}##screenLayer", ref enabled, out var closed))
+            {
+                ApplyEnabled(enabled);
+                if (closed) Remove(i);
+                continue;
+            }
+            ApplyEnabled(enabled);
+            if (closed) { Remove(i); break; }
+            MeshRendererInspector.DrawSettings(gui, editor, layer, members, layer, screen: true);
+            if (i > 0)
+            {
+                if (gui.Button("Move Up")) Move(i, i - 1);
+                gui.SameLine();
+            }
+            if (i < list.Count - 1 && gui.Button("Move Down")) Move(i, i + 1);
+
+            void ApplyEnabled(bool on)
+            {
+                if (on == layer.Enabled) return;
+                var target = layer;
+                editor.Undo.Execute(on ? "Turn On Screen Shader" : "Turn Off Screen Shader", () => target.Enabled = on, () => target.Enabled = !on);
+            }
+        }
+        var added = gui.Slot("Add", null, AssetSlots.Shader(editor, "", "Choose a screen shader to add", screen: true));
+        if (added.Chosen is { } reference)
+        {
+            var layer = new ShaderLayer { Shader = reference };
+            editor.Undo.Execute("Add Screen Shader", () => list.Add(layer), () => list.Remove(layer));
+        }
+
+        void Remove(int index)
+        {
+            var layer = list[index];
+            editor.Undo.Execute("Remove Screen Shader", () => list.Remove(layer), () => list.Insert(Math.Min(index, list.Count), layer));
+        }
+
+        void Move(int from, int to)
+        {
+            editor.Undo.Execute("Reorder Screen Shaders", () => (list[from], list[to]) = (list[to], list[from]), () => (list[from], list[to]) = (list[to], list[from]));
+        }
+    }
+
+    /// <summary>What sets one lens apart from another: its aperture's shape, motion blur from the shutter, corner falloff and colour fringes.</summary>
+    static void DrawLensCharacter(Gui gui, Camera camera, Action<string, float?, float?> field)
+    {
+        void Field(string name, float? min = null, float? max = null) => field(name, min, max);
+        if (!gui.Section("Lens Character##lens", defaultOpen: camera.MotionBlur || camera.Vignetting > 0 || camera.ChromaticAberration > 0 || camera.ApertureBlades > 0)) return;
+        using var indent = gui.Indent();
+        Field(nameof(Camera.ApertureBlades), 0, 16);
+        gui.Tooltip("0 is a round aperture; 5 to 9 blades make the polygon real lenses have. It shapes the bokeh and the flare's ghosts, and gives the starburst its spikes");
+        if (camera.ApertureBlades >= 3)
+        {
+            Field(nameof(Camera.BladeRotation), 0, 180);
+            gui.Text($"A {camera.ApertureBlades}-sided aperture: a starburst of {LensEffects.StarburstPoints(camera.ApertureBlades)} spikes", TextTone.Muted);
+        }
+        else if (camera.ApertureBlades > 0) gui.Text("Fewer than 3 blades makes no polygon: the aperture is round.", TextTone.Muted);
+        Field(nameof(Camera.MotionBlur));
+        gui.Tooltip("Blur what moves across the picture while the shutter is open (the camera's own motion)");
+        if (camera.MotionBlur)
+        {
+            var share = LensEffects.MotionBlurShare(1f / MathF.Max(camera.Shutter, 1e-3f), 1f / 60);
+            gui.Text($"1/{camera.Shutter:0} s at 60 frames a second: each frame smears over {share * 100:0}% of its motion{(share >= 2 ? " (as long as it gets)" : "")}", TextTone.Muted);
+            if (camera.AutoExposure) gui.Text("The meter changes the exposure, not the shutter: the blur follows the Shutter field.", TextTone.Muted);
+        }
+        Field(nameof(Camera.Vignetting), 0, 1);
+        gui.Tooltip("How much the lens darkens the corners: more for a wide lens, and more again wide open (below about f/5.6)");
+        if (camera.Vignetting > 0)
+        {
+            var corner = LensEffects.Vignette(new System.Numerics.Vector2(1, 1), 16f / 9, camera.VerticalFieldOfView, camera.Aperture, camera.Vignetting);
+            gui.Text($"The corners get {corner * 100:0}% of the middle's light ({MathF.Log2(MathF.Max(corner, 1e-3f)):0.0} stops) at 16:9", TextTone.Muted);
+        }
+        Field(nameof(Camera.ChromaticAberration), 0, 1);
+        gui.Tooltip("Red and blue fringes towards the edges, where the glass bends colours by different amounts");
     }
 }

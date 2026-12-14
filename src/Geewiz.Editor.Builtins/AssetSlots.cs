@@ -155,7 +155,8 @@ public static class AssetSlots
     static Icon ShaderIcon(string reference) => reference.Contains('/') ? Icons.For(reference) : Icons.For(new BuiltInItem(BuiltInKind.Shader, reference));
 
     /// <summary>A shader: built-in ones (named) and the project's .shader files. Not clearable (a renderer always has one).</summary>
-    public static SlotOptions Shader(IEditorContext editor, string reference, string empty = "Choose or drop a shader", bool canClear = false) => new()
+    /// <summary>A shader to pick: surface shaders for meshes, or (<paramref name="screen"/>) screen shaders for a camera's list.</summary>
+    public static SlotOptions Shader(IEditorContext editor, string reference, string empty = "Choose or drop a shader", bool canClear = false, bool screen = false) => new()
     {
         Empty = empty,
         Hint = reference,
@@ -165,7 +166,7 @@ public static class AssetSlots
         DropHint = "Drop the shader to use it",
         Items = () =>
         [
-            .. Shaders.Available().Select(r => r.Contains('/')
+            .. Shaders.Available().Where(r => (Shaders.Find(r)?.IsScreen ?? false) == screen).Select(r => r.Contains('/')
                 ? new PickerItem(r, Path.GetFileNameWithoutExtension(r), Path.GetDirectoryName(r)?.Replace('\\', '/'), Icons.For(r), "Project")
                 : new PickerItem(r, r, Shaders.Find(r)?.Description, ShaderIcon(r), "Built-in")),
         ],

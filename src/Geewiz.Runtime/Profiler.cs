@@ -305,6 +305,10 @@ public static class Profiler
 
     // ---------------------------------------------------------------- scopes
 
+    /// <summary>Told as scopes open and close (the editor times the graphics card by them).</summary>
+    internal static Action<string>? ScopeOpened { get; set; }
+    internal static Action<string>? ScopeClosed { get; set; }
+
     /// <summary>Times a stretch of code: dispose it (or leave its <c>using</c>) to stop.</summary>
     public static ProfilerScope Scope(string name) => new(Open_(name));
 
@@ -321,6 +325,7 @@ public static class Profiler
         S.OpenStart[S.Depth] = now;
         S.OpenAlloc[S.Depth] = GC.GetAllocatedBytesForCurrentThread();
         S.Depth++;
+        ScopeOpened?.Invoke(name);
         return true;
     }
 
@@ -337,6 +342,7 @@ public static class Profiler
         var index = S.Open[S.Depth];
         var samples = CollectionsMarshal.AsSpan(S.Frame!.Samples);
         samples[index] = samples[index] with { DurationMs = Ms(now - S.OpenStart[S.Depth]), AllocBytes = Math.Max(0, alloc - S.OpenAlloc[S.Depth]) };
+        ScopeClosed?.Invoke(samples[index].Name);
     }
 
     // ---------------------------------------------------------------- numbers

@@ -14,6 +14,22 @@ public sealed class Atmosphere
 {
     /// <summary>Earth's air at sea level, per km: red, green and blue scatter by wavelength⁻⁴.</summary>
     public static readonly Vector3 EarthRayleigh = new(5.802e-3f, 13.558e-3f, 33.1e-3f);
+
+    /// <summary>The air colour that stands for Earth's air (<see cref="RayleighFor"/> gives <see cref="EarthRayleigh"/> for it).</summary>
+    public static Vector4 EarthAirColor => new(0.3364f, 0.5725f, 1f, 1f);
+
+    /// <summary>
+    /// How strongly air of a given sky colour scatters each of red, green and blue (per km, at sea level). The strongest channel scatters as strongly as Earth's blue; the others
+    /// fall off with the colour, so that Earth's own colour gives Earth's air.
+    /// </summary>
+    public static Vector3 RayleighFor(Vector4 color)
+    {
+        if (Vector4.DistanceSquared(color, EarthAirColor) < 1e-6f) return EarthRayleigh;
+        var rgb = Vector3.Max(new Vector3(color.X, color.Y, color.Z), Vector3.Zero);
+        var strongest = MathF.Max(rgb.X, MathF.Max(rgb.Y, rgb.Z));
+        if (strongest <= 1e-4f) return Vector3.Zero;
+        return new Vector3(MathF.Pow(rgb.X / strongest, 1.6f), MathF.Pow(rgb.Y / strongest, 1.6f), MathF.Pow(rgb.Z / strongest, 1.6f)) * EarthRayleigh.Z;
+    }
     public const float EarthMieScattering = 3.996e-3f, EarthMieAbsorption = 4.4e-3f;
     public static readonly Vector3 EarthOzone = new(0.65e-3f, 1.881e-3f, 0.085e-3f);
 
@@ -50,7 +66,7 @@ public sealed class Atmosphere
         {
             PlanetRadius = radius,
             AtmosphereRadius = radius + Math.Clamp(e.AtmosphereThickness, 1f, 1000f),
-            Rayleigh = EarthRayleigh * MathF.Max(0, e.AirDensity),
+            Rayleigh = RayleighFor(e.AirColor) * MathF.Max(0, e.AirDensity),
             RayleighHeight = Math.Clamp(e.AirHeight, 0.1f, 100f),
             MieScattering = EarthMieScattering * MathF.Max(0, e.Haze),
             MieExtinction = (EarthMieScattering + EarthMieAbsorption) * MathF.Max(0, e.Haze),
@@ -243,15 +259,22 @@ public sealed class Atmosphere
         return new Vector3(-elevation, 180 - azimuth, 0);
     }
 
-    /// <summary>When the environment sets the sun by time of day: turns the scene's main directional light to match.</summary>
+    /// <summary>
+    /// When the scene is anchored in the Universe, or the environment sets the sun by time of day: turns the scene's main directional light to
+    /// match. The Universe wins: its sun comes from the real date, place and orbits, and it is the same sun the sky draws.
+    /// </summary>
     public static void ApplySun(Scene scene)
     {
+        PlanetScene.FollowPlanetSky(scene);        // a scene on a planet that takes the planet's air takes it before anything is lit
         var environment = scene.Environment;
-        if (!environment.SunFromTimeOfDay) return;
-        var light = scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>())
+        Vector3 sun;
+        if (UniverseSky.DirectionToSun(scene) is { } real) sun = real;
+        else if (environment.SunFromTimeOfDay) sun = SunDirection(environment.TimeOfDay, environment.Latitude, environment.DayOfYear, environment.NorthHeading);
+        else return;
+        var light = scene.Active<ILightSource>()
             .FirstOrDefault(l => l.Enabled && l.Kind == LightType.Directional);
         if (light?.Entity is not { } entity) return;
-        var rotation = LightRotationFor(SunDirection(environment.TimeOfDay, environment.Latitude, environment.DayOfYear, environment.NorthHeading));
+        var rotation = LightRotationFor(sun);
         if (entity.Parent is null) entity.Transform.Rotation = rotation;
         else entity.Transform.SetWorldRotation(Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(rotation.Y), float.DegreesToRadians(rotation.X), 0));
     }
@@ -288,6 +311,16 @@ public sealed class Atmosphere
     }
 
     /// <summary>
+    /// The sky's light as an ambient that depends on which way a surface faces (see <see cref="SkyIrradiance"/>): sampled over the whole sphere (the lit ground below the horizon included, seen
+    /// through the air), tinted by the sun's colour, with starlight added. <paramref name="up"/> is the flat ambient straight up that it is scaled to match.
+    /// </summary>
+    public Vector3[] AmbientSh(Vector3 sunDirection, Vector3 sunColor, Vector3 up)
+    {
+        var sun = Apparent(sunDirection);
+        return SkyIrradiance.Project(d => Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * SkyBrightness * sunColor + NightLight, up);
+    }
+
+    /// <summary>
     /// The sky's colour (display) at the horizon looking away from the sun and towards it: what distant things
     /// fade into with Atmosphere fog.
     /// </summary>
@@ -303,6 +336,18 @@ public sealed class Atmosphere
             return raw ? Gamma(light * exposure) : ToDisplay(light, exposure);
         }
         return (At(-flat), At(flat));
+    }
+
+    /// <summary>
+    /// The height, in metres, over which the air that dims distant things thins out: the air's and the haze's scale heights weighted by how much each dims the light at the ground
+    /// (about 2.8 km on Earth: the haze is the thicker but the lower of the two). Things seen from a mountain through less air are fogged less.
+    /// </summary>
+    public float FogScaleHeight()
+    {
+        var air = (Rayleigh.X + Rayleigh.Y + Rayleigh.Z) / 3;
+        var total = air + MieExtinction;
+        var lapse = air / MathF.Max(RayleighHeight, 0.01f) + MieExtinction / MathF.Max(MieHeight, 0.01f);
+        return lapse > 1e-9f ? total / lapse * 1000f : 0;
     }
 
     /// <summary>How quickly air and haze at the ground dim light, per metre, <paramref name="scale"/> times thicker than real.</summary>

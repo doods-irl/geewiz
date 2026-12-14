@@ -2,6 +2,15 @@ using System.Numerics;
 
 namespace Geewiz;
 
+/// <summary>A box in the world: the part of a scene a navigation mesh is baked for.</summary>
+public readonly record struct NavArea(Vector3 Min, Vector3 Max)
+{
+    public Vector3 Centre => (Min + Max) / 2;
+
+    /// <summary>Whether a box touches this one.</summary>
+    public bool Overlaps(Vector3 min, Vector3 max) => max.X >= Min.X && min.X <= Max.X && max.Y >= Min.Y && min.Y <= Max.Y && max.Z >= Min.Z && min.Z <= Max.Z;
+}
+
 /// <summary>
 /// The solid surfaces a navigation mesh is made from, as triangles with outward-facing sides: the colliders of everything that doesn't move
 /// (not triggers, not anything with a Rigidbody, not things that walk themselves) and terrain. Agents walk on what faces up and gently enough, and
@@ -16,8 +25,12 @@ public static class NavGeometry
         && entity.Get<NavAgent>() is null
         && entity.Get<CharacterController>() is null;
 
-    /// <summary>Every solid triangle in the scene: vertices, and indices (three to a triangle).</summary>
-    public static (List<Vector3> Vertices, List<int> Triangles) Collect(Scene scene)
+    /// <summary>
+    /// Every solid triangle in the scene: vertices, and indices (three to a triangle). With an <paramref name="area"/>, only what touches that box: colliders
+    /// outside it are left out, and a terrain gives just the ground inside it, at its full resolution (see <see cref="Terrain.NavTriangles"/>) however big the map is.
+    /// Without one, a terrain is seen through at most 512 × 512 cells.
+    /// </summary>
+    public static (List<Vector3> Vertices, List<int> Triangles) Collect(Scene scene, NavArea? area = null)
     {
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
@@ -28,7 +41,14 @@ public static class NavGeometry
 
             if (entity.Get<Terrain>() is { Enabled: true, Collide: true } terrain)
             {
-                foreach (var (a, b, c) in terrain.CollisionTriangles())
+                (Vector3 A, Vector3 B, Vector3 C)[] ground;
+                if (area is { } box && Matrix4x4.Invert(world, out var inverse))
+                {
+                    var (low, high) = Local(box, inverse);
+                    ground = terrain.NavTriangles(low, high);
+                }
+                else ground = terrain.CollisionTriangles();
+                foreach (var (a, b, c) in ground)
                 {
                     var (p, q, r) = (Vector3.Transform(a, world), Vector3.Transform(b, world), Vector3.Transform(c, world));
                     if (Vector3.Cross(q - p, r - p).Y < 0) (q, r) = (r, q); // ground faces up
@@ -40,10 +60,24 @@ public static class NavGeometry
             {
                 if (!collider.Enabled || collider.IsTrigger) continue;
                 var local = Matrix4x4.CreateFromQuaternion(collider.Orientation) * Matrix4x4.CreateTranslation(collider.Center) * world;
-                Add(vertices, triangles, collider, local);
+                Add(vertices, triangles, collider, local, area);
             }
         }
         return (vertices, triangles);
+    }
+
+    /// <summary>A world box as the box (in another space, through <paramref name="inverse"/>) that holds its corners.</summary>
+    static (Vector3 Min, Vector3 Max) Local(NavArea box, Matrix4x4 inverse)
+    {
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        for (var i = 0; i < 8; i++)
+        {
+            var corner = Vector3.Transform(new Vector3((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z), inverse);
+            min = Vector3.Min(min, corner);
+            max = Vector3.Max(max, corner);
+        }
+        return (min, max);
     }
 
     static void AddTriangle(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c)
@@ -56,11 +90,12 @@ public static class NavGeometry
     }
 
     /// <summary>A collider's surface, in the world through <paramref name="matrix"/>, every triangle turned so it faces away from the middle.</summary>
-    static void Add(List<Vector3> vertices, List<int> triangles, Collider collider, Matrix4x4 matrix)
+    static void Add(List<Vector3> vertices, List<int> triangles, Collider collider, Matrix4x4 matrix, NavArea? area)
     {
         var (points, faces) = Shape(collider);
         var middle = Vector3.Transform(Vector3.Zero, matrix);
         var world = points.Select(p => Vector3.Transform(p, matrix)).ToArray();
+        if (area is { } box && !box.Overlaps(world.Aggregate(Vector3.Min), world.Aggregate(Vector3.Max))) return;
         for (var i = 0; i < faces.Count; i += 3)
         {
             var (a, b, c) = (world[faces[i]], world[faces[i + 1]], world[faces[i + 2]]);

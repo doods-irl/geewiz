@@ -95,6 +95,9 @@ public sealed class Animator : Component
 
     [JsonIgnore, Hide] public AnimatorController? Loaded { get; private set; }
 
+    /// <summary>The skeleton as last posed (after inverse kinematics), in the model's space: null before the first step.</summary>
+    [JsonIgnore, Hide] public ModelPose? Pose => _pose;
+
     /// <summary>The state playing now (the one being faded to, when changing), or null.</summary>
     [JsonIgnore, Hide] public string? CurrentState => (_next ?? _current)?.State.Name;
 
@@ -173,6 +176,45 @@ public sealed class Animator : Component
             _pose.Reset();
             _skin.Skin(_pose, _mesh);
         }
+    }
+
+    readonly Dictionary<string, float> _morphs = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Sets a morph target (blend shape) by name, 0..1, over whatever the animation does with it: a blink, a smile, a mouth shape for speech. <c>ClearMorph</c> gives it back to the
+    /// animation.
+    /// </summary>
+    public void SetMorph(string name, float weight)
+    {
+        _morphs[name] = weight;
+        Reshape();
+    }
+
+    public void ClearMorph(string name)
+    {
+        _morphs.Remove(name);
+        if (_rig?.MorphOf(name) is (>= 0 and var part, var index) && _pose is not null) _pose.Morph[part][index] = _rig.BindMorph[part][index]; // until the animation sets it again
+        Reshape();
+    }
+
+    /// <summary>A morph target's weight in the current pose (0 when the model has none of that name).</summary>
+    public float GetMorph(string name) => _rig is { } rig && _pose is { } pose && rig.MorphOf(name) is (>= 0 and var part, var index) ? pose.Morph[part][index] : _morphs.GetValueOrDefault(name);
+
+    /// <summary>The model's morph targets, by name.</summary>
+    [JsonIgnore, Hide] public IEnumerable<string> MorphNames => _rig?.MorphNames ?? [];
+
+    /// <summary>The weights scripts set, laid over the pose.</summary>
+    void ApplyMorphs()
+    {
+        if (_rig is null || _pose is null) return;
+        foreach (var (name, weight) in _morphs)
+            if (_rig.MorphOf(name) is (>= 0 and var part, var index)) _pose.Morph[part][index] = weight;
+    }
+
+    /// <summary>Shows a morph set while the animation isn't running (a still model, or the editor).</summary>
+    void Reshape()
+    {
+        if (_pose is not null && _skin is not null && _mesh is not null) { ApplyMorphs(); _skin.Skin(_pose, _mesh); }
     }
 
     public void SetFloat(string name, float value) => Set(name, (double)value);
@@ -262,7 +304,7 @@ public sealed class Animator : Component
             Problem = path is null ? "Animation needs a MeshRenderer showing a model (an FBX or glTF with a skeleton)." : $"The model {path} couldn't be read.";
             return false;
         }
-        if (Model.Clips.Count == 0 && string.IsNullOrEmpty(Controller) && Problem is null) Problem = "The model has no animations.";
+        if (Model.Clips.Count == 0 && string.IsNullOrEmpty(Controller) && Problem is null && !_skin!.HasMorphs) Problem = "The model has no animations.";
         if (_mesh is null && !_previewing) _mesh = _skin!.CreateMesh();
 
         if (Controller != _controllerPath || Loaded is null && Controller is not null)
@@ -334,15 +376,19 @@ public sealed class Animator : Component
             _started = true;
             if (PlayOnAwake) StartDefault();
         }
-        if (_current is null) return;
+        var ik = Entity?.Get<IKRig>() is { Enabled: true } rig ? rig : null;
+        var ragdollAny = Entity?.Get<Ragdoll>();
+        var ragdoll = ragdollAny is { Enabled: true } ? ragdollAny : null;
+        if (ragdollAny is not null && ragdoll is null) ragdollAny.Release();
+        if (_current is null && ik is null && ragdoll is null) return;
         seconds *= Speed;
 
         // Transitions: from the state playing, or from any; the first whose condition holds (and that has played long enough).
-        if (_next is null && Loaded is { IsValid: true } controller) TryTransition(controller);
+        if (_current is not null && _next is null && Loaded is { IsValid: true } controller) TryTransition(controller);
 
         var rootDelta = Vector3.Zero;
-        Advance(_current, seconds);
-        if (_next is not null)
+        if (_current is not null) Advance(_current, seconds);
+        if (_current is not null && _next is not null)
         {
             Advance(_next, seconds);
             _fade += seconds;
@@ -356,7 +402,7 @@ public sealed class Animator : Component
         // Pose: every playing state's clips, weighted by how far the fade is.
         _mixer!.Clear();
         var nextWeight = _next is null ? 0 : Math.Clamp(_fade / Math.Max(_fadeLength, 1e-4f), 0, 1);
-        Mix(_current, 1 - nextWeight, ref rootDelta);
+        if (_current is not null) Mix(_current, 1 - nextWeight, ref rootDelta);
         if (_next is not null) Mix(_next, nextWeight, ref rootDelta);
         _mixer.Resolve(_pose!);
 
@@ -373,6 +419,9 @@ public sealed class Animator : Component
                 transform.SetWorldPosition(transform.WorldPosition() + move);
             }
         }
+        ik?.Apply(_pose!, _rig!, Entity!.Transform.WorldMatrix(), seconds / Math.Max(Speed, 1e-4f));      // (real time: the rig's easing is not sped up or slowed down with the animation)
+        ragdoll?.Apply(_pose!, _rig!, Entity!.Transform.WorldMatrix(), seconds / Math.Max(Speed, 1e-4f));
+        ApplyMorphs();
         _skin!.Skin(_pose!, _mesh!);
     }
 

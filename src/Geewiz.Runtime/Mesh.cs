@@ -58,13 +58,23 @@ public readonly record struct BoundingBox(Vector3 Min, Vector3 Max)
 }
 
 /// <summary>
+/// A shape a mesh can be pushed towards (a smile, a blink, a dent): how far each vertex moves, and how each normal turns, at full weight. Weights between 0 and 1 blend it in;
+/// several add up. <see cref="Default"/> is how much of it the mesh has when nothing sets it.
+/// </summary>
+public sealed record MorphTarget(string Name, Vector3[] Positions, Vector3[]? Normals = null, float Default = 0);
+
+/// <summary>
 /// Triangle geometry: positions and normals per vertex, three indices per triangle, counter-clockwise
 /// when seen from the side the normals point to (the visible side).
 /// </summary>
 public sealed class Mesh
 {
-    public Mesh(string name, Vector3[] positions, Vector3[] normals, uint[] indices, Vector2[]? uvs = null, MeshSkin? skin = null)
+    public Mesh(string name, Vector3[] positions, Vector3[] normals, uint[] indices, Vector2[]? uvs = null, MeshSkin? skin = null, Vector4[]? dynamics = null, Vector4[]? anchors = null)
     {
+        if (dynamics is not null && dynamics.Length != positions.Length) throw new ArgumentException("Vertex data must match the vertices.");
+        Dynamics = dynamics;
+        if (anchors is not null && anchors.Length != positions.Length * 2) throw new ArgumentException("Anchors must give two to every vertex.");
+        Anchors = anchors;
         if (skin is not null && (skin.Joints.Length != positions.Length * 4 || skin.Weights.Length != positions.Length * 4)) throw new ArgumentException("Skin weights must give four joints to every vertex.");
         Skin = skin;
         if (positions.Length != normals.Length) throw new ArgumentException("Every vertex needs a normal.");
@@ -80,6 +90,18 @@ public sealed class Mesh
     }
 
     readonly Vector3[] _positions, _normals;
+
+    /// <summary>Shapes the mesh can blend towards (blend shapes): faces, flexing muscles. Empty for most meshes.</summary>
+    public IReadOnlyList<MorphTarget> Morphs
+    {
+        get => _morphs;
+        init
+        {
+            if (value.Any(m => m.Positions.Length != _positions.Length || m.Normals is { } n && n.Length != _positions.Length)) throw new ArgumentException("A morph target must move every vertex.");
+            _morphs = value;
+        }
+    }
+    readonly IReadOnlyList<MorphTarget> _morphs = [];
 
     /// <summary>For skinned meshes: which joints move each vertex, and how much.</summary>
     public MeshSkin? Skin { get; }
@@ -100,6 +122,18 @@ public sealed class Mesh
     public IReadOnlyList<Vector3> Positions => _positions;
     public IReadOnlyList<Vector3> Normals => _normals;
     public IReadOnlyList<uint> Indices { get; }
+
+    /// <summary>
+    /// Four numbers per vertex for a shader's <c>vertex</c> block to read as <c>Dynamics</c> (a tree's branch flexing: see <see cref="TreeGenerator"/>), if the mesh has them. Not used by any
+    /// light or shadow calculation, only handed to the vertex code.
+    /// </summary>
+    public IReadOnlyList<Vector4>? Dynamics { get; }
+
+    /// <summary>
+    /// Two more sets of four numbers per vertex, read by the <c>vertex</c> block as <c>Anchor1</c> and <c>Anchor2</c> (vertex i's are at 2i and 2i + 1), if the mesh has them.
+    /// A grown tree puts in them where the vertex's branch and twig join what carries them, and how far along each the vertex sits (see <see cref="TreeSwayData"/>).
+    /// </summary>
+    public IReadOnlyList<Vector4>? Anchors { get; }
 
     /// <summary>Texture coordinates per vertex, if the mesh has them (imported models do).</summary>
     public IReadOnlyList<Vector2>? UVs { get; }

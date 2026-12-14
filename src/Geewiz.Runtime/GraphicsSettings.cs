@@ -43,6 +43,20 @@ public sealed class GraphicsSettings
     /// </summary>
     public bool AdaptiveResolution { get; set; } = true;
 
+    // ---------------------------------------------------------------- level of detail, over everything's own settings
+
+    /// <summary>How far grass, flowers and ground cover are drawn, as a share of what each is set to (0.25 to 3).</summary>
+    public float VegetationDistance { get; set; } = 1f;
+
+    /// <summary>How thick grass and ground cover grow, as a share of what each is set to (0.1 to 2): applied to the far ones too.</summary>
+    public float VegetationDensity { get; set; } = 1f;
+
+    /// <summary>How far out trees keep their detail: their switch distances (and billboard's) are multiplied by this (0.25 to 4).</summary>
+    public float TreeDetail { get; set; } = 1f;
+
+    /// <summary>The water surface's grid, as a share of what each water is set to (0.25 to 3).</summary>
+    public float WaterDetail { get; set; } = 1f;
+
     /// <summary>Shadow detail levels for the main light: 1 (one map for everything) to 4.</summary>
     public int ShadowCascades { get; set; } = 4;
 
@@ -71,6 +85,12 @@ public sealed class GraphicsSettings
 
     /// <summary>The sky (atmosphere and clouds) is worked out at this resolution; suns and moons stay sharp.</summary>
     public SkyResolution SkyResolution { get; set; } = SkyResolution.Quarter;
+
+    /// <summary>Reproject cloud samples between frames in perspective views.</summary>
+    public bool TemporalClouds { get; set; } = true;
+
+    /// <summary>Reduce planar reflection width and height to a quarter of the viewport for rough water.</summary>
+    public bool LowResolutionReflections { get; set; }
 
     public FogQuality FogQuality { get; set; } = FogQuality.Medium;
 
@@ -146,6 +166,7 @@ public sealed class GraphicsSettings
         (CascadeSplit1, CascadeSplit2, CascadeSplit3) = (other.CascadeSplit1, other.CascadeSplit2, other.CascadeSplit3);
         RenderScale = other.RenderScale;
         AdaptiveResolution = other.AdaptiveResolution;
+        (VegetationDistance, VegetationDensity, TreeDetail, WaterDetail) = (other.VegetationDistance, other.VegetationDensity, other.TreeDetail, other.WaterDetail);
         CascadeBlend = other.CascadeBlend;
         ShadowFadeOut = other.ShadowFadeOut;
         SoftShadowFilter = other.SoftShadowFilter;
@@ -153,5 +174,7 @@ public sealed class GraphicsSettings
         CloudQuality = other.CloudQuality;
         FogQuality = other.FogQuality;
         SkyResolution = other.SkyResolution;
+        TemporalClouds = other.TemporalClouds;
+        LowResolutionReflections = other.LowResolutionReflections;
     }
 }

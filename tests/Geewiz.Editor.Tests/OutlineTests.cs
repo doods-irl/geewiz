@@ -9,6 +9,8 @@ sealed class RecordingContext : IRenderContext
     public List<OutlineObject[]> Outlines { get; } = [];
     public int Meshes;
     public int Width => 800;
+    public Vector2 Jitter;
+    public Vector2 TemporalJitter(Guid camera) => Jitter;
     public int Height => 600;
     public Vector4 Cleared;
     public SkyOutput? Sky;
@@ -19,6 +21,12 @@ sealed class RecordingContext : IRenderContext
     public void DrawLines(ReadOnlySpan<ColoredVertex> vertices, Matrix4x4 viewProjection, bool depthTest) => LineBatches.Add((vertices.Length / 2, depthTest));
     public void DrawMesh(Mesh mesh, Matrix4x4 world, Matrix4x4 viewProjection, Vector4 color, Lighting lighting) => Meshes++;
     public void DrawMesh(Mesh mesh, Matrix4x4 world, Shader shader, ReadOnlySpan<Vector4> values, in RenderView view, bool receiveShadows = true, ReadOnlySpan<string?> textures = default) { Meshes++; LastView = view; }
+    public List<(Mesh Mesh, int Count, Matrix4x4 First)> Instanced { get; } = [];
+    public void DrawMeshInstanced(Mesh mesh, ReadOnlySpan<Matrix4x4> worlds, Shader shader, ReadOnlySpan<Vector4> values, in RenderView view, bool receiveShadows = true, ReadOnlySpan<string?> textures = default)
+    {
+        Instanced.Add((mesh, worlds.Length, worlds.Length > 0 ? worlds[0] : default));
+        LastView = view;
+    }
     public List<ShadowCaster> ShadowCasters { get; } = [];
     public ShadowView? LastShadow;
     public void RenderShadowMap(in ShadowView shadow, ReadOnlySpan<ShadowCaster> casters) { LastShadow = shadow; ShadowCasters.AddRange(casters.ToArray()); }
@@ -39,10 +47,12 @@ sealed class RecordingContext : IRenderContext
     public void CaptureProbe(int slot, Vector3 position, int resolution, float farClip, Action<Matrix4x4> drawFace)
     {
         Captures.Add((slot, position, resolution));
-        for (var face = 0; face < 6; face++) drawFace(Matrix4x4.Identity); // as the GPU would: once per direction
+        // As the GPU would: once per direction. Each face here sees everything (a huge box), so tests count draws without caring which way a face looks.
+        for (var face = 0; face < 6; face++) drawFace(Matrix4x4.CreateOrthographicOffCenter(-1e6f, 1e6f, -1e6f, 1e6f, -1e6f, 1e6f));
     }
     public void UseProbe(in ProbeUse probe) => Probes.Add(probe);
-    public void PrepareScreenReflections(in RenderView view, ReadOnlySpan<OutlineObject> solids, PostSettings settings) => Prepared = true;
+    public OutlineObject[] PreparedSolids = [];
+    public void PrepareScreenReflections(in RenderView view, ReadOnlySpan<OutlineObject> solids, PostSettings settings) { Prepared = true; PreparedSolids = solids.ToArray(); }
 }
 
 public class OutlineTests

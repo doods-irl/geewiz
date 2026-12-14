@@ -65,10 +65,13 @@
     "atmosphereFogScale": 40,
     "clouds": false,
     "cloudCoverage": 0.45,
+    "cloudMiddle": 0,
+    "cloudHigh": 0,
     "cloudDensity": 1,
     "cloudBase": 1500,
     "cloudThickness": 1500,
     "cloudSize": 5000,
+    "cloudLayering": 0,
     "cloudDetail": 0.5,
     "cloudSilverLining": 0.6,
     "windDirection": 30,
@@ -88,6 +91,7 @@
       "w": 1
     },
     "ambientIntensity": 0.45,
+    "directionalAmbient": 0.6,
     "fog": "Off",
     "fogMatchesSky": true,
     "fogColor": {
@@ -98,7 +102,30 @@
     },
     "fogStart": 10,
     "fogEnd": 80,
-    "fogDensity": 0.03
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
   },
   "roots": [
     {
@@ -128,6 +155,30 @@
           "fieldOfView": 69.645,
           "nearClip": 0.1,
           "farClip": 1000,
+          "physicalLens": false,
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "priority": 0,
+          "blendIn": 0,
           "clear": "Sky",
           "background": {
             "x": 0.19,
@@ -179,6 +230,7 @@
             "x": 2,
             "y": 1
           },
+          "glowingMesh": true,
           "shadows": "Soft",
           "shadowStrength": 0.85,
           "shadowResolution": "High",
@@ -203,7 +255,12 @@
             "z": 1,
             "w": 1
           },
-          "flareStrength": 0.3
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
         }
       ],
       "children": []
@@ -235,6 +292,22 @@
           "shape": "Plane",
           "castShadows": true,
           "receiveShadows": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
           "shader": "Lit",
           "properties": {
             "Color": [
@@ -302,6 +375,22 @@
           "shape": "Cube",
           "castShadows": true,
           "receiveShadows": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
           "shader": "Lit",
           "properties": {}
         },
@@ -371,6 +460,22 @@
           "shape": "Cube",
           "castShadows": true,
           "receiveShadows": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
           "shader": "Lit",
           "properties": {}
         },

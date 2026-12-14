@@ -31,7 +31,22 @@ public sealed class ModelRig
         // A part's parent comes first in every reader's output; if one doesn't, world matrices are worked out the slow way.
         InOrder = Enumerable.Range(0, count).All(i => Parent[i] < i);
         Root = model.Skins.Count > 0 && model.Skins[0].Joints.Length > 0 ? RootOf(model.Skins[0]) : -1;
+        BindMorph = [.. model.Parts.Select(p => p.Mesh?.Morphs.Select(m => m.Default).ToArray() ?? [])];
+        for (var i = 0; i < count; i++)
+            if (model.Parts[i].Mesh is { } mesh)
+                for (var k = 0; k < mesh.Morphs.Count; k++) _morphByName.TryAdd(mesh.Morphs[k].Name, (i, k));
     }
+
+    readonly Dictionary<string, (int Part, int Index)> _morphByName = new(StringComparer.Ordinal);
+
+    /// <summary>Each part's morph target weights when nothing sets them (empty for parts without morphs).</summary>
+    public float[][] BindMorph { get; }
+
+    /// <summary>Every morph target's name (the first part with that name is the one set by it).</summary>
+    public IEnumerable<string> MorphNames => _morphByName.Keys;
+
+    /// <summary>The part and index of the morph target with this name, or (-1, -1).</summary>
+    public (int Part, int Index) MorphOf(string name) => _morphByName.GetValueOrDefault(name, (-1, -1));
 
     readonly Dictionary<string, int> _byName = new(StringComparer.Ordinal);
 
@@ -72,6 +87,7 @@ public sealed class ModelPose
         Rotation = new Quaternion[rig.Count];
         Scale = new Vector3[rig.Count];
         _world = new Matrix4x4[rig.Count];
+        Morph = [.. rig.BindMorph.Select(w => new float[w.Length])];
         Reset();
     }
 
@@ -80,12 +96,16 @@ public sealed class ModelPose
     public Quaternion[] Rotation { get; }
     public Vector3[] Scale { get; }
 
+    /// <summary>Each part's morph target weights.</summary>
+    public float[][] Morph { get; }
+
     /// <summary>Back to the bind pose.</summary>
     public void Reset()
     {
         Array.Copy(Rig.BindPosition, Position, Position.Length);
         Array.Copy(Rig.BindRotation, Rotation, Rotation.Length);
         Array.Copy(Rig.BindScale, Scale, Scale.Length);
+        for (var i = 0; i < Morph.Length; i++) Array.Copy(Rig.BindMorph[i], Morph[i], Morph[i].Length);
     }
 
     Matrix4x4 Local(int i) => Matrix4x4.CreateScale(Scale[i]) * Matrix4x4.CreateFromQuaternion(Rotation[i]) * Matrix4x4.CreateTranslation(Position[i]);
@@ -116,6 +136,7 @@ public sealed class PoseMixer(ModelRig rig)
 {
     readonly Vector3[] _position = new Vector3[rig.Count], _scale = new Vector3[rig.Count];
     readonly Vector4[] _rotation = new Vector4[rig.Count];
+    readonly float[][] _morph = [.. rig.BindMorph.Select(w => new float[w.Length])];
     float _total;
 
     public void Clear()
@@ -123,6 +144,7 @@ public sealed class PoseMixer(ModelRig rig)
         Array.Clear(_position);
         Array.Clear(_scale);
         Array.Clear(_rotation);
+        foreach (var m in _morph) Array.Clear(m);
         _total = 0;
     }
 
@@ -142,6 +164,12 @@ public sealed class PoseMixer(ModelRig rig)
             _position[i] += position * weight;
             _scale[i] += scale * weight;
             _rotation[i] += new Vector4(rotation.X, rotation.Y, rotation.Z, rotation.W) * weight;
+            var morph = _morph[i];
+            if (morph.Length == 0) continue;
+            Span<float> at = stackalloc float[morph.Length];
+            rig.BindMorph[i].CopyTo(at);
+            if (track is { HasWeights: true }) track.WeightsAt(time, at);
+            for (var k = 0; k < morph.Length; k++) morph[k] += at[k] * weight;
         }
         _total += weight;
     }
@@ -162,6 +190,7 @@ public sealed class PoseMixer(ModelRig rig)
             var r = _rotation[i];
             var length = r.Length();
             pose.Rotation[i] = length > 1e-6f ? new Quaternion(r.X / length, r.Y / length, r.Z / length, r.W / length) : rig.BindRotation[i];
+            for (var k = 0; k < _morph[i].Length; k++) pose.Morph[i][k] = _morph[i][k] * inverse;
         }
     }
 }
@@ -185,6 +214,9 @@ public sealed class SkinnedModel
     readonly uint[] _indices;
     readonly Vector2[]? _uvs;
     readonly string _name;
+    // Parts with morph targets: which part, where its vertices start in the merged mesh, its targets. Morphing works on copies of the bind pose.
+    readonly (int Part, int First, IReadOnlyList<MorphTarget> Targets)[] _morphed;
+    readonly Vector3[] _shapedPositions, _shapedNormals;
 
     SkinnedModel(Model model)
     {
@@ -209,11 +241,13 @@ public sealed class SkinnedModel
         var joints = new List<int>();
         var weights = new List<float>();
         var indices = new List<uint>();
+        var morphed = new List<(int, int, IReadOnlyList<MorphTarget>)>();
         var allUVs = model.Parts.All(p => p.Mesh is null || p.Mesh.UVs is not null);
         for (var i = 0; i < model.Parts.Count; i++)
         {
             if (model.Parts[i].Mesh is not { } mesh) continue;
             var first = (uint)positions.Count;
+            if (mesh.Morphs.Count > 0) morphed.Add((i, (int)first, mesh.Morphs));
             positions.AddRange(mesh.Positions);
             normals.AddRange(mesh.Normals);
             if (allUVs) uvs.AddRange(mesh.UVs!);
@@ -255,7 +289,12 @@ public sealed class SkinnedModel
         _slotBind = [.. slotBind];
         _indices = [.. indices];
         _uvs = allUVs && positions.Count > 0 ? [.. uvs] : null;
+        _morphed = [.. morphed];
+        (_shapedPositions, _shapedNormals) = ([.. _bindPositions], [.. _bindNormals]);
     }
+
+    /// <summary>Whether any part has morph targets.</summary>
+    public bool HasMorphs => _morphed.Length > 0;
 
     public int VertexCount => _bindPositions.Length;
 
@@ -270,6 +309,27 @@ public sealed class SkinnedModel
         for (var k = 0; k < matrices.Length; k++) matrices[k] = _slotBind[k] * world[_slotPart[k]];
 
         var (positions, normals) = mesh.Buffers;
+        var (bindPositions, bindNormals) = (_bindPositions, _bindNormals);
+        if (_morphed.Length > 0)
+        {
+            // The pose's blend shapes first, in the bind pose; then the joints carry the result.
+            foreach (var (part, first, targets) in _morphed)
+            {
+                var weights = pose.Morph[part];
+                var count = targets[0].Positions.Length;
+                Array.Copy(_bindPositions, first, _shapedPositions, first, count);
+                Array.Copy(_bindNormals, first, _shapedNormals, first, count);
+                for (var k = 0; k < targets.Count && k < weights.Length; k++)
+                {
+                    var w = weights[k];
+                    if (MathF.Abs(w) < 1e-4f) continue;
+                    var target = targets[k];
+                    for (var v = 0; v < count; v++) _shapedPositions[first + v] += target.Positions[v] * w;
+                    if (target.Normals is { } n) for (var v = 0; v < count; v++) _shapedNormals[first + v] += n[v] * w;
+                }
+            }
+            (bindPositions, bindNormals) = (_shapedPositions, _shapedNormals);
+        }
         for (var v = 0; v < positions.Length; v++)
         {
             Vector3 position = default, normal = default;
@@ -278,8 +338,8 @@ public sealed class SkinnedModel
                 var weight = _weights[v * 4 + k];
                 if (weight <= 0) continue;
                 ref readonly var matrix = ref matrices[_joints[v * 4 + k]];
-                position += Vector3.Transform(_bindPositions[v], matrix) * weight;
-                normal += Vector3.TransformNormal(_bindNormals[v], matrix) * weight;
+                position += Vector3.Transform(bindPositions[v], matrix) * weight;
+                normal += Vector3.TransformNormal(bindNormals[v], matrix) * weight;
             }
             positions[v] = position;
             normals[v] = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;

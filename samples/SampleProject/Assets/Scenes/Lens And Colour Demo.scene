@@ -1,0 +1,6505 @@
+{
+  "format": 1,
+  "name": "Lens And Colour Demo",
+  "kind": "World",
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 16,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "57ffc8a4-1fc6-549b-b017-cece568d0b48",
+      "name": "Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 1.6,
+          "z": -20
+        },
+        "rotation": {
+          "x": -2,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.05,
+          "farClip": 3000,
+          "physicalLens": true,
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "aperture": 8,
+          "shutter": 250,
+          "iso": 100,
+          "autoExposure": true,
+          "minEv": 1,
+          "maxEv": 17,
+          "adaptSpeed": 3,
+          "apertureBlades": 6,
+          "vignetting": 0.25,
+          "clear": "Sky",
+          "antialiasing": "FXAA"
+        },
+        {
+          "type": "Script",
+          "script": "LensDemo",
+          "fields": {
+            "shot": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "081740d3-f5b3-5947-8ba5-12349b806879",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 20,
+          "z": 0
+        },
+        "rotation": {
+          "x": -7,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.9,
+            "z": 0.78,
+            "w": 1
+          },
+          "intensity": 3,
+          "shadows": "Soft",
+          "shadowDistance": 80,
+          "angularDiameter": 1.0,
+          "flareSize": 6,
+          "flareStrength": 0.3,
+          "lensFlare": 1,
+          "flareGhosts": 1,
+          "flareHalo": 0.6,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5390dc33-8584-524f-ab6a-1716ade58aad",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 400,
+          "y": 1,
+          "z": 400
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.32,
+              0.3,
+              0.27,
+              1
+            ],
+            "Metallic": [
+              0
+            ],
+            "Smoothness": [
+              0.25
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4f940404-2730-5456-a291-764781a2b847",
+      "name": "Avenue",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "b4e69573-c632-57c9-b612-e1af38a9cfd9",
+          "name": "Pillar 0 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -6
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "ed0f4d12-2654-5552-8fd5-cf7c92826b4c",
+          "name": "Pillar 0 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -6
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "37af0474-5e91-5a21-a3a4-f3a89d83a31a",
+          "name": "Ball 0",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.6,
+              "y": 0.5,
+              "z": -10
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.8,
+                  0.15,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e550d73e-2aff-533c-9de0-4277f92dbd09",
+          "name": "Pillar 1 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -14
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "fce2d0ca-ca5f-5f3c-a47d-d9a719f0f157",
+          "name": "Pillar 1 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -14
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "fcc4dff1-2247-55fe-b197-93546b0e15bf",
+          "name": "Ball 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.6,
+              "y": 0.5,
+              "z": -18
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.35,
+                  0.8,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "381fb8ed-fb56-5d48-8974-46ed52c29294",
+          "name": "Pillar 2 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -22
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c4b1eb74-39c8-5015-87ca-758756d50c7d",
+          "name": "Pillar 2 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -22
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "33bbe01e-b68a-53b8-8d0e-0d41b2e22777",
+          "name": "Ball 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.6,
+              "y": 0.5,
+              "z": -26
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.75,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "11d96607-9fbc-58cd-8ad3-c89817072689",
+          "name": "Pillar 3 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -30
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "9647dfc4-4d90-5f3b-9656-7c0b7a4a3ac4",
+          "name": "Pillar 3 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -30
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "15be8938-8717-50ef-bc50-bd8f941211ad",
+          "name": "Ball 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.6,
+              "y": 0.5,
+              "z": -34
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.8,
+                  0.15,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6a51e366-88c3-5f77-8951-efe785d6c47e",
+          "name": "Pillar 4 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c7b1d3a6-55a8-5977-8951-dda297622a42",
+          "name": "Pillar 4 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f2e0593c-10aa-57f0-88d2-5ce7925e0a24",
+          "name": "Ball 4",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.6,
+              "y": 0.5,
+              "z": -42
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.35,
+                  0.8,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e305cf8f-7bfb-5b26-86de-461f1e837b4b",
+          "name": "Pillar 5 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -46
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d4c02789-0af5-56b6-8bf7-fd7ab3e4d705",
+          "name": "Pillar 5 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -46
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f5213570-34df-5524-8384-9f44647009fb",
+          "name": "Ball 5",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.6,
+              "y": 0.5,
+              "z": -50
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.75,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c0052f7f-4bb2-5f4b-869b-91268b5f5e33",
+          "name": "Pillar 6 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -54
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d5a3ab88-44b1-592f-b133-59009296e07c",
+          "name": "Pillar 6 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -54
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "bee3016a-d2b5-5caf-be2e-ed4295f2a7fa",
+          "name": "Ball 6",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.6,
+              "y": 0.5,
+              "z": -58
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.8,
+                  0.15,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "505af74b-180f-5703-b9f9-cf2f0e3910ba",
+          "name": "Pillar 7 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -62
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "676f7db1-eab0-56e4-a2ca-8cb1abb9ec8d",
+          "name": "Pillar 7 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -62
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b9afa764-b5b4-5b7e-8210-2010d574c8e6",
+          "name": "Ball 7",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.6,
+              "y": 0.5,
+              "z": -66
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.35,
+                  0.8,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "5170c06a-627f-5e4a-80e0-4b66c06ff49d",
+          "name": "Pillar 8 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.5,
+              "y": 2,
+              "z": -70
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "faf41c41-fefe-5fd7-be1f-e8b1e1b8fbbe",
+          "name": "Pillar 8 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.5,
+              "y": 2,
+              "z": -70
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 4,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.78,
+                  0.74,
+                  0.68,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1551f96d-4992-5737-910a-e085164124ee",
+          "name": "Ball 8",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.6,
+              "y": 0.5,
+              "z": -74
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.75,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.7
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "092f22e8-b5e1-5e44-b05b-e641cae13a4b",
+      "name": "Obelisk",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 7,
+          "z": -60
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 14,
+          "z": 3
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.55,
+              0.52,
+              0.5,
+              1
+            ],
+            "Metallic": [
+              0
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8e38b9a6-cbc2-58e5-9bd9-becbcf04f598",
+      "name": "Subject",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.3,
+          "y": 1.4,
+          "z": -25
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.85,
+              0.85,
+              0.88,
+              1
+            ],
+            "Metallic": [
+              1
+            ],
+            "Smoothness": [
+              0.85
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "7d521259-f821-5eba-92c1-68100c12d856",
+      "name": "Subject Stand",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.3,
+          "y": 0.55,
+          "z": -25
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.15,
+          "y": 1.1,
+          "z": 0.15
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.2,
+              0.2,
+              0.22,
+              1
+            ],
+            "Metallic": [
+              0
+            ],
+            "Smoothness": [
+              0.4
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8ae7446a-bdd4-587d-86e1-5d0b8d76f952",
+      "name": "Fairy Lights",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "cd2f196b-6d8f-5f5b-a071-b105254846a1",
+          "name": "Fairy Light 0",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -6,
+              "y": 1.6,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "41a7cdf5-2e24-57ee-b9f2-8712328b6d6d",
+          "name": "Fairy Light 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -5,
+              "y": 1.7750000000000001,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6e7a1e84-52a6-5df0-8661-22e0499eecbe",
+          "name": "Fairy Light 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4,
+              "y": 1.9500000000000002,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1f80231e-29a3-59d9-8ab3-97146b957e96",
+          "name": "Fairy Light 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.6875,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "982866e8-f8f7-54d6-8d45-947b60b88d4f",
+          "name": "Fairy Light 4",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2,
+              "y": 1.8625,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "58cf66f1-cebc-5cd4-9515-2ad4b1b28216",
+          "name": "Fairy Light 5",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1,
+              "y": 1.6,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "103bc52f-f91f-5f97-a5fa-382c76f4b2d9",
+          "name": "Fairy Light 6",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 1.7750000000000001,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "9921a2ab-022a-5020-82c6-9e09e0ae2809",
+          "name": "Fairy Light 7",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 1.9500000000000002,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b0e94983-aae6-5c77-a47b-ce8143e25b9c",
+          "name": "Fairy Light 8",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 2,
+              "y": 1.6875,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "cb99ee33-06a2-59e2-9de6-36665e311975",
+          "name": "Fairy Light 9",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.8625,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e441b657-3635-5f12-83a3-1e1ccca37c47",
+          "name": "Fairy Light 10",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4,
+              "y": 1.6,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d6f69041-ed4e-50e4-8564-185af21b64f7",
+          "name": "Fairy Light 11",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 5,
+              "y": 1.7750000000000001,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "04dff7d2-ea6d-531a-b53c-44c450bf78c8",
+          "name": "Fairy Light 12",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 1.9500000000000002,
+              "z": -36
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "9339e223-9bf5-5001-8198-b0774e681345",
+          "name": "Fairy Light 13",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -6,
+              "y": 2.4625000000000004,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "ab5ed29a-92d3-5a97-9618-609bf25314cf",
+          "name": "Fairy Light 14",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -5,
+              "y": 2.2,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d0af1c50-e7b7-5fb9-9238-75bd7c89bd6d",
+          "name": "Fairy Light 15",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4,
+              "y": 2.375,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "41470752-b0dc-5d00-b3db-06d888db4c10",
+          "name": "Fairy Light 16",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 2.5500000000000003,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b03b7cd0-7f40-5566-9deb-4ab10a5cc331",
+          "name": "Fairy Light 17",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2,
+              "y": 2.2875,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "51ae4b59-ec1c-52bf-9a03-af8a14edf858",
+          "name": "Fairy Light 18",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1,
+              "y": 2.4625000000000004,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0e08f208-2716-5c02-a03f-f2706426fab1",
+          "name": "Fairy Light 19",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 2.2,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e3ccc0c6-ea71-51c2-bea8-dfee88d5bf3b",
+          "name": "Fairy Light 20",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 2.375,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "86fc02f8-f905-5c94-9bc3-ec4cec1594d9",
+          "name": "Fairy Light 21",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 2,
+              "y": 2.5500000000000003,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0b0e16be-ba24-5ded-b5f7-8ed415b7897f",
+          "name": "Fairy Light 22",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 2.2875,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e7dae800-27bd-5342-b32f-72be37d6df86",
+          "name": "Fairy Light 23",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4,
+              "y": 2.4625000000000004,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "cbb003c8-5af9-523c-b267-39ce31046bb6",
+          "name": "Fairy Light 24",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 5,
+              "y": 2.2,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "8edbda47-1210-572c-b217-56df668fc52f",
+          "name": "Fairy Light 25",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 2.375,
+              "z": -44
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "7012cc8e-3eb8-5120-9ceb-e71addec0360",
+          "name": "Fairy Light 26",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -6,
+              "y": 1.3875,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "150a4f7c-1d06-5fd3-885f-8fbb9c700ef3",
+          "name": "Fairy Light 27",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -5,
+              "y": 1.5625,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "dd8b40ed-57f4-54d1-beec-57d20af0539f",
+          "name": "Fairy Light 28",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4,
+              "y": 1.3,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4b7825c1-2d30-5c69-988c-0ab032a0efed",
+          "name": "Fairy Light 29",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.475,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "53a61104-2363-5887-83eb-3dd0fb440df1",
+          "name": "Fairy Light 30",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2,
+              "y": 1.65,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f97829e6-6065-59e4-bd04-9572c40bc71e",
+          "name": "Fairy Light 31",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1,
+              "y": 1.3875,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d6726a34-a9ef-58d4-853c-46f9a601a614",
+          "name": "Fairy Light 32",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 1.5625,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "988beede-57c5-5ece-b1ca-94145999d03d",
+          "name": "Fairy Light 33",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 1.3,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0f361b41-4200-50ba-9ffb-af24ebe0b192",
+          "name": "Fairy Light 34",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 2,
+              "y": 1.475,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c49c0942-3c79-537e-afca-cb1b112165c4",
+          "name": "Fairy Light 35",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.65,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.5,
+                  0.35,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "26d34c65-fc66-51e6-92d5-bb4e8649732c",
+          "name": "Fairy Light 36",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4,
+              "y": 1.3875,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.75,
+                  0.4,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "219ffc5e-d54d-504f-a9be-39708e8fe60c",
+          "name": "Fairy Light 37",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 5,
+              "y": 1.5625,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.85,
+                  0.6,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "bf4df925-3589-5cca-9d30-77040ead998c",
+          "name": "Fairy Light 38",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 1.3,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.07,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  0.6,
+                  0.8,
+                  1,
+                  1
+                ],
+                "EmissionIntensity": [
+                  60
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "e75161b8-5a3e-5853-91d2-9f8d5501b92f",
+      "name": "Lamps",
+      "active": false,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "b7cc3865-c179-5359-83e4-31ff5a7ea809",
+          "name": "Lamp 0 L Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.75,
+              "z": -10
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4897ba1d-da03-5b07-a9cb-34321bc24a51",
+          "name": "Lamp 0 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 3.6,
+              "z": -10
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "755273e3-44db-57fa-a180-1884adceab50",
+          "name": "Lamp 0 R Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.75,
+              "z": -10
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d1e2a382-5bd8-5f36-af1e-c226db0eebe9",
+          "name": "Lamp 0 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 3.6,
+              "z": -10
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "26b65274-9cc0-5689-8bac-7fafae89ad52",
+          "name": "Lamp 1 L Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.75,
+              "z": -24
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e1b9c3cb-e548-54e3-a8c5-1c8d7ebd5b0f",
+          "name": "Lamp 1 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 3.6,
+              "z": -24
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "9de32946-2d77-5e71-afd7-f0f7938cece7",
+          "name": "Lamp 1 R Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.75,
+              "z": -24
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "006894eb-e49c-5ae4-bc2b-0f9efef3b736",
+          "name": "Lamp 1 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 3.6,
+              "z": -24
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1e6e0176-fe6a-5f2e-81a1-14594e79d5e8",
+          "name": "Lamp 2 L Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.75,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "eed66ba3-e57c-509a-9c49-a3837c638bd6",
+          "name": "Lamp 2 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 3.6,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "a02b5c8f-5ca8-5ab1-8b81-f66b924f59d8",
+          "name": "Lamp 2 R Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.75,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "275ee405-3b59-5e79-a846-c74b1df0d9f0",
+          "name": "Lamp 2 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 3.6,
+              "z": -38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "00a873b2-a29c-5e99-b660-162c091339df",
+          "name": "Lamp 3 L Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 1.75,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2a72231d-a3d8-5162-8340-7d4ee4cdea09",
+          "name": "Lamp 3 L",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 3.6,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f4f16d11-8295-5bab-928c-ab0bdb72b2e5",
+          "name": "Lamp 3 R Post",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1.75,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.12,
+              "y": 3.5,
+              "z": 0.12
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.12,
+                  0.13,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0aff242d-cca4-515c-8c77-f9b9653f75d5",
+          "name": "Lamp 3 R",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 3.6,
+              "z": -52
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.25,
+              "z": 0.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": false,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Emission": [
+                  1,
+                  0.78,
+                  0.5,
+                  1
+                ],
+                "EmissionIntensity": [
+                  40
+                ]
+              }
+            },
+            {
+              "type": "Light",
+              "kind": "Point",
+              "color": {
+                "x": 1,
+                "y": 0.78,
+                "z": 0.5,
+                "w": 1
+              },
+              "intensity": 131.41,
+              "range": 14,
+              "radius": 0.12,
+              "shadows": "None",
+              "lensFlare": 1,
+              "flareGhosts": 1,
+              "flareHalo": 0.4,
+              "flareStarburst": 1,
+              "flareVeilingGlare": 0.4
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "f252b669-50c5-535b-a0a8-f3a26a20198d",
+      "name": "Colour Walk",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "e41817de-a2eb-5223-97f6-f27ec8856fb5",
+          "name": "Swatch 0",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 20.0,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.2,
+                  0.15,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "94c2cd10-ebf1-55d1-bfc8-3d3de6f5d762",
+          "name": "Swatch 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 21.4,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.95,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e06cecac-cbc7-5a68-9a91-6591be55bdc3",
+          "name": "Swatch 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 22.8,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.6,
+                  0.3,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4a58df2b-5cf3-5884-b99d-9012052e575e",
+          "name": "Swatch 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 24.2,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.15,
+                  0.4,
+                  0.85,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d2525289-f422-5b07-b882-075e6acd5712",
+          "name": "Swatch 4",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 25.6,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.3,
+                  0.7,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b5e6eaa8-0582-5b0e-9576-c6c26f4b6d2d",
+          "name": "Swatch 5",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 27.0,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.9,
+                  0.9,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "ef570393-0665-566a-a9ac-916cbb7e6594",
+          "name": "Swatch 6",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 28.4,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.1,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "fbbc2f92-1de6-5280-a5fe-f718469b38cb",
+          "name": "Swatch 7",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 29.799999999999997,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.2,
+                  0.15,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6320ac33-0f32-5877-9ce5-d56b2b27a146",
+          "name": "Swatch 8",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 31.2,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.95,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "699da5ad-7f67-566d-aec3-b428385012e1",
+          "name": "Swatch 9",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 32.6,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.6,
+                  0.3,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0a0c8314-2729-5315-a663-147f3fac9f7c",
+          "name": "Swatch 10",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 34.0,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.15,
+                  0.4,
+                  0.85,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "470572c0-88e0-5597-ac33-6c59174338e0",
+          "name": "Swatch 11",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 35.4,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.3,
+                  0.7,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2757bda8-9afb-53b6-abed-d55ac00b0b3e",
+          "name": "Swatch 12",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 36.8,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.9,
+                  0.9,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2fae4373-492e-5dea-bd2e-a4508ed44904",
+          "name": "Swatch 13",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 38.2,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.1,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b1ea1b04-e0c5-5e08-af80-be8938b36ed3",
+          "name": "Swatch 14",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 39.599999999999994,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.2,
+                  0.15,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "146416e8-f370-5c8d-9f39-4df540d8ea45",
+          "name": "Swatch 15",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 41.0,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.95,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e34f236d-27ac-5fb9-90d8-28c9ce06ff3b",
+          "name": "Swatch 16",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 42.4,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.6,
+                  0.3,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2367163a-37d7-5ef7-940a-a41f7723cea3",
+          "name": "Swatch 17",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 43.8,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.15,
+                  0.4,
+                  0.85,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "23de6246-0a38-577f-acf2-7af835c59712",
+          "name": "Swatch 18",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 45.2,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.3,
+                  0.7,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "02a8874c-420e-58a8-915e-f5f1efe8b910",
+          "name": "Swatch 19",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 46.599999999999994,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.9,
+                  0.9,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b103a031-fbb9-52df-82c2-d24dc0c26f77",
+          "name": "Swatch 20",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 48.0,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.1,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "9d25e711-4a90-5bf3-b243-7bb7816f6c52",
+          "name": "Swatch 21",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 49.4,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.2,
+                  0.15,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "bcfe70d1-92d8-50ed-beeb-153c328a34cc",
+          "name": "Swatch 22",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 50.8,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.95,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6ac1fa22-eb64-5cae-9b1c-f8b5b0ee9a73",
+          "name": "Swatch 23",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 52.199999999999996,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.6,
+                  0.3,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "7c47ea4f-84dd-5b4f-b888-c94fae932071",
+          "name": "Swatch 24",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 53.599999999999994,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.15,
+                  0.4,
+                  0.85,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "649c9789-c725-58e6-93c3-53617889d789",
+          "name": "Swatch 25",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 55.0,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.3,
+                  0.7,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1397710b-20c4-5f9b-82bd-3f3422f66ae4",
+          "name": "Swatch 26",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 56.4,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.9,
+                  0.9,
+                  0.9,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "5c8944cf-6bc5-5eab-bb4f-4308267838bb",
+          "name": "Swatch 27",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 57.8,
+              "y": 0.6,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1.2,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.1,
+                  0.1,
+                  0.1,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c7180fad-701e-54d7-a895-78229c94e91c",
+          "name": "Swatch 28",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 59.199999999999996,
+              "y": 1.0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.0,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.2,
+                  0.15,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2979c4c2-ec61-5c29-bfdd-96b4f5aaa1ae",
+          "name": "Swatch 29",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 60.599999999999994,
+              "y": 1.4,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 2.8,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.95,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f46d031c-49d7-5c27-8e56-3f730a189cc4",
+          "name": "Wall",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 40,
+              "y": 3,
+              "z": -2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 50,
+              "y": 6,
+              "z": 0.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.7,
+                  0.66,
+                  0.6,
+                  1
+                ],
+                "Metallic": [
+                  0
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "a2f3dc8b-26d2-5df0-b587-816b4f7ef370",
+      "name": "Global Volume",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 0,
+          "priority": 0,
+          "weight": 1,
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.5,
+            "scatter": 0.7,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f715f7f3-63d6-57c9-b711-c89ce308071a",
+      "name": "Warm Zone",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 28,
+          "y": 3,
+          "z": 8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": false,
+          "size": {
+            "x": 12,
+            "y": 10,
+            "z": 20
+          },
+          "blendDistance": 12,
+          "priority": 1,
+          "weight": 1,
+          "colorLookup": {
+            "texture": "Assets/Textures/LUTs/Warm Film.png",
+            "contribution": 1,
+            "active": true
+          },
+          "whiteBalance": {
+            "temperature": 25,
+            "tint": 0,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fc7e4987-768f-5548-8e12-fabe289a5171",
+      "name": "Cold Zone",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 52,
+          "y": 3,
+          "z": 8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": false,
+          "size": {
+            "x": 12,
+            "y": 10,
+            "z": 20
+          },
+          "blendDistance": 12,
+          "priority": 2,
+          "weight": 1,
+          "colorLookup": {
+            "texture": "Assets/Textures/LUTs/Cold Night.png",
+            "contribution": 0.8,
+            "active": true
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 0.6,
+              "y": 0.75,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0.05,
+            "gammaColor": {
+              "x": 0.85,
+              "y": 0.95,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": -0.1,
+            "gainColor": {
+              "x": 0.9,
+              "y": 0.97,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 10,
+            "saturation": -25,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "whiteBalance": {
+            "temperature": -30,
+            "tint": 0,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "877c63f1-22aa-56c3-b450-8b3c135410bf",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas"
+        }
+      ],
+      "children": [
+        {
+          "id": "d6e6ddb5-1d6c-5dfe-9a1e-cdfbdb6078e9",
+          "name": "Label",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 26,
+              "anchor": "TopLeft",
+              "offset": {
+                "x": 24,
+                "y": 20
+              },
+              "size": {
+                "x": 1400,
+                "y": 140
+              },
+              "align": "Left",
+              "verticalAlign": "Top"
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

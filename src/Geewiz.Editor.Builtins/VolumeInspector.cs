@@ -53,6 +53,17 @@ public static class VolumeInspector
         ]);
         Effect(gui, editor, members, "White Balance", volume.WhiteBalance, _ =>
             [new(nameof(WhiteBalanceOverride.Temperature), -100f, 100f), new(nameof(WhiteBalanceOverride.Tint), -100f, 100f)]);
+        Effect(gui, editor, members, "Lift Gamma Gain", volume.LiftGammaGain, _ =>
+        [
+            new(nameof(LiftGammaGainOverride.LiftColor)), new(nameof(LiftGammaGainOverride.Lift), -1f, 1f),
+            new(nameof(LiftGammaGainOverride.GammaColor)), new(nameof(LiftGammaGainOverride.Gamma), -1f, 1f),
+            new(nameof(LiftGammaGainOverride.GainColor)), new(nameof(LiftGammaGainOverride.Gain), -1f, 1f),
+        ], after: o => VolumeDiagrams.ToneCurve(gui, new PostSettings
+        {
+            LiftColor = o.LiftColor, Lift = o.Lift, GammaColor = o.GammaColor, Gamma = o.Gamma, GainColor = o.GainColor, Gain = o.Gain,
+        }));
+        Effect(gui, editor, members, "Color Lookup", volume.ColorLookup, _ => [new(nameof(ColorLookupOverride.Contribution), 0f, 1f)],
+            after: o => DrawLookupTexture(gui, editor, o));
         Effect(gui, editor, members, "Vignette", volume.Vignette, _ =>
             [new(nameof(VignetteOverride.Intensity), 0f, 1f), new(nameof(VignetteOverride.Smoothness), 0.01f, 1f), new(nameof(VignetteOverride.Color))]);
         Effect(gui, editor, members, "Film Grain", volume.FilmGrain, _ => [new(nameof(FilmGrainOverride.Intensity), 0f, 1f)]);
@@ -63,10 +74,15 @@ public static class VolumeInspector
         Effect(gui, editor, members, "Depth Of Field", volume.DepthOfField, _ =>
             [new(nameof(DepthOfFieldOverride.FocusDistance), 0.1f, 200f), new(nameof(DepthOfFieldOverride.FocusRange), 0f, 50f), new(nameof(DepthOfFieldOverride.BlurSize), 0f, 0.1f)],
             after: o => VolumeDiagrams.FocusPlot(gui, MathF.Max(o.FocusDistance, 0.1f), MathF.Max(o.FocusRange, 0)));
+        Effect(gui, editor, members, "Screen Space Lighting", volume.ScreenLighting, _ =>
+            [new(nameof(ScreenLightingOverride.Bounce), 0f, 2f), new(nameof(ScreenLightingOverride.Radius), 0.25f, 10f), new(nameof(ScreenLightingOverride.ContactShadows)),
+             new(nameof(ScreenLightingOverride.ContactLength), 0.05f, 3f)]);
+        Effect(gui, editor, members, "Light Shafts", volume.LightShafts, _ =>
+            [new(nameof(LightShaftsOverride.Intensity), 0f, 3f), new(nameof(LightShaftsOverride.Length), 0f, 1f), new(nameof(LightShaftsOverride.Tint))]);
         Effect(gui, editor, members, "Volumetric Fog", volume.VolumetricFog, _ =>
         [
             new(nameof(VolumetricFogOverride.Density), 0f, 0.3f), new(nameof(VolumetricFogOverride.Anisotropy), -0.95f, 0.95f), new(nameof(VolumetricFogOverride.Intensity), 0f, 5f),
-            new(nameof(VolumetricFogOverride.MaxDistance), 5f, 500f), new(nameof(VolumetricFogOverride.BaseHeight), -100f, 200f), new(nameof(VolumetricFogOverride.HeightFalloff), 0f, 1f),
+            new(nameof(VolumetricFogOverride.MaxDistance), 5f, 500f), new(nameof(VolumetricFogOverride.Distant), 0f, 1f), new(nameof(VolumetricFogOverride.BaseHeight), -100f, 200f), new(nameof(VolumetricFogOverride.HeightFalloff), 0f, 1f),
             new(nameof(VolumetricFogOverride.Ambient), 0f, 2f), new(nameof(VolumetricFogOverride.Tint)), new(nameof(VolumetricFogOverride.LocalLights)),
         ], after: o => VolumeDiagrams.FogPlot(gui, new PostSettings
         {
@@ -76,7 +92,30 @@ public static class VolumeInspector
 
     /// <summary>Every effect on the volume (to tell whether any is ticked).</summary>
     static IEnumerable<VolumeOverride> EffectsOf(Volume v) =>
-        [v.Exposure, v.Tonemapping, v.Bloom, v.ColorAdjustments, v.WhiteBalance, v.Vignette, v.FilmGrain, v.AmbientOcclusion, v.ScreenSpaceReflections, v.DepthOfField, v.VolumetricFog];
+        [v.Exposure, v.Tonemapping, v.Bloom, v.ColorAdjustments, v.WhiteBalance, v.LiftGammaGain, v.ColorLookup, v.Vignette, v.FilmGrain, v.AmbientOcclusion, v.ScreenSpaceReflections, v.DepthOfField, v.VolumetricFog, v.LightShafts, v.ScreenLighting];
+
+    /// <summary>The lookup table's image: a slot to drop it on, and what is wrong with it if it isn't one.</summary>
+    static void DrawLookupTexture(Gui gui, IEditorContext editor, ColorLookupOverride lookup)
+    {
+        var result = gui.Slot("Table", lookup.Texture is { } path ? Path.GetFileName(path) : null,
+            AssetSlots.Image(editor, lookup.Texture, "None", hint: "Drag a lookup table image (256 × 16 or 1024 × 32) from the Project panel onto this slot"));
+        if (result.Chosen is { } file) SetLookup(editor, lookup, file);
+        else if (result.Cleared) SetLookup(editor, lookup, null);
+        if (result.Reveal) AssetSlots.Reveal(editor, lookup.Texture);
+        if (lookup.Texture is not { Length: > 0 } texture) { gui.Text("A table is an image of N squares of N × N side by side: blue by square, red across, green up.", TextTone.Muted); return; }
+        if (Textures.Load(texture) is not { } image) gui.Callout(Textures.ErrorOf(texture) ?? $"Can't read {texture}.", TextTone.Warning);
+        else if (LensEffects.LookupSize(image.Width, image.Height) is var size && size == 0)
+            gui.Callout($"This image is {image.Width} × {image.Height}: a lookup table is N squares of N × N side by side (256 × 16 or 1024 × 32).", TextTone.Warning);
+        else gui.Text($"A {size}×{size}×{size} table.", TextTone.Muted);
+    }
+
+    static void SetLookup(IEditorContext editor, ColorLookupOverride lookup, string? texture)
+    {
+        var before = lookup.Texture;
+        editor.Undo.Execute(texture is null ? "Clear Lookup Table" : "Set Lookup Table",
+            () => { lookup.Texture = texture; editor.Scenes.MarkDirty(); },
+            () => { lookup.Texture = before; editor.Scenes.MarkDirty(); });
+    }
 
     static void Effect<T>(Gui gui, IEditorContext editor, MemberEditor members, string name, T effect, Func<T, F[]> fields, Action<T>? after = null)
         where T : VolumeOverride

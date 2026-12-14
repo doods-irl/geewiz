@@ -73,7 +73,70 @@ public readonly record struct ParticleInstance(Vector3 Position, float Size, Vec
 
 /// <summary>A system's particles for one frame: what to draw, and how.</summary>
 public sealed record ParticleBatch(ParticleInstance[] Instances, int Count, ParticleBlend Blend, ParticleFacing Facing, ParticleSprite Sprite,
-    string? Texture, int Columns, int Rows, float Stretch, float Intensity, Vector3 Right, Vector3 Up);
+    string? Texture, int Columns, int Rows, float Stretch, float Intensity, Vector3 Right, Vector3 Up)
+{
+    /// <summary>For a system simulated on the graphics card: the work to hand it (then <see cref="Instances"/> is empty).</summary>
+    public GpuParticleWork? Gpu { get; init; }
+}
+
+/// <summary>One particle as the graphics card keeps it: 16 floats, the layout its simulation reads and writes.</summary>
+public struct GpuParticle
+{
+    public Vector3 Position;
+    public float Age;
+    public Vector3 Velocity;
+    public float Life;
+    public float Size, Rotation, Spin, Frame;
+    public Vector4 Color;
+}
+
+/// <summary>
+/// What a system simulated on the graphics card hands the renderer: the particles born since it last ran (each with the slot of the ring it goes in), how long to move everything
+/// on by, and how they move and change as they age. The renderer takes the births and the time when it next draws, so a system drawn several times a frame (reflections) moves once.
+/// </summary>
+public sealed class GpuParticleWork
+{
+    /// <summary>Slots in the ring: the most alive at once.</summary>
+    public int Capacity { get; internal set; }
+
+    /// <summary>Counts up each time the system moves on, so the renderer moves the particles once for each.</summary>
+    public int Step { get; internal set; }
+
+    /// <summary>Counts up when the system is cleared: every slot is emptied.</summary>
+    public int Generation { get; internal set; }
+
+    /// <summary>Seconds to move the particles on by (since the renderer last took them).</summary>
+    public float Seconds { get; internal set; }
+
+    public List<(int Slot, GpuParticle Particle)> Births { get; } = [];
+
+    // How they move: the pull (world or local, as they live), drag per second, turbulence and its scale, the time (for the turbulence), and water they die in (below a height).
+    public Vector3 Gravity { get; internal set; }
+    public float Drag { get; internal set; }
+    public float Turbulence { get; internal set; }
+    public float TurbulenceFrequency { get; internal set; }
+    public float Time { get; internal set; }
+    public float WaterLevel { get; internal set; } = float.NegativeInfinity;
+
+    // How they look as they age: 64 steps of colour (multiplied in, or blended to EndColor) and size, from birth to death.
+    public float[] ColorOverLife { get; internal set; } = [];
+    public float[] SizeOverLife { get; internal set; } = [];
+    public bool MultiplyColor { get; internal set; }
+    public Vector4 EndColor { get; internal set; }
+    public float FadeIn { get; internal set; }
+    public bool AnimateFrames { get; internal set; }
+    public Vector3 Tint { get; internal set; } = Vector3.One;
+
+    /// <summary>Local systems live in the object's space: this places them in the world.</summary>
+    public Matrix4x4 World { get; internal set; } = Matrix4x4.Identity;
+
+    /// <summary>The renderer has taken the births and the time.</summary>
+    public void Taken()
+    {
+        Births.Clear();
+        Seconds = 0;
+    }
+}
 
 /// <summary>
 /// Emits and moves many small pictures: fire, smoke, sparks, rain, magic. Each particle is born at the object, lives for a
@@ -135,6 +198,9 @@ public sealed class ParticleSystem : Component
 
     public float LifetimeMin { get; set; } = 1f;
     public float LifetimeMax { get; set; } = 2f;
+
+    /// <summary>A particle is gone once it is under a lake, ocean or river (rain, which stops at the surface).</summary>
+    public bool DiesInWater { get; set; }
 
     /// <summary>Metres per second.</summary>
     public float SpeedMin { get; set; } = 1f;
@@ -232,6 +298,12 @@ public sealed class ParticleSystem : Component
     /// <summary>Lit by the scene's light and ambient (smoke at night is dark); off: always as bright as its colour.</summary>
     public bool Lit { get; set; }
 
+    /// <summary>
+    /// Move the particles on the graphics card: hundreds of thousands at once (rain, snow, dust, sparks) for little cost. They are not sorted, so they suit additive blending or
+    /// small, similar particles best; they die in water only below the sea's level, and scripts can't read them back.
+    /// </summary>
+    public bool Gpu { get; set; }
+
     // ---------------------------------------------------------------- state
 
     struct Particle
@@ -249,13 +321,13 @@ public sealed class ParticleSystem : Component
     Vector3? _lastOrigin;
 
     /// <summary>How many are alive.</summary>
-    [JsonIgnore, Hide] public int ParticleCount => _count;
+    [JsonIgnore, Hide] public int ParticleCount => Gpu ? GpuAlive() : _count;
 
     /// <summary>Making new ones (it hasn't stopped or run out its Duration).</summary>
     [JsonIgnore, Hide] public bool IsEmitting => _emitting;
 
     /// <summary>Emitting, or with particles still fading out.</summary>
-    [JsonIgnore, Hide] public bool IsPlaying => _emitting || _count > 0;
+    [JsonIgnore, Hide] public bool IsPlaying => _emitting || (Gpu ? _elapsed < _gpuLastDeath : _count > 0);
 
     /// <summary>Seconds into the current round of emission.</summary>
     [JsonIgnore, Hide] public float PlayTime => _time;
@@ -282,13 +354,18 @@ public sealed class ParticleSystem : Component
     public void Stop() => _emitting = false;
 
     /// <summary>Removes every particle at once.</summary>
-    public void Clear() => _count = 0;
+    public void Clear()
+    {
+        _count = 0;
+        ClearGpu();
+    }
 
     /// <summary>Stops, and removes every particle.</summary>
     public void StopAndClear()
     {
         _emitting = false;
         _count = 0;
+        ClearGpu();
     }
 
     /// <summary>Makes <paramref name="count"/> particles right now, whether or not it's emitting.</summary>
@@ -355,6 +432,7 @@ public sealed class ParticleSystem : Component
                 (SizeMin, SizeMax, RotationMin, RotationMax) = (0.04f, 0.05f, 0, 0);
                 (StartColor, StartColor2, EndColor, FadeIn) = (new(0.7f, 0.8f, 1, 0.5f), new(0.8f, 0.9f, 1, 0.4f), new(0.8f, 0.9f, 1, 0.3f), 0f);
                 (Gravity, Facing, Stretch, Sprite) = (2.5f, ParticleFacing.Stretched, 0.06f, ParticleSprite.Circle);
+                DiesInWater = true;
                 break;
             case ParticlePreset.Snow:
                 (Rate, LifetimeMin, LifetimeMax, SpeedMin, SpeedMax, Shape, ShapeSize) = (120, 6f, 9f, 0, 0, ParticleEmitterShape.Box, new Vector3(16, 0.1f, 16));
@@ -412,7 +490,8 @@ public sealed class ParticleSystem : Component
     {
         var origin = emitterAt ?? OriginMatrix();
         _elapsed += dt;
-        Age(dt, origin);
+        if (Gpu) GpuWait(dt);
+        else Age(dt, origin);
 
         if (_emitting)
         {
@@ -423,7 +502,7 @@ public sealed class ParticleSystem : Component
 
             _time += dt;
             if (!_burstDone && BurstCount > 0 && _time >= BurstTime) { whole += BurstCount; _burstDone = true; }
-            for (var i = 0; i < whole && _count < Math.Max(MaxParticles, 0); i++)
+            for (var i = 0; i < whole && (Gpu || _count < Math.Max(MaxParticles, 0)); i++)
             {
                 // Spread across the step, so moving emitters leave a smooth trail and fast rates don't clump.
                 var through = (i + 1f) / whole;
@@ -447,6 +526,8 @@ public sealed class ParticleSystem : Component
         var swirl = Math.Max(Turbulence, 0) > 0;
         var frequency = 1f / Math.Max(TurbulenceScale, 0.01f);
 
+        var waters = DiesInWater && Entity?.Scene is { } scene ? WaterSurface.Collect(scene) : [];
+        var ceilings = waters.Length == 0 ? [] : waters.Select(Ceiling).ToArray();
         for (var i = 0; i < _count; i++)
         {
             ref var p = ref _particles[i];
@@ -466,8 +547,24 @@ public sealed class ParticleSystem : Component
                 p.Velocity += new Vector3(Noise.Perlin(at.X, at.Y + 11.3f, t), Noise.Perlin(at.Y, at.Z + 27.9f, t + 3.1f), Noise.Perlin(at.Z, at.X + 5.7f, t + 7.7f)) * Turbulence * dt * 2f;
             }
             p.Position += p.Velocity * dt;
+            if (waters.Length > 0)
+            {
+                var at = Space == ParticleSpace.Local ? Vector3.Transform(p.Position, origin) : p.Position;
+                if (Submerged(waters, ceilings, at)) p.Age = p.Life; // gone at the next step
+            }
             p.Rotation += p.Spin * dt;
         }
+    }
+
+    /// <summary>The height a water cannot reach above, where that is cheap to know: asking a sea its height is not, so it is only asked about what is low enough.</summary>
+    static float Ceiling(IWaterSurface surface) =>
+        surface is Water water ? water.Level + 1 + water.Waves.Amplitude * 3 : float.PositiveInfinity; // a river or a flood can be anywhere
+
+    static bool Submerged(IWaterSurface[] waters, float[] ceilings, Vector3 at)
+    {
+        for (var i = 0; i < waters.Length; i++)
+            if (at.Y < ceilings[i] && waters[i].Contains(at) && at.Y < waters[i].HeightAt(at)) return true;
+        return false;
     }
 
     float Range(float a, float b) => a + (b - a) * (float)_random.NextDouble();
@@ -483,9 +580,12 @@ public sealed class ParticleSystem : Component
     /// <summary>Makes one particle, <paramref name="head"/> seconds old already (born earlier in the step).</summary>
     void Birth(Matrix4x4 origin, Vector3 emitterPosition, float head)
     {
-        if (_count >= Math.Max(MaxParticles, 0)) return;
-        if (_count == _particles.Length) Array.Resize(ref _particles, Math.Min(_particles.Length * 2, Math.Max(MaxParticles, 64)));
-        if (_count >= _particles.Length) return;
+        if (!Gpu)
+        {
+            if (_count >= Math.Max(MaxParticles, 0)) return;
+            if (_count == _particles.Length) Array.Resize(ref _particles, Math.Min(_particles.Length * 2, Math.Max(MaxParticles, 64)));
+            if (_count >= _particles.Length) return;
+        }
 
         // Where, and which way, in the emitter's own space.
         Vector3 position, direction;
@@ -549,7 +649,7 @@ public sealed class ParticleSystem : Component
 
         var life = Math.Max(Range(LifetimeMin, LifetimeMax), 0.01f);
         var tint = Range(0, 1);
-        _particles[_count++] = new Particle
+        var born = new Particle
         {
             Position = worldPosition + velocity * head,
             Velocity = velocity,
@@ -561,7 +661,118 @@ public sealed class ParticleSystem : Component
             Frame = (float)_random.NextDouble(),
             Color = Vector4.Lerp(StartColor, StartColor2, tint),
         };
-        if (head >= life) _count--;
+        if (head >= life) return;
+        if (Gpu) GpuBirth(born, head);
+        else _particles[_count++] = born;
+    }
+
+    // ---------------------------------------------------------------- on the graphics card
+
+    GpuParticleWork? _gpu;
+    float[] _deaths = [];       // when each slot's particle dies (in this system's time), for counting what is alive
+    int _ringHead;
+    float _gpuLastDeath, _countedAt = -1;
+    int _counted;
+
+    void ClearGpu()
+    {
+        if (_gpu is null) return;
+        _gpu.Generation++;
+        _gpu.Taken();
+        Array.Clear(_deaths);
+        (_gpuLastDeath, _countedAt) = (0, -1);
+    }
+
+    int GpuCapacity => Math.Clamp(MaxParticles, 1, 2_000_000);
+
+    GpuParticleWork GpuWork()
+    {
+        var capacity = GpuCapacity;
+        if (_gpu is null || _gpu.Capacity != capacity)
+        {
+            _gpu ??= new GpuParticleWork();
+            _gpu.Capacity = capacity;
+            _gpu.Generation++;
+            _gpu.Taken();
+            _deaths = new float[capacity];
+            _ringHead = 0;
+        }
+        return _gpu;
+    }
+
+    /// <summary>The particles wait for the card to move them: the time is added up for it.</summary>
+    void GpuWait(float dt)
+    {
+        var work = GpuWork();
+        work.Seconds += dt;
+    }
+
+    /// <summary>
+    /// Puts a newborn in the next slot of the ring (over whatever was there: when the ring is full, the oldest-born go first). It is set back to where it would have been when the
+    /// time the card will add began, so that when the card moves everything on by the whole of that time, it ends up where it should be.
+    /// </summary>
+    void GpuBirth(Particle p, float head)
+    {
+        var work = GpuWork();
+        var back = work.Seconds;
+        var slot = _ringHead;
+        _ringHead = (_ringHead + 1) % work.Capacity;
+        _deaths[slot] = _elapsed - head + p.Life;
+        _gpuLastDeath = MathF.Max(_gpuLastDeath, _deaths[slot]);
+        if (work.Births.Count >= work.Capacity) work.Births.RemoveAt(0);
+        work.Births.Add((slot, new GpuParticle
+        {
+            Position = p.Position - p.Velocity * back, Age = p.Age - back, Velocity = p.Velocity, Life = p.Life,
+            Size = p.Size, Rotation = p.Rotation - p.Spin * back, Spin = p.Spin, Frame = p.Frame, Color = p.Color,
+        }));
+    }
+
+    int GpuAlive()
+    {
+        if (_countedAt == _elapsed) return _counted;
+        var alive = 0;
+        foreach (var death in _deaths) if (death > _elapsed) alive++;
+        (_countedAt, _counted) = (_elapsed, alive);
+        return alive;
+    }
+
+    /// <summary>Hands the card its work for this frame: the births and time so far, and how particles move and look now.</summary>
+    ParticleBatch? GatherGpu(Vector3 right, Vector3 up, Vector3 tint)
+    {
+        var work = GpuWork();
+        var origin = OriginMatrix();
+        var gravity = Physics.Settings.Gravity * Gravity;
+        if (Space == ParticleSpace.Local && Matrix4x4.Decompose(origin, out _, out var rotation, out _)) gravity = Vector3.Transform(gravity, Quaternion.Inverse(rotation));
+        work.Gravity = gravity;
+        work.Drag = Math.Max(Drag, 0);
+        work.Turbulence = Math.Max(Turbulence, 0);
+        work.TurbulenceFrequency = 1f / Math.Max(TurbulenceScale, 0.01f);
+        work.Time = _elapsed;
+        work.WaterLevel = float.NegativeInfinity;
+        if (DiesInWater && Entity?.Scene is { } scene)
+            foreach (var water in scene.Active<Water>()) if (water.Enabled && water.Infinite) work.WaterLevel = MathF.Max(work.WaterLevel, water.Level);
+        work.World = Space == ParticleSpace.Local ? origin : Matrix4x4.Identity;
+        if (Space == ParticleSpace.Local) work.WaterLevel = float.NegativeInfinity; // (a moving frame: water isn't level in it)
+
+        const int Steps = 64;
+        if (work.ColorOverLife.Length != Steps * 4) (work.ColorOverLife, work.SizeOverLife) = (new float[Steps * 4], new float[Steps]);
+        var gradient = ColorOverLife;
+        var curve = SizeOverLife;
+        for (var i = 0; i < Steps; i++)
+        {
+            var t = i / (Steps - 1f);
+            var c = gradient?.Evaluate(t) ?? Vector4.One;
+            (work.ColorOverLife[i * 4], work.ColorOverLife[i * 4 + 1], work.ColorOverLife[i * 4 + 2], work.ColorOverLife[i * 4 + 3]) = (c.X, c.Y, c.Z, c.W);
+            work.SizeOverLife[i] = curve?.Evaluate(t) ?? float.Lerp(1, EndSize, t);
+        }
+        work.MultiplyColor = gradient is not null;
+        work.EndColor = EndColor;
+        work.FadeIn = Math.Max(FadeIn, 0);
+        work.AnimateFrames = AnimateFrames;
+        work.Tint = tint;
+        work.Step++;
+        return new ParticleBatch([], Math.Max(GpuAlive(), 1), Blend, Facing, Sprite, Texture, Math.Max(1, Columns), Math.Max(1, Rows),
+            Math.Max(Stretch, 0), Math.Max(Intensity, 0), right, up) { Gpu = work };
     }
 
     // ---------------------------------------------------------------- drawing
@@ -571,6 +782,7 @@ public sealed class ParticleSystem : Component
     /// </summary>
     public ParticleBatch? Gather(Vector3 cameraPosition, Vector3 right, Vector3 up, Vector3 tint)
     {
+        if (Gpu) return IsPlaying || _gpu is { Births.Count: > 0 } ? GatherGpu(right, up, tint) : null;
         if (_count == 0) return null;
         var world = Space == ParticleSpace.Local ? OriginMatrix() : Matrix4x4.Identity;
         var frames = Math.Max(1, Columns) * Math.Max(1, Rows);

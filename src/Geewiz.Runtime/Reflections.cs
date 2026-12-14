@@ -74,5 +74,5 @@ public sealed class ReflectionProbe : Component
 
     /// <summary>The scene's active probes, in hierarchy order (the first <see cref="Maximum"/> are used).</summary>
     public static List<ReflectionProbe> In(Scene scene) =>
-        [.. scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<ReflectionProbe>()).Where(p => p.Enabled).Take(Maximum)];
+        [.. scene.Active<ReflectionProbe>().Where(p => p.Enabled).Take(Maximum)];
 }

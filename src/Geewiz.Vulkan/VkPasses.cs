@@ -1,0 +1,637 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Silk.NET.Vulkan;
+using VkBuffer = Silk.NET.Vulkan.Buffer;
+
+namespace Geewiz.Vulkan;
+
+public sealed record VkBlocker(Mesh Mesh, Matrix4x4[] Worlds, Texture? Mask);
+public sealed record VkShadowMap(int Slot, int Size, Matrix4x4[] Matrices, VkBlocker[] Casters, Vector4 Lamp);
+
+public sealed unsafe partial class VkSceneRenderer
+{
+    const Format HdrFormat = Format.R16G16B16A16Sfloat;
+    readonly RenderPass _outputPass, _screenPass;
+    RenderPass _shadowPass;
+    VkMaterial? _depth, _grade, _resolve;
+    VkTarget? _scene, _graded;
+    readonly InputTable _inputs = new();
+    readonly Dictionary<int, DepthLayers> _maps = [];
+
+    sealed record DepthLayers(int Size, VkTextures.GpuImage Image, ImageView[] Views, Framebuffer[] Frames);
+
+    void FreeLayers(DepthLayers layers)
+    {
+        Wait();   // the frames in flight may still read these maps
+        foreach (var f in layers.Frames) _gpu.Vk.DestroyFramebuffer(_gpu.Device, f, null);
+        foreach (var v in layers.Views) _gpu.Vk.DestroyImageView(_gpu.Device, v, null);
+        _textures.Destroy(layers.Image);
+    }
+
+    void DisposePasses()
+    {
+        foreach (var layers in _maps.Values) FreeLayers(layers);
+        _depth?.Dispose();
+        _grade?.Dispose();
+        _directGrade?.Dispose();
+        _resolve?.Dispose();
+        _fogMarch?.Dispose();
+        _fogCombine?.Dispose();
+        _fogHalf?.Dispose();
+        _foggedScene?.Dispose();
+        foreach (var cube in _cubes.Values)
+        {
+            cube.Face.Dispose();
+            _textures.Destroy(cube.Image);
+        }
+        _mirror?.Dispose();
+        _scene?.Dispose();
+        _graded?.Dispose();
+        foreach (var (target, _) in _scratch.Values) target.Dispose();
+        _scratch.Clear();
+        _gpu.Vk.DestroyRenderPass(_gpu.Device, _shadowPass, null);
+        _gpu.Vk.DestroyRenderPass(_gpu.Device, _screenPass, null);
+        _gpu.Vk.DestroyRenderPass(_gpu.Device, _outputPass, null);
+    }
+
+    RenderPass ShadowPass()
+    {
+        var attachment = new AttachmentDescription
+        {
+            Format = DepthFormat, Samples = SampleCountFlags.Count1Bit, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
+            StencilLoadOp = AttachmentLoadOp.DontCare, StencilStoreOp = AttachmentStoreOp.DontCare,
+            InitialLayout = ImageLayout.Undefined, FinalLayout = ImageLayout.ShaderReadOnlyOptimal
+        };
+        var depth = new AttachmentReference(0, ImageLayout.DepthStencilAttachmentOptimal);
+        var sub = new SubpassDescription { PipelineBindPoint = PipelineBindPoint.Graphics, PDepthStencilAttachment = &depth };
+        var dep = new SubpassDependency
+        {
+            SrcSubpass = 0, DstSubpass = Vk.SubpassExternal,
+            SrcStageMask = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.LateFragmentTestsBit,
+            SrcAccessMask = AccessFlags.DepthStencilAttachmentWriteBit,
+            DstStageMask = PipelineStageFlags.FragmentShaderBit, DstAccessMask = AccessFlags.ShaderReadBit
+        };
+        var info = new RenderPassCreateInfo
+        {
+            SType = StructureType.RenderPassCreateInfo, AttachmentCount = 1, PAttachments = &attachment,
+            SubpassCount = 1, PSubpasses = &sub, DependencyCount = 1, PDependencies = &dep
+        };
+        RenderPass pass;
+        VkGpu.Check(_gpu.Vk.CreateRenderPass(_gpu.Device, &info, null, &pass), "creating shadow pass");
+        return pass;
+    }
+
+    DepthLayers Layers(VkShadowMap map)
+    {
+        int count = map.Matrices.Length;
+        if (_maps.TryGetValue(map.Slot, out var old))
+        {
+            if (old.Size == map.Size && old.Frames.Length == count) return old;
+            _maps.Remove(map.Slot);
+            FreeLayers(old);
+        }
+        uint size = (uint)map.Size;
+        var image = _textures.NewImage(ImageType.Type2D, DepthFormat, size, size, 1, 1, (uint)count,
+            ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.SampledBit,
+            map.Slot < 0 ? ImageViewType.Type2DArray : ImageViewType.TypeCube, ImageAspectFlags.DepthBit);
+        var layers = new DepthLayers(map.Size, image, new ImageView[count], new Framebuffer[count]);
+        try
+        {
+            for (uint i = 0; i < count; i++)
+            {
+                var info = new ImageViewCreateInfo
+                {
+                    SType = StructureType.ImageViewCreateInfo, Image = image.Image, ViewType = ImageViewType.Type2D, Format = DepthFormat,
+                    SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.DepthBit, 0, 1, i, 1)
+                };
+                ImageView view;
+                VkGpu.Check(_gpu.Vk.CreateImageView(_gpu.Device, &info, null, &view), "creating depth layer");
+                layers.Views[i] = view;
+                var fb = new FramebufferCreateInfo
+                {
+                    SType = StructureType.FramebufferCreateInfo, RenderPass = _shadowPass, AttachmentCount = 1,
+                    PAttachments = &view, Width = size, Height = size, Layers = 1
+                };
+                Framebuffer frame;
+                VkGpu.Check(_gpu.Vk.CreateFramebuffer(_gpu.Device, &fb, null, &frame), "creating shadow framebuffer");
+                layers.Frames[i] = frame;
+            }
+            return _maps[map.Slot] = layers;
+        }
+        catch { FreeLayers(layers); throw; }
+    }
+
+    const string DepthVertex = """
+        #version 450
+        layout(location=0) in vec3 position;
+        layout(location=2) in vec2 uv;
+        layout(location=4) in mat4 model;
+        uniform mat4 vp;
+        out vec3 world;
+        out vec2 card;
+        void main() {
+            world = (model * vec4(position,1)).xyz;
+            card = uv;
+            gl_Position = vp * vec4(world,1);
+            // Shadow samplers address the original GL texture coordinates. Only remap Z.
+            gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;
+        }
+        """;
+    const string DepthFragment = """
+        #version 450
+        in vec3 world;
+        in vec2 card;
+        uniform sampler2D maskTex;
+        uniform float masked;
+        uniform vec4 lamp;
+        void main() {
+            if (masked > 0.5 && texture(maskTex, vec2(card.x,clamp((fract(card.y)-0.01)/0.97,0,1))).a < 0.5) discard;
+            gl_FragDepth = lamp.w > 0 ? clamp(length(world-lamp.xyz)/lamp.w,0,1) : gl_FragCoord.z;
+        }
+        """;
+
+    void RecordShadows(CommandBuffer cmd, IReadOnlyList<VkShadowMap> maps)
+    {
+        _inputs.Clear();
+        foreach (var key in _maps.Keys.Where(k => !maps.Any(m => m.Slot == k)).ToArray())
+        {
+            FreeLayers(_maps[key]);
+            _maps.Remove(key);
+        }
+        if (maps.Count == 0) return;
+        if (_shadowPass.Handle == 0) _shadowPass = ShadowPass();
+        _depth ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, DepthFragment, true);
+        var vk = _gpu.Vk;
+        var buffers = stackalloc VkBuffer[2];
+        var offsets = stackalloc ulong[2];
+        offsets[0] = 0;
+        foreach (var map in maps)
+        {
+            var layers = Layers(map);
+            var frusta = map.Matrices.Select(matrix => new Frustum(matrix)).ToArray();
+            var batches = new List<(GpuMesh Mesh, VkBuffer Buffer, ulong Offset, uint Count, Texture? Mask, int Visible)>();
+            foreach (var caster in map.Casters)
+            {
+                if (caster.Worlds.Length == 0 || MeshOf(caster.Mesh) is not { } mesh) continue;
+                // Share transforms across all faces but skip batches outside each light view.
+                int visible = 0;
+                for (int i = 0; i < frusta.Length; i++)
+                    foreach (var world in caster.Worlds)
+                        if (frusta[i].Intersects(caster.Mesh.Bounds, world)) { visible |= 1 << i; break; }
+                if (visible == 0) continue;
+                var (buffer, offset) = _ring.Put<Matrix4x4>(caster.Worlds, 16);
+                batches.Add((mesh, buffer, offset, (uint)caster.Worlds.Length, caster.Mask, visible));
+            }
+            for (int face = 0; face < layers.Frames.Length; face++)
+            {
+                var vertex = _depth.VertexWriter();
+                vertex.Set("vp", MemoryMarshal.Cast<Matrix4x4, float>(map.Matrices.AsSpan(face, 1)));
+                // Share one set per mask per face. Upload before beginning the render pass.
+                var sets = new Dictionary<VkTextureSource, VkBound>();
+                foreach (var batch in batches)
+                {
+                    if ((batch.Visible & (1 << face)) == 0) continue;
+                    var source = new VkTextureSource(batch.Mask, Vector4.One);
+                    if (sets.ContainsKey(source)) continue;
+                    var frag = _depth.FragmentWriter();
+                    frag.Set("masked", [batch.Mask == null ? 0 : 1]);
+                    var l = map.Lamp;
+                    frag.Set("lamp", [l.X,l.Y,l.Z,l.W]);
+                    sets[source] = DescriptorsFor(_depth, vertex.Data, frag.Data, [source], cmd);
+                }
+                Begin(cmd, _shadowPass, layers.Frames[face], map.Size, map.Size, _depth, true);
+                foreach (var batch in batches)
+                {
+                    if ((batch.Visible & (1 << face)) == 0) continue;
+                    var set = sets[new(batch.Mask, Vector4.One)];
+                    BindSet(cmd, _depth, set);
+                    buffers[0] = batch.Mesh.Vertices;
+                    buffers[1] = batch.Buffer;
+                    offsets[1] = batch.Offset;
+                    vk.CmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+                    vk.CmdBindIndexBuffer(cmd, batch.Mesh.Indices, 0, IndexType.Uint32);
+                    vk.CmdDrawIndexed(cmd, batch.Mesh.Count, batch.Count, 0, 0, 0);
+                }
+                vk.CmdEndRenderPass(cmd);
+            }
+            _inputs[map.Slot < 0 ? "uShadowMap" : $"uLocalShadowMap{map.Slot}"] = (layers.Image.View, _textures.Compare);
+        }
+    }
+
+    void Begin(CommandBuffer cmd, RenderPass pass, Framebuffer framebuffer, int width, int height, VkMaterial material, bool depth)
+    {
+        var area = new Rect2D(default, new Extent2D((uint)width, (uint)height));
+        ClearValue clear = depth ? new ClearValue(depthStencil: new ClearDepthStencilValue(1, 0)) : default;
+        var begin = new RenderPassBeginInfo
+        {
+            SType = StructureType.RenderPassBeginInfo, RenderPass = pass, Framebuffer = framebuffer,
+            RenderArea = area, ClearValueCount = 1, PClearValues = &clear
+        };
+        _gpu.Vk.CmdBeginRenderPass(cmd, &begin, SubpassContents.Inline);
+        var viewport = new Viewport(0, 0, width, height, 0, 1);
+        _gpu.Vk.CmdSetViewport(cmd, 0, 1, &viewport);
+        _gpu.Vk.CmdSetScissor(cmd, 0, 1, &area);
+        _gpu.Vk.CmdBindPipeline(cmd, PipelineBindPoint.Graphics, material.Pipeline);
+    }
+
+    // Scratch pictures, kept by what they are for and their size: views of different sizes (the Scene and Game views, a camera's preview) each keep their own
+    // instead of making them again every frame. (The queue runs frames in order, and each frame starts behind a barrier, so views can share one.)
+    readonly Dictionary<(string Name, int Width, int Height, bool Depth), (VkTarget Target, long LastUsed)> _scratch = [];
+
+    /// <summary>The scratch picture <paramref name="name"/> at this size (made the first time), also left in <paramref name="target"/>.</summary>
+    VkTarget Scratch(ref VkTarget? target, int width, int height, bool depth = false, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(target))] string name = "")
+    {
+        var key = (name, width, height, depth);
+        var made = _scratch.TryGetValue(key, out var kept) ? kept.Target : new VkTarget(_gpu, depth ? _pass : _screenPass, width, height, HdrFormat, depth);
+        _scratch[key] = (made, _frame);
+        return target = made;
+    }
+
+    /// <summary>Every few seconds: lets go of scratch pictures no view has used for a while (a view closed or resized).</summary>
+    void ForgetOldScratch()
+    {
+        if (_frame % 120 != 0) return;
+        var old = _scratch.Where(s => _frame - s.Value.LastUsed > 240).ToList();
+        if (old.Count == 0) return;
+        // The eviction age exceeds the number of in-flight slots. BeginSlot
+        // already observed completion of the last possible user.
+        foreach (var (key, (target, _)) in old)
+        {
+            target.ReleaseCompleted();
+            _scratch.Remove(key);
+        }
+    }
+
+    const string Screen = """
+        #version 450
+        out vec2 uv;
+        void main() {
+            uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+            gl_Position = vec4(uv * 2 - 1, 0, 1);
+        }
+        """;
+
+    const string Grade = """
+        #version 450
+        in vec2 uv;
+        uniform sampler2D picture;
+        uniform sampler2D glow;
+        uniform sampler2D occlusion;   // kept bottom row first (as OpenGL keeps it): read with y turned
+        uniform float occlusionIntensity;
+        uniform sampler2D flare;       // sunbeams (bottom row first, as OpenGL keeps them)
+        uniform float flareOn;
+        uniform sampler2D lookupA, lookupB;
+        uniform vec4 lookup;           // the tables' sizes and how much of each
+        uniform vec2 grain;            // strength, and a time that moves it on each frame
+        uniform vec4 lensVignette;     // tan of half the view's height, f-number, strength
+        uniform vec2 lens;             // chromatic aberration, the picture's aspect
+        uniform sampler2D lensFlare;   // lens flares (light, and in alpha the light they throw on the lens), bottom row first
+        uniform float lensFlareOn;
+        uniform sampler2D sceneMips;   // the frame's light with its mip levels: blurred, for what is on the lens
+        uniform vec4 overlay;          // on the lens: dirt, rain, frost, and how strongly light lights them
+        uniform float overlayTime;
+        // What is on the lens (GlGraphics.Lens.cs), in OpenGL's picture coordinates (y up).
+        float OHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        vec2 OHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+        float ONoise(vec2 p)
+        {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(OHash(i), OHash(i + vec2(1.0, 0.0)), f.x), mix(OHash(i + vec2(0.0, 1.0)), OHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+
+        // Dirt: soft smudges of two sizes, sharp specks of dust, and wiped streaks. 0 clean, about 1 thick.
+        float Dirt(vec2 p)
+        {
+            float m = 0.0;
+            for (int layer = 0; layer < 2; layer++)
+            {
+                float scale = layer == 0 ? 3.5 : 9.0;
+                vec2 q = p * scale;
+                vec2 cell = floor(q);
+                for (int y = -1; y <= 1; y++)
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        vec2 c = cell + vec2(x, y);
+                        if (OHash(c + 3.7 + float(layer) * 11.0) < 0.45) continue;
+                        vec2 centre = c + OHash2(c + float(layer) * 5.0);
+                        float r = mix(0.2, 0.6, OHash(c + 7.1));
+                        float d = length((q - centre) * vec2(1.0, mix(0.7, 1.4, OHash(c + 2.3)))) / r;
+                        m += smoothstep(1.0, 0.1, d) * mix(0.25, 0.7, OHash(c + 9.9)) * (layer == 0 ? 0.8 : 0.5);
+                    }
+            }
+            vec2 q = p * 45.0;
+            vec2 cell = floor(q);
+            if (OHash(cell + 1.3) > 0.88)
+            {
+                float d = length(q - cell - 0.2 - 0.6 * OHash2(cell));
+                m += smoothstep(mix(0.08, 0.22, OHash(cell + 4.4)), 0.02, d) * 1.5;
+            }
+            vec2 s = mat2(0.94, 0.34, -0.34, 0.94) * p;
+            m += smoothstep(0.62, 0.9, ONoise(s * vec2(2.5, 14.0)) * 0.6 + ONoise(s * 5.0) * 0.4) * 0.6;
+            return m;
+        }
+
+        // Rain: drops on the lens, the bigger ones running down. Returns how far each bends the picture (xy), where a drop is (z) and the glint on its
+        // upper side (w); edge is its dark rim, where light is bent away.
+        vec4 Rain(vec2 p, float amount, float time, out float edge)
+        {
+            vec4 best = vec4(0.0);
+            edge = 0.0;
+            for (int layer = 0; layer < 3; layer++)
+            {
+                float scale = layer == 0 ? 7.0 : layer == 1 ? 13.0 : 26.0;
+                vec2 q = p * scale + vec2(float(layer) * 3.17, 0.0);
+                float column = floor(q.x);
+                // Some of the big drops run, each column at its own pace.
+                float runs = layer < 2 && OHash(vec2(column, 5.0 + float(layer))) > 0.55 ? 1.0 : 0.0;
+                q.y += time * runs * mix(0.15, 0.6, OHash(vec2(column, 1.0))) * (layer == 0 ? 1.0 : 1.6);
+                vec2 cell = floor(q);
+                if (OHash(cell + 0.37 * float(layer)) > amount * (layer == 2 ? 0.45 : layer == 1 ? 0.4 : 0.55)) continue;
+                vec2 f = fract(q) - 0.5;
+                vec2 centre = (OHash2(cell + float(layer)) - 0.5) * 0.45;
+                float r = mix(0.14, 0.3, OHash(cell + 9.0));
+                vec2 d = (f - centre) / r;
+                d.y *= runs > 0.5 ? mix(0.75, 1.0, smoothstep(-1.0, 1.0, d.y)) : 1.0;   // running drops sag into a tear
+                float dist = length(d);
+                if (dist >= 1.0) continue;
+                float mask = smoothstep(1.0, 0.8, dist);
+                if (mask <= best.z) continue;
+                vec2 bend = -d * (1.0 - dist * dist * 0.5) * r / scale * 0.9;
+                float glint = smoothstep(0.32, 0.0, length(d - vec2(-0.3, 0.38)));
+                best = vec4(bend, mask, glint * mask);
+                edge = smoothstep(0.6, 0.95, dist) * mask;
+            }
+            return best;
+        }
+
+        // Frost: crystals growing in from the picture's edges. Returns how it bends the picture (xy), how frosted a spot is (z) and its crystals' lines (w).
+        vec4 Frost(vec2 uv, vec2 p, float amount, float aspect)
+        {
+            float edge = min(min(uv.x, 1.0 - uv.x) * aspect, min(uv.y, 1.0 - uv.y));
+            float n = 0.0, lines = 0.0, w = 0.5;
+            vec2 s = p * 14.0;
+            for (int i = 0; i < 5; i++)
+            {
+                float ridge = 1.0 - abs(ONoise(s) * 2.0 - 1.0);
+                n += ridge * w;
+                lines += pow(ridge, 6.0) * w;          // the sharp spines of the crystals
+                s = mat2(1.6, 1.2, -1.2, 1.6) * s + 3.1;
+                w *= 0.55;
+            }
+            float reach = amount * 0.42;
+            float mask = smoothstep(reach, reach * 0.3, edge + (n - 0.5) * 0.22);
+            vec2 bend = (vec2(ONoise(p * 70.0), ONoise(p * 70.0 + 7.0)) - 0.5) * 0.014 * mask;
+            return vec4(bend, clamp(mask, 0.0, 1.0), clamp(lines * 1.6, 0.0, 1.0) * mask);
+        }
+        // GlGraphics.Post.cs's lens falloff: the cosine-fourth law, and the barrel cutting off light wide open.
+        float LensVignette(vec2 ndc)
+        {
+            float aspect = lens.y;
+            vec2 slant = vec2(ndc.x * aspect, ndc.y) * lensVignette.x;
+            float cos2 = 1.0 / (1.0 + dot(slant, slant));
+            float r = min(length(vec2(ndc.x * aspect, ndc.y)) / sqrt(aspect * aspect + 1.0), 1.0);
+            float open = clamp((5.6 - lensVignette.y) / 4.6, 0.0, 1.0);
+            float edge = clamp((r - 0.35) / 0.65, 0.0, 1.0);
+            float optical = 1.0 - 0.55 * open * edge * edge * (3.0 - 2.0 * edge);
+            return 1.0 + (cos2 * cos2 * optical - 1.0) * lensVignette.z;
+        }
+        // GlGraphics.Post.cs's colour lookup: a strip of n squares of n × n, blue picking the square, red and green the place in it.
+        vec3 Lookup(sampler2D table, float n, vec3 c)
+        {
+            c = clamp(c, 0.0, 1.0);
+            float b = c.b * (n - 1.0);
+            float b0 = floor(b), b1 = min(b0 + 1.0, n - 1.0);
+            float x = (c.r * (n - 1.0) + 0.5) / (n * n), y = 1.0 - (c.g * (n - 1.0) + 0.5) / n;
+            return mix(textureLod(table, vec2(x + b0 / n, y), 0.0).rgb, textureLod(table, vec2(x + b1 / n, y), 0.0).rgb, b - b0);
+        }
+        uniform vec3 tint, bloomTint, vignetteColor, lift, gammaPower, gain;
+        uniform vec4 controls;
+        uniform vec2 vignette;
+        out vec4 result;
+        void main() {
+            vec3 c = texture(picture,uv).rgb;
+            if (controls.w < 0) { result = vec4(c,1); return; }
+            // What is on the lens bends the picture seen through it: drops like little lenses, frost scattering it (worked out y up, as OpenGL's are).
+            vec2 up = vec2(uv.x, 1.0 - uv.y);
+            vec2 p = vec2(up.x * lens.y, up.y);
+            vec2 seen = up;
+            float lod = 0.0;
+            vec4 drop = vec4(0.0);
+            float dropEdge = 0.0;
+            vec4 frost = vec4(0.0);
+            if (overlay.y > 0.0)
+            {
+                drop = Rain(p, overlay.y, overlayTime, dropEdge);
+                seen += vec2(drop.x / lens.y, drop.y) * drop.z;
+                lod = 3.0 * drop.z;
+            }
+            if (overlay.z > 0.0)
+            {
+                frost = Frost(up, p, overlay.z, lens.y);
+                seen += vec2(frost.x / lens.y, frost.y);
+                lod = max(lod, 3.5 * frost.z);
+            }
+            if (overlay.y + overlay.z > 0.0) c = lod > 0.0 ? textureLod(sceneMips, vec2(seen.x, 1.0 - seen.y), lod).rgb : texture(picture, vec2(seen.x, 1.0 - seen.y)).rgb;
+            if (lens.x > 0 && lod <= 0.0)
+            {
+                // Chromatic aberration: red and blue pulled apart towards the edges (symmetric about the middle, so the same either way up).
+                vec2 shift = (uv - 0.5) * dot(uv - 0.5, uv - 0.5) * lens.x * 0.03;
+                c = vec3(texture(picture, uv + shift).r, c.g, texture(picture, uv - shift).b);
+            }
+            if (occlusionIntensity > 0) c *= pow(texture(occlusion, vec2(uv.x, 1.0 - uv.y)).r, occlusionIntensity);
+            if (flareOn > 0) c += texture(flare, vec2(uv.x, 1.0 - uv.y)).rgb;
+            c += texture(glow,uv).rgb * bloomTint;
+            vec4 flareAndLens = lensFlareOn > 0 ? texture(lensFlare, up) : vec4(0.0);
+            c += flareAndLens.rgb;
+            c *= controls.x * (1.0 - 0.45 * dropEdge);
+            if (lensVignette.z > 0) c *= LensVignette(vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0));
+            // Light falling on the lens lights what is on it: the frame's light, spread wide (bright things and the sun's own disc), and any flare.
+            if (overlay.x + overlay.y + overlay.z > 0.0)
+            {
+                vec3 wide = (textureLod(sceneMips, uv, 5.0).rgb * 0.5 + textureLod(sceneMips, uv, 7.0).rgb * 0.5) * controls.x;
+                vec3 onLens = max(wide - 0.6, 0.0) + (flareAndLens.rgb * 2.0 + flareAndLens.a * vec3(1.0, 0.92, 0.8)) * controls.x;
+                float lit = 0.0;
+                if (overlay.x > 0.0) lit += Dirt(p) * overlay.x;
+                lit += drop.w * 3.0 + drop.z * 0.12;
+                if (overlay.z > 0.0)
+                {
+                    // Frost scatters the light about: a milky, blurred picture, its crystals' spines catching more of it.
+                    vec3 milky = textureLod(sceneMips, uv, 4.0).rgb * controls.x * 1.1 + 0.04;
+                    c = mix(c, milky, frost.z * 0.6);
+                    c += milky * frost.w * 0.6;
+                    lit += frost.z * 0.4 + frost.w * 1.2;
+                }
+                c += onLens * lit * overlay.w;
+            }
+            if (vignette.x > 0) {
+                vec2 d = (uv-0.5)*vignette.x*3;
+                c *= mix(vignetteColor,vec3(1),pow(clamp(1-dot(d,d),0,1),max(0.001,vignette.y*5)));
+            }
+            c = pow(max(c*tint,0.0)/0.18,vec3(controls.y))*0.18;
+            c = max(mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,controls.z),0.0);
+            if (controls.w == 2) c = c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14);
+            else if (controls.w == 1) c = min(c,0.6)+0.4*(1.0-exp(-max(c-0.6,0.0)/0.4));
+            c = clamp(c,0,1);
+            c = pow(max(c*gain + lift*(1-c),0.0),gammaPower);
+            c = pow(clamp(c,0,1),vec3(1.0/2.2));
+            if (lookup.z > 0) c = mix(c, Lookup(lookupA, lookup.x, c), lookup.z);
+            if (lookup.w > 0) c = mix(c, Lookup(lookupB, lookup.y, c), lookup.w);
+            if (grain.x > 0)
+            {
+                float noise = fract(sin(dot(gl_FragCoord.xy + fract(grain.y) * 91.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+                c += noise * grain.x * 0.25 * (1.0 - 0.5 * dot(c, vec3(0.333)));
+            }
+            result = vec4(clamp(c,0,1),1);
+        }
+        """;
+
+    const string Fxaa = """
+        #version 450
+        in vec2 uv;
+        uniform sampler2D picture;
+        out vec4 result;
+        float lum(vec3 c) { return dot(c,vec3(0.299,0.587,0.114)); }
+        void main() {
+            vec2 pixel = 1.0/vec2(textureSize(picture,0));
+            vec3 c = texture(picture,uv).rgb;
+            float nw = lum(textureOffset(picture,uv,ivec2(-1,-1)).rgb);
+            float ne = lum(textureOffset(picture,uv,ivec2( 1,-1)).rgb);
+            float sw = lum(textureOffset(picture,uv,ivec2(-1, 1)).rgb);
+            float se = lum(textureOffset(picture,uv,ivec2( 1, 1)).rgb);
+            float lo = min(lum(c),min(min(nw,ne),min(sw,se)));
+            float hi = max(lum(c),max(max(nw,ne),max(sw,se)));
+            if (hi-lo < max(0.0312,0.125*hi)) { result = vec4(c,1); return; }
+            vec2 d = vec2(sw+se-nw-ne,nw+sw-ne-se);
+            float reduce = max((nw+ne+sw+se)/32.0,1.0/128.0);
+            d = clamp(d/(min(abs(d.x),abs(d.y))+reduce),-8,8)*pixel;
+            vec3 a = (texture(picture,uv-d/6).rgb+texture(picture,uv+d/6).rgb)*0.5;
+            vec3 b = a*0.5+(texture(picture,uv-d/2).rgb+texture(picture,uv+d/2).rgb)*0.25;
+            result = vec4(lum(b)<lo || lum(b)>hi ? a : b,1);
+        }
+        """;
+
+    VkMaterial? _directGrade;
+    (VkTarget? Picture, float Intensity) _occlusionFor;
+    VkTarget? _shaftsFor;
+    VkViewHistory? _viewHistory;
+    void ScreenPass(CommandBuffer cmd, VkMaterial material, VkTarget source, VkTarget destination, RenderPass pass, SpirvBlockWriter fragment)
+    {
+        _inputs["picture"] = (source.ColorView, _textures.Clamp);
+        var set = DescriptorsFor(material, null, fragment.Data, [], cmd);
+        Begin(cmd, pass, destination.Framebuffer, destination.Width, destination.Height, material, false);
+        BindSet(cmd, material, set);
+        _gpu.Vk.CmdDraw(cmd, 3, 1, 0, 0);
+        _gpu.Vk.CmdEndRenderPass(cmd);
+    }
+
+    void FinishPicture(CommandBuffer cmd, VkTarget scene, VkTarget target, PostSettings? post, VkTarget? depth = null, IReadOnlyList<VkScreenPass>? screens = null)
+    {
+        var lit = Shaders.Find("Lit")!;
+        var glow = scene;
+        if (post is { BloomIntensity: > 0 })
+        {
+            _gpu.BeginLabel(cmd, "Bloom");
+            glow = RenderBloom(cmd, scene, post.BloomThreshold, post.BloomScatter);
+            _gpu.EndLabel(cmd);
+        }
+        bool aa = post != null && (post.Antialiasing == Antialiasing.FXAA || post.Antialiasing == Antialiasing.TAA && !_temporalRan);
+        // With anti-aliasing or screen shaders to follow, grade into a scratch picture; else straight into the target.
+        var screened = screens is { Count: > 0 } && depth is not null;
+        var further = aa || screened;
+        var grade = further ? _grade ??= new VkMaterial(_gpu, _screenPass, lit, Screen, Grade)
+                            : _directGrade ??= new VkMaterial(_gpu, _outputPass, lit, Screen, Grade);
+        var output = further ? Scratch(ref _graded, scene.Width, scene.Height) : target;
+        var f = grade.FragmentWriter();
+        if (post == null) f.Set("controls", [1,1,1,-1]);
+        else
+        {
+            // Exposure as GlGraphics.PostProcess step 2 (see ExposureStops).
+            var stops = ExposureStops(post, _viewHistory);
+            if (_viewHistory is not null) _viewHistory.LastExposure = MathF.Pow(2, Math.Clamp(stops, -16, 16));
+            // Lens flares, from the frame's light (as it comes out at this exposure) and depth; and what is on the lens, lit by the frame's light spread wide.
+            if (_flaresFor is { } flares)
+            {
+                _gpu.BeginLabel(cmd, "Lens flare");
+                var flared = RenderFlares(cmd, scene, depth, flares, MathF.Pow(2, Math.Clamp(stops, -16, 16)));
+                _gpu.EndLabel(cmd);
+                _inputs["lensFlare"] = (flared.ColorView, _textures.Clamp);
+                f.Set("lensFlareOn", [1]);
+            }
+            else _inputs.Remove("lensFlare");
+            if (HasOverlay(post) && _viewHistory?.Metering?.Image is { } mips)
+            {
+                _inputs["sceneMips"] = (mips.View, _textures.Clamp);
+                f.Set("overlay", [post.Overlay!.Dirt, post.Overlay.Rain, post.Overlay.Frost, post.Overlay.Glow]);
+                f.Set("overlayTime", [(float)(System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency % 10000)]);
+            }
+            else _inputs.Remove("sceneMips");
+            if (post.Lens is { Vignetting: > 0 } vignetting)
+                f.Set("lensVignette", [MathF.Tan(float.DegreesToRadians(PhysicalCamera.FieldOfView(vignetting.FocalLengthMm, vignetting.SensorHeightMm)) / 2), vignetting.Aperture, vignetting.Vignetting, 0]);
+            f.Set("lens", [post.Lens?.ChromaticAberration ?? 0, scene.Width / (float)scene.Height]);
+            f.Set("controls", [MathF.Pow(2, Math.Clamp(stops,-16,16)), Math.Max(.01f, 1+post.Contrast/100),
+                Math.Max(0,1+post.Saturation/100), (float)post.Tonemapping]);
+            var tint = post.ColorFilter * new Vector4(post.WhiteBalance,1) * MathF.Pow(2, Math.Clamp(post.PostExposure,-16,16));
+            var (lift, gamma, gain) = post.LiftGammaGainTerms;
+            f.Set("lift", [lift.X,lift.Y,lift.Z]);
+            f.Set("gammaPower", [gamma.X,gamma.Y,gamma.Z]);
+            f.Set("gain", [gain.X,gain.Y,gain.Z]);
+            var bloom = post.BloomTint * post.BloomIntensity;
+            f.Set("tint", [tint.X,tint.Y,tint.Z]);
+            f.Set("bloomTint", [bloom.X,bloom.Y,bloom.Z]);
+            f.Set("vignette", [post.VignetteIntensity,post.VignetteSmoothness]);
+            f.Set("vignetteColor", [post.VignetteColor.X,post.VignetteColor.Y,post.VignetteColor.Z]);
+        }
+        _inputs["glow"] = (glow.ColorView, _textures.Clamp);
+        if (_occlusionFor is ({ } occluded, > 0 and var strength))
+        {
+            _inputs["occlusion"] = (occluded.ColorView, _textures.Clamp);
+            f.Set("occlusionIntensity", [strength]);
+        }
+        else _inputs.Remove("occlusion");
+        if (_shaftsFor is { } beams)
+        {
+            _inputs["flare"] = (beams.ColorView, _textures.Clamp);
+            f.Set("flareOn", [1]);
+        }
+        else _inputs.Remove("flare");
+        if (post is not null)
+        {
+            // The colour lookup tables (as GlGraphics.LookupTable: only images of N squares of N × N), and film grain.
+            (float Size, float Weight) Table(string? path, float weight, string input)
+            {
+                var image = string.IsNullOrEmpty(path) || weight <= 0 ? null : Textures.Load(path);
+                var size = image is null ? 0 : LensEffects.LookupSize(image.Width, image.Height);
+                if (image is null || size <= 0)
+                {
+                    _inputs.Remove(input);
+                    return (0, 0);
+                }
+                var (view, _) = _textures.Sample(image, cmd);
+                _inputs[input] = (view, _textures.Clamp);
+                return (size, Math.Clamp(weight, 0, 1));
+            }
+            var a = Table(post.LookupA, post.LookupAWeight, "lookupA");
+            var b = Table(post.LookupB, post.LookupBWeight, "lookupB");
+            f.Set("lookup", [a.Size, b.Size, a.Weight, b.Weight]);
+            f.Set("grain", [post.GrainIntensity, _frame / 60f]);
+        }
+        ScreenPass(cmd, grade, scene, output, further ? _screenPass : _outputPass, f);
+        if (!further) return;
+        // The camera's screen shaders, after grading and before anti-aliasing (as in the OpenGL renderer).
+        if (screened)
+        {
+            _gpu.BeginLabel(cmd, "Screen shaders");
+            output = RunScreenShaders(cmd, output, depth!, screens!);
+            _gpu.EndLabel(cmd);
+        }
+        if (aa)
+        {
+            _resolve ??= new VkMaterial(_gpu, _outputPass, lit, Screen, Fxaa);
+            ScreenPass(cmd, _resolve, output, target, _outputPass, _resolve.FragmentWriter());
+            return;
+        }
+        _copy ??= new VkMaterial(_gpu, _outputPass, lit, Screen, Copy);
+        ScreenPass(cmd, _copy, output, target, _outputPass, _copy.FragmentWriter());
+    }
+}

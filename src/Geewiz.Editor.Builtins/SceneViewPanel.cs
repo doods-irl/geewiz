@@ -9,9 +9,16 @@ namespace Geewiz.Editor.Builtins;
 public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch, float Distance)
 {
     public const float FieldOfViewDegrees = 60f;
-    const float MinDistance = 0.5f, MaxDistance = 500f, MaxPitch = 89f;
+    const float MinDistance = 0.5f, MaxDistance = 60000f, MaxPitch = 89f;   // far enough to see the whole of a very large terrain
 
     public static OrbitCamera Default => new(Vector3.Zero, Yaw: 45f, Pitch: 30f, Distance: 14f);
+
+    /// <summary>
+    /// The view "Reset View" goes to for a scene. A scene floating beside a body in the Universe has that body straight ahead of a camera looking along −Z, so the
+    /// reset looks that way (from +Z, level) and the planet, its rings and their shadows are in the middle of the view; every other scene uses <see cref="Default"/>.
+    /// </summary>
+    public static OrbitCamera DefaultFor(Scene? scene) =>
+        scene is { Universe: { UseUniverse: true, Mode: UniverseAnchorMode.Space, Focus.Length: > 0 } } ? Default with { Yaw = 0, Pitch = 0 } : Default;
 
     /// <summary>From the target to the camera.</summary>
     Vector3 Offset
@@ -35,12 +42,28 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
         SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects, fog: effects, postProcessing: effects);
 
     public Matrix4x4 Projection(float aspect) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(FieldOfViewDegrees), MathF.Max(aspect, 0.01f), 0.05f, 2000f);
+        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(FieldOfViewDegrees), MathF.Max(aspect, 0.01f),
+            MathF.Max(0.05f, Distance * 0.001f), MathF.Max(2000f, Distance * 4f));   // framing a kilometre of terrain still shows all of it
 
     public Matrix4x4 ViewProjection(float aspect) => View * Projection(aspect);
 
     /// <summary>
-    /// Left- or right-drag orbits, Shift+drag (either button) or middle-drag pans, scroll zooms.
+    /// Flies the camera: <paramref name="move"/> is x right, y up, z forward (the way it looks, so looking down and going forward dives). The faster the further out it is
+    /// looking, so a pebble and a mountain range can both be got round; <paramref name="fast"/> is four times that.
+    /// </summary>
+    public OrbitCamera Fly(Vector3 move, float seconds, bool fast)
+    {
+        if (move == Vector3.Zero || seconds <= 0) return this;
+        var forward = Vector3.Normalize(Target - Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var way = right * move.X + Vector3.UnitY * move.Y + forward * move.Z;
+        if (way.LengthSquared() > 1) way = Vector3.Normalize(way);           // going two ways at once is no faster
+        var speed = Math.Clamp(Distance * 0.7f, 4f, 600f) * (fast ? 4 : 1);
+        return this with { Target = Target + way * speed * seconds };
+    }
+
+    /// <summary>
+    /// Left-drag orbits, right-drag looks around from where the camera is, Shift+drag (either button) or middle-drag pans, scroll zooms.
     /// <paramref name="viewportHeight"/> (logical pixels) makes panning track the cursor.
     /// </summary>
     public OrbitCamera Apply(ViewportInput input, float viewportHeight)
@@ -48,9 +71,20 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
         var camera = this;
         var delta = input.MouseDelta;
         var panning = input.MiddleDown || ((input.LeftDown || input.RightDown) && input.Modifiers.HasFlag(KeyModifiers.Shift));
-        var orbiting = !panning && (input.LeftDown || input.RightDown);
+        var looking = !panning && input.RightDown;
+        var orbiting = !panning && !looking && input.LeftDown;
 
-        if (orbiting && delta != Vector2.Zero)
+        if (looking && delta != Vector2.Zero)
+        {
+            // Turn the head: the camera stays put and what it looks at swings round it.
+            var turned = camera with
+            {
+                Yaw = (camera.Yaw - delta.X * 0.25f) % 360f,
+                Pitch = Math.Clamp(camera.Pitch + delta.Y * 0.25f, -MaxPitch, MaxPitch),
+            };
+            camera = turned with { Target = camera.Position - turned.Offset };
+        }
+        else if (orbiting && delta != Vector2.Zero)
         {
             camera = camera with
             {
@@ -143,11 +177,14 @@ public sealed class SceneViewPanel : EditorPanel
     /// <summary>Where the most recently drawn Scene view is looking: new objects are created here.</summary>
     public static Vector3 Pivot { get; private set; }
 
+    long _flownAt;
+    [Persist] float _exposure;
     [Persist] OrbitCamera _camera = OrbitCamera.Default;
     [Persist] bool _showGrid = true;
     [Persist] bool _showDebug = true;
     [Persist] bool _showAxes = true;
     [Persist] bool _showEffects = true;
+    [Persist] int _debugView;
     [Persist] bool _showIcons = true;
     [Persist] bool _showCameraPreview = true;
     [Persist] TransformTool _tool = TransformTool.Move;
@@ -179,46 +216,56 @@ public sealed class SceneViewPanel : EditorPanel
         _camera = _camera with { Target = bounds.Center, Distance = radius / MathF.Sin(float.DegreesToRadians(OrbitCamera.FieldOfViewDegrees) / 2) * 1.1f };
     }
 
-    protected override void OnGui(Gui gui)
+    /// <summary>
+    /// A short row that fits a narrow view: the tool, the axes it works along, what the view shows (a menu) and Frame. Everything else about the view is a key or a gesture,
+    /// listed on Frame's tooltip.
+    /// </summary>
+    void DrawToolbar(Gui gui)
     {
-        if (gui.RadioButton("Move", _tool == TransformTool.Move)) _tool = TransformTool.Move;
-        gui.Tooltip("Move tool (W). Drag an arrow or a square; hold Cmd/Ctrl to snap to whole units.");
+        if (gui.Button(_tool + "##tool")) gui.OpenPopup("sceneTool");
+        gui.Tooltip("The handles on what's selected: move (1), rotate (2) or scale (3). Hold Cmd/Ctrl while dragging to snap");
+        if (gui.Popup("sceneTool"))
+        {
+            if (gui.MenuItem("Move", shortcut: "1")) _tool = TransformTool.Move;
+            if (gui.MenuItem("Rotate", shortcut: "2")) _tool = TransformTool.Rotate;
+            if (gui.MenuItem("Scale", shortcut: "3")) _tool = TransformTool.Scale;
+            gui.EndContextMenu();
+        }
         gui.SameLine();
-        if (gui.RadioButton("Rotate", _tool == TransformTool.Rotate)) _tool = TransformTool.Rotate;
-        gui.Tooltip("Rotate tool (E). Drag a ring; hold Cmd/Ctrl to snap to 15°.");
+        if (gui.Button(_space + "##space")) _space = _space == TransformSpace.Global ? TransformSpace.Local : TransformSpace.Global;
+        gui.Tooltip("Move and rotate along the world's axes or the selected object's own (X)");
         gui.SameLine();
-        if (gui.RadioButton("Scale", _tool == TransformTool.Scale)) _tool = TransformTool.Scale;
-        gui.Tooltip("Scale tool (R). Drag an axis, or the centre box for all three; hold Cmd/Ctrl to snap to 0.1.");
-        gui.SameLine();
-        gui.Text("|", TextTone.Muted);
-        gui.SameLine();
-        if (gui.RadioButton("Global", _space == TransformSpace.Global)) _space = TransformSpace.Global;
-        gui.SameLine();
-        if (gui.RadioButton("Local", _space == TransformSpace.Local)) _space = TransformSpace.Local;
-        gui.Tooltip("Move and rotate along the selected object's own axes (X toggles).");
-        gui.SameLine();
-        gui.Text("|", TextTone.Muted);
-        gui.SameLine();
-        gui.Toggle("Grid", ref _showGrid);
-        gui.SameLine();
-        gui.Toggle("Axes", ref _showAxes);
-        gui.SameLine();
-        gui.Toggle("Effects", ref _showEffects);
-        gui.Tooltip("Show the scene's sky, fog and post-processing (Window > Environment, and Volumes)");
-        gui.SameLine();
-        gui.Toggle("Icons", ref _showIcons);
-        gui.Tooltip("Clickable icons for cameras and lights");
-        gui.SameLine();
-        gui.Toggle("Debug", ref _showDebug);
-        gui.Tooltip("What scripts draw with Debug.DrawLine, DrawSphere, DrawText and the rest");
-        gui.SameLine();
-        gui.Toggle("Preview", ref _showCameraPreview);
-        gui.Tooltip("While a camera is selected, shows what it sees in the corner of this view");
-        gui.SameLine();
-        if (gui.Button("Reset View")) _camera = OrbitCamera.Default;
+        if (gui.Button("View##show")) gui.OpenPopup("sceneShow");
+        gui.Tooltip("What this view shows");
+        if (gui.Popup("sceneShow"))
+        {
+            void Item(string label, ref bool on)
+            {
+                if (gui.MenuItem(label, shortcut: on ? "on" : "")) on = !on;
+            }
+            Item("Grid", ref _showGrid);
+            Item("Axes", ref _showAxes);
+            Item("Effects", ref _showEffects);
+            Item("Icons", ref _showIcons);
+            Item("Debug", ref _showDebug);
+            Item("Camera preview", ref _showCameraPreview);
+            gui.NextItemWidth(140);
+            gui.Dropdown("Show", ref _debugView, DebugViews.Names);
+            gui.Tooltip("What this view shows: the finished picture, or one part of it (each surface's colour, normals, the light alone, shadows, overdraw...) to see why something looks as it does");
+            gui.NextItemWidth(140);
+            gui.Slider("Exposure", ref _exposure, -4, 4);
+            gui.Tooltip("Brighter or darker than this view meters for itself (stops). The game's camera is not changed");
+            if (gui.MenuItem("Reset View")) _camera = OrbitCamera.DefaultFor(Editor.Scenes.Active);
+            gui.EndContextMenu();
+        }
         gui.SameLine();
         if (gui.Button("Frame")) FrameSelected();
-        gui.Tooltip("Frame the selection (F). Click: select · Drag: orbit · Shift+drag: pan · Scroll: zoom");
+        gui.Tooltip("Frame the selection (F). Click: select · Drag: orbit · Right-drag: look · WASD: fly (Q down, E up, Shift faster) · Shift+drag: pan · Scroll: zoom");
+    }
+
+    protected override void OnGui(Gui gui)
+    {
+        DrawToolbar(gui);
 
         var size = gui.AvailableSize;
         if (size.X < 2 || size.Y < 2 || _target is null) return;
@@ -230,7 +277,8 @@ public sealed class SceneViewPanel : EditorPanel
         ParticlePreview.Tick(selected, Editor.PlayMode.IsPlaying); // what's selected plays, so you see what you're editing
         _target.Render((int)(size.X * density), (int)(size.Y * density), context =>
         {
-            SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects));
+            using (DebugViews.Use((DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
+                SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects) with { EditingExposure = _exposure });
             if (_showGrid) context.DrawLines(_showAxes ? GridWithAxes : PlainGrid, viewProjection);
             if (_showAxes) context.DrawLines(AxisGizmo, viewProjection);
             SceneRenderer.DrawGizmos(context, scene, selected, viewProjection);
@@ -259,6 +307,8 @@ public sealed class SceneViewPanel : EditorPanel
             input = input with { LeftDown = false }; // a spline point has the mouse: don't also orbit or pick
         if (GridTools.Update(gui, Editor, selected, input, size, viewProjection))
             input = input with { LeftDown = false }; // the grid brush has the mouse: don't also orbit or pick
+        if (NatureTools.Update(gui, Editor, selected, input, size, viewProjection))
+            input = input with { LeftDown = false }; // the nature painter's brush has the mouse: don't also orbit or pick
         var brush = TerrainTools.Hover(gui, selected, input.MousePosition, size, viewProjection);
         if (selected.All(e => e.Get<Terrain>() is null)) TerrainTools.Cancel(Editor);
         if (TerrainTools.Stroke(Editor, input.Hovered ? brush : null, input.LeftDown, input.Modifiers.HasFlag(KeyModifiers.Shift)))
@@ -267,6 +317,18 @@ public sealed class SceneViewPanel : EditorPanel
             Select(SceneIcons.Pick(icons, input.MousePosition) ?? SceneRenderer.Pick(scene, SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection)), input.Modifiers);
         if (_showCameraPreview) DrawCameraPreview(gui, scene, selected, size, density);
         _camera = _camera.Apply(input, size.Y);
+        // WASD flies while the pointer is over the view (or a drag started in it); 1, 2 and 3 pick the tools there, where W and E are for moving.
+        var over = input.Hovered || input.Active;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var seconds = _flownAt == 0 ? 0.016f : Math.Min((float)System.Diagnostics.Stopwatch.GetElapsedTime(_flownAt, now).TotalSeconds, 0.1f);
+        _flownAt = now;
+        _camera = _camera.Fly(gui.FlyKeys(over, out var fast), seconds, fast);
+        if (over)
+        {
+            if (gui.KeyPressed("_1")) _tool = TransformTool.Move;
+            if (gui.KeyPressed("_2")) _tool = TransformTool.Rotate;
+            if (gui.KeyPressed("_3")) _tool = TransformTool.Scale;
+        }
         Pivot = _camera.Target;
     }
 
@@ -285,7 +347,7 @@ public sealed class SceneViewPanel : EditorPanel
         _cameraTarget.Render((int)(width * density), (int)(height * density), context =>
         {
             var (eyeView, eye) = camera.EyeView();
-            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(aspect), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing));
+            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(aspect), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
         });
         var min = new Vector2(size.X - width - margin, size.Y - height - margin);
         var max = min + new Vector2(width, height);

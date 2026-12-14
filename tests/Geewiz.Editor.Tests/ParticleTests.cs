@@ -36,6 +36,61 @@ public class ParticleTests
 
     static List<ParticleInstance> Alive(ParticleSystem system) => [.. system.Gather(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.One)?.Instances ?? []];
 
+    // ---------------------------------------------------------------- on the graphics card
+
+    [Fact]
+    public void OnTheGpu_TheSameParticlesAreBorn_AndHandedOverToEndUpWhereTheCpuWouldHaveThem()
+    {
+        void Setup(ParticleSystem s) { s.SpeedMin = 2; s.SpeedMax = 3; s.Shape = ParticleEmitterShape.Sphere; s.Rate = 50; }
+        var (_, _, cpu) = InScene(Setup);
+        var (_, _, gpu) = InScene(s => { Setup(s); s.Gpu = true; });
+        cpu.Play();
+        gpu.Play();
+        Run(cpu, 0.5f);
+        Run(gpu, 0.5f);
+        Assert.Equal(cpu.ParticleCount, gpu.ParticleCount);
+
+        var batch = gpu.Gather(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.One)!;
+        var work = batch.Gpu!;
+        Assert.Empty(batch.Instances);
+        Assert.Equal(cpu.ParticleCount, work.Births.Count);
+        Assert.Equal(0.5f, work.Seconds, 3);
+        // Moved on by the time handed over (no pull, no drag), each newborn is where the CPU has it.
+        var expected = Alive(cpu).Select(p => p.Position).ToList();
+        var handed = work.Births.Select(b => b.Particle.Position + b.Particle.Velocity * work.Seconds).ToList();
+        foreach (var h in handed) Assert.True(expected.Min(e => Vector3.Distance(e, h)) < 1e-3f, $"nothing near {h}"); // (drawn ones come back sorted by distance)
+        Assert.Equal(Enumerable.Range(0, work.Births.Count), work.Births.Select(b => b.Slot));
+
+        work.Taken();
+        Assert.Empty(work.Births);
+        Assert.Equal(0, work.Seconds);
+    }
+
+    [Fact]
+    public void OnTheGpu_TheRingWrapsWhenFull_TheyDieOnTime_AndClearingEmptiesIt()
+    {
+        var (_, _, system) = InScene(s => { s.Gpu = true; s.MaxParticles = 30; s.Rate = 20; s.LifetimeMin = s.LifetimeMax = 1; });
+        system.Play();
+        Run(system, 0.5f);
+        Assert.InRange(system.ParticleCount, 9, 11);
+        Run(system, 2);
+        Assert.InRange(system.ParticleCount, 19, 21);      // a second's worth alive: the older ones have died
+        var work = system.Gather(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.One)!.Gpu!;
+        Assert.True(work.Births.Max(b => b.Slot) < 30);     // round the ring
+        system.Stop();
+        Run(system, 1.1f);
+        Assert.Equal(0, system.ParticleCount);
+        Assert.False(system.IsPlaying);
+
+        system.Play();
+        Run(system, 0.5f);
+        var generation = work.Generation;
+        system.Clear();
+        Assert.Equal(0, system.ParticleCount);
+        Assert.Equal(generation + 1, work.Generation);
+        Assert.Empty(work.Births);
+    }
+
     // ---------------------------------------------------------------- emission
 
     [Fact]

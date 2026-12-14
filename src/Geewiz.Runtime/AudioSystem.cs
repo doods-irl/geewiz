@@ -6,7 +6,14 @@ namespace Geewiz;
 
 /// <summary>What a playing sound is doing right now, as the speakers should have it.</summary>
 /// <param name="Gain">Everything multiplied in already: source, bus, master, distance.</param>
-public readonly record struct VoiceState(float Gain, float Pitch, bool Loop, bool Spatial, Vector3 Position);
+public readonly record struct VoiceState(float Gain, float Pitch, bool Loop, bool Spatial, Vector3 Position)
+{
+    /// <summary>0..1: how much of its high end is lost on the way (under water, behind a wall).</summary>
+    public float Muffle { get; init; }
+
+    /// <summary>0..1: how much of it is sent into the space's echo (<see cref="IAudioBackend.SetEnvironment"/>).</summary>
+    public float Reverb { get; init; }
+}
 
 /// <summary>One playing sound on a backend.</summary>
 public interface IAudioVoice
@@ -32,6 +39,9 @@ public interface IAudioBackend : IDisposable
 
     /// <summary>Starts a sound. Spatial ones are given as mono (the position gives them a direction).</summary>
     IAudioVoice Start(AudioClip clip, in VoiceState state, float startTime = 0);
+
+    /// <summary>How the space around the listener sounds: its echo. A backend that can't do echoes ignores it.</summary>
+    void SetEnvironment(in AudioEnvironment environment) { }
 }
 
 /// <summary>A backend that plays nothing (no sound device, or no sound wanted), but keeps time: voices finish when their sound would.</summary>
@@ -87,6 +97,10 @@ public sealed class AudioSystem : IDisposable
     readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     Vector3 _listenerPosition, _listenerForward = -Vector3.UnitZ, _listenerUp = Vector3.UnitY;
     bool _paused;
+    AudioEnvironment _environment = AudioEnvironment.Open, _told = AudioEnvironment.Open with { Wet = -1 };
+
+    /// <summary>How the space around the listener sounds now (its reverb zones, or water over its head).</summary>
+    public AudioEnvironment Environment => _environment;
 
     public AudioSystem(IAudioBackend backend)
     {
@@ -135,17 +149,19 @@ public sealed class AudioSystem : IDisposable
     }
 
     /// <summary>What a sound is doing, given where and how it's played.</summary>
-    record struct Emitter(float Volume, float Pitch, bool Loop, bool Spatial, Vector3 Position, float Min, float Max, AudioRolloff Rolloff, string? Bus, Curve? RolloffCurve = null);
+    record struct Emitter(float Volume, float Pitch, bool Loop, bool Spatial, Vector3 Position, float Min, float Max, AudioRolloff Rolloff, string? Bus, Curve? RolloffCurve = null, float Reverb = 1);
 
     VoiceState StateOf(in Emitter e)
     {
         var gain = e.Volume * BusGain(e.Bus) * Master;
         if (e.Spatial) gain *= Attenuation(e.Rolloff, Vector3.Distance(_listenerPosition, e.Position), e.Min, e.Max, e.RolloffCurve);
-        return new VoiceState(MathF.Max(gain, 0), Math.Clamp(e.Pitch, 0.1f, 4f), e.Loop, e.Spatial, e.Position);
+        // Only sounds in the world are in the space: music and menus (not positional) stay dry and clear.
+        return new VoiceState(MathF.Max(gain, 0), Math.Clamp(e.Pitch, 0.1f, 4f), e.Loop, e.Spatial, e.Position)
+            { Muffle = e.Spatial ? _environment.Muffle : 0, Reverb = e.Spatial ? Math.Clamp(e.Reverb, 0, 1) : 0 };
     }
 
     static Emitter EmitterOf(AudioSource s) => new(s.Volume, s.Pitch, s.Loop, s.Spatial, s.Entity?.Transform.WorldPosition() ?? Vector3.Zero,
-        s.MinDistance, s.MaxDistance, s.Rolloff, s.Bus, s.RolloffCurve);
+        s.MinDistance, s.MaxDistance, s.Rolloff, s.Bus, s.RolloffCurve, s.Reverb);
 
     // ---------------------------------------------------------------- sources
 
@@ -324,6 +340,8 @@ public sealed class AudioSystem : IDisposable
     {
         (_listenerPosition, _listenerForward, _listenerUp) = ListenerOf(scene);
         _backend.SetListener(_listenerPosition, _listenerForward, _listenerUp);
+        _environment = AudioEnvironment.At(scene, _listenerPosition);
+        if (!_environment.Near(_told)) _backend.SetEnvironment(_told = _environment);
 
         var seen = new HashSet<AudioSource>();
         if (scene is not null)

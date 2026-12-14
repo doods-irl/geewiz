@@ -16,7 +16,15 @@ public static class TerrainTools
     [ThreadStatic] static int _paintLayer;
 
     /// <summary>Edit Terrain is on: dragging in the Scene view works the brush.</summary>
-    public static bool Active { get => _active; set => _active = value; }
+    public static bool Active { get => _active && (_heldUntil == 0 || Environment.TickCount64 <= _heldUntil); set => (_active, _heldUntil) = (value, 0); }
+
+    [ThreadStatic] static long _heldUntil;
+
+    /// <summary>
+    /// Turns the brush on only for as long as this keeps being called: for a view that owns it while it shows (the Terrain tab), so leaving that view doesn't leave a brush
+    /// armed in the Scene view.
+    /// </summary>
+    public static void Hold(bool on) => (_active, _heldUntil) = (on, on ? Environment.TickCount64 + 500 : 0);
 
     public static TerrainTool Tool { get => _tool; set => _tool = value; }
     public static float Size { get => _size ?? 8f; set => _size = value; }
@@ -126,8 +134,9 @@ public static class TerrainInspector
         DrawMap(gui, terrain);
 
         Field(nameof(Terrain.Size));
-        var resolution = Math.Max(0, Array.IndexOf(Terrain.Resolutions, terrain.Resolution));
-        if (gui.Segmented("Resolution", ref resolution, ResolutionNames))
+        var resolution = Array.IndexOf(Terrain.Resolutions, terrain.Resolution);
+        if (resolution < 0) gui.LabeledValue("Resolution", $"{terrain.Resolution:N0} points a side"); // made by a simulation or a script: not one of the three presets
+        else if (gui.Segmented("Resolution", ref resolution, ResolutionNames))
             Change(editor, terrain, "Change Terrain Resolution", () => terrain.Resolution = Terrain.Resolutions[resolution]);
         gui.Tooltip("Grid points along each side (65, 129 or 257). Finer shows smaller shapes and costs more");
         gui.Text(CellText(terrain), TextTone.Muted);
@@ -135,14 +144,22 @@ public static class TerrainInspector
         Field(nameof(Terrain.CastShadows));
         Field(nameof(Terrain.DetailDistance), 0, 20);
         gui.Tooltip("Chunks farther than this many of their own widths use half the detail, then a quarter. 0: always full detail");
+        Field(nameof(Terrain.DrawDistance), 0, 5000);
+        gui.Tooltip("Chunks farther than this many metres aren't drawn. 0: no limit (terrains over 1,025 points a side stop at 1,500 m for now)");
+        Field(nameof(Terrain.ContinueBeyondEdges));
+        gui.Tooltip("Carry the land on to the horizon, made from this terrain and joined to it. Scenery only: nothing stands or collides on it");
+        if (terrain.ContinueBeyondEdges) gui.Text("Its geography and falloff are in the Terrain tab, under Beyond.", TextTone.Muted);
 
         gui.Separator();
         DrawBrushes(gui, terrain);
         DrawLayers(gui, editor, terrain, members);
+        TerrainSimulationInspector.Draw(gui, editor, terrain);
+        TerrainErosionInspector.Draw(gui, editor, terrain);
         DrawGenerate(gui, editor, terrain);
         DrawAutoPaint(gui, editor, terrain);
 
         gui.Text($"{terrain.Resolution * terrain.Resolution:N0} points · {terrain.Size.X:0.#} × {terrain.Size.Z:0.#} m · up to {terrain.Size.Y:0.#} m high", TextTone.Muted);
+        gui.Text(terrain.UsesFiles ? $"Saved as tiles in {terrain.DataPath ?? "a folder next to the project's Assets, when the scene is saved"} · {terrain.Data.LoadedTiles} tiles loaded" : "Saved inside the scene file", TextTone.Muted);
     }
 
     // ---------------------------------------------------------------- the map
@@ -176,7 +193,7 @@ public static class TerrainInspector
             TerrainTools.Active = current > 0;
             if (current > 0) TerrainTools.Tool = (TerrainTool)(current - 1);
         }
-        gui.Tooltip("While on, drag on the terrain in the Scene view to sculpt or paint. Right-drag still orbits, Shift+drag pans");
+        gui.Tooltip("While on, drag on the terrain in the Scene view to sculpt or paint. Right-drag still looks around, Shift+drag pans");
         if (!TerrainTools.Active) return;
 
         var size = TerrainTools.Size;
@@ -190,7 +207,7 @@ public static class TerrainInspector
         switch (TerrainTools.Tool)
         {
             case TerrainTool.Paint:
-                var layer = Math.Clamp(TerrainTools.PaintLayer, 0, Terrain.Layer - 1);
+                var layer = Math.Clamp(TerrainTools.PaintLayer, 0, Math.Min(Terrain.MaxLayers, terrain.Layers.Count) - 1);
                 gui.Text($"Painting {(layer < terrain.Layers.Count ? terrain.Layers[layer].Name : "layer")}: pick another in Layers below.", TextTone.Accent);
                 break;
             case TerrainTool.Flatten:
@@ -201,10 +218,10 @@ public static class TerrainInspector
 
     // ---------------------------------------------------------------- layers
 
-    static void DrawLayers(Gui gui, IEditorContext editor, Terrain terrain, MemberEditor members)
+    internal static void DrawLayers(Gui gui, IEditorContext editor, Terrain terrain, MemberEditor members)
     {
         if (!gui.Section("Layers")) return;
-        var count = Math.Min(Terrain.Layer, terrain.Layers.Count);
+        var count = Math.Min(Terrain.MaxLayers, terrain.Layers.Count);
         if (count == 0) return;
         gui.Paragraph("The ground you can paint. Pick a layer to paint with it or to change how it looks.", TextTone.Muted);
 
@@ -230,6 +247,24 @@ public static class TerrainInspector
         members.Draw(gui, editor, picked, layerMembers[nameof(TerrainLayer.Color)]);
         members.Draw(gui, editor, picked, layerMembers[nameof(TerrainLayer.Tiling)], min: 0.1f, max: 100);
         DrawTexture(gui, editor, terrain, picked);
+
+        gui.Separator();
+        if (count < Terrain.MaxLayers && gui.Button("Add Layer"))
+        {
+            Change(editor, terrain, "Add Terrain Layer", () => terrain.SetLayerCount(count + 1));
+            TerrainTools.PaintLayer = count;
+        }
+        gui.Tooltip($"Up to {Terrain.MaxLayers} layers. Past four the terrain is drawn with the TerrainLayers shader, which blends the four strongest layers at each point");
+        if (count > Terrain.Layer)
+        {
+            gui.SameLine();
+            if (gui.Button("Remove Last"))
+            {
+                Change(editor, terrain, "Remove Terrain Layer", () => terrain.SetLayerCount(count - 1));
+                TerrainTools.PaintLayer = Math.Min(TerrainTools.PaintLayer, count - 2);
+            }
+            gui.Tooltip("Drops the last layer and its paint");
+        }
     }
 
     /// <summary>One layer's row: its look (image or colour), name, and how much of the ground it covers.</summary>
@@ -272,7 +307,7 @@ public static class TerrainInspector
 
     // ---------------------------------------------------------------- starting points
 
-    static void DrawGenerate(Gui gui, IEditorContext editor, Terrain terrain)
+    internal static void DrawGenerate(Gui gui, IEditorContext editor, Terrain terrain)
     {
         if (!gui.Section("Generate", defaultOpen: false)) return;
         var box = gui.Canvas("##hillsPreview", 120);
@@ -290,6 +325,8 @@ public static class TerrainInspector
         gui.SameLine();
         if (gui.Button("Random Seed")) _seed = Random.Shared.Next(1, 9999);
         gui.Tooltip("Tries other hills in the preview");
+        if (gui.Button("Erode")) Change(editor, terrain, "Erode Terrain", () => terrain.Erode(seed: _seed));
+        gui.Tooltip("Weathers the current ground: rain carves valleys, cliffs crumble into slopes (the same seed gives the same erosion)");
 
         gui.Separator();
         _flat = Math.Clamp(_flat, 0, terrain.Size.Y);
@@ -301,7 +338,7 @@ public static class TerrainInspector
             Change(editor, terrain, "Import Heightmap", () => terrain.ImportHeightmap(image));
     }
 
-    static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain)
+    internal static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain)
     {
         if (!gui.Section("Auto Paint", defaultOpen: false)) return;
         var box = gui.Canvas("##autoPaintPreview", 120);

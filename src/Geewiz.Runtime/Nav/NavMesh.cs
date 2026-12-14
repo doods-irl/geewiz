@@ -37,43 +37,127 @@ public sealed record NavPath(Vector3[] Corners, NavPathStatus Status)
     }
 }
 
-/// <summary>What a navigation mesh is baked with: the size of the thing that walks on it.</summary>
-public readonly record struct NavMeshSettings(float AgentRadius, float AgentHeight, float MaxSlope, float StepHeight, float VoxelSize);
+/// <summary>
+/// What a navigation mesh is baked with: the size of the thing that walks on it, and (optionally) the box of the world it is baked for. A big area is cut into
+/// square tiles of <paramref name="TileSize"/> metres (0: 256 voxels), baked side by side; <paramref name="Tiled"/> cuts a small one too (so that tiles can be
+/// added and dropped as agents move: see <see cref="NavMeshSurface.Follow"/>).
+/// </summary>
+public readonly record struct NavMeshSettings(float AgentRadius, float AgentHeight, float MaxSlope, float StepHeight, float VoxelSize, NavArea? Area = null, float TileSize = 0, bool Tiled = false);
 
 /// <summary>
 /// A navigation mesh: the ground agents can walk on, as polygons joined to their neighbours, baked from the scene's solid scenery for an agent of a
-/// given size. Paths are found over it with A*, then pulled straight.
+/// given size. Paths are found over it with A*, then pulled straight. A big area is made of tiles that join up; with Follow, tiles come and go as agents walk.
 /// </summary>
 public sealed class NavMeshData
 {
     internal readonly DtNavMesh Mesh;
     internal readonly DtNavMeshQuery Query;
-    readonly DtMeshData _data;
+    readonly DtMeshData? _single;
+    readonly NavBakeSpec? _spec;
+    readonly Dictionary<(int X, int Z), DtMeshData?> _tiles = []; // every tile that was baked: null when there was nothing to walk on in it
     List<Vector3[]>? _polygons;
+    (Vector3 Min, Vector3 Max)? _bounds;
+    int _polygonCount = -1;
 
-    public NavMeshSettings Settings { get; }
+    public NavMeshSettings Settings { get; internal set; }
 
     /// <summary>How many polygons the walkable ground came to.</summary>
-    public int PolygonCount => _data.header.polyCount;
+    public int PolygonCount => _single?.header.polyCount ?? (_polygonCount >= 0 ? _polygonCount : _polygonCount = _tiles.Values.Sum(t => t?.header.polyCount ?? 0));
 
-    /// <summary>How long the bake took.</summary>
-    public double BakeMilliseconds { get; }
+    /// <summary>How long the bake took (the first one, for a mesh that follows agents).</summary>
+    public double BakeMilliseconds { get; internal set; }
 
     /// <summary>The corners of the box round everything walkable.</summary>
-    public (Vector3 Min, Vector3 Max) Bounds { get; }
+    public (Vector3 Min, Vector3 Max) Bounds => _bounds ??= ComputeBounds();
+
+    /// <summary>Whether the ground is cut into tiles.</summary>
+    public bool IsTiled => _spec is not null && _single is null;
+
+    /// <summary>How many tiles have ground in them.</summary>
+    public int TileCount => _tiles.Values.Count(t => t is not null);
+
+    /// <summary>How wide a tile is, in metres (0 for a mesh that isn't tiled).</summary>
+    public float TileWidth => IsTiled ? _spec!.Width : 0;
+
+    /// <summary>Counts up each time tiles are added or dropped, so drawings of the mesh know to be made again.</summary>
+    public int Revision { get; private set; }
+
+    internal readonly NavTileStreamer? Streamer;
 
     internal NavMeshData(DtNavMesh mesh, DtMeshData data, NavMeshSettings settings, double milliseconds)
     {
         Mesh = mesh;
         Query = new DtNavMeshQuery(mesh);
-        _data = data;
+        _single = data;
         Settings = settings;
         BakeMilliseconds = milliseconds;
-        Bounds = (Vec(data.header.bmin), Vec(data.header.bmax));
     }
+
+    /// <summary>A tiled mesh with no tiles yet (add them with <see cref="SetTile"/>).</summary>
+    internal NavMeshData(NavBakeSpec spec, NavMeshSettings settings, double milliseconds, bool follows)
+    {
+        _spec = spec;
+        Mesh = spec.EmptyMesh();
+        Query = new DtNavMeshQuery(Mesh);
+        Settings = settings;
+        BakeMilliseconds = milliseconds;
+        if (follows && settings.Area is { } area) Streamer = new NavTileStreamer(this, spec, new Vector2(area.Max.X - area.Min.X, area.Max.Z - area.Min.Z));
+    }
+
+    internal NavBakeSpec Spec => _spec!;
 
     internal static Vector3 Vec(RcVec3f v) => new(v.X, v.Y, v.Z);
     internal static RcVec3f Rc(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>Whether a tile was baked (even if nothing in it could be walked on).</summary>
+    internal bool HasTile(int x, int z) => _tiles.ContainsKey((x, z));
+
+    internal IEnumerable<(int X, int Z)> TileCoordinates => _tiles.Keys;
+
+    /// <summary>Puts a tile's ground in (replacing what was there); null records the tile as baked with nothing walkable in it.</summary>
+    internal void SetTile(int x, int z, DtMeshData? data)
+    {
+        DropTile(x, z);
+        _tiles[(x, z)] = data;
+        if (data is not null) Mesh.AddTile(data, 0, 0, out _);
+        Changed();
+    }
+
+    /// <summary>Forgets a tile, so it can be baked again (or never is).</summary>
+    internal void RemoveTile(int x, int z)
+    {
+        DropTile(x, z);
+        Changed();
+    }
+
+    void DropTile(int x, int z)
+    {
+        if (!_tiles.Remove((x, z), out var old) || old is null) return;
+        Mesh.RemoveTile(Mesh.GetTileRefAt(x, z, 0));
+    }
+
+    void Changed()
+    {
+        (_polygons, _bounds, _polygonCount) = (null, null, -1);
+        Revision++;
+    }
+
+    (Vector3 Min, Vector3 Max) ComputeBounds()
+    {
+        var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        foreach (var data in _single is not null ? new[] { _single } : _tiles.Values.ToArray())
+        {
+            if (data is null) continue;
+            // The corners of the polygons, not the tile's own box: a tile's box reaches to its edge whether or not ground does.
+            for (var i = 0; i < data.header.vertCount; i++)
+            {
+                var corner = new Vector3(data.verts[i * 3], data.verts[i * 3 + 1], data.verts[i * 3 + 2]);
+                min = Vector3.Min(min, corner);
+                max = Vector3.Max(max, corner);
+            }
+        }
+        return min.X > max.X ? (Vector3.Zero, Vector3.Zero) : (min, max);
+    }
 
     /// <summary>The walkable polygons, each as its corners in the world (for drawing).</summary>
     public IReadOnlyList<Vector3[]> Polygons => _polygons ??= BuildPolygons();
@@ -81,17 +165,18 @@ public sealed class NavMeshData
     List<Vector3[]> BuildPolygons()
     {
         var list = new List<Vector3[]>();
-        for (var i = 0; i < _data.header.polyCount; i++)
-        {
-            var poly = _data.polys[i];
-            var corners = new Vector3[poly.vertCount];
-            for (var v = 0; v < corners.Length; v++)
+        foreach (var data in _single is not null ? [_single] : _tiles.Values.Where(t => t is not null).Select(t => t!).ToArray())
+            for (var i = 0; i < data.header.polyCount; i++)
             {
-                var at = poly.verts[v] * 3;
-                corners[v] = new Vector3(_data.verts[at], _data.verts[at + 1], _data.verts[at + 2]);
+                var poly = data.polys[i];
+                var corners = new Vector3[poly.vertCount];
+                for (var v = 0; v < corners.Length; v++)
+                {
+                    var at = poly.verts[v] * 3;
+                    corners[v] = new Vector3(data.verts[at], data.verts[at + 1], data.verts[at + 2]);
+                }
+                list.Add(corners);
             }
-            list.Add(corners);
-        }
         return list;
     }
 
@@ -100,23 +185,32 @@ public sealed class NavMeshData
     /// </summary>
     public static NavMeshData? Bake(Scene scene, NavMeshSettings settings, out string? problem)
     {
-        problem = null;
         var watch = Stopwatch.StartNew();
-        var (vertices, triangles) = NavGeometry.Collect(scene);
+        var area = settings.Area;
+        var spec = new NavBakeSpec(settings);
+        // Tiles are baked whole, so what is read from the scene is rounded out to whole tiles.
+        if (area is { } box && (settings.Tiled || spec.ShouldTile(box.Max.X - box.Min.X, box.Max.Z - box.Min.Z))) area = spec.RoundOut(box);
+        var (vertices, triangles) = NavGeometry.Collect(scene, area);
+        return BakeGeometry(vertices, triangles, settings, out problem, watch);
+    }
+
+    const string NothingInArea = "There is nothing solid to walk on inside the baked area: move the NavMeshSurface over the ground, or make its Area Size bigger.";
+
+    /// <summary>
+    /// Bakes solid triangles (see <see cref="NavGeometry.Collect"/>) into a mesh: one piece when it's small, otherwise tiles side by side, all at once across the
+    /// cores. Touches no scene, so it can run on a background job.
+    /// </summary>
+    internal static NavMeshData? BakeGeometry(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, out string? problem, Stopwatch? watch = null)
+    {
+        problem = null;
+        watch ??= Stopwatch.StartNew();
         if (triangles.Count == 0)
         {
-            problem = "There is nothing solid to walk on: give the ground a Collider (or use a Terrain).";
+            problem = settings.Area is null ? "There is nothing solid to walk on: give the ground a Collider (or use a Terrain)." : NothingInArea;
             return null;
         }
 
-        var radius = MathF.Max(settings.AgentRadius, 0.05f);
-        var cell = settings.VoxelSize > 0.01f ? settings.VoxelSize : Math.Clamp(radius / 3, 0.05f, 0.5f);
-        var cellHeight = MathF.Min(cell / 2, 0.05f); // the mesh sits up to one cell height above the ground, so keep that small
-        var height = MathF.Max(settings.AgentHeight, 0.2f);
-        var climb = MathF.Max(settings.StepHeight, 0);
-        RcConfig Config(bool detail) => new(RcPartition.WATERSHED, cell, cellHeight, Math.Clamp(settings.MaxSlope, 0, 89), height, radius, climb,
-            8, 20, 12, 1.3f, 6, MathF.Max(cell * 6, 0.9f), cellHeight, true, true, true, new RcAreaModification(63), detail);
-
+        var spec = new NavBakeSpec(settings);
         var flat = new float[vertices.Count * 3];
         for (var i = 0; i < vertices.Count; i++)
         {
@@ -125,18 +219,33 @@ public sealed class NavMeshData
             flat[i * 3 + 2] = vertices[i].Z;
         }
         var geometry = new RcSampleInputGeomProvider(flat, [.. triangles]);
+        // Only the box asked for is voxelised (a terrain or floor may reach far past it).
+        var (boundsMin, boundsMax) = (geometry.GetMeshBoundsMin(), geometry.GetMeshBoundsMax());
+        if (settings.Area is { } area)
+        {
+            boundsMin = new RcVec3f(MathF.Max(boundsMin.X, area.Min.X), MathF.Max(boundsMin.Y, area.Min.Y), MathF.Max(boundsMin.Z, area.Min.Z));
+            boundsMax = new RcVec3f(MathF.Min(boundsMax.X, area.Max.X), MathF.Min(boundsMax.Y, area.Max.Y), MathF.Min(boundsMax.Z, area.Max.Z));
+            if (boundsMax.X <= boundsMin.X || boundsMax.Z <= boundsMin.Z)
+            {
+                problem = NothingInArea;
+                return null;
+            }
+        }
+
+        if (settings.Tiled || spec.ShouldTile(boundsMax.X - boundsMin.X, boundsMax.Z - boundsMin.Z))
+            return BakeTiles(vertices, triangles, settings, spec, boundsMin, boundsMax, watch, out problem);
 
         RcBuilderResult built;
         try
         {
-            built = new RcBuilder().Build(geometry, new RcBuilderConfig(Config(true), geometry.GetMeshBoundsMin(), geometry.GetMeshBoundsMax()), false);
+            built = new RcBuilder().Build(geometry, new RcBuilderConfig(spec.WholeConfig(true), boundsMin, boundsMax), false);
         }
         catch (Exception)
         {
             try
             {
                 // The detail step can trip over odd polygons; the mesh is still good without it, just flatter between its corners.
-                built = new RcBuilder().Build(geometry, new RcBuilderConfig(Config(false), geometry.GetMeshBoundsMin(), geometry.GetMeshBoundsMax()), false);
+                built = new RcBuilder().Build(geometry, new RcBuilderConfig(spec.WholeConfig(false), boundsMin, boundsMax), false);
             }
             catch (Exception e)
             {
@@ -151,19 +260,7 @@ public sealed class NavMeshData
             return null;
         }
 
-        for (var i = 0; i < poly.npolys; i++)
-        {
-            poly.flags[i] = 1; // walkable
-            poly.areas[i] = 0;
-        }
-        var create = new DtNavMeshCreateParams
-        {
-            verts = poly.verts, vertCount = poly.nverts, polys = poly.polys, polyAreas = poly.areas, polyFlags = poly.flags, polyCount = poly.npolys, nvp = poly.nvp,
-            detailMeshes = built.MeshDetail?.meshes, detailVerts = built.MeshDetail?.verts, detailVertsCount = built.MeshDetail?.nverts ?? 0,
-            detailTris = built.MeshDetail?.tris, detailTriCount = built.MeshDetail?.ntris ?? 0,
-            walkableHeight = height, walkableRadius = radius, walkableClimb = climb, bmin = poly.bmin, bmax = poly.bmax, cs = poly.cs, ch = poly.ch, buildBvTree = true,
-        };
-        var data = DtNavMeshBuilder.CreateNavMeshData(create);
+        var data = spec.Make(built, 0, 0);
         if (data is null)
         {
             problem = "The navigation mesh couldn't be made from the baked ground.";
@@ -177,6 +274,38 @@ public sealed class NavMeshData
         }
         return new NavMeshData(mesh, data, settings, watch.Elapsed.TotalMilliseconds);
     }
+
+    /// <summary>Bakes the tiles of the grid that the box touches.</summary>
+    static NavMeshData? BakeTiles(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, NavBakeSpec spec, RcVec3f boundsMin, RcVec3f boundsMax, Stopwatch watch, out string? problem)
+    {
+        problem = null;
+        var (x0, z0) = spec.TileAt(boundsMin.X, boundsMin.Z);
+        var (x1, z1) = spec.TileAt(boundsMax.X, boundsMax.Z);
+        var count = (long)(x1 - x0 + 1) * (z1 - z0 + 1);
+        if (count > NavBakeSpec.MaxTiles)
+        {
+            problem = $"The area to bake is {count} tiles of {spec.Width:0} m, more than the {NavBakeSpec.MaxTiles} a mesh can hold: set an Area Size, or a bigger Tile Size or Voxel Size.";
+            return null;
+        }
+        var tiles = new List<(int X, int Z)>((int)count);
+        for (var z = z0; z <= z1; z++)
+            for (var x = x0; x <= x1; x++) tiles.Add((x, z));
+
+        var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet());
+        var built = NavTileGeometry.BuildAll(spec, sorted, tiles, CancellationToken.None, out var why);
+        if (built.All(t => t.Data is null))
+        {
+            problem = why ?? "Nothing is walkable for an agent this size: the ground may be too steep, too narrow, or too low for the agent's height.";
+            return null;
+        }
+        if (why is not null) NavMesh.Report(why);
+
+        var mesh = new NavMeshData(spec, settings, 0, follows: settings.Tiled);
+        foreach (var (x, z, data) in built) mesh.SetTile(x, z, data);
+        mesh.BakeMilliseconds = watch.Elapsed.TotalMilliseconds;
+        return mesh;
+    }
+
 }
 
 /// <summary>
@@ -218,6 +347,31 @@ public static class NavMesh
         return _active is not null;
     }
 
+    /// <summary>
+    /// Bakes the mesh again with its area centred on <paramref name="centre"/> (a surface with an Area Size; with none, the whole scene as usual). Done now, on this
+    /// thread: for a big map prefer <see cref="NavMeshSurface.Follow"/>, which does it in the background.
+    /// </summary>
+    public static bool Rebuild(Vector3 centre)
+    {
+        if (ScriptRunner.ActiveScene is not { } scene || NavMeshSurface.Of(scene) is not { } surface) return false;
+        _active = NavMeshData.Bake(scene, surface.SettingsAround(centre), out var problem);
+        if (_active is null && problem is not null) Report(problem);
+        _version++;
+        return _active is not null;
+    }
+
+    /// <summary>True from when tiles round an agent start baking in the background until they have been added (on the first frame after they finish).</summary>
+    public static bool IsFollowing => _active?.Streamer?.IsBusy ?? false;
+
+    /// <summary>
+    /// Each frame, on a mesh made for a surface with Follow: adds the tiles that have finished baking, starts baking the ones agents are heading towards
+    /// (in the background), and drops those left far behind. Agents keep walking on what is there until the new tiles are in.
+    /// </summary>
+    internal static void Follow(Scene scene)
+    {
+        if (_active?.Streamer is { } streamer && streamer.Update(scene)) _version++;
+    }
+
     /// <summary>The nearest walkable point to <paramref name="point"/>, if there is one within <paramref name="maxDistance"/>.</summary>
     public static bool SamplePosition(Vector3 point, float maxDistance, out Vector3 hit)
     {
@@ -238,13 +392,13 @@ public static class NavMesh
         query.FindNearestPoly(NavMeshData.Rc(to), Extents, Filter, out var endRef, out var end, out _);
         if (startRef == 0 || endRef == 0) return NavPath.None;
 
-        var polys = new long[512];
+        var polys = new long[2048];
         var status = query.FindPath(startRef, endRef, start, end, Filter, polys, out var count, polys.Length);
         if (status.Failed() || count == 0) return NavPath.None;
         var complete = polys[count - 1] == endRef;
         if (!complete) query.ClosestPointOnPoly(polys[count - 1], end, out end, out _); // as near as it gets
 
-        var straight = new DtStraightPath[256];
+        var straight = new DtStraightPath[1024];
         if (query.FindStraightPath(start, end, polys.AsSpan(0, count), count, straight, out var corners, straight.Length, 0).Failed() || corners == 0) return NavPath.None;
         return new NavPath([.. straight.Take(corners).Select(s => NavMeshData.Vec(s.pos))], complete ? NavPathStatus.Complete : NavPathStatus.Partial);
     }

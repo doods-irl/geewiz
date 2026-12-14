@@ -52,6 +52,14 @@ public static partial class ProjectFiles
         return path;
     }
 
+    /// <summary>A new shader graph (a colour into a surface) in the folder, for the Shader Graph editor.</summary>
+    public static string NewShaderGraph(string folder)
+    {
+        var path = UniquePath(folder, "New Shader Graph", ShaderGraph.Extension);
+        File.WriteAllText(path, ShaderGraph.Starter(Path.GetFileNameWithoutExtension(path)).ToJson());
+        return path;
+    }
+
     public static string NewShader(string folder)
     {
         var path = UniquePath(folder, "New Shader", Shaders.Extension);

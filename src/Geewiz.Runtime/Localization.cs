@@ -65,7 +65,7 @@ public sealed class LocalizedText : Component
     public string Fallback { get; set; } = "";
     internal static void UpdateAll(Scene scene)
     {
-        foreach (var value in scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<LocalizedText>()).Where(x => x.Enabled))
+        foreach (var value in scene.Active<LocalizedText>().Where(x => x.Enabled))
             if (value.Entity?.Get<UIText>() is { } text) { var translated = Localization.Get(value.Key); text.Text = translated == value.Key && value.Fallback.Length > 0 ? value.Fallback : translated; }
     }
 }

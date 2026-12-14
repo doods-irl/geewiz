@@ -21,6 +21,16 @@ public static class NavigationInspector
         gui.Tooltip("The tallest step they can climb");
         Field(nameof(NavMeshSurface.VoxelSize), 0, 1);
         gui.Tooltip("The grid the ground is sampled on, in metres. 0: a third of the agent's radius. Smaller follows the scenery more closely and takes longer");
+        members.Draw(gui, editor, surface, all[nameof(NavMeshSurface.AreaSize)]);
+        gui.Tooltip("The width, height and depth of the box round this object that is baked. 0: the whole scene (a big terrain is baked 512 m round this object). A big map is walkable only here");
+        if (surface.EffectiveAreaSize is not null)
+        {
+            if (surface.AreaSize.X <= 0 || surface.AreaSize.Z <= 0) gui.Paragraph($"A large terrain: only {NavMeshSurface.BigTerrainArea:0} m round this object is baked. Set Area Size to change it.", TextTone.Muted);
+            members.Draw(gui, editor, surface, all[nameof(NavMeshSurface.Follow)]);
+            gui.Tooltip("Keep the ground round every NavAgent (the first eight) baked, in the background, tile by tile, a little ahead of where each is going, and drop the tiles left behind, so the walkable ground goes with the agents over a map of any size");
+            Field(nameof(NavMeshSurface.TileSize), 0, 500);
+            gui.Tooltip("How wide the square tiles are that a big area is baked in, in metres. 0: 128 voxels. Tiles are baked side by side on every core and the area is rounded out to whole tiles. Smaller tiles follow an agent more closely");
+        }
         InspectorDiagrams.Walkable(gui, surface.AgentHeight, surface.AgentRadius, surface.MaxSlope, surface.StepHeight);
 
         if (surface.Entity?.Scene is { } scene && NavMeshSurface.Of(scene) is { } first && !ReferenceEquals(first, surface))
@@ -43,7 +53,7 @@ public static class NavigationInspector
             }
         }
         if (mesh is not null)
-            gui.Text($"{mesh.PolygonCount} polygons · baked in {mesh.BakeMilliseconds:0} ms", TextTone.Muted);
+            gui.Text($"{mesh.PolygonCount} polygons{(mesh.IsTiled ? $" in {mesh.TileCount} tiles of {mesh.TileWidth:0} m" : "")} · baked in {mesh.BakeMilliseconds:0} ms", TextTone.Muted);
         else if (!playing && surface.PreviewProblem is { } problem) gui.Callout(problem, TextTone.Warning);
         else if (playing) gui.Callout("Nothing was baked: the scene needs ground with a Collider (or a Terrain).", TextTone.Warning);
         gui.Paragraph("Static colliders and terrain make the ground; anything with a Rigidbody, a trigger, or a NavAgent is left out.", TextTone.Muted);

@@ -150,3 +150,105 @@ Writes are atomic, slots are versioned, and compressed and plain JSON use the sa
 ## Text and units
 
 `Texts` formats plurals, durations, compact numbers, code identifiers, and fuzzy matches. `Units` makes metre/kilometre, scene/astronomical, speed, temperature, and angle conversions explicit.
+
+---
+
+# Second wave: procedural content, search, simulation and gameplay
+
+These libraries are plain C# (no scene types), so they work in scripts, in components, in editor tools and on background threads. Each exists because a component or an upcoming plan needs it; the list of what was deliberately left out is at the end.
+
+## Noise and hashing
+
+`NoiseSource(seed)` is seeded coherent noise: `Perlin`, `Simplex` (2D and 3D), `Value`, `Cellular` (Worley: `F1`, `F2`, `Edge`), tileable `PerlinTiled`, and layered `Fbm`, `Ridged`, `Billow`, `Warped` and a divergence-free `Curl` for wind and flow. The same seed gives the same field everywhere; different seeds are different worlds, not shifted copies. It holds no shared state, so it is safe to call from `Jobs.ParallelFor`.
+
+```csharp
+var noise = new NoiseSource(seed: 7);
+var hills = noise.Fbm(x * 0.01f, z * 0.01f, octaves: 6) * 0.5f + 0.5f;
+var mountains = noise.Ridged(x * 0.004f, z * 0.004f);
+var cracks = noise.Cellular(x, z).Edge;                      // 0 on the borders between cells
+var wind = noise.Curl(x * 0.02f, z * 0.02f);
+```
+
+`Hashing` gives repeatable "random" numbers for a cell and seed (`Hashing.Hash01(cellX, cellY, 0, seed)`), plus `Hashing.Stable("text")` and `SeedFrom` for seeds that never change between runs (unlike `string.GetHashCode()`). The older static `Noise.Perlin` is still there for quick wobble.
+
+## Sampling
+
+`Sampling.PoissonDisc(width, height, minDistance, seed)` places points that never clump and never form a grid (trees, rocks, spawn points); give it a radius function to thin out where a density map says so. `JitteredGrid`, `Halton`, `SunflowerDisc` and `FibonacciSphere` cover even-coverage sampling.
+
+## Jobs and the main thread
+
+```csharp
+Jobs.Run(token => BuildTerrainTile(x, z))        // runs on a background thread
+    .Then(tile => ApplyToScene(tile));            // runs on the game thread, next frame
+Jobs.ParallelFor2D(width, height, (x, y) => heights[y * width + x] = noise.Fbm(x * s, y * s));
+```
+
+Never touch scenes or components inside a job: compute plain data and hand it back with `Then`. The game loop and the editor pump `MainThread` every frame (`MainThread.Pump()` stops after a few milliseconds so one frame is never swallowed).
+
+## FFT
+
+`Fft.Forward` / `Inverse` (1D, power-of-two lengths) and `Forward2D` / `Inverse2D`, on `System.Numerics.Complex`. For ocean waves, filtering, convolution, and synthesising noise with a chosen spectrum.
+
+## Meshes, polygons and paths
+
+- `MeshBuilder`: `AddBox`, `AddCylinder`, `AddFlatQuad`, `AddPolygonXZ`, `Append(mesh, transform)`, `RecalculateNormals`, and `Sweep(profile, frames)` for roads, rails, pipes and rivers; `ToMesh()` makes a `Mesh`.
+- `MeshSimplifier.Reduce(mesh, detail)`: a coarser copy of a mesh by vertex clustering (a quarter of the triangles, say), for far-away copies; the same mesh back when there's nothing to gain. `MeshInstances` uses it for its levels of detail.
+- `PathFrames.Build(points, up, closed)`: axes along a curve that do not spin where a path goes vertical or loops (double-reflection frames). `SplineMesh` tubes use it.
+- `Polygon2D` (area, centroid, contains, convexity), `Triangulation.EarClip` (concave polygons into triangles), `ConvexHull.Compute`.
+
+```csharp
+var road = new MeshBuilder();
+road.Sweep(new[] { new Vector2(-2, 0), new Vector2(2, 0) }, PathFrames.Build(centreLine), metresPerV: 4);
+```
+
+## Spatial queries, search and detail
+
+- `Octree<T>`: boxes in, overlaps and ray hits out, without testing every item (`SpatialHash<T>` is still the cheaper choice for many same-sized moving points).
+- `Pathfinding.AStar` (any graph: you give the neighbours and costs), `CostMap` (how far is every cell from the door?) and `Flood`. Walking over 3D ground still belongs to the navigation mesh.
+- `LevelOfDetail.Select(distance, current, thresholds)` with hysteresis so objects at a boundary don't flicker, plus `ScreenCoverage` and `Fade`.
+
+## Fields
+
+`Field2D` is a grid of numbers with `Sample` (smooth), `Gradient`, `Slope`, `Blur`, `Normalize`, `ThermalErode`, `HydraulicErode` and `FlowAccumulation` (where water would run: rivers show as bright lines). Heights, density maps, wetness and masks all use it.
+
+## AI helpers
+
+`Steering` has seek, flee, arrive, pursue, evade, wander, separation, cohesion, alignment and sphere avoidance, blended with `Steering.Blend` and applied with a limited acceleration by `Steering.Steer`. `Perception.CanSee` (view cone, range, line-of-sight callback) and `Hears`.
+
+## Gameplay systems
+
+- `Stat`: a number with layered modifiers (`Add`, `PercentAdd`, `Multiply`), optional durations, removal by source, clamping and a `Changed` event. Value order never depends on the order modifiers were applied.
+- `InputBuffer` (a press still counts a moment later), `GraceTimer` ("coyote time") and `CameraShake` (trauma-based, noise-driven).
+- `Colors`: HSV, linear light, OKLab blends that stay even instead of muddy, contrast, and cosine palettes.
+
+## Simulation helpers
+
+- `Ik.TwoBone` (arms and legs with a pole target) and `Ik.Fabrik` (chains of any length).
+- `VerletChain`: ropes, chains, hair and tails, pinned at any point, with collision by callback.
+
+---
+
+## Where the components use them now
+
+| Component | What changed | Library |
+|---|---|---|
+| **Terrain** | `Generate` gives each seed its own world (before, a seed only slid one noise field sideways) and builds rows in parallel. New **Erode** (rain and crumbling cliffs, repeatable by seed) with an **Erode** button in the Terrain inspector's Generate section. | `NoiseSource`, `Field2D`, `Jobs` |
+| **SplineMesh** (tubes) | The tube's private frame code is replaced by the shared, more accurate one. | `PathFrames` |
+| **GridGenerator** | One shared stable hash instead of its own mixer. | `Hashing` |
+| **Camera** | `AddShake(trauma)`: the view shudders and settles by itself. The shake never changes the camera's transform, only the view. | `CameraShake` |
+| **CharacterController** | New `CoyoteTime` (default 0.1 s): a jump just after walking off an edge still works, once, and only after having been on the ground. | the `GraceTimer` idea |
+| **Game loop and editor** | Pump the main-thread queue every frame, so background jobs can hand results back. | `MainThread` |
+
+## Components that could use them next (not changed yet, and why)
+
+- **CloudNoise** has its own tiling Perlin, Worley and hash. Replacing them needs a tiling `Cellular` first, and would re-roll the cloud textures; do it together with the Universe cloud shells.
+- **ParticleSystem** turbulence uses three offset Perlins: `NoiseSource.Curl` would make divergence-free swirls, but it changes how existing effects look, so it should be an option.
+- **Joint (Rope)** has no visual rope. `VerletChain` is the natural basis for a Rope renderer component.
+- **Tween shake** and the sample **FollowCamera** could call `Camera.AddShake`.
+- **Spline.Look** flips where the path is vertical; it could take its up direction from `PathFrames`.
+- **NavMeshAgent / HTN** could use `Steering` for local avoidance and `Perception` for senses.
+- **Nature painter, trees, grass, roads (planned)** are the main consumers of `Sampling`, `Field2D`, `MeshBuilder`, `PathFrames` and `Octree`. **Water (planned)** uses `Fft` and `NoiseSource`.
+
+## Left out on purpose
+
+No library was added only to feed a component that doesn't exist yet. These need a decision first, not code: **networking** (transport, replication, rollback; a big architecture choice), **dialogue and quest graphs** (belong on the node-graph editor as components), **replay recording**, and **SIMD-heavy maths**. `Stat`, `InputBuffer` and `Steering` are small enough to earn their place without a component.

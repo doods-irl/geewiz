@@ -87,6 +87,7 @@ public sealed class ProjectController
         Current?.Close();
         _editor.Project.Session = session;
         Shaders.ProjectRoot = session.Root;
+        EnvironmentPreset.ProjectRoot = session.Root;
         Prefabs.ProjectRoot = session.Root;
         Models.ProjectRoot = session.Root;
         Textures.ProjectRoot = session.Root;
@@ -127,6 +128,7 @@ public sealed class ProjectController
         Current.Close();
         _scripts.CloseProject();
         Shaders.ProjectRoot = null;
+        EnvironmentPreset.ProjectRoot = null;
         Prefabs.ProjectRoot = null;
         Models.ProjectRoot = null;
         Textures.ProjectRoot = null;

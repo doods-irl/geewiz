@@ -50,6 +50,7 @@ public sealed class EditorShell
     readonly CommandPalette _palette;
     readonly SaveLayoutDialog _saveLayoutDialog;
     readonly PlayToolbar _toolbar;
+    readonly WorkspaceTabs _tabs = new();
     readonly Queue<string> _pendingCommands = new();
     readonly Queue<Action> _deferred = new();
     readonly List<string> _layoutCommandIds = [];
@@ -78,7 +79,7 @@ public sealed class EditorShell
                 catch (Exception e) when (e is NotSupportedException or InvalidOperationException) { Log.Warning($"The pointer can't be held: {e.Message}"); }
             },
             to => { if (input.Mice.FirstOrDefault() is { } mouse) mouse.Position = to; },
-            texture => (graphics as Graphics.GlGraphics)?.InterfaceTextureOf(texture) ?? 0);
+            texture => (graphics as Graphics.VulkanGraphics)?.InterfaceTextureOf(texture) ?? 0);
         _editor = new EditorContext(options.SettingsDirectory, graphics) { IsPlayer = options.Player };
         _editor.Inspectors.Sources = new InspectorSources(_editor);
         _extensions = new ExtensionHost(_editor);
@@ -95,11 +96,14 @@ public sealed class EditorShell
         _menu = new MenuBar(_editor.Commands, Execute) { DrawRight = DrawReloadButton };
         _palette = new CommandPalette(_editor.Commands, Enqueue, () => _editor.Project.Root, OpenAssetFromPalette);
         _saveLayoutDialog = new SaveLayoutDialog(_store, SaveLayout);
-        _toolbar = new PlayToolbar(_editor.PlayMode, _editor.Commands, Execute);
+        _toolbar = new PlayToolbar(_editor.PlayMode, _editor.Commands, Execute, _tabs, id => _editor.Panels.Descriptors.Any(d => d.Id == id), new TabChoices(_editor, _tabs));
+        if (!options.Player) _editor.Panels.SelectTab = id => _tabs.IsVisible(id) && _tabs.Select(id);
+        if (!options.Player) _editor.Panels.ShowInTab = id => _tabs.Owning(id) is { } owner && _tabs.IsVisible(owner.Id) && _tabs.Select(owner.Id);
         _ = new ShortcutRouter(_editor.Commands, input, Enqueue)
         {
             // Keys belong to the game while playing, and to "press a key to bind" while it's listening.
             LeavePlainKeysToGame = () => (_editor.PlayMode.State == PlayState.Playing && !ScriptDebugger.IsPaused) || InputDevices.Listening,
+            LeaveMovementToView = () => _gui.OverFlyingView,
         };
 
         // Stopped at a breakpoint: show the line in the code editor.
@@ -124,11 +128,13 @@ public sealed class EditorShell
 
         // Compiling starts on the first frame; script panels in the saved workspace wait as dormant until then.
         _projects.OpenStartupProject(options.ProjectPath);
-        if (options.Player && _editor.Project.Root is { } root && BuildSettings.Load(root).StartScene is { Length: > 0 } start) _editor.Scenes.Open(start);
+        // Dev: GEEWIZ_START_SCENE=Assets/Scenes/X.scene makes --player start there (for captures of a scene as a game shows it).
+        if (options.Player && _editor.Project.Root is { } root && (Environment.GetEnvironmentVariable("GEEWIZ_START_SCENE") is { Length: > 0 } forced ? forced : BuildSettings.Load(root).StartScene) is { Length: > 0 } start) _editor.Scenes.Open(start);
     }
 
     /// <summary>True while scripts are waiting to compile or compiling (used to time --exec and --capture).</summary>
-    public bool IsSettling => _scripts.IsBusy;
+    public bool IsSettling => WaitingForPlayer || _scripts.IsBusy;
+    internal bool WaitingForPlayer => _options.Player && !_playerStarted;
 
     /// <summary>
     /// Extensions from --extension flags, from {settings}/Extensions/{Name}/{Name}.dll, and DLLs previously
@@ -213,7 +219,7 @@ public sealed class EditorShell
             else Log.Warning($"--exec {commandId}: there's no component called \"{typeName}\".");
             return;
         }
-        // Dev hooks for captures: "breakpoint:Assets/Scripts/A.cs:8" toggles a breakpoint, "open-panel:geewiz.debugger" opens a panel, "select-file:Assets/Items/Sword.asset" selects a project file as the Project panel would, "open-scene:Assets/Scenes/X.scene" opens a scene.
+        // Dev hooks for captures: "breakpoint:Assets/Scripts/A.cs:8" toggles a breakpoint, "open-panel:geewiz.debugger" opens a panel, "open-universe:Assets/Universe/A.universe" opens the Universe Editor on a file, "select-file:Assets/Items/Sword.asset" selects a project file as the Project panel would, "open-scene:Assets/Scenes/X.scene" opens a scene, "select-entity:Terrain" selects an entity of it by name.
         if (commandId.StartsWith("select-file:", StringComparison.Ordinal) && _editor.Project.Root is { } fileRoot)
         {
             _editor.Selection.Select(new Builtins.ProjectItem(Path.Combine(fileRoot, commandId["select-file:".Length..])));
@@ -230,10 +236,21 @@ public sealed class EditorShell
             _editor.Panels.Open(commandId["open-panel:".Length..]);
             return;
         }
+        if (commandId.StartsWith("open-universe:", StringComparison.Ordinal))
+        {
+            Geewiz.Editor.Builtins.UniverseEditorPanel.OpenFile(_editor, commandId["open-universe:".Length..]); // dev hook: opens the Universe Editor on a .universe file
+            return;
+        }
         if (commandId.StartsWith("close-panel:", StringComparison.Ordinal))
         {
             var panelId = commandId["close-panel:".Length..];
             if (_editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == panelId) is { } open) _editor.Panels.Close(open);
+            return;
+        }
+        if (commandId.StartsWith("select-entity:", StringComparison.Ordinal)) // dev hook: selects the first entity of the open scene with that name
+        {
+            var name = commandId["select-entity:".Length..];
+            if (_editor.Scenes.Active.All().FirstOrDefault(e => e.Name == name) is { } entity) _editor.Selection.Select(entity);
             return;
         }
         if (commandId.StartsWith("open-scene:", StringComparison.Ordinal))
@@ -460,9 +477,22 @@ public sealed class EditorShell
         if (_options.Player) PlayerTick();
         else
         {
+            _tabs.SceneIs(_editor.Scenes.Active);
+            _tabs.PlayStateChanged(_editor.PlayMode.State != PlayState.Editing);
             _menu.Draw();
             _toolbar.Draw();
         }
+        if (!_options.Player && !_tabs.ClassicShowing)
+        {
+            // A workspace tab: its panel fills the window between the toolbar and the status bar, and the docked layout rests until the Scene tab is chosen again.
+            DrawStatusBar();
+            DrawTabPanel();
+            _palette.Draw();
+            _saveLayoutDialog.Draw();
+            _projects.DrawDialogs();
+            return;
+        }
+        if (!_options.Player) foreach (var tab in _tabs.Visible) foreach (var region in tab.Regions) if (!region.Borrowed) _editor.Panels.AdoptIfOpen(region.PanelId);   // panels that live in a tab are not drawn in the docked layout
         DrawDockspace();
         if (!_options.Player) DrawStatusBar();
         if (_options.Player)
@@ -531,6 +561,30 @@ public sealed class EditorShell
         }
 
         ImGui.DockSpace(id, Vector2.Zero, _options.Player ? ImGuiDockNodeFlags.AutoHideTabBar : ImGuiDockNodeFlags.None);
+        ImGui.End();
+    }
+
+    /// <summary>The showing workspace tab's panels, arranged as its layout says, filling the space between the toolbar and the status bar.</summary>
+    void DrawTabPanel()
+    {
+        var tab = _tabs.Selected;
+        var viewport = ImGui.GetMainViewport();
+        var position = viewport.WorkPos + new Vector2(0, PlayToolbar.Height);
+        var size = viewport.WorkSize - new Vector2(0, PlayToolbar.Height + StatusBarHeight);
+        var drawn = false;
+        foreach (var (region, at, space) in WorkspaceTabs.Arrange(position, size, tab.Regions))
+        {
+            var panel = region.Borrowed ? _editor.Panels.Borrow(region.PanelId) : _editor.Panels.Host(region.PanelId);
+            if (panel is null) continue;
+            _editor.Panels.DrawHosted(panel, at, space, _gui);
+            drawn = true;
+        }
+        if (drawn) return;
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(size);
+        ImGui.SetNextWindowViewport(viewport.ID);
+        if (ImGui.Begin("##TabMissing", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoDocking))
+            ImGui.TextDisabled($"{tab.Title} isn't available in this editor.");
         ImGui.End();
     }
 
@@ -658,6 +712,24 @@ public sealed class EditorShell
         });
 
         var play = _editor.PlayMode;
+        for (var i = 0; i < _tabs.Tabs.Count; i++)
+        {
+            var tab = _tabs.Tabs[i];
+            // The number keys go to the tabs that are always there, so they don't move about as content tabs come and go.
+            var number = tab.Appears is null ? _tabs.Tabs.Take(i + 1).Count(t => t.Appears is null) : 0;
+            commands.Register(new EditorCommand
+            {
+                Id = "workspace." + tab.Id, Label = "Workspace: " + tab.Title, MenuPath = "Window/Workspace/" + tab.Title, MenuOrder = 5 + i,
+                Shortcut = number > 0 ? Shortcut.Parse("Cmd+Alt+" + number) : null,
+                IsChecked = () => _tabs.SelectedId == tab.Id,
+                CanExecute = () =>
+                {
+                    _tabs.SceneIs(_editor.Scenes.Active);
+                    return _tabs.IsVisible(tab.Id) && (tab.IsClassic || _editor.Panels.Descriptors.Any(d => d.Id == tab.PanelId));
+                },
+                Execute = () => _tabs.Select(tab.Id),
+            });
+        }
         commands.Register(new EditorCommand
         {
             Id = "play.toggle", Label = "Play: Play / Stop", MenuPath = "Edit/Play", MenuOrder = 100,

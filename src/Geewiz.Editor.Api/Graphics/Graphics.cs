@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Geewiz.Editor;
@@ -20,6 +21,9 @@ public interface IGraphics
     /// or automatically when the extension that created it unloads.
     /// </summary>
     RenderTexture CreateRenderTexture();
+
+    /// <summary>A texture for the game's own camera (the Game view): the same as <see cref="CreateRenderTexture"/> unless another renderer (Vulkan) was asked to draw it.</summary>
+    RenderTexture CreateGameTexture() => CreateRenderTexture();
 }
 
 public abstract class RenderTexture : IDisposable
@@ -33,11 +37,23 @@ public abstract class RenderTexture : IDisposable
     /// </summary>
     public abstract void Render(int width, int height, Action<IRenderContext> draw);
 
+    /// <summary>Shown with hard pixel edges when drawn larger than it is (each pixel a square: a pixelated look), rather than smoothly blended.</summary>
+    public virtual bool Sharp { get; set; }
+
     public abstract void Dispose();
 }
 
 public interface IRenderContext
 {
+    /// <summary>Uses the scene depth buffer for effects. Only ink still needs a CPU solid list.</summary>
+    bool UsesSceneDepth => false;
+
+    /// <summary>Whether the backend can combine this grid with the sky and sun on the GPU.</summary>
+    bool CanRelightProbes(ProbeData data) => false;
+
+    /// <summary>Subpixel offset for temporal reconstruction on this render target, in pixels.</summary>
+    Vector2 TemporalJitter(Guid camera) => Vector2.Zero;
+
     int Width { get; }
     int Height { get; }
 
@@ -71,6 +87,15 @@ public interface IRenderContext
     void DrawMesh(Mesh mesh, Matrix4x4 world, Shader shader, ReadOnlySpan<Vector4> values, in RenderView view, bool receiveShadows = true, ReadOnlySpan<string?> textures = default);
 
     /// <summary>
+    /// Draws many copies of a mesh in one call, each at its own world matrix (a uniform scale is assumed for lighting), with a surface <paramref name="shader"/>
+    /// as <see cref="DrawMesh(Mesh, Matrix4x4, Shader, ReadOnlySpan{Vector4}, in RenderView, bool, ReadOnlySpan{string})"/> does. A context with no instancing draws them one by one.
+    /// </summary>
+    void DrawMeshInstanced(Mesh mesh, ReadOnlySpan<Matrix4x4> worlds, Shader shader, ReadOnlySpan<Vector4> values, in RenderView view, bool receiveShadows = true, ReadOnlySpan<string?> textures = default)
+    {
+        foreach (var world in worlds) DrawMesh(mesh, world, shader, values, view, receiveShadows, textures);
+    }
+
+    /// <summary>
     /// Renders the shadow casters' depth as seen by the light into the shadow map that following
     /// <see cref="DrawMesh(Mesh, Matrix4x4, Shader, ReadOnlySpan{Vector4}, in RenderView, bool)"/> calls with
     /// <paramref name="shadow"/> in their <see cref="RenderView"/> sample.
@@ -97,12 +122,24 @@ public interface IRenderContext
     /// </summary>
     void PostProcess(PostSettings settings, in RenderView view, ReadOnlySpan<OutlineObject> solids);
 
+    /// <summary>Identity of the backing reflection textures, shared by views using the same device.</summary>
+    object ReflectionCacheKey => this;
+
     /// <summary>
     /// Captures the surroundings of a point into a reflection cube: <paramref name="drawFace"/> is called six times
     /// with the view to draw (as light: <see cref="RenderView.Hdr"/>), once for each direction. Slot 0 is the sky's
     /// reflection; 1 to <see cref="ReflectionProbe.Maximum"/> are the scene's probes.
     /// </summary>
     void CaptureProbe(int slot, Vector3 position, int resolution, float farClip, Action<Matrix4x4> drawFace);
+
+    /// <summary>
+    /// Draws a water's mirror image: <paramref name="draw"/> draws the scene as seen in the water (a view flipped about its surface, as light) into a texture of its own, at half
+    /// the target's size; nothing below <paramref name="clipHeight"/> is drawn. False (and nothing drawn) where this isn't supported.
+    /// </summary>
+    bool CapturePlanar(float clipHeight, Action draw) => false;
+
+    /// <summary>Whether the following draws read the mirror image (the water it was made for).</summary>
+    void UsePlanar(bool on) { }
 
     /// <summary>Which reflections the meshes drawn next show: the sky's, or a probe's blended over it.</summary>
     void UseProbe(in ProbeUse probe);
@@ -115,6 +152,9 @@ public interface IRenderContext
 
     /// <summary>Fills the background with a sky (call right after <see cref="Clear"/>, before meshes).</summary>
     void DrawSky(in SkyView sky, Matrix4x4 viewProjection);
+
+    /// <summary>Lays the scene's fog over the sky, as much as over a surface at the far edge of the view (after the sky, before meshes).</summary>
+    void DrawSkyFog(in FogView fog, in RenderView view) { }
 
     /// <summary>
     /// Forgets what earlier frames left behind (the last picture screen-space reflections read, adapted exposure), for when a
@@ -129,13 +169,57 @@ public interface IRenderContext
     void DrawParticles(ParticleBatch batch, in RenderView view) { }
 }
 
+/// <summary>A baked grid of light probes for the shaders: the data (uploaded as a 3D texture when it changes), how much it replaces the sky's ambient, and how far in from its edge it is at full strength.</summary>
+public sealed record ProbeGridView(ProbeData Data, float Strength, float Fade)
+{
+    public bool GpuRelight { get; init; }
+}
+
+/// <summary>The wind: where it blows towards (a unit vector along the ground), how hard it pushes, how fast it goes (metres per second) and how gusty it is.</summary>
+public readonly record struct WindView(Vector3 Direction, float Strength, float Speed, float Gustiness);
+
+/// <summary>
+/// A solid thing drawn as many copies (trees, rocks), given to the passes that need the scene's depth and normals (fog, ambient occlusion, depth of field), which would otherwise
+/// see straight through them. The matrices are in the world, as the copies are handed to the main pass (the passes draw them relative to the frame's render origin themselves); <paramref name="Mask"/> is as for <see cref="ShadowCaster.Mask"/>
+/// (the leaves of cards are cut out of it).
+/// </summary>
+public readonly record struct InstancedSolid(Mesh Mesh, Matrix4x4[] Worlds, int Count, string? Mask = null);
+
+/// <summary>Something that pushes plants aside: where it is (relative to the frame's render origin, like the geometry), how far it reaches and how hard it pushes.</summary>
+public readonly record struct BenderView(Vector3 Position, float Radius, float Strength);
+
+/// <summary>The camera is under water: the surface's world height, how much of each colour of light the water takes away per metre, and how strongly caustics show. Surfaces below the surface are dimmed and tinted by their depth and lit with the sun's focused lines.</summary>
+public readonly record struct UnderwaterView(float Level, Vector3 Absorption, float Caustics);
+
 /// <summary>
 /// A scene's sky to draw: a gradient, a flat colour or a physical atmosphere; volumetric clouds; and the discs
 /// of directional lights (suns, moons).
 /// </summary>
 public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizon, Vector3 Ground, Vector3 Flat, float Sharpness,
-    CelestialBody[] Bodies, PhysicalSkyView? Physical = null, CloudView? Clouds = null)
+    SkyDisc[] Bodies, PhysicalSkyView? Physical = null, CloudView? Clouds = null)
 {
+    /// <summary>Planets and moons close or big enough to draw as lit spheres (nearest first). Everything smaller is a disc or a point in <see cref="Bodies"/>.</summary>
+    public SkySphere[] Spheres { get; init; }
+
+    /// <summary>The stars and the Milky Way behind everything, when the scene is anchored in the Universe (null otherwise).</summary>
+    public StarField? Stars { get; init; }
+
+    /// <summary>How many of the first <see cref="Bodies"/> are the scene's directional lights.</summary>
+    public int LightBodies { get; init; }
+
+    /// <summary>
+    /// The sky without the lights' own discs (their glow stays). For the picture reflections are read from: surfaces already get each light's highlight directly, with its
+    /// shadow, so a disc in that picture would show the sun a second time, through whatever stands in front of it.
+    /// </summary>
+    public SkyView WithoutLightDiscs()
+    {
+        var lights = LightBodies;
+        return this with { Bodies = Bodies.Select((body, i) => i < lights ? body with { DiscColor = Vector3.Zero } : body).ToArray() };
+    }
+
+    /// <summary>The viewer floats in space: there is no ground, so nothing is hidden below a horizon and there is no sky of air.</summary>
+    public bool Space { get; init; }
+
     /// <summary>
     /// A scene's sky. Each enabled directional light with Show In Sky draws a disc where its light comes from;
     /// the main one also lights the atmosphere and clouds.
@@ -156,14 +240,26 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
             physical = new PhysicalSkyView(atmosphere, atmosphere.Apparent(sun), lighting.SunLight * Atmosphere.SkyBrightness,
                 MathF.Pow(2, Math.Clamp(environment.Exposure, -10, 10)));
         }
-        var bodies = scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>())
+        var bodies = scene.Active<ILightSource>()
             .Where(l => l.Enabled && l.Kind == LightType.Directional && l.ShowInSky)
-            .Take(MaxBodies).Select(l => CelestialBody.From(l, atmosphere)).ToList();
+            .Take(MaxBodies).Select(l => SkyDisc.From(l, atmosphere)).ToList();
+        var lights = bodies.Count;
+        SkySphere[] spheres = [];
+        StarField? stars = null;
+        var space = false;
         if (scene.Universe.UseUniverse)
-            bodies.AddRange(UniverseSky.Bodies(scene, atmosphere).Take(MaxBodies - bodies.Count));
+        {
+            space = scene.Universe.Mode == UniverseAnchorMode.Space;
+            spheres = UniverseSpheres.Build(scene, space ? null : atmosphere);
+            bodies.AddRange(UniverseDiscs.Bodies(scene, atmosphere, spheres).Take(MaxBodies - bodies.Count));
+            stars = StarField.For(scene);
+        }
+        // In space there is no air: the background is black (stars and bodies are drawn over it).
+        if (space)
+            return new SkyView(true, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, 1, bodies.ToArray()) { Output = output, Spheres = spheres, Stars = stars, Space = true, LightBodies = lights };
         return new SkyView(environment.Sky == SkyMode.Gradient, Rgb(environment.SkyTop), Rgb(environment.SkyHorizon), Rgb(environment.SkyGround),
             Rgb(environment.SkyColor), Math.Clamp(environment.HorizonSharpness, 0.1f, 20f), bodies.ToArray(), physical,
-            CloudView.From(environment, lighting, time, GraphicsSettings.Current)) { Output = output };
+            CloudView.From(environment, lighting, time, GraphicsSettings.Current)) { Output = output, Spheres = spheres, Stars = stars, LightBodies = lights };
     }
 
     /// <summary>Suns and moons drawn at once.</summary>
@@ -185,10 +281,10 @@ public enum SkyOutput { Display, Linear, Raw }
 /// <param name="LimbDarkening">How much darker its edge is, 0..1.</param>
 /// <param name="Flattening">Its height ÷ width (refraction squashes it near the horizon).</param>
 /// <param name="FlareCos">Cosine of how far its glow reaches.</param>
-public readonly record struct CelestialBody(Vector3 Direction, Vector3 DiscColor, float CosRadius, float LimbDarkening, float Flattening,
+public readonly record struct SkyDisc(Vector3 Direction, Vector3 DiscColor, float CosRadius, float LimbDarkening, float Flattening,
     Vector3 FlareColor, float FlareCos, float FlareFalloff)
 {
-    public static CelestialBody From(Light light, Atmosphere? atmosphere)
+    public static SkyDisc From(ILightSource light, Atmosphere? atmosphere)
     {
         var towards = -light.Entity!.Transform.Forward();
         var color = new Vector3(light.Color.X, light.Color.Y, light.Color.Z) * MathF.Max(0, light.Intensity);
@@ -207,78 +303,223 @@ public readonly record struct CelestialBody(Vector3 Direction, Vector3 DiscColor
         else disc *= 2.5f;
         var radius = float.DegreesToRadians(Math.Clamp(light.AngularDiameter, 0.05f, 60f) / 2);
         var flareRadius = float.DegreesToRadians(Math.Clamp(light.FlareSize, 0.1f, 180f));
-        return new CelestialBody(towards, disc, MathF.Cos(radius), Math.Clamp(light.LimbDarkening, 0, 1), flattening,
+        return new SkyDisc(towards, disc, MathF.Cos(radius), Math.Clamp(light.LimbDarkening, 0, 1), flattening,
             flare, MathF.Cos(flareRadius), Math.Clamp(light.FlareFalloff, 0.5f, 64f));
     }
 }
 
-/// <summary>Projects the real-scale Universe catalogue into a surface scene's local east/up/north sky.</summary>
-public static class UniverseSky
+/// <summary>
+/// A planet, moon or star close enough (or big enough) in the sky to draw as a real lit sphere: its phase, terminator, surface, atmosphere, rings and shadows come
+/// from the geometry, not from a texture of a disc. Directions are the scene's sky axes (x east, y up, −z north on a surface).
+/// </summary>
+/// <param name="RadiusRatio">The body's radius divided by its distance: the sphere's size on the sky, kept as a ratio because the numbers (billions of km) don't fit a float otherwise.</param>
+/// <param name="Style">See <see cref="BodyLook"/>.</param>
+/// <param name="Params">Surface: feature scale, contrast, polar cap start, cloud cover.</param>
+/// <param name="Atmosphere">Colour of the glow of its air and its height as a share of the radius.</param>
+/// <param name="Light">Radiance of the lit surface, the Sun's angular radius seen from here (radians), and the ring's inner and outer radius in planet radii (0: no rings).</param>
+/// <param name="Shine">Direction to the parent planet, and how much light it reflects onto the dark side (earthshine).</param>
+/// <param name="Occluder0">Another body that can shade this one (an eclipse): its centre's offset in km from this body's, and its radius in km. Radius 0: none.</param>
+public readonly record struct SkySphere(Vector3 Direction, float RadiusRatio, float RadiusKm, float DistanceKm, int Style, Vector3 Axis, Vector3 Prime, Vector3 Sun,
+    Vector3 ColorA, Vector3 ColorB, Vector4 Params, Vector4 Atmosphere, Vector4 Light, Vector4 Shine, Vector4 Occluder0, Vector4 Occluder1)
 {
-    static readonly UniverseModel Solar = SolarSystem.Create();
+    /// <summary>The most ring bands a planet can have in the sky pass.</summary>
+    public const int MaxRingBands = 8;
 
-    public static Vector3? DirectionToSun(Scene scene) => DirectionTo(scene, Solar.Find("sun"));
+    /// <summary>The ring bands, in planet radii: inner edge, outer edge, opacity (x, y, z; w unused). Unused entries have no opacity.</summary>
+    public Vector4[] RingBands { get; init; } = new Vector4[MaxRingBands];
 
-    public static IEnumerable<CelestialBody> Bodies(Scene scene, Atmosphere? atmosphere = null)
+    /// <summary>What colour each band reflects.</summary>
+    public Vector3[] RingColors { get; init; } = new Vector3[MaxRingBands];
+
+    /// <summary>The viewer stands on this planet: only its rings are drawn (the planet is the ground), as an arch across the sky.</summary>
+    public bool RingsOnly { get; init; }
+}
+
+/// <summary>The stars and Milky Way: fixed on the celestial sphere (ICRF), turned into the scene's sky by the Universe.</summary>
+/// <param name="IcrfX">Where the ICRF x axis points in the sky (so a sky direction can be turned back into a direction among the stars).</param>
+public readonly record struct StarField(float Strength, Vector3 IcrfX, Vector3 IcrfY, Vector3 IcrfZ)
+{
+    public static StarField? For(Scene scene) =>
+        scene.Universe.UseUniverse
+            ? new StarField(1, UniverseSky.LocalDirection(scene, Vector3d.UnitX), UniverseSky.LocalDirection(scene, Vector3d.UnitY), UniverseSky.LocalDirection(scene, Vector3d.UnitZ))
+            : null;
+}
+
+/// <summary>Chooses and describes the bodies drawn as spheres (see <see cref="SkySphere"/>).</summary>
+public static class UniverseSpheres
+{
+    public const int Max = 8;
+
+    /// <summary>The smallest a body is drawn as a sphere, radius in degrees (about 3 pixels across): smaller ones are discs and points.</summary>
+    const float MinimumRadiusDegrees = .07f;
+
+    /// <summary>The Sun stays a glowing disc until it is big (seen from Mercury it is 1.2°).</summary>
+    const float SunMinimumRadiusDegrees = 1f;
+
+    public static bool DrawnAsSphere(CelestialBody body, CelestialObservation view) =>
+        view.AngularDiameterDegrees / 2 >= (body.Kind == CelestialKind.Star ? SunMinimumRadiusDegrees : MinimumRadiusDegrees);
+
+    public static SkySphere[] Build(Scene scene, Atmosphere? atmosphere)
     {
-        var anchor = Solar.Find(scene.Universe.Body) ?? Solar.Find("earth")!;
-        var observer = scene.Universe.Position(Solar);
-        var star = Solar["sun"];
-        return Solar.Bodies.Where(b => b != anchor && b.Kind != CelestialKind.Rings)
-            .Select(body => (Body: body, View: CelestialObservation.From(body, observer, star, scene.Universe.JulianDate)))
-            .Where(x => x.View.DistanceKm > x.Body.RadiusKm && x.View.AngularDiameterDegrees >= .002)
-            .OrderByDescending(x => x.View.AngularDiameterDegrees)
-            .Select(x => Disc(scene, x.Body, x.View, atmosphere));
+        var universe = UniverseSky.ModelFor(scene);
+        var jd = scene.Universe.JulianDate;
+        var snapshot = UniverseSky.Snapshot(universe, jd);
+        var observer = scene.Universe.Position(universe);
+        var sun = universe.Star;
+        var sunPosition = snapshot.Position(sun);
+        var standing = UniverseSky.StandingOn(scene);
+
+        var chosen = universe.Bodies.Where(b => b != standing && b.Kind != CelestialKind.Rings)
+            .Select(b => (Body: b, View: CelestialObservation.From(b, snapshot.Position(b), observer, sun, sunPosition)))
+            .Where(x => x.View.DistanceKm > x.Body.RadiusKm * 1.0001 && DrawnAsSphere(x.Body, x.View))
+            .OrderBy(x => x.View.DistanceKm).Take(Max - 1).ToList();
+        // The planet you stand on has no sphere to draw, but its rings arch over you.
+        if (standing is not null && standing.Children.Any(c => c.Kind == CelestialKind.Rings && c.RingBands.Count > 0))
+            chosen.Insert(0, (standing, CelestialObservation.From(standing, snapshot.Position(standing), observer, sun, sunPosition)));
+
+        var spheres = new List<SkySphere>();
+        foreach (var (body, view) in chosen)
+        {
+            var look = BodyLook.For(body);
+            var position = snapshot.Position(body);
+            var toSun = sunPosition - position;
+            var sunDistance = Math.Max(toSun.Length, 1);
+            var frame = body.FrameAt(jd);
+            var direction = UniverseSky.LocalDirection(scene, view.Direction);
+            var colorA = look.ColorA;
+            var colorB = look.ColorB;
+            var atmosphereColor = look.AtmosphereColor;
+            if (atmosphere is not null)
+            {
+                // Seen through our air: lifted by refraction and reddened near the horizon (a moonrise is orange).
+                var air = atmosphere.SunTransmittance(atmosphere.Apparent(direction));
+                direction = atmosphere.Apparent(direction);
+                colorA *= air; colorB *= air; atmosphereColor *= air;
+            }
+            var star = body.Kind == CelestialKind.Star;
+            var au = sunDistance / Astro.AstronomicalUnit;
+            // The light a surface gives back. True sunlight falls with the square of the distance; that is compressed (a fifth power) so that Neptune isn't black on a screen.
+            var radiance = star ? Atmosphere.SkyBrightness * .6f : 2.4f * MathF.Pow((float)(sun.LuminositySuns / (au * au)), .2f);
+
+            var rings = body.Children.FirstOrDefault(c => c.Kind == CelestialKind.Rings);
+            var ringInner = rings is null ? 0f : (float)(rings.InnerRadiusKm / body.RadiusKm);
+            var ringOuter = rings is null ? 0f : (float)(rings.RadiusKm / body.RadiusKm);
+            var ringBands = new Vector4[SkySphere.MaxRingBands];
+            var ringColors = new Vector3[SkySphere.MaxRingBands];
+            if (rings is not null)
+                for (var b = 0; b < Math.Min(rings.RingBands.Count, SkySphere.MaxRingBands); b++)
+                {
+                    var band = rings.RingBands[b];
+                    ringBands[b] = new Vector4((float)band.InnerRadii, (float)band.OuterRadii, band.Opacity, 0);
+                    ringColors[b] = band.Color;
+                }
+
+            var shine = Vector4.Zero;
+            if (body.Kind == CelestialKind.Moon && body.Parent is { } parent && parent.Kind != CelestialKind.Star)
+            {
+                var toParent = snapshot.Position(parent) - position;
+                var parentLit = (1 + Vector3d.Dot((sunPosition - snapshot.Position(parent)).Normalized, (position - snapshot.Position(parent)).Normalized)) / 2;
+                var strength = .09f * (float)parentLit * (float)(parent.BondAlbedo / .3);
+                var shineDirection = UniverseSky.LocalDirection(scene, toParent);
+                shine = new Vector4(shineDirection, strength);
+            }
+
+            var occluders = universe.Bodies
+                .Where(o => o != body && o != sun && o.Kind != CelestialKind.Rings && o.RadiusKm > 0)
+                .Select(o =>
+                {
+                    var offset = snapshot.Position(o) - position;
+                    var towards = Vector3d.Dot(offset, toSun.Normalized);          // how far towards the Sun it is
+                    var miss = (offset - toSun.Normalized * towards).Length;       // how far from the line to the Sun
+                    var reach = o.RadiusKm + body.RadiusKm + offset.Length * .01;  // its shadow (with some penumbra) could fall on us
+                    return (Body: o, Offset: offset, Score: towards > 0 && miss < reach ? o.RadiusKm / Math.Max(offset.Length, 1) : 0);
+                })
+                .Where(o => o.Score > 0).OrderByDescending(o => o.Score).Take(2).ToList();
+            Vector4 Occluder(int i) => i < occluders.Count
+                ? new Vector4(UniverseSky.LocalVector(scene, occluders[i].Offset), (float)occluders[i].Body.RadiusKm)
+                : Vector4.Zero;
+
+            spheres.Add(new SkySphere(direction, (float)(body.RadiusKm / view.DistanceKm), (float)body.RadiusKm, (float)view.DistanceKm, look.Style,
+                UniverseSky.LocalDirection(scene, frame.Z), UniverseSky.LocalDirection(scene, frame.X), UniverseSky.LocalDirection(scene, toSun),
+                colorA, colorB, new Vector4(look.Scale, look.Contrast, look.Cap, look.Clouds), new Vector4(atmosphereColor, look.AtmosphereHeight),
+                new Vector4(radiance, (float)Math.Asin(Math.Min(sun.RadiusKm / sunDistance, 1)), ringInner, ringOuter), shine, Occluder(0), Occluder(1))
+            { RingBands = ringBands, RingColors = ringColors, RingsOnly = body == standing });
+        }
+        return [.. spheres];
+    }
+}
+
+/// <summary>Draws the real-scale Universe catalogue as sky discs in a scene's local sky (see <see cref="UniverseSky"/> for where things are).</summary>
+public static class UniverseDiscs
+{
+    /// <summary>The smallest a body is drawn, radius in degrees: about a pixel. Smaller ones are drawn this size and dimmed by the area they would have had, so a planet is a point whose brightness is true.</summary>
+    const float MinimumRadiusDegrees = .03f;
+
+    /// <summary>The disc radiance of the full Moon (apparent magnitude −12.7, radius 0.26°) that the rest are measured against.</summary>
+    const float FullMoonRadiance = 1.8f, FullMoonMagnitude = -12.7f, FullMoonRadiusDegrees = .26f;
+
+    public static IEnumerable<SkyDisc> Bodies(Scene scene, Atmosphere? atmosphere = null, SkySphere[]? spheres = null)
+    {
+        var standing = UniverseSky.StandingOn(scene);
+        var universe = UniverseSky.ModelFor(scene);
+        var observer = scene.Universe.Position(universe);
+        var snapshot = UniverseSky.Snapshot(universe, scene.Universe.JulianDate);
+        var sun = universe.Star;
+        var sunPosition = snapshot.Position(sun);
+        var strength = UniverseSky.SunStrength(scene);
+        return universe.Bodies.Where(b => b != standing && b.Kind != CelestialKind.Rings)
+            .Select(body => (Body: body, View: CelestialObservation.From(body, snapshot.Position(body), observer, sun, sunPosition)))
+            .Where(x => x.View.DistanceKm > x.Body.RadiusKm && x.View.ApparentMagnitude < 8 && !UniverseSpheres.DrawnAsSphere(x.Body, x.View)) // the naked eye reaches 6
+            .OrderBy(x => x.View.ApparentMagnitude)
+            .Select(x => Disc(scene, x.Body, x.View, snapshot, strength, atmosphere));
     }
 
-    static CelestialBody Disc(Scene scene, global::Geewiz.CelestialBody body, CelestialObservation view, Atmosphere? atmosphere)
+    static SkyDisc Disc(Scene scene, CelestialBody body, CelestialObservation view, UniverseSnapshot snapshot, float sunStrength, Atmosphere? atmosphere)
     {
-        var direction = LocalDirection(scene, view.Direction);
-        var baseColor = Colour(body) * (float)(body.Kind == CelestialKind.Star ? 1 : .12 + .88 * view.IlluminatedFraction);
-        var disc = baseColor * (body.Kind == CelestialKind.Star ? Atmosphere.SkyBrightness * .6f : 1.8f);
-        var flare = body.Kind == CelestialKind.Star ? baseColor * Atmosphere.SkyBrightness * .12f : Vector3.Zero;
-        var flattening = 1f;
+        var direction = UniverseSky.LocalDirection(scene, view.Direction);
+        var isStar = body.Kind == CelestialKind.Star;
+        var trueRadius = MathF.Max((float)view.AngularDiameterDegrees / 2, 1e-4f);
+        var radius = Math.Clamp(trueRadius, MinimumRadiusDegrees, 60f);
+        var color = Colour(body);
+        Vector3 disc, flare = Vector3.Zero;
+        if (isStar)
+        {
+            // An eclipse covers part of the Sun's disc, and its glow with it.
+            var visible = (float)snapshot.StarVisible(body, scene.Universe.Position(snapshot.Universe), UniverseSky.StandingOn(scene));
+            disc = color * Atmosphere.SkyBrightness * .6f * visible;
+            flare = color * Atmosphere.SkyBrightness * .04f * visible; // only a thin glow: the physical sky already scatters its own aureole round the Sun
+        }
+        else
+        {
+            // Lit by the Sun, less if another body shades it (a lunar eclipse: the Moon in the Earth's shadow). Brightness follows the magnitude, so a
+            // crescent is dimmer than a full Moon and a planet is a faint point, however small it is drawn.
+            var lit = (float)snapshot.StarVisible(snapshot.Universe.Star, snapshot.Position(body), body);
+            var relative = MathF.Pow(10, -.4f * ((float)view.ApparentMagnitude - FullMoonMagnitude));
+            var area = (FullMoonRadiusDegrees * FullMoonRadiusDegrees) / (radius * radius);
+            disc = color * Math.Clamp(FullMoonRadiance * relative * area * lit, 0, 60f);
+        }
         if (atmosphere is not null)
         {
             var air = atmosphere.SunTransmittance(atmosphere.Apparent(direction));
-            if (atmosphere.Refraction) flattening = Atmosphere.SunFlattening(direction);
+            var flattening = atmosphere.Refraction ? Atmosphere.SunFlattening(direction) : 1f;
             direction = atmosphere.Apparent(direction);
             disc *= air;
             flare *= air;
+            return Make(direction, disc, radius, isStar, flattening, flare);
         }
-        var radius = float.DegreesToRadians((float)Math.Clamp(view.AngularDiameterDegrees, .002, 60) / 2);
-        return new CelestialBody(direction, disc, MathF.Cos(radius), body.Kind == CelestialKind.Star ? .6f : .15f, flattening,
-            flare, MathF.Cos(float.DegreesToRadians(body.Kind == CelestialKind.Star ? 8 : .1f)), 4);
+        return Make(direction, disc, radius, isStar, 1, flare);
     }
 
-    static Vector3? DirectionTo(Scene scene, global::Geewiz.CelestialBody? body)
-    {
-        if (!scene.Universe.UseUniverse || body is null) return null;
-        var observer = scene.Universe.Position(Solar);
-        return LocalDirection(scene, (body.Position(scene.Universe.JulianDate) - observer).Normalized);
-    }
+    static SkyDisc Make(Vector3 direction, Vector3 disc, float radiusDegrees, bool isStar, float flattening, Vector3 flare) =>
+        new(direction, disc, MathF.Cos(float.DegreesToRadians(radiusDegrees)), isStar ? .6f : .15f, flattening,
+            flare, MathF.Cos(float.DegreesToRadians(isStar ? 2.5f : .1f)), isStar ? 7 : 4);
 
-    static Vector3 LocalDirection(Scene scene, Vector3d icrf)
-    {
-        var anchor = Solar.Find(scene.Universe.Body) ?? Solar["earth"];
-        if (scene.Universe.Mode == UniverseAnchorMode.Space)
-            return Vector3.Normalize(new Vector3((float)icrf.X, (float)icrf.Z, (float)-icrf.Y));
-        var local = anchor.FrameAt(scene.Universe.JulianDate).ToLocal(icrf);
-        var lat = scene.Universe.Latitude * Astro.DegToRad;
-        var lon = scene.Universe.Longitude * Astro.DegToRad;
-        var east = new Vector3d(-Math.Sin(lon), Math.Cos(lon), 0);
-        var up = new Vector3d(Math.Cos(lat) * Math.Cos(lon), Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat));
-        var north = new Vector3d(-Math.Sin(lat) * Math.Cos(lon), -Math.Sin(lat) * Math.Sin(lon), Math.Cos(lat));
-        var result = new Vector3((float)Vector3d.Dot(local, east), (float)Vector3d.Dot(local, up), (float)-Vector3d.Dot(local, north));
-        return result.LengthSquared() > 0 ? Vector3.Normalize(result) : Vector3.UnitY;
-    }
-
-    static Vector3 Colour(global::Geewiz.CelestialBody body) => body.Id switch
+    static Vector3 Colour(CelestialBody body) => body.Id switch
     {
         "sun" => new(1f, .97f, .88f), "mercury" => new(.55f, .52f, .48f), "venus" => new(1f, .78f, .45f),
         "earth" => new(.25f, .5f, 1f), "mars" => new(1f, .35f, .16f), "jupiter" => new(.9f, .7f, .52f),
         "saturn" => new(1f, .83f, .55f), "uranus" => new(.48f, .92f, 1f), "neptune" => new(.25f, .42f, 1f),
-        _ => new(.78f, .8f, .84f)
+        _ => Vector3.Min(BodyLook.For(body).ColorA * 1.25f, Vector3.One),   // a body of your own: its look's main colour
     };
 }
 
@@ -298,6 +539,19 @@ public sealed record PhysicalSkyView(Atmosphere Atmosphere, Vector3 SunDirection
 public readonly record struct CloudView(float Coverage, float Density, float Base, float Thickness, float Size, float Detail, Vector2 Wind,
     float ShadowStrength, float SilverLining, Vector3 SunDirection, Vector3 SunColor, Vector3 Ambient, int Steps)
 {
+    /// <summary>Procedural weather's map, when there is some: the clouds are shaped by it.</summary>
+    public StormField? Storms { get; init; }
+
+    /// <summary>With a storm map: how much of the layer's depth fair-weather cloud reaches.</summary>
+    public float Fair { get; init; }
+
+    /// <summary>How much of the sky the thin layers cover: patchy sheets around 4 km, and the wisps of ice around 8 km.</summary>
+    public float Middle { get; init; }
+    public float High { get; init; }
+
+    /// <summary>0: heaped cloud (cumulus); 1: flat layered sheets (stratus).</summary>
+    public float Layering { get; init; }
+
     /// <summary>A scene's clouds at a time (seconds, for the wind), or null when it has none.</summary>
     public static CloudView? From(EnvironmentSettings environment, Lighting lighting, float time, GraphicsSettings settings)
     {
@@ -305,6 +559,7 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
         var sun = -Vector3.Normalize(lighting.Direction);
         var heading = float.DegreesToRadians(environment.WindDirection);
         var wind = -new Vector2(MathF.Sin(heading), -MathF.Cos(heading)) * environment.WindSpeed * time; // the pattern moves with the wind
+        if (environment.CloudDrift is { } carried) wind = carried;
         var bottom = MathF.Max(environment.CloudBase, 1);
         var thickness = MathF.Max(environment.CloudThickness, 10);
         Vector3 sunColor, ambient;
@@ -326,7 +581,7 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
         return new CloudView(Math.Clamp(environment.CloudCoverage, 0, 1), MathF.Max(0, environment.CloudDensity), bottom, thickness,
             MathF.Max(environment.CloudSize, 50), Math.Clamp(environment.CloudDetail, 0, 1), wind,
             environment.CloudShadows ? Math.Clamp(environment.CloudShadowStrength, 0, 1) : 0, Math.Clamp(environment.CloudSilverLining, 0, 0.9f),
-            sun, sunColor, ambient, settings.CloudSteps);
+            sun, sunColor, ambient, settings.CloudSteps) { Storms = environment.Storms, Fair = environment.CloudFair ?? 0.55f, Middle = Math.Clamp(environment.CloudMiddle, 0, 1), High = Math.Clamp(environment.CloudHigh, 0, 1), Layering = Math.Clamp(environment.CloudLayering, 0, 1) };
     }
 
     /// <summary>
@@ -347,25 +602,64 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
         return float.Lerp(1, MathF.Exp(-depth), ShadowStrength);
     }
 
+    /// <summary>
+    /// How much the clouds over a point dim the sky's light there, 0 (open sky) to about 0.6 (a thick sheet or a storm cell overhead): the same sum the surface shaders
+    /// use to darken their ambient light, for things that are lit by the sky too (fog, haze).
+    /// </summary>
+    public float SkyShadeAt(Vector3 point)
+    {
+        static float Smooth(float a, float b, float x) { var t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+        var cover = Coverage;
+        var storm = 0f;
+        if (Storms is not null)
+        {
+            var sky = Storms.Sample(new Vector2(point.X, point.Z));
+            (cover, storm) = (sky.Cover, MathF.Max(sky.Tower, sky.Rain));
+        }
+        var below = 1 - Smooth(Base, Base + Thickness, point.Y);
+        var sheet = Smooth(0.55f, 1, cover) * Math.Clamp(Density, 0, 1);
+        return below * MathF.Max(0.55f * sheet, storm);
+    }
+
     /// <summary>The cloud density at a point: the CPU twin of the shaders' <c>CloudDensityAt</c> (nearest-texel lookups).</summary>
     public float DensityAt(Vector2 xz, float height, bool withDetail = true)
     {
         var f = (height - Base) / Thickness;
         if (f is <= 0 or >= 1) return 0;
         var moved = xz + Wind;
-        var weather = Lookup(new Vector3(moved.X / (Size * 5), moved.Y / (Size * 5), 0.37f)).Weather; // GLSL: vec3(xz / size, 0.37)
-        var coverage = Math.Clamp(Coverage + (weather - 0.5f) * 0.8f, 0, 1);
+        var patches = Lookup(new Vector3(moved.X / (Size * 4.3f), moved.Y / (Size * 4.3f), 0.37f));
+        var lots = Lookup(new Vector3(moved.Y / (Size * 1.7f) + 0.31f, moved.X / (Size * 1.7f) + 0.77f, 0.81f));
+        var patchy = Math.Clamp(1 + (patches.Weather - 0.5f) * 2.2f + (lots.Weather - 0.5f), 0, 2);
+        var coverage = Coverage * patchy;
+        var top = Math.Clamp(0.7f + (lots.Weather - 0.5f) * 1.6f, 0.35f, 1);
+        var thick = 1f;
         static float Smooth(float a, float b, float x) { var t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-        var profile = Smooth(0, 0.1f, f) * Smooth(1, 0.45f, f);
-        if (profile <= 1 - coverage) return 0;
-        var q = new Vector3(moved.X, height * 1.6f, moved.Y) / Size;
-        var d = Lookup(q).Shape * profile - (1 - coverage);
+        if (Storms is not null)
+        {
+            var sky = Storms.Sample(xz);
+            var tall = Math.Clamp(sky.Tower * 1.3f, 0, 1);
+            coverage = sky.Cover * float.Lerp(patchy, 1, 0.3f);
+            var turret = Lookup(new Vector3(moved.X / 3100, moved.Y / 3100, 0.55f)).Shape;
+            top = float.Lerp(top * Fair, Math.Clamp(0.25f + turret * 1.5f, 0.35f, 1), tall);
+            coverage += tall * tall * tall * Smooth(0.6f, 0.9f, f) * 0.25f;
+            thick = 1 + sky.Rain * 1.5f;
+        }
+        coverage = Math.Clamp(coverage, 0, 1);
+        if (f >= top || coverage <= 0) return 0;
+        var q = new Vector3(moved.X, height, moved.Y) / Size;
+        q += new Vector3(lots.Shape - 0.5f, 0, patches.Shape - 0.5f) * 0.7f;
+        q.Y *= 1 + Layering * 1.5f;
+        var shape = float.Lerp(Lookup(q).Shape, Lookup(q * 2.7f + new Vector3(0.13f, 0.47f, 0.71f)).Shape, float.Lerp(0.38f, 0.22f, Layering));
+        var up = f / top;
+        var d = shape - float.Lerp(0.68f, 0.18f, coverage) - up * up * float.Lerp(0.28f, 0.08f, Layering);
         if (d <= 0) return 0;
-        d /= MathF.Max(coverage, 0.05f);
-        if (!withDetail) return d * Density;
-        var detail = Lookup(q * 2.3f + new Vector3(0.31f, 0.17f, 0.73f)).Detail;
-        d -= detail * Detail * 0.4f * (1 - d);
-        return MathF.Max(d, 0) * Density;
+        var floor = Smooth(0, 70, height - Base);
+        if (!withDetail) return Math.Clamp(d * 6, 0, 1) * floor * Density * thick;
+        var drift = new Vector3(Wind.X, 0, Wind.Y) / Size;
+        Vector3 near = q + drift * 0.1f, fine = q + drift * 0.2f;
+        var detail = Lookup(near * 6.1f + new Vector3(0.31f, 0.17f, 0.73f)).Detail * 0.6f + Lookup(fine * 12.3f).Detail * 0.25f + Lookup(fine * 27).Detail * 0.15f;
+        d -= float.Lerp(detail, 1 - detail, Math.Clamp(up * 2.5f, 0, 1) * (1 - Layering)) * Detail * float.Lerp(0.3f, 0.2f, Layering);
+        return Math.Clamp(d * 6, 0, 1) * floor * Density * thick;
     }
 
     static (float Shape, float Weather, float Detail) Lookup(Vector3 uvw)
@@ -382,34 +676,66 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
 /// <param name="Extinction">Atmosphere fog: how much each colour fades per metre (blue first, so distance turns things blue).</param>
 /// <param name="SunColor">Atmosphere fog: the colour looking towards the sun (<see cref="Color"/> is looking away).</param>
 /// <param name="SunDirection">Atmosphere fog: towards the sun.</param>
+/// <param name="ScaleHeight">Atmosphere fog: how many metres above the world's zero the air thins to 37% (0: the same at every height). A camera on a mountain looks through less of it.</param>
 public readonly record struct FogView(FogMode Mode, Vector3 Color, float Start, float End, float Density,
-    Vector3 Extinction = default, Vector3 SunColor = default, Vector3 SunDirection = default)
+    Vector3 Extinction = default, Vector3 SunColor = default, Vector3 SunDirection = default, float ScaleHeight = 0)
 {
+    /// <summary>The height (world Y) the fog thins upwards from (0 for atmosphere fog, which thins from sea level).</summary>
+    public float Floor { get; init; }
+
+    /// <summary>
+    /// The fog as it looks under the clouds above the camera: the sky's light in it is dimmed and greyed where cloud covers the sky (as surfaces' ambient light is), and
+    /// its glow towards the sun fades as far as the clouds block the sun. Fog under a dark sky is dark, not bright white.
+    /// </summary>
+    public FogView UnderClouds(CloudView? clouds, Vector3 camera)
+    {
+        if (clouds is not { } c) return this;
+        var shade = c.SkyShadeAt(camera);
+        var sun = c.ShadowStrength > 0 ? c.ShadowAt(camera) : Math.Clamp(1 - shade / 0.55f, 0, 1);   // (without cloud shadows: a full sheet hides the sun)
+        var dimmed = Color * Vector3.Lerp(Vector3.One, new Vector3(0.48f, 0.54f, 0.63f), shade);
+        return this with { Color = dimmed, SunColor = Vector3.Lerp(dimmed, SunColor * (1 - 0.45f * shade), Math.Clamp(sun, 0, 1)) };
+    }
+
+    /// <summary>
+    /// How much of the air at the ground a ray between two heights passes through, on average, when the air thins with height as exp(−y/H): 1 for level rays near the ground, less
+    /// above it. The distance is multiplied by this before the fog sums (the shaders do the same).
+    /// </summary>
+    public static float HeightFactor(float scaleHeight, float cameraY, float pointY)
+    {
+        if (scaleHeight <= 0) return 1;
+        float a = MathF.Max(cameraY, 0) / scaleHeight, b = MathF.Max(pointY, 0) / scaleHeight;
+        return MathF.Abs(b - a) < 1e-3f ? MathF.Exp(-a) : (MathF.Exp(-a) - MathF.Exp(-b)) / (b - a);
+    }
+
     /// <summary>A scene's fog, or null when it has none. With a physical sky, fog matching the sky takes its horizon colour.</summary>
     public static FogView? From(EnvironmentSettings environment, Lighting? lighting = null, bool rawSky = false)
     {
         if (environment.Fog == FogMode.Off) return null;
         var color = environment.EffectiveFogColor();
-        var (towards, extinction, sun) = (color, new Vector3(MathF.Max(0, environment.FogDensity)), Vector3.UnitY);
+        var (towards, extinction, sun, scaleHeight) = (color, new Vector3(MathF.Max(0, environment.FogDensity)), Vector3.UnitY, 0f);
+        var floor = 0f;
+        // Exponential fog with a height: the same thinning upwards as the atmosphere's (its scale height is a third of the height it reaches).
+        if (environment.Fog is FogMode.Exponential or FogMode.ExponentialSquared && environment.FogHeight > 0) (scaleHeight, floor) = (environment.FogHeight / 3, environment.FogFloor);
         if (environment.Sky == SkyMode.Physical && lighting is { } l)
         {
             var atmosphere = Atmosphere.From(environment);
+            if (environment.Fog == FogMode.Atmosphere) scaleHeight = atmosphere.FogScaleHeight();
             sun = atmosphere.Apparent(-l.Direction);
             var (away, toward) = atmosphere.HorizonColors(-l.Direction, l.SunLight, MathF.Pow(2, Math.Clamp(environment.Exposure, -10, 10)), rawSky);
             if (environment.FogMatchesSky || environment.Fog == FogMode.Atmosphere) (color, towards) = (away, toward);
             extinction = atmosphere.GroundExtinctionPerMetre(environment.AtmosphereFogScale);
         }
         return new FogView(environment.Fog, color, MathF.Max(0, environment.FogStart),
-            MathF.Max(environment.FogStart + 0.01f, environment.FogEnd), MathF.Max(0, environment.FogDensity), extinction, towards, sun);
+            MathF.Max(environment.FogStart + 0.01f, environment.FogEnd), MathF.Max(0, environment.FogDensity), extinction, towards, sun, scaleHeight) { Floor = floor };
     }
 
-    /// <summary>How much fog at a distance: 0 none, 1 completely (the same sums the shaders do).</summary>
-    public float Amount(float distance) => Mode switch
+    /// <summary>How much fog at a distance: 0 none, 1 completely (the same sums the shaders do). The heights (world Y) matter only to atmosphere fog with a scale height.</summary>
+    public float Amount(float distance, float cameraY = 0, float pointY = 0) => Mode switch
     {
         FogMode.Linear => Math.Clamp((distance - Start) / (End - Start), 0, 1),
-        FogMode.Exponential => 1 - MathF.Exp(-Density * distance),
-        FogMode.ExponentialSquared => 1 - MathF.Exp(-MathF.Pow(Density * distance, 2)),
-        FogMode.Atmosphere => 1 - MathF.Exp(-(Extinction.X + Extinction.Y + Extinction.Z) / 3 * distance),
+        FogMode.Exponential => 1 - MathF.Exp(-Density * distance * HeightFactor(ScaleHeight, cameraY - Floor, pointY - Floor)),
+        FogMode.ExponentialSquared => 1 - MathF.Exp(-MathF.Pow(Density * distance * HeightFactor(ScaleHeight, cameraY - Floor, pointY - Floor), 2)),
+        FogMode.Atmosphere => 1 - MathF.Exp(-(Extinction.X + Extinction.Y + Extinction.Z) / 3 * distance * HeightFactor(ScaleHeight, cameraY, pointY)),
         _ => 0,
     };
 }
@@ -426,7 +752,17 @@ public readonly record struct OutlineObject(Mesh Mesh, Matrix4x4 World, Vector4 
     float DepthSensitivity, bool InnerLines, bool ThinWithDistance, int Id);
 
 /// <summary>A mesh that blocks light, for <see cref="IRenderContext.RenderShadowMap"/>.</summary>
-public readonly record struct ShadowCaster(Mesh Mesh, Matrix4x4 World);
+/// <param name="Mesh">What blocks the light.</param>
+/// <param name="World">Where it is, relative to the render origin (see <see cref="RenderView.Origin"/>).</param>
+/// <param name="Instances">
+/// For many copies of the mesh drawn at once: their matrices (also relative to the render origin; <paramref name="World"/> is then ignored), of which the first
+/// <paramref name="InstanceCount"/> are used. Null: just the one at <paramref name="World"/>.
+/// </param>
+/// <param name="Mask">
+/// A picture (a texture path or key) whose alpha cuts the shape out: leaves on a card. Where it is under half, no light is blocked. Its texture coordinates are read as the Leaves shader
+/// reads them (U across, V the card's number plus 0.01 + 0.97 of how far along it is). Null: the whole mesh blocks light.
+/// </param>
+public readonly record struct ShadowCaster(Mesh Mesh, Matrix4x4 World, Matrix4x4[]? Instances = null, int InstanceCount = 0, string? Mask = null);
 
 /// <summary>One shadow detail level: the box the light sees for one slice of the camera's view.</summary>
 /// <param name="End">Where the slice ends: metres in front of the camera.</param>
@@ -445,6 +781,12 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
 {
     /// <summary>The nearest cascade's box.</summary>
     public Matrix4x4 LightViewProjection => Cascades[0].LightViewProjection;
+
+    /// <summary>The ground's own shadow from any distance (see <see cref="TerrainShadows"/>): a fine grid, then a coarse one. Null or empty without terrain.</summary>
+    public TerrainShadowLevel[]? Terrain { get; init; }
+
+    /// <summary>A view straight down round the camera, drawn into a spare layer of the shadow map: what it cannot see is under cover and stays dry. Null in dry weather.</summary>
+    public Matrix4x4? RainCover { get; init; }
 
     /// <summary>
     /// Cascades for a camera: its view from <paramref name="ends"/>[i − 1] to <paramref name="ends"/>[i] metres
@@ -553,15 +895,31 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
 /// The point the frame's geometry is drawn relative to (see <see cref="OriginFor"/>): world matrices are rebased by it on their way to the GPU, and the
 /// shadow cascades are fitted in this space, so nothing is transformed at its full distance from the world's centre.
 /// </param>
+/// <param name="Probes">The scene's baked light probes, for surfaces inside their box to take their ambient light from (null: the sky's alone).</param>
+/// <param name="Sheets">The see-through surfaces that fog should take for the first surface (water, as flat sheets): they write no depth of their own.</param>
+/// <param name="Wind">The scene's wind, for shaders whose vertex block sways things (null: still air).</param>
+/// <param name="Underwater">Set when the camera is under water (null: not).</param>
 /// <param name="RelativeViewProjection">
 /// The view-projection for positions relative to <paramref name="Origin"/>, built without ever adding the camera's world position in (exact at any distance).
 /// When null it is worked out from <paramref name="ViewProjection"/>, which is as precise as that matrix was.
 /// </param>
 public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 CameraPosition, Lighting Lighting, float Time, ShadowView? Shadow = null, FogView? Fog = null, CloudView? Clouds = null, bool Hdr = false, float Reflections = 0,
-    Vector3 Origin = default, Matrix4x4? RelativeViewProjection = null)
+    Vector3 Origin = default, Matrix4x4? RelativeViewProjection = null, WindView? Wind = null, UnderwaterView? Underwater = null, BenderView[]? Benders = null, InstancedSolid[]? InstancedSolids = null, OutlineObject[]? Sheets = null, ProbeGridView? Probes = null)
 {
     /// <summary>How far apart the render origin's snapped positions are, metres: big enough that it rarely moves, small enough that nothing near the camera is far from it.</summary>
     public const float OriginStep = 256f;
+
+    /// <summary>How wet open surfaces are from the weather, 0 to 1.</summary>
+    public float Wetness { get; init; }
+    public CoastalWash? Coast { get; init; }
+    public Texture? RunoffMap { get; init; }
+
+    /// <summary>Where grass has been pressed down: a picture and the square of the world it covers (null: nowhere).</summary>
+    public Texture? GrassTrail { get; init; }
+    public Vector4 GrassTrailRect { get; init; }
+
+    /// <summary>The distances the copies being drawn fade in across (x to y) and out across (z to w) as they change level of detail.</summary>
+    public Vector4 LevelFade { get; init; }
 
     /// <summary>The render origin for a camera at <paramref name="eye"/>: the eye snapped to a coarse grid, so the origin holds still while the camera moves (shadow maps stay steady) and every rebasing sum is exact.</summary>
     public static Vector3 OriginFor(Vector3 eye) =>
@@ -623,6 +981,13 @@ public readonly record struct LocalLight(Vector3 Position, Vector3 Color, float 
     /// <summary>Rectangles light both sides (mesh lights) rather than just the front (area lights).</summary>
     public bool TwoSided { get; init; }
 
+    /// <summary>
+    /// A glowing shape (a mesh light): its colour × intensity is how bright its surface is, and it lights a point by how much of the view from there it fills, so it
+    /// falls off with distance and a big panel lights more than a small bulb; its highlights take its shape.
+    /// </summary>
+    public bool Glowing { get; init; }
+    internal Vector4[]? EmitterRegions { get; init; }
+
     /// <summary>Which of the up-to-4 local shadow maps it casts into, or −1.</summary>
     public int ShadowIndex { get; init; } = -1;
     public float ShadowStrength { get; init; }
@@ -664,6 +1029,121 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// <summary>Ambient light on surfaces facing down; <see cref="Ambient"/> is for those facing up. Unset: a darker <see cref="Ambient"/>.</summary>
     public Vector3? AmbientBelow { get; init; }
 
+    /// <summary>
+    /// Ambient light by the way a surface faces: nine spherical-harmonic coefficients of the sky's light (see <see cref="SkyIrradiance"/>, already folded for the shader), or null for the flat
+    /// <see cref="Ambient"/> (up) and <see cref="AmbientBelow"/> (down).
+    /// </summary>
+    public Vector3[]? AmbientSh { get; init; }
+
+    /// <summary>
+    /// The sky's whole directional ambient (not blended with the flat model; the same nine-term form as <see cref="AmbientSh"/>): the sky as it is now, which light probes are scaled by so that
+    /// they follow the sun. Present whenever the scene has a lit sky (a flat-colour ambient gives only the first term).
+    /// </summary>
+    public Vector3[]? ProbeSkySh { get; init; }
+
+    /// <summary>The ambient light on a surface facing <paramref name="normal"/>: from the sky's coefficients when there are some, else blended from up to down as the shaders do.</summary>
+    public Vector3 AmbientFor(Vector3 normal)
+    {
+        if (AmbientSh is null) return Vector3.Lerp(AmbientBelow ?? Ambient * 0.4f, Ambient, normal.Y * 0.5f + 0.5f);
+        return SkyIrradiance.EvaluateFolded(AmbientSh, Vector3.Normalize(normal));
+    }
+
+    /// <summary>
+    /// The sky's light from a direction (linear, the units the ambient is in): the physical sky's scattering with the sun's colour and a little starlight, the gradient's colours, or the flat
+    /// colour. Not the sun's own disc. <paramref name="sunTravel"/> is the way the sun's light goes; <paramref name="sunLight"/> its colour times intensity before the atmosphere tints it.
+    /// </summary>
+    public static Func<Vector3, Vector3> SkyRadiance(EnvironmentSettings e, Vector3 sunTravel, Vector3 sunLight)
+    {
+        static Vector3 Rgb(Vector4 c) => new(c.X, c.Y, c.Z);
+        switch (e.Sky)
+        {
+            case SkyMode.Physical:
+                var atmosphere = Atmosphere.From(e);
+                var sun = atmosphere.Apparent(-sunTravel);
+                return d => atmosphere.Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * Atmosphere.SkyBrightness * sunLight + atmosphere.NightLight;
+            case SkyMode.Gradient:
+                Vector3 top = Rgb(e.SkyTop), horizon = Rgb(e.SkyHorizon), ground = Rgb(e.SkyGround);
+                var sharp = MathF.Max(e.HorizonSharpness, 0.1f);
+                return d => d.Y < 0 ? ground : Vector3.Lerp(horizon, top, MathF.Pow(d.Y, 1 / sharp));
+            default:
+                var flat = Rgb(e.SkyColor);
+                return _ => flat;
+        }
+    }
+
+    static readonly Dictionary<int, Vector3[]> ShCache = [];
+
+    /// <summary>
+    /// The sky's directional ambient for a scene, worked out once for these settings and this sun (about a hundred samples of the atmosphere): null when the ambient is a flat colour, directional
+    /// ambient is off, or the sky is one flat colour.
+    /// </summary>
+    static readonly Dictionary<int, Vector3[]> FullShCache = [];
+
+    /// <summary>
+    /// The sky's whole directional ambient (no blend with the flat model), as shader-ready coefficients scaled so that straight up is <paramref name="up"/>: what a light probe is baked relative to
+    /// and scaled by at run time, so that probes follow the sun. A flat-colour sky or ambient has only the first term.
+    /// </summary>
+    static Vector3[] SkyShFull(EnvironmentSettings e, Vector3 sunTravel, Vector3 sunLight, Vector3 up)
+    {
+        if (e.Ambient != AmbientMode.Sky || e.Sky == SkyMode.Color)
+        {
+            var constant = new Vector3[SkyIrradiance.Count];
+            constant[0] = up;
+            return constant;
+        }
+        var h = new HashCode();
+        h.Add((int)e.Sky);
+        h.Add(MathF.Round(sunTravel.X, 3)); h.Add(MathF.Round(sunTravel.Y, 3)); h.Add(MathF.Round(sunTravel.Z, 3));
+        h.Add(sunLight); h.Add(up);
+        if (e.Sky == SkyMode.Physical)
+        {
+            h.Add(e.PlanetRadius); h.Add(e.AtmosphereThickness); h.Add(e.AirDensity); h.Add(e.AirColor); h.Add(e.AirHeight); h.Add(e.Haze); h.Add(e.HazeHeight); h.Add(e.HazeForwardScattering);
+            h.Add(e.Ozone); h.Add(e.OzoneAltitude); h.Add(e.OzoneThickness); h.Add(e.GroundColor); h.Add(e.MultipleScattering); h.Add(e.NightSky);
+        }
+        else { h.Add(e.SkyTop); h.Add(e.SkyHorizon); h.Add(e.SkyGround); h.Add(e.HorizonSharpness); }
+        var key = h.ToHashCode();
+        lock (FullShCache)
+        {
+            if (FullShCache.TryGetValue(key, out var cached)) return cached;
+            Vector3[] coefficients;
+            if (e.Sky == SkyMode.Physical) coefficients = Atmosphere.From(e).AmbientSh(-sunTravel, sunLight, up);
+            else
+            {
+                static Vector3 Rgb(Vector4 c) => new(c.X, c.Y, c.Z);
+                Vector3 top = Rgb(e.SkyTop), horizon = Rgb(e.SkyHorizon), ground = Rgb(e.SkyGround);
+                var sharp = MathF.Max(e.HorizonSharpness, 0.1f);
+                coefficients = SkyIrradiance.Project(d => d.Y < 0 ? ground : Vector3.Lerp(horizon, top, MathF.Pow(d.Y, 1 / sharp)), up);
+            }
+            if (FullShCache.Count > 16) FullShCache.Clear();
+            return FullShCache[key] = SkyIrradiance.ForShader(coefficients);
+        }
+    }
+
+    /// <summary>
+    /// The sky's directional ambient for a scene, blended with the flat model by <see cref="EnvironmentSettings.DirectionalAmbient"/> (worked out once for these settings and this sun): null when the
+    /// ambient is a flat colour, directional ambient is off, or the sky is one flat colour.
+    /// </summary>
+    static Vector3[]? SkyAmbientSh(EnvironmentSettings e, Vector3 sunTravel, Vector3 sunLight, Vector3 up, Vector3 below)
+    {
+        var strength = Math.Clamp(e.DirectionalAmbient, 0, 1);
+        if (strength <= 0 || e.Ambient != AmbientMode.Sky || e.Sky == SkyMode.Color) return null;
+        var full = SkyShFull(e, sunTravel, sunLight, up);
+        var key = HashCode.Combine(RuntimeHelpers.GetHashCode(full), below, strength);
+        lock (ShCache)
+        {
+            if (ShCache.TryGetValue(key, out var cached)) return cached;
+            // The flat model is itself two of the nine terms (the middle between up and down, and half the difference times the height): blend from it.
+            var blended = new Vector3[SkyIrradiance.Count];
+            for (var i = 0; i < blended.Length; i++)
+            {
+                var flat = i == 0 ? (up + below) / 2 : i == 1 ? (up - below) / 2 : Vector3.Zero;
+                blended[i] = Vector3.Lerp(flat, full[i], strength);
+            }
+            if (ShCache.Count > 16) ShCache.Clear();
+            return ShCache[key] = blended;
+        }
+    }
+
     /// <summary>Soft light from above and to the side, for views with no light in the scene.</summary>
     public static Lighting Default => new(new Vector3(-0.35f, -0.85f, -0.4f), new Vector3(0.9f), new Vector3(0.28f, 0.29f, 0.32f));
 
@@ -672,17 +1152,51 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// so there's always something to see by) and its first point and spot lights.
     /// </summary>
     /// <param name="rawSky">The frame has its own tonemapper, so reflections of a physical sky are its light itself.</param>
-    public static Lighting From(Scene? scene, bool rawSky = false)
+    /// <summary>How dark the scene is, from 0 (day) to 1 (night): from its ambient light and how high its main light is in the sky. For lights that come on at night.</summary>
+    public static float Darkness(Vector3 ambient, Vector3 sunLight, Vector3 direction)
     {
-        var lights = scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>()).Where(l => l.Enabled).ToList() ?? [];
+        static float Luminance(Vector3 c) => 0.3f * c.X + 0.59f * c.Y + 0.11f * c.Z;
+        var brightness = Luminance(ambient) + Luminance(sunLight) * Math.Clamp(-direction.Y, 0, 1);
+        var t = Math.Clamp((brightness - 0.1f) / 0.4f, 0, 1);
+        return 1 - t * t * (3 - 2 * t);
+    }
+
+    /// <summary>
+    /// The real lights' locals with the nearest of the scene's virtual lights (see <see cref="IVirtualLights"/>) added in the places that are left (a shader sees eight): each is faded towards
+    /// its own range and towards the nearest one left out (whichever fades it more), so none pops in or out as the camera moves, and ones that are for the night are scaled by <paramref name="dark"/>.
+    /// </summary>
+    static LocalLight[] WithVirtual(LocalLight[] reals, Scene scene, Vector3? camera, float dark)
+    {
+        var slots = MaxLocalLights - reals.Length;
+        if (slots <= 0 || camera is not { } eye) return reals;
+        var found = new List<(VirtualLight Light, float Distance)>();
+        foreach (var source in scene.Active<IVirtualLights>())
+            if (source.Enabled) source.Collect(eye, 400, found);
+        var live = found.Where(f => !f.Light.NightOnly || dark > 0.02f).OrderBy(f => f.Distance).ToList();
+        if (live.Count == 0) return reals;
+        var reference = live.Count > slots ? live[slots].Distance : float.MaxValue;           // the nearest one that is left out
+        static float Smooth(float t) { t = Math.Clamp((t - 0.7f) / 0.3f, 0, 1); return t * t * (3 - 2 * t); }
+        var added = live.Take(slots).Select(f =>
+        {
+            var fade = MathF.Min(1 - Smooth(f.Distance / MathF.Max(f.Light.FadeDistance, 1e-3f)), reference == float.MaxValue ? 1 : 1 - Smooth(f.Distance / MathF.Max(reference, 1e-3f)));
+            var scale = (f.Light.NightOnly ? dark : 1) * fade;
+            return new LocalLight(f.Light.Position, f.Light.Color * scale, f.Light.Range, f.Light.Direction, f.Light.CosOuter, f.Light.CosInner);
+        }).Where(l => l.Color.LengthSquared() > 1e-6f);
+        return [.. reals, .. added];
+    }
+
+    public static Lighting From(Scene? scene, bool rawSky = false, Vector3? camera = null)
+    {
+        var lights = scene?.Active<ILightSource>().Where(l => l.Enabled).ToList() ?? [];
         var (ambientSky, ambientGround) = scene?.Environment.AmbientLight() ?? (Default.Ambient, Default.Ambient * 0.4f);
         if (lights.Count == 0 && (scene is null || UniverseSky.DirectionToSun(scene) is null))
         {
             var unlit = Default with { Ambient = ambientSky, AmbientBelow = ambientGround, SunLight = Default.Color };
+            if (scene is not null) unlit = unlit with { Locals = WithVirtual([], scene, camera, Darkness(ambientSky, Default.Color, Default.Direction)) };
             return scene is null ? unlit : unlit.WithReflections(scene.Environment, rawSky);
         }
 
-        static Vector3 Rgb(Light l) => new Vector3(l.Color.X, l.Color.Y, l.Color.Z) * l.Intensity;
+        static Vector3 Rgb(ILightSource l) => new Vector3(l.Color.X, l.Color.Y, l.Color.Z) * l.Intensity;
         var directionals = lights.Where(l => l.Kind == LightType.Directional).ToList();
         var sun = directionals.FirstOrDefault();
         var suns = directionals.Skip(1).Take(MaxExtraSuns).Select(l => new DirectionalLight(l.Entity!.Transform.Forward(), Rgb(l))).ToArray();
@@ -693,7 +1207,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         if (sun is null)
         {
             var virtualDirection = UniverseSky.DirectionToSun(scene!) is { } towards ? -towards : -Vector3.UnitY;
-            var sunlight = UniverseSky.DirectionToSun(scene!) is null ? Vector3.Zero : new Vector3(1f, .97f, .9f) * 1.15f;
+            var sunlight = UniverseSky.DirectionToSun(scene!) is null ? Vector3.Zero : new Vector3(1f, .97f, .9f) * 1.15f * UniverseSky.SunStrength(scene!);
             var virtualColor = sunlight;
             var virtualEnvironment = scene!.Environment;
             if (virtualEnvironment.Sky == SkyMode.Physical)
@@ -706,7 +1220,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                     (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
                 }
             }
-            return new Lighting(virtualDirection, virtualColor, ambientSky) { Locals = locals, AmbientBelow = ambientGround, SunLight = sunlight }.WithReflections(virtualEnvironment, rawSky);
+            return new Lighting(virtualDirection, virtualColor, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
         }
 
         var direction = sun.Entity!.Transform.Forward();
@@ -725,7 +1239,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }
         }
-        return new Lighting(direction, color, ambientSky) { Locals = locals, Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight }
+        return new Lighting(direction, color, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
             .WithReflections(environment, rawSky);
     }
 
@@ -758,11 +1272,13 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     public const int MaxLocalShadows = 4;
 
     /// <summary>A point, spot, area or mesh light, for shaders: its colour, reach, shape and shadow.</summary>
-    static LocalLight Local(Light light, int shadowIndex)
+    static LocalLight Local(ILightSource light, int shadowIndex)
     {
         var entity = light.Entity!;
-        var world = entity.Transform.WorldMatrix();
+        var renderer = light.Kind == LightType.Mesh ? entity.Get<MeshRenderer>() : null;
+        var world = renderer?.DrawMatrix() ?? entity.Transform.WorldMatrix();
         Matrix4x4.Decompose(world, out var scale, out var rotation, out var position);
+        var signedScale = scale;
         scale = Vector3.Abs(scale);
         var (x, y, z) = (Vector3.Transform(Vector3.UnitX, rotation), Vector3.Transform(Vector3.UnitY, rotation), Vector3.Transform(Vector3.UnitZ, rotation));
         var color = new Vector3(light.Color.X, light.Color.Y, light.Color.Z) * light.Intensity;
@@ -781,7 +1297,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 size = MathF.Max(light.AreaSize.X * scale.X, light.AreaSize.Y * scale.Y);
                 break;
             case LightType.Mesh:
-                local = MeshShape(local, entity.Get<MeshRenderer>()?.Shape ?? PrimitiveShape.Sphere, scale);
+                local = MeshShape(local, renderer, signedScale, rotation) with { Glowing = true };
                 size = 2 * MathF.Max(local.Extents.X, MathF.Max(local.Extents.Y, local.Extents.Z));
                 break;
             default:
@@ -799,11 +1315,32 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         };
     }
 
-    /// <summary>A mesh light's shape from its primitive and scale (planes and quads glow from both sides).</summary>
-    static LocalLight MeshShape(LocalLight light, PrimitiveShape shape, Vector3 scale) => shape switch
+    /// <summary>
+    /// A primitive uses its analytic shape. Models use triangle regions for shading and an oriented box for range, shadows and animated fallback.
+    /// </summary>
+    static LocalLight MeshShape(LocalLight light, MeshRenderer? renderer, Vector3 scale, Quaternion rotation)
+    {
+        if (renderer is { Model.Length: > 0 } || renderer?.Entity?.Get<SplineMesh>() is { Enabled: true })
+        {
+            var mesh = renderer!.Mesh();
+            var bounds = mesh.Bounds;
+            var middle = Vector3.Transform(bounds.Center * scale, rotation);
+            return light with { Shape = LightShape.Box, Position = light.Position + middle, Extents = Vector3.Max(bounds.Size * Vector3.Abs(scale) * 0.5f, new Vector3(0.01f)),
+                EmitterRegions = MeshEmitter.Samples(renderer, mesh, scale) };
+        }
+        return ShapeOf(light, renderer?.Shape ?? PrimitiveShape.Sphere, Vector3.Abs(scale));
+    }
+
+    static LocalLight ShapeOf(LocalLight light, PrimitiveShape shape, Vector3 scale) => shape switch
     {
         PrimitiveShape.Cube => light with { Shape = LightShape.Box, Extents = scale * 0.5f },
-        PrimitiveShape.Capsule or PrimitiveShape.Cylinder => light with
+        PrimitiveShape.Cylinder => light with
+        {
+            Shape = LightShape.Capsule,
+            // Z distinguishes a flat cap from a hemisphere in the shape shader.
+            Extents = new Vector3(0.5f * MathF.Max(scale.X, scale.Z), scale.Y, 0.5f * MathF.Max(scale.X, scale.Z)),
+        },
+        PrimitiveShape.Capsule => light with
         {
             Shape = LightShape.Capsule,
             Extents = new Vector3(0.5f * MathF.Max(scale.X, scale.Z), MathF.Max(0, scale.Y - 0.5f * MathF.Max(scale.X, scale.Z)), 0),
@@ -818,12 +1355,12 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// Every active directional light in the scene, in scene order. The first is the main one (shadows, sky tint, fog); the next
     /// <see cref="MaxExtraSuns"/> light things too; any more are left out.
     /// </summary>
-    public static IReadOnlyList<Light> DirectionalLights(Scene? scene) =>
-        scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>()).Where(l => l.Enabled && l.Kind == LightType.Directional).ToList() ?? [];
+    public static IReadOnlyList<ILightSource> DirectionalLights(Scene? scene) =>
+        scene?.Active<ILightSource>().Where(l => l.Enabled && l.Kind == LightType.Directional).ToList() ?? [];
 
     /// <summary>The light that casts shadows: the first active directional light with shadows on, if any.</summary>
-    public static Light? ShadowCaster(Scene? scene) =>
-        scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Light>())
+    public static ILightSource? ShadowCaster(Scene? scene) =>
+        scene?.Active<ILightSource>()
             .FirstOrDefault(l => l.Enabled && l.Kind == LightType.Directional) is { Shadows: not ShadowMode.None } light ? light : null;
 }
 

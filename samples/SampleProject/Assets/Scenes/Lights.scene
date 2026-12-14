@@ -382,7 +382,7 @@
             "z": 0.2,
             "w": 1
           },
-          "intensity": 7.992,
+          "intensity": 13.51,
           "range": 67.422,
           "spotAngle": 45,
           "radius": 0.1,
@@ -430,7 +430,7 @@
             "z": 1,
             "w": 1
           },
-          "intensity": 2.5,
+          "intensity": 9.51,
           "range": 6,
           "spotAngle": 45,
           "radius": 0.1,
@@ -478,7 +478,7 @@
             "z": 0.9,
             "w": 1
           },
-          "intensity": 5.616,
+          "intensity": 237.28,
           "range": 44.784,
           "spotAngle": 82.089,
           "radius": 0.1,

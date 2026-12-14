@@ -1,9 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- Optimised even in Debug (which is what `dotnet run` builds): the simulations here run several times slower without it. To step through them, build with -p:Optimize=false. -->
+    <Optimize Condition="'$(Optimize)' == '' or '$(Configuration)' == 'Debug'">true</Optimize>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Engine-side hooks (advancing Time, feeding Input, registering scripts) are internal. -->
     <InternalsVisibleTo Include="Geewiz.Editor" />
     <InternalsVisibleTo Include="Geewiz.Editor.Tests" />
+    <InternalsVisibleTo Include="Geewiz.Vulkan" />
   </ItemGroup>
 
   <ItemGroup>

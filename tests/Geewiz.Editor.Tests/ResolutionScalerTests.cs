@@ -75,6 +75,17 @@ public class ResolutionScalerTests
     }
 
     [Fact]
+    public void ASingleHitchDoesNotLowerResolutionButRepeatedHitchesDo()
+    {
+        var scaler = new ResolutionScaler();
+        scaler.Frame(.18f);
+        for (int i = 0; i < 21; ++i) scaler.Frame(1f / 60);
+        Assert.Equal(1f, scaler.Scale);
+        for (int i = 0; i < 60; ++i) scaler.Frame(i % 5 == 0 ? .1f : 1f / 60);
+        Assert.True(scaler.Scale < 1);
+    }
+
+    [Fact]
     public void LongPauses_AreNotWhatThePictureCosts()
     {
         var scaler = new ResolutionScaler();

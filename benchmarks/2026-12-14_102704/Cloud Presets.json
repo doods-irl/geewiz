@@ -1,0 +1,127 @@
+{
+  "scene": "Cloud Presets",
+  "date": "2026-12-14 10:27",
+  "renderer": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+  "width": 2560,
+  "height": 1440,
+  "frames": 900,
+  "seconds": 7.5,
+  "otherEnginesAtStart": 0,
+  "otherEnginesMost": 0,
+  "frame": {
+    "mean": 8.354,
+    "median": 7.709,
+    "p95": 12.461,
+    "p99": 13.965,
+    "max": 42.497
+  },
+  "cpu": {
+    "mean": 2.981,
+    "median": 3.021,
+    "p95": 4.955,
+    "p99": 5.642,
+    "max": 11.468
+  },
+  "gpu": {
+    "mean": 4.8,
+    "median": 4.389,
+    "p95": 7.485,
+    "p99": 7.995,
+    "max": 10.733
+  },
+  "hitches": 8,
+  "passes": {
+    "Objects": {
+      "mean": 1.761,
+      "median": 1.446,
+      "p95": 3.386,
+      "p99": 3.629,
+      "max": 4.036
+    },
+    "Planar Reflection": {
+      "mean": 0.994,
+      "median": 0.867,
+      "p95": 1.679,
+      "p99": 1.836,
+      "max": 5.979
+    },
+    "Sky": {
+      "mean": 0.881,
+      "median": 0.755,
+      "p95": 1.598,
+      "p99": 1.761,
+      "max": 2.02
+    },
+    "Sun shadows": {
+      "mean": 0.745,
+      "median": 0.707,
+      "p95": 1.02,
+      "p99": 1.266,
+      "max": 3.423
+    },
+    "Cloud reconstruction": {
+      "mean": 0.041,
+      "median": 0.012,
+      "p95": 0.295,
+      "p99": 0.308,
+      "max": 0.43
+    },
+    "Reflections": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.004
+    },
+    "Particles": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Gather": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Solids": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    },
+    "Local shadows": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.006
+    },
+    "Lighting": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.005
+    },
+    "Post settings": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.001
+    },
+    "Underwater check": {
+      "mean": 0.001,
+      "median": 0.001,
+      "p95": 0.001,
+      "p99": 0.001,
+      "max": 0.002
+    }
+  },
+  "clean": true
+}

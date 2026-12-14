@@ -4,32 +4,33 @@
   "kind": "World",
   "loading": {
     "target": null,
+    "routes": {},
     "minimumSeconds": 1,
     "continue": "Automatically",
     "fadeSeconds": 0.3,
     "showProgressBar": true
   },
   "environment": {
-    "sky": "Physical",
+    "sky": "Gradient",
     "skyTop": {
-      "x": 0.32,
-      "y": 0.5,
-      "z": 0.8,
+      "x": 0.55,
+      "y": 0.58,
+      "z": 0.62,
       "w": 1
     },
     "skyHorizon": {
-      "x": 0.74,
-      "y": 0.81,
-      "z": 0.9,
+      "x": 0.72,
+      "y": 0.74,
+      "z": 0.76,
       "w": 1
     },
     "skyGround": {
-      "x": 0.33,
-      "y": 0.32,
-      "z": 0.31,
+      "x": 0.35,
+      "y": 0.35,
+      "z": 0.35,
       "w": 1
     },
-    "horizonSharpness": 2.5,
+    "horizonSharpness": 1.5,
     "skyColor": {
       "x": 0.19,
       "y": 0.3,
@@ -63,8 +64,8 @@
     "atmosphericRefraction": true,
     "atmosphereFogScale": 40,
     "clouds": true,
-    "cloudCoverage": 0.45,
-    "cloudDensity": 1,
+    "cloudCoverage": 0.85,
+    "cloudDensity": 1.5,
     "cloudBase": 1500,
     "cloudThickness": 1500,
     "cloudSize": 5000,
@@ -75,7 +76,7 @@
     "cloudShadows": true,
     "cloudShadowStrength": 0.8,
     "sunFromTimeOfDay": true,
-    "timeOfDay": 15.5,
+    "timeOfDay": 15,
     "latitude": 45,
     "dayOfYear": 172,
     "northHeading": 0,
@@ -86,8 +87,9 @@
       "z": 0.26,
       "w": 1
     },
-    "ambientIntensity": 0.35,
-    "fog": "Off",
+    "ambientIntensity": 0.7,
+    "directionalAmbient": 0.6,
+    "fog": "Linear",
     "fogMatchesSky": true,
     "fogColor": {
       "x": 0.74,
@@ -95,9 +97,30 @@
       "z": 0.9,
       "w": 1
     },
-    "fogStart": 10,
-    "fogEnd": 80,
-    "fogDensity": 0.03
+    "fogStart": 5,
+    "fogEnd": 60,
+    "fogDensity": 0.04,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
   },
   "roots": [
     {
@@ -111,8 +134,8 @@
           "z": 0
         },
         "rotation": {
-          "x": -57.470047,
-          "y": 301.4505,
+          "x": -47.732323,
+          "y": 285.29935,
           "z": 0
         },
         "scale": {
@@ -195,6 +218,19 @@
           "fieldOfView": 65,
           "nearClip": 0.05,
           "farClip": 500,
+          "physicalLens": false,
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
           "clear": "Sky",
           "background": {
             "x": 0.19,
@@ -213,7 +249,14 @@
             "height": 2.5,
             "lookHeight": 1.1,
             "orbitSpeed": 100,
-            "smoothing": 10
+            "smoothing": 10,
+            "yaw": 0,
+            "smoothed": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "started": false
           }
         }
       ],
@@ -1782,6 +1825,7 @@
           "stepHeight": 0.35,
           "skinWidth": 0.02,
           "snapToGround": true,
+          "coyoteTime": 0.1,
           "worldCenter": {
             "x": 0,
             "y": 0.95,
@@ -1836,7 +1880,8 @@
             "walkSpeed": 4.5,
             "runSpeed": 8,
             "jumpSpeed": 6,
-            "turnSpeed": 600
+            "turnSpeed": 600,
+            "body": null
           }
         }
       ],

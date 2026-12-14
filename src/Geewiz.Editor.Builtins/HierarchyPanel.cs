@@ -45,7 +45,7 @@ public static class SceneCommands
         Create(editor, "Point Light", e =>
         {
             e.Transform.Position += new Vector3(0, 2, 0);
-            e.Add(new Light { Kind = LightType.Point, Color = new Vector4(1f, 0.85f, 0.6f, 1f), Intensity = 2, Range = 8 });
+            e.Add(new Light { Kind = LightType.Point, Color = new Vector4(1f, 0.85f, 0.6f, 1f), Intensity = 8, Range = 8 }); // as bright a metre away: about 2 on the ground below
         });
 
     public static Entity CreateSpotLight(IEditorContext editor) =>
@@ -53,7 +53,7 @@ public static class SceneCommands
         {
             e.Transform.Position += new Vector3(0, 4, 0);
             e.Transform.Rotation = new Vector3(-90, 0, 0); // pointing down
-            e.Add(new Light { Kind = LightType.Spot, Intensity = 3, Range = 12, SpotAngle = 50 });
+            e.Add(new Light { Kind = LightType.Spot, Intensity = 48, Range = 12, SpotAngle = 50 }); // about 3 on the ground 4 m below
         });
 
     /// <summary>Everything the Hierarchy's Create menu offers.</summary>
@@ -64,12 +64,27 @@ public static class SceneCommands
         .. Enum.GetValues<PrimitiveShape>().Select(shape => new Creator("3D", shape.ToString(), e => CreatePrimitive(e, shape))),
         new("3D", "Character", e => CreateCharacter(e)),
         new("3D", "Terrain", e => CreateTerrain(e)),
+        new("3D", "Nature Painter", e => CreateNaturePainter(e)),
+        new("3D", "Tree", e => CreateTree(e)),
+        new("3D", "Forest Painter", e => CreateForestPainter(e)),
+        new("3D", "Grass", e => CreateGrass(e)),
+        new("3D", "Lake", e => CreateWater(e, false)),
+        new("3D", "Ocean", e => CreateWater(e, true)),
+        new("3D", "River", e => CreateRiver(e)),
+        new("3D", "Road", e => CreateRoad(e)),
+        new("3D", "Road Junction", e => CreateJunction(e)),
+        new("3D", "Roundabout", e => CreateRoundabout(e)),
+        new("3D", "Floating Box", e => CreateFloater(e)),
         new("Lighting", "Directional Light", e => CreateDirectionalLight(e)),
         new("Lighting", "Point Light", e => CreatePointLight(e)),
         new("Lighting", "Spot Light", e => CreateSpotLight(e)),
         new("Lighting", "Area Light", e => CreateAreaLight(e)),
         new("Lighting", "Glowing Sphere", e => CreateMeshLight(e)),
         new("Lighting", "Reflection Probe", e => CreateReflectionProbe(e)),
+        new("Lighting", "Light Probe Grid", e => CreateLightProbeGrid(e)),
+        new("Lighting", "Fog Volume", e => CreateFogVolume(e)),
+        new("3D", "Humanoid", e => CreateHumanoid(e)),
+        new("3D", "Ragdoll Humanoid", e => CreateRagdollHumanoid(e)),
         new("Volumes", "Global Volume", e => CreateVolume(e, global: true)),
         new("Volumes", "Box Volume", e => CreateVolume(e, global: false)),
         new("Audio", "Audio Source", e => CreateAudioSource(e)),
@@ -151,6 +166,18 @@ public static class SceneCommands
     [MenuItem("GameObject/Light/Reflection Probe", Order = 206)]
     static void ReflectionProbeItem(IEditorContext editor) => CreateReflectionProbe(editor);
 
+    [MenuItem("GameObject/3D Object/Humanoid (with IK)", Order = 112)]
+    static void HumanoidItem(IEditorContext editor) => CreateHumanoid(editor);
+
+    [MenuItem("GameObject/3D Object/Humanoid (Ragdoll)", Order = 113)]
+    static void RagdollHumanoidItem(IEditorContext editor) => CreateRagdollHumanoid(editor);
+
+    [MenuItem("GameObject/Light/Light Probe Grid", Order = 207)]
+    static void LightProbeGridItem(IEditorContext editor) => CreateLightProbeGrid(editor);
+
+    [MenuItem("GameObject/Light/Fog Volume", Order = 208)]
+    static void FogVolumeItem(IEditorContext editor) => CreateFogVolume(editor);
+
     [MenuItem("GameObject/3D Object/Character", Order = 111)]
     static void CharacterItem(IEditorContext editor) => CreateCharacter(editor);
 
@@ -222,6 +249,274 @@ public static class SceneCommands
         GridTools.Tool = GridTool.Paint;
         GridTools.Brush = 0;
         GridTools.Rotation = 0;
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/Nature Painter", Order = 111)]
+    static void NaturePainterItem(IEditorContext editor) => CreateNaturePainter(editor);
+
+    /// <summary>
+    /// A layer to paint rocks and shrubs onto the ground with (a pebble, a boulder and a shrub to start with, all brushes on), and the Paint tool on.
+    /// </summary>
+    public static Entity CreateNaturePainter(IEditorContext editor)
+    {
+        var entity = Create(editor, "Nature", e => e.Add(new PaintedInstances
+        {
+            Palette =
+            [
+                new ScatterBrush { Name = "Pebble", Weight = 4, MinScale = 0.12f, MaxScale = 0.35f, Spacing = 0.5f, Sink = 0.3f, Tilt = 15,
+                    Properties = new() { ["Color"] = [0.58f, 0.55f, 0.5f, 1f] } },
+                new ScatterBrush { Name = "Boulder", Weight = 1, MinScale = 0.8f, MaxScale = 1.9f, Spacing = 2.5f, Sink = 0.3f, Tilt = 8, AlignToSlope = true,
+                    Properties = new() { ["Color"] = [0.46f, 0.44f, 0.42f, 1f] } },
+                new ScatterBrush { Name = "Shrub", Weight = 2, MinScale = 0.7f, MaxScale = 1.4f, Spacing = 1.4f, MaxSlope = 30, Shader = "Foliage",
+                    Properties = new() { ["Color"] = [0.34f, 0.55f, 0.27f, 1f], ["Height"] = [1f], ["Pivot"] = [-0.5f] } },
+            ],
+        }));
+        NatureTools.Tool = NatureTool.Paint;
+        NatureTools.WholePalette = true;
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/Tree", Order = 112)]
+    static void TreeItem(IEditorContext editor) => CreateTree(editor);
+
+    /// <summary>One tree (an oak to start with: pick another in its Inspector) where the Scene view looks, standing on the ground.</summary>
+    public static Entity CreateTree(IEditorContext editor, string preset = "Oak") =>
+        Create(editor, preset, e =>
+        {
+            var tree = new Tree();
+            tree.Use(preset);
+            e.Add(tree);
+            e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+        });
+
+    [MenuItem("GameObject/3D Object/Grass", Order = 114)]
+    static void GrassItem(IEditorContext editor) => CreateGrass(editor);
+
+    /// <summary>Grass where the Scene view looks (over the scene's terrain, if it has one: centred on it and as big as it).</summary>
+    public static Entity CreateGrass(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        return Create(editor, "Grass", e =>
+        {
+            var grass = new Grass { FlowerDensity = 1.5f };   // (a new one has flowers: the component alone has none, so older scenes stay as they were)
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition();
+                grass.Area = new Vector2(Math.Min(land.Size.X, 400), Math.Min(land.Size.Z, 400));
+            }
+            else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+            e.Add(grass);
+        });
+    }
+
+    [MenuItem("GameObject/3D Object/Ground Cover", Order = 114)]
+    static void GroundCoverItem(IEditorContext editor) => CreateGroundCover(editor);
+
+    /// <summary>Ground cover (ferns and fallen leaves under trees) where the Scene view looks, over the scene's terrain if it has one (centred on it and as big as it).</summary>
+    public static Entity CreateGroundCover(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        return Create(editor, "Ground Cover", e =>
+        {
+            var cover = new GroundCover();
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition();
+                cover.Area = new Vector2(Math.Min(land.Size.X, 400), Math.Min(land.Size.Z, 400));
+            }
+            else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+            e.Add(cover);
+        });
+    }
+
+    [MenuItem("GameObject/3D Object/Lake", Order = 115)]
+    static void LakeItem(IEditorContext editor) => CreateWater(editor, false);
+
+    [MenuItem("GameObject/3D Object/Ocean", Order = 116)]
+    static void OceanItem(IEditorContext editor) => CreateWater(editor, true);
+
+    /// <summary>A lake (a rectangle of water; over the scene's terrain it is centred on it, a little below the mean height so there are shores) or an ocean that follows the camera.</summary>
+    public static Entity CreateWater(IEditorContext editor, bool ocean)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        return Create(editor, ocean ? "Ocean" : "Lake", e =>
+        {
+            var water = new Water { Infinite = ocean };
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition() + new Vector3(0, land.Size.Y * 0.18f, 0);
+                water.Size = new Vector2(land.Size.X, land.Size.Z);
+                water.DepthArea = new Vector2(Math.Max(land.Size.X, land.Size.Z) * 1.1f, Math.Max(land.Size.X, land.Size.Z) * 1.1f);
+            }
+            else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+            e.Add(water);
+        });
+    }
+
+    [MenuItem("GameObject/3D Object/Lake in Terrain", Order = 117)]
+    static void LakeInTerrainItem(IEditorContext editor) => CreateWaterBody(editor);
+
+    /// <summary>
+    /// A lake held by a box, where the Scene view looks: the surface two metres above the ground there, and the box fitted to the basin it fills if the ground round it
+    /// holds the water in (otherwise a box of the default size, which you size in the Inspector).
+    /// </summary>
+    public static Entity CreateWaterBody(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        var entity = Create(editor, "Lake", e =>
+        {
+            var body = new WaterBody();
+            var at = e.Transform.WorldPosition();
+            var ground = terrain?.Get<Terrain>() is { } land && land.TryGround(at, out var h, out _, withNormal: false) ? h : at.Y - 2;
+            e.Transform.Position = new Vector3(at.X, ground + 2 - body.Box.Y / 2, at.Z);
+            e.Add(body);
+        });
+        if (entity.Get<WaterBody>() is { } placed) placed.FitToBasin();
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/City Skyline", Order = 118)]
+    static void SkylineItem(IEditorContext editor) => CreateSkyline(editor);
+
+    /// <summary>A city of towers where the Scene view looks, filling 600 × 600 m; over a terrain, on the ground there.</summary>
+    public static Entity CreateSkyline(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        return Create(editor, "City", e =>
+        {
+            var at = e.Transform.WorldPosition();
+            if (terrain?.Get<Terrain>() is { } land && land.TryGround(at, out var h, out _, withNormal: false)) e.Transform.Position = new Vector3(at.X, h, at.Z);
+            e.Add(new Skyline());
+        });
+    }
+
+    [MenuItem("GameObject/3D Object/River", Order = 116)]
+    static void RiverItem(IEditorContext editor) => CreateRiver(editor);
+
+    /// <summary>
+    /// A river with a winding path of its own to edit. Over the scene's terrain the path crosses it from one side to the other and is laid on the ground (never running uphill);
+    /// otherwise it starts where the Scene view looks and runs level.
+    /// </summary>
+    public static Entity CreateRiver(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        var entity = Create(editor, "River", e =>
+        {
+            var spline = new Spline { Points = [] };
+            var river = new River();
+            var (length, sway) = (80f, 8f);
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition();
+                length = land.Size.Z * 0.9f;
+                sway = land.Size.X * 0.12f;
+            }
+            else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+            for (var i = 0; i <= 6; i++)
+            {
+                var t = i / 6f;
+                spline.Points.Add(new Vector3(MathF.Sin(t * 5.2f) * sway, 0, length / 2 - t * length));
+            }
+            e.Add(spline);
+            e.Add(river);
+        });
+        // The path is laid on the ground once the object is in the scene (it needs the scene to find the terrain).
+        if (terrain is not null) entity.Get<River>()!.SettleOnTerrain(0);
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/Road", Order = 118)]
+    static void RoadItem(IEditorContext editor) => CreateRoad(editor);
+
+    /// <summary>
+    /// A road with a winding path of its own to edit. Over the scene's terrain the path crosses it from one side to the other, laid on the ground and draped on it; otherwise it starts
+    /// where the Scene view looks and runs level.
+    /// </summary>
+    public static Entity CreateRoad(IEditorContext editor)
+    {
+        var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        var entity = Create(editor, "Road", e =>
+        {
+            var spline = new Spline { Points = [] };
+            var road = new Road();
+            var (length, sway) = (80f, 6f);
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition();
+                length = land.Size.X * 0.9f;
+                sway = land.Size.Z * 0.1f;
+            }
+            else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+            for (var i = 0; i <= 8; i++)
+            {
+                var t = i / 8f;
+                spline.Points.Add(new Vector3(-length / 2 + t * length, 0, MathF.Sin(t * 6.3f) * sway));
+            }
+            e.Add(spline);
+            e.Add(road);
+        });
+        // Bedded into the ground, so it doesn't come up through the road.
+        if (terrain?.Get<Terrain>() is { } ground) TerrainInspector.Change(editor, ground, "Bed Road", () => entity.Get<Road>()!.Seat(ground, subtle: true));
+        return entity;
+    }
+
+    [MenuItem("GameObject/3D Object/Road Junction", Order = 119)]
+    static void JunctionItem(IEditorContext editor) => CreateJunction(editor);
+
+    /// <summary>A junction where the Scene view looks: end three or more roads near it (or press Snap Roads in its Inspector) and it builds itself.</summary>
+    public static Entity CreateJunction(IEditorContext editor) => Create(editor, "Junction", e =>
+    {
+        e.Add(new RoadJunction());
+        e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+    });
+
+    [MenuItem("GameObject/3D Object/Roundabout", Order = 119)]
+    static void RoundaboutItem(IEditorContext editor) => CreateRoundabout(editor);
+
+    /// <summary>A roundabout where the Scene view looks: end two or more roads at its middle (or press Snap Roads in its Inspector) and it builds itself, with a ring round a kerbed island.</summary>
+    public static Entity CreateRoundabout(IEditorContext editor) => Create(editor, "Roundabout", e =>
+    {
+        e.Add(new RoadJunction { Style = RoadJunctionStyle.Roundabout, Reach = 14 });
+        e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
+    });
+
+    [MenuItem("GameObject/3D Object/Floating Box", Order = 117)]
+    static void FloaterItem(IEditorContext editor) => CreateFloater(editor);
+
+    /// <summary>A box with a Rigidbody and Buoyant that floats on the water it is over (a boat to try the waves with).</summary>
+    public static Entity CreateFloater(IEditorContext editor)
+    {
+        using var group = editor.Undo.BeginGroup("Create Floating Box");
+        var size = new Vector3(2.4f, 0.6f, 1.2f);
+        var box = Create(editor, "Floating Box", e =>
+        {
+            e.Add(new Rigidbody { Mass = 400 });
+            e.Add(new Collider { Shape = ColliderShape.Box, Size = size });
+            e.Add(new Buoyant());
+        });
+        editor.Scenes.CreateEntity("Body", box, body =>
+        {
+            body.Transform.Scale = size;
+            body.Add(new MeshRenderer { Shape = PrimitiveShape.Cube, Color = new Vector4(0.8f, 0.55f, 0.25f, 1) });
+        });
+        return box;
+    }
+
+    [MenuItem("GameObject/3D Object/Forest Painter", Order = 113)]
+    static void ForestPainterItem(IEditorContext editor) => CreateForestPainter(editor);
+
+    /// <summary>A layer to paint forests with (pine, oak, birch and bush as tree brushes, four different trees of each) and the Paint tool on with the whole palette.</summary>
+    public static Entity CreateForestPainter(IEditorContext editor)
+    {
+        ScatterBrush Brush(string name, string tree, float spacing, float low, float high, float slope) =>
+            new() { Name = name, Tree = tree, TreeVariants = 4, Weight = name == "Bush" ? 2 : 1, Spacing = spacing, MinScale = low, MaxScale = high, MaxSlope = slope, Sink = 0.1f, Tilt = 2 };
+        var entity = Create(editor, "Forest", e => e.Add(new PaintedInstances
+        {
+            Palette = [Brush("Pine", "Pine", 4.5f, 0.8f, 1.3f, 35), Brush("Oak", "Oak", 6, 0.8f, 1.2f, 30), Brush("Birch", "Birch", 3.5f, 0.8f, 1.3f, 35), Brush("Bush", "Bush", 1.6f, 0.7f, 1.4f, 40)],
+        }));
+        NatureTools.Tool = NatureTool.Paint;
+        NatureTools.WholePalette = true;
         return entity;
     }
 
@@ -329,6 +624,41 @@ public static class SceneCommands
             e.Add(new ReflectionProbe());
         });
 
+    /// <summary>The built-in person (a 1.8 m figure with a walk cycle) with an Animator and an IKRig: stand it on stairs or slopes in Play mode and its feet follow the ground.</summary>
+    public static Entity CreateHumanoid(IEditorContext editor) =>
+        Create(editor, "Humanoid", e =>
+        {
+            e.Add(new MeshRenderer { Model = HumanoidModel.Path });
+            e.Add(new Animator { Clip = "Walk", PlayOnAwake = true });
+            e.Add(new IKRig());
+        });
+
+    /// <summary>The built-in person with an IKRig and a Ragdoll: in Play mode it follows its animation with a physical body that can be shoved, knocked down and left lying (hit it from a script with Ragdoll.Hit).</summary>
+    public static Entity CreateRagdollHumanoid(IEditorContext editor) =>
+        Create(editor, "Ragdoll Humanoid", e =>
+        {
+            e.Add(new MeshRenderer { Model = HumanoidModel.Path });
+            e.Add(new Animator { Clip = "Walk", PlayOnAwake = true });
+            e.Add(new IKRig());
+            e.Add(new Ragdoll());
+        });
+
+    /// <summary>A light probe grid over the area round where the Scene view looks, with a box 100 m across and 32 m tall to bake once the scenery is in.</summary>
+    public static Entity CreateLightProbeGrid(IEditorContext editor) =>
+        Create(editor, "Light Probe Grid", e =>
+        {
+            e.Transform.Position += new Vector3(0, 12, 0);
+            e.Add(new LightProbeGrid());
+        });
+
+    /// <summary>A box of fog 10 m across and 4 m tall where the Scene view looks (lit like the scene's volumetric fog: seen through post-processing).</summary>
+    public static Entity CreateFogVolume(IEditorContext editor) =>
+        Create(editor, "Fog Volume", e =>
+        {
+            e.Transform.Position += new Vector3(0, 2, 0);
+            e.Add(new FogVolume());
+        });
+
     /// <summary>A post-processing volume with the usual starting look: filmic tonemapping and a little bloom.</summary>
     public static Entity CreateVolume(IEditorContext editor, bool global) =>
         Create(editor, global ? "Global Volume" : "Box Volume", e =>
@@ -347,7 +677,7 @@ public static class SceneCommands
             e.Add(new Light { Kind = LightType.Area, Intensity = 2.5f, Range = 10, AreaSize = new Vector2(2, 1) });
         });
 
-    /// <summary>A sphere that glows: an Unlit warm shader to look lit, and a mesh light that lights its surroundings.</summary>
+    /// <summary>A sphere that glows: a mesh light, drawn glowing as bright as the light it gives.</summary>
     public static Entity CreateMeshLight(IEditorContext editor) =>
         Create(editor, "Glowing Sphere", e =>
         {
@@ -356,7 +686,7 @@ public static class SceneCommands
             var renderer = new MeshRenderer { Shape = PrimitiveShape.Sphere, Shader = "Unlit", CastShadows = false };
             renderer.Color = new Vector4(1f, 0.8f, 0.5f, 1f);
             e.Add(renderer);
-            e.Add(new Light { Kind = LightType.Mesh, Color = new Vector4(1f, 0.8f, 0.5f, 1f), Intensity = 2, Range = 8 });
+            e.Add(new Light { Kind = LightType.Mesh, Color = new Vector4(1f, 0.8f, 0.5f, 1f), Intensity = 20, Range = 8 }); // how bright its surface is: a small bulb glows hard
         });
 
     [MenuItem("Edit/Duplicate", Shortcut = "Cmd+D", Order = 50, Validate = nameof(HasSelection))]
@@ -372,6 +702,47 @@ public static class SceneCommands
     static void FrameSelected(IEditorContext editor)
     {
         foreach (var view in editor.Panels.OpenPanels.OfType<SceneViewPanel>()) view.FrameSelected();
+    }
+
+    [MenuItem("Edit/Drop to Ground", Shortcut = "Cmd+G", Order = 53, Validate = nameof(HasSelection))]
+    static void DropToGroundItem(IEditorContext editor) => DropToGround(editor, editor.Selection.Objects.OfType<Entity>().ToList(), level: false);
+
+    [MenuItem("Edit/Level Ground Under", Order = 54, Validate = nameof(HasSelection))]
+    static void LevelUnderItem(IEditorContext editor) => DropToGround(editor, editor.Selection.Objects.OfType<Entity>().ToList(), level: true);
+
+    /// <summary>
+    /// Stands things on the terrain under them: each is moved so the bottom of its mesh rests on the ground, wherever its pivot is. With <paramref name="level"/> the ground
+    /// under each is first made flat to its footprint (a pad for a building), at the height it had under the middle. One undo step.
+    /// </summary>
+    public static int DropToGround(IEditorContext editor, IReadOnlyList<Entity> entities, bool level)
+    {
+        var terrains = editor.Scenes.Active.All().Select(e => e.Get<Terrain>()).OfType<Terrain>().Where(t => t.Enabled).ToList();
+        var moved = new List<(Entity Entity, Vector3 Before, Vector3 After)>();
+        var states = new Dictionary<Terrain, TerrainState>();
+        foreach (var entity in entities)
+        {
+            if (entity.Get<Terrain>() is not null) continue;
+            var bounds = entity.Get<MeshRenderer>() is null ? new BoundingBox(entity.Transform.WorldPosition(), entity.Transform.WorldPosition()) : SceneRenderer.WorldBounds(entity);
+            var middle = bounds.Center;
+            if (terrains.FirstOrDefault(t => t.Contains(middle with { Y = 0 })) is not { } terrain) continue;
+            var ground = terrain.HeightAt(middle with { Y = 0 });
+            if (level)
+            {
+                if (!states.ContainsKey(terrain)) states[terrain] = terrain.Capture();
+                TerrainLandforms.Level(terrain, middle, new Vector2(bounds.Size.X, bounds.Size.Z) / 2 + Vector2.One, ground, blend: 6);
+            }
+            var before = entity.Transform.WorldPosition();
+            var after = before + new Vector3(0, ground - (bounds.Center.Y - bounds.Size.Y / 2), 0);
+            entity.Transform.SetWorldPosition(after);
+            moved.Add((entity, before, after));
+        }
+        if (moved.Count == 0) return 0;
+        var now = states.Keys.ToDictionary(t => t, t => t.Capture());
+        editor.Undo.Record(new UndoableAction(level ? "Level Ground Under" : "Drop to Ground",
+            () => { foreach (var (t, s) in now) t.Restore(s); foreach (var m in moved) m.Entity.Transform.SetWorldPosition(m.After); editor.Scenes.MarkDirty(); },
+            () => { foreach (var (t, s) in states) t.Restore(s); foreach (var m in moved) m.Entity.Transform.SetWorldPosition(m.Before); editor.Scenes.MarkDirty(); }));
+        editor.Scenes.MarkDirty();
+        return moved.Count;
     }
 
     [MenuItem("Edit/Transform Tool/Move", Shortcut = "W", Order = 60)]
@@ -423,6 +794,8 @@ public sealed class HierarchyPanel : EditorPanel
             if (scene.Roots.Count == 0) gui.Text("The scene is empty. Use Create... above or the GameObject menu, or drag a prefab here.", TextTone.Muted);
             foreach (var root in scene.Roots.ToList()) DrawEntity(gui, root);
         }
+        (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
+        _drawing.Clear();
         // Dropped on empty space: a prefab is placed at the top level; an object moves to the top level.
         if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, position: SceneViewPanel.Pivot);
         if (PrefabCommands.DroppedEntity(gui, Editor) is { } entity) Editor.Scenes.SetParent(Dragging(entity), parent: null);
@@ -483,16 +856,39 @@ public sealed class HierarchyPanel : EditorPanel
             Editor.Selection.Select(entity); // show what was added
 
         if (gui.ItemDoubleClicked) Frame(entity);
-        else if (gui.ItemClicked)
-        {
-            if (gui.Modifiers.HasFlag(KeyModifiers.Primary)) Editor.Selection.Toggle(entity);
-            else Editor.Selection.Select(entity);
-        }
+        else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+        _drawing.Add(entity);
         DrawActiveToggle(gui, entity);
 
         if (!open) return;
         foreach (var child in entity.Children.ToList()) DrawEntity(gui, child);
         gui.TreePop();
+    }
+
+    readonly List<Entity> _drawing = [];
+    List<Entity> _rows = [];
+    Entity? _anchor;
+
+    /// <summary>
+    /// A click on a row: alone it selects; Cmd/Ctrl adds or takes away; Shift selects every row from the last one clicked to this one (with Cmd/Ctrl too, adding them to
+    /// what is selected).
+    /// </summary>
+    void Click(Entity entity, KeyModifiers modifiers)
+    {
+        var from = _anchor is not null ? _rows.IndexOf(_anchor) : -1;
+        var to = _rows.IndexOf(entity);
+        if (modifiers.HasFlag(KeyModifiers.Shift) && from >= 0 && to >= 0)
+        {
+            var between = _rows.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1);
+            if (to < from) between.Reverse();                  // the one clicked ends up the active one
+            else if (between[^1] != entity) between.Reverse();
+            var kept = modifiers.HasFlag(KeyModifiers.Primary) ? Editor.Selection.Objects.Where(o => o is not Entity e || !between.Contains(e)) : [];
+            Editor.Selection.Select(kept.Concat(between.Cast<object>()).ToList());
+            return;                                              // the anchor stays, so another Shift-click re-stretches from it
+        }
+        if (modifiers.HasFlag(KeyModifiers.Primary)) Editor.Selection.Toggle(entity);
+        else Editor.Selection.Select(entity);
+        _anchor = entity;
     }
 
     /// <summary>

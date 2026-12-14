@@ -33,6 +33,20 @@ public sealed class BoneTrack(string bone)
     public bool HasRotation => Rotations.Length > 0;
     public bool HasScale => Scales.Length > 0;
 
+    /// <summary>Morph target weights over time: <see cref="WeightCount"/> numbers for each moment in <see cref="WeightTimes"/>.</summary>
+    public float[] WeightTimes { get; init; } = [];
+    public float[] Weights { get; init; } = [];
+    public int WeightCount { get; init; }
+    public bool StepWeights { get; init; }
+    public bool HasWeights => WeightCount > 0 && WeightTimes.Length > 0 && Weights.Length >= WeightTimes.Length * WeightCount;
+
+    /// <summary>The morph weights at a time, into <paramref name="into"/> (as many as both have).</summary>
+    public void WeightsAt(float time, Span<float> into)
+    {
+        var (a, b, t) = Around(WeightTimes, time, StepWeights);
+        for (var k = 0; k < Math.Min(into.Length, WeightCount); k++) into[k] = float.Lerp(Weights[a * WeightCount + k], Weights[b * WeightCount + k], t);
+    }
+
     /// <summary>The two moments round <paramref name="time"/> and how far between them it is (0 to 1).</summary>
     static (int From, int To, float Amount) Around(float[] times, float time, bool step)
     {

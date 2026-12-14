@@ -27,7 +27,7 @@ public class ReflectionTests
         var scene = new Scene();
         var probe = Add(scene, "Probe", new Vector3(0, 2, 0), new ReflectionProbe { Size = new Vector3(6, 4, 6), BlendDistance = 1, Refresh = refresh });
         var inside = Add(scene, "Inside", new Vector3(0, 2, 0), Shiny()); // well inside the box, clear of its fading edge
-        var outside = Add(scene, "Outside", new Vector3(20, 0.5f, 0), Shiny());
+        var outside = Add(scene, "Outside", new Vector3(5, 0.5f, 0), Shiny()); // outside the box, but in view (what is off screen isn't drawn)
         return (scene, probe, inside, outside);
     }
 
@@ -120,6 +120,24 @@ public class ReflectionTests
         Assert.Equal([0, 1, 2], many.Captures.Select(c => c.Slot));
         SceneRenderer.Render(many, crowded, new SceneView(View, Vector4.Zero));
         Assert.Equal([0, 1, 2, 3, 4], many.Captures.Select(c => c.Slot));
+    }
+
+    [Fact]
+    public void OneTimeCapturesAreIndependentAcrossRenderersAndSceneSwitches()
+    {
+        var (scene, _, _, _) = Room();
+        var (other, _, _, _) = Room();
+        var a = new RecordingContext { KeepsHistory = true };
+        var b = new RecordingContext { KeepsHistory = true };
+        var view = new SceneView(View, Vector4.Zero);
+        SceneRenderer.Render(a,scene,view);
+        SceneRenderer.Render(b,scene,view);
+        Assert.Equal([0,1], a.Captures.Select(c => c.Slot));
+        Assert.Equal([0,1], b.Captures.Select(c => c.Slot));
+        SceneRenderer.Render(b,other,view);
+        SceneRenderer.Render(a,scene,view);
+        Assert.Single(a.Captures.Where(c => c.Slot == 1));
+        Assert.Equal(2, b.Captures.Count(c => c.Slot == 1));
     }
 
     [Fact]

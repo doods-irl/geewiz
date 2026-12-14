@@ -64,7 +64,9 @@ public static class ParticleSystemInspector
             Field(nameof(ParticleSystem.PlayOnAwake));
             Field(nameof(ParticleSystem.Prewarm));
             Field(nameof(ParticleSystem.PlaybackSpeed), 0, 5);
-            Field(nameof(ParticleSystem.MaxParticles), 1, 10000);
+            Field(nameof(ParticleSystem.Gpu));
+            gui.Tooltip("Move the particles on the graphics card: hundreds of thousands at once for little cost. They aren't sorted, so they suit additive blending, rain, snow and dust best");
+            Field(nameof(ParticleSystem.MaxParticles), 1, system.Gpu ? 1_000_000 : 10000);
             Field(nameof(ParticleSystem.Space));
             Field(nameof(ParticleSystem.DestroyWhenFinished));
             Field(nameof(ParticleSystem.Seed));

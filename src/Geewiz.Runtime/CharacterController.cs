@@ -45,6 +45,12 @@ public sealed class CharacterController : Component
     /// <summary>Stay on the ground when walking downhill or down stairs, instead of dropping off each step (within <see cref="StepHeight"/>).</summary>
     public bool SnapToGround { get; set; } = true;
 
+    /// <summary>
+    /// "Coyote time": how long after walking off an edge <see cref="Jump"/> still works, in seconds. Players press jump slightly late all the time, and a grace of a tenth
+    /// of a second makes the jump feel fair. 0 turns it off. It can't be used twice: once you have jumped you must land first.
+    /// </summary>
+    public float CoyoteTime { get; set; } = 0.1f;
+
     // ---------------------------------------------------------------- state
 
     /// <summary>On the ground (walkable) after the last move.</summary>
@@ -69,7 +75,8 @@ public sealed class CharacterController : Component
     /// <summary>Up or down speed from gravity and jumps, for <see cref="SimpleMove"/>.</summary>
     [JsonIgnore, Hide] public float VerticalSpeed { get; set; }
 
-    float _sinceGrounded;
+    float _sinceGrounded = float.MaxValue / 2; // not "just left the ground" until it has been on it
+    bool _jumpedSinceGrounded;
 
     /// <summary>The capsule's middle in the world.</summary>
     public Vector3 WorldCenter => (Entity?.Transform.WorldPosition() ?? Vector3.Zero) + Center;
@@ -127,9 +134,11 @@ public sealed class CharacterController : Component
     /// <summary>Launches it upwards at <paramref name="speed"/> metres per second, if it's on the ground (or <paramref name="evenInTheAir"/>). Returns whether it jumped.</summary>
     public bool Jump(float speed, bool evenInTheAir = false)
     {
-        if (!IsGrounded && !evenInTheAir) return false;
+        var grace = !_jumpedSinceGrounded && CoyoteTime > 0 && _sinceGrounded <= CoyoteTime && VerticalSpeed <= 0;
+        if (!IsGrounded && !grace && !evenInTheAir) return false;
         VerticalSpeed = speed;
         IsGrounded = false;
+        _jumpedSinceGrounded = true;
         return true;
     }
 
@@ -175,6 +184,7 @@ public sealed class CharacterController : Component
 
         entity.Transform.SetWorldPosition(entity.Transform.WorldPosition() + (center - start));
         _sinceGrounded = IsGrounded ? 0 : _sinceGrounded + dt;
+        if (IsGrounded) _jumpedSinceGrounded = false;
         Velocity = (center - start) / dt;
         Flags = flags;
         return flags;

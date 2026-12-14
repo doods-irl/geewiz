@@ -93,6 +93,7 @@ public static class MeshRendererInspector
         var rendererMembers = ReflectionInspector.Members(typeof(MeshRenderer)).ToDictionary(m => m.Name);
         DrawMesh(gui, editor, renderer, members, rendererMembers);
         DrawShadows(gui, editor, renderer);
+        DrawLevels(gui, editor, renderer, members, rendererMembers);
         if (gui.Section("Preview", defaultOpen: false)) MaterialPreview.Draw(gui, editor, renderer); // closed: nothing is drawn until you ask
 
         // The shader stack, bottom first: the base shader, then layers drawn over it. Every entry can be
@@ -106,6 +107,20 @@ public static class MeshRendererInspector
         }
 
         DrawAddLayer(gui, editor, renderer);
+    }
+
+    /// <summary>Levels of detail: the switch, then the levels and how many triangles each saves (once they have been made).</summary>
+    static void DrawLevels(Gui gui, IEditorContext editor, MeshRenderer renderer, MemberEditor members, Dictionary<string, InspectorMember> all)
+    {
+        members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.LevelsOfDetail)]);
+        gui.Tooltip("Draw coarser copies of the mesh when it is far away, made by simplifying it. Not for animated models");
+        if (!renderer.LevelsOfDetail) return;
+        members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.Lods)]);
+        members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.CullDistance)], min: 0, max: 5000);
+        gui.Tooltip("Not drawn at all beyond this many metres (0: always drawn)");
+        var mesh = renderer.Mesh();
+        var counts = renderer.Lods.Select(l => string.IsNullOrEmpty(l.Model) ? MeshLevels.Get(mesh, l.Detail)?.TriangleCount.ToString("N0") ?? "…" : "model").ToList();
+        gui.Text($"Triangles: {mesh.TriangleCount:N0} → {string.Join(" → ", counts)}", TextTone.Muted);
     }
 
     static string NameOf(IShaderSettings settings) => Shaders.Find(settings.Shader)?.Name ?? Path.GetFileNameWithoutExtension(settings.Shader);
@@ -180,9 +195,10 @@ public static class MeshRendererInspector
     }
 
     /// <summary>The slot, then the shader's description, problems, settings and buttons.</summary>
-    static void DrawSettings(Gui gui, IEditorContext editor, IShaderSettings settings, MemberEditor members, ShaderLayer? layer)
+    /// <summary>A shader slot and the shader's settings for anything that carries them (a renderer, a layer, a painter's brush).</summary>
+    internal static void DrawSettings(Gui gui, IEditorContext editor, IShaderSettings settings, MemberEditor members, ShaderLayer? layer, bool screen = false)
     {
-        DrawSlot(gui, editor, settings);
+        DrawSlot(gui, editor, settings, screen);
         var shader = Shaders.Find(settings.Shader);
         if (shader is null)
         {
@@ -196,7 +212,9 @@ public static class MeshRendererInspector
             return;
         }
         if (shader.CompileError is { } compile) gui.Paragraph(compile, TextTone.Error);
-        if (layer is not null && shader.Blend == ShaderBlend.Opaque)
+        if (screen != shader.IsScreen)
+            gui.Paragraph(screen ? "This is a surface shader: a camera's list takes screen shaders (with a screen block)." : "This is a screen shader: it goes in a camera's list of screen shaders, not on a mesh.", TextTone.Warning);
+        if (layer is not null && !screen && shader.Blend == ShaderBlend.Opaque)
             gui.Paragraph("This shader is opaque, so as a layer it covers everything under it. Layers are usually additive (Rim Glow, Additive Glow), transparent or multiply shaders.", TextTone.Warning);
 
         foreach (var property in shader.Properties)
@@ -214,9 +232,9 @@ public static class MeshRendererInspector
         DrawShaderActions(gui, editor, settings, shader);
     }
 
-    static void DrawSlot(Gui gui, IEditorContext editor, IShaderSettings settings)
+    static void DrawSlot(Gui gui, IEditorContext editor, IShaderSettings settings, bool screen = false)
     {
-        var result = gui.Slot("Shader", NameOf(settings), AssetSlots.Shader(editor, settings.Shader));
+        var result = gui.Slot("Shader", NameOf(settings), AssetSlots.Shader(editor, settings.Shader, screen: screen));
         if (result.Chosen is { } shader) SetShader(editor, settings, shader);
         if (result.Reveal) AssetSlots.Reveal(editor, settings.Shader);
     }

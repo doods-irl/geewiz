@@ -323,6 +323,15 @@ public sealed partial class PhysicsWorld
         return true;
     }
 
+    /// <summary>A sphere cast that sees past whatever <paramref name="skip"/> says to (a camera looking past the thing it follows and all that hangs from it).</summary>
+    internal RayHit? SphereCastPast(Vector3 origin, float radius, Vector3 direction, float maxDistance, int layerMask, Func<Entity, bool> skip)
+    {
+        direction = Vector3.Normalize(direction);
+        using var shape = new SphereShape(MathF.Max(radius, 1e-3f));
+        if (Sweep(shape, origin, Quaternion.Identity, direction, maxDistance, false, null, layerMask, skip) is not { } found) return null;
+        return new RayHit(found.Item.Entity, found.Point, found.Overlapping ? -direction : found.Normal, found.Distance);
+    }
+
     /// <summary>Every object touching a ball (or, with <paramref name="box"/>, a box of that half-size turned by <paramref name="rotation"/>).</summary>
     public List<Entity> Overlap(Vector3 center, float radius, Vector3? box, Quaternion rotation, bool hitTriggers, int layerMask = Layers.All)
     {
@@ -345,9 +354,10 @@ public sealed partial class PhysicsWorld
     internal readonly record struct SweepHit(Item Item, float Distance, Vector3 Normal, Vector3 Point, bool Overlapping);
 
     /// <summary>Moves <paramref name="shape"/> from a pose along <paramref name="direction"/> (unit length) and reports the first thing it touches.</summary>
-    internal SweepHit? Sweep(Shape shape, Vector3 position, Quaternion rotation, Vector3 direction, float maxDistance, bool hitTriggers, Entity? ignore, int layerMask)
+    internal SweepHit? Sweep(Shape shape, Vector3 position, Quaternion rotation, Vector3 direction, float maxDistance, bool hitTriggers, Entity? ignore, int layerMask, Func<Entity, bool>? skip = null)
     {
         if (maxDistance <= 0) return null;
+        EnsureTerrainAlong(position, position + direction * maxDistance, 3f);
         var found = new List<ShapeCastResult>();
         var settings = new ShapeCastSettings
         {
@@ -363,7 +373,7 @@ public sealed partial class PhysicsWorld
         SweepHit? nearest = null;
         foreach (var result in found)
         {
-            if (!Wanted(result.BodyID2, hitTriggers, ignore, layerMask, out var item)) continue;
+            if (!Wanted(result.BodyID2, hitTriggers, ignore, layerMask, out var item) || skip?.Invoke(item.Entity) == true) continue;
             var distance = result.Fraction * maxDistance;
             if (nearest is { } best && distance >= best.Distance) continue;
             var axis = result.PenetrationAxis;
@@ -377,6 +387,7 @@ public sealed partial class PhysicsWorld
     /// <summary>Every object a shape sitting at a pose is touching, other than <paramref name="ignore"/>.</summary>
     internal List<Entity> Touching(Shape shape, Vector3 position, Quaternion rotation, Entity? ignore, bool hitTriggers, int layerMask)
     {
+        EnsureTerrainAlong(position, position, 3f);
         var found = new List<CollideShapeResult>();
         var settings = new CollideShapeSettings { BackFaceMode = BackFaceMode.CollideWithBackFaces };
         var transform = JoltPose(position, rotation);

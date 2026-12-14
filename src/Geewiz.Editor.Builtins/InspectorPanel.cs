@@ -485,7 +485,7 @@ public static class EntityInspector
     static readonly Tab[] SpaceTabs = [new("Local", Tooltip: "Relative to the parent (what's saved)"), new("Global", Tooltip: "In world space, whatever the parents")];
     /// <summary>Component types the Add Component menu offers.</summary>
     public static readonly Type[] ComponentTypes =
-        [typeof(MeshRenderer), typeof(Camera), typeof(Light), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(AudioSource), typeof(AudioListener), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
+        [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(ChaseCamera), typeof(EnvironmentDirector), typeof(Weather), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
          typeof(Canvas), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle)];
 
     public static void Draw(Gui gui, IEditorContext editor, Entity entity, MemberEditor members) =>
@@ -534,6 +534,7 @@ public static class EntityInspector
             if (menu == ComponentMenu.Outcome.ListChanged) break;
             if (!open) continue;
             using var indent = gui.Indent();
+            if (ComponentTierBar.Draw(gui, editor, entity, component)) break;       // changed to another tier: the list changed, the rest draws next frame
             if (component is MissingScript missingScript)
             {
                 gui.Text($"\"{missingScript.ScriptName}\" isn't compiled: the file is missing, renamed, or has errors (see Console).", TextTone.Warning);

@@ -1,0 +1,188 @@
+{
+  "name": "Energy Shield",
+  "description": "Flowing veins of light over a dark shell, glowing at the rim. Made in the Shader Graph editor.",
+  "nodes": [
+    {
+      "id": "base",
+      "type": "ColorProperty",
+      "position": [
+        -640,
+        -200
+      ],
+      "settings": {
+        "name": "Color",
+        "value": "#141f36ff"
+      }
+    },
+    {
+      "id": "veins",
+      "type": "ColorProperty",
+      "position": [
+        -640,
+        -60
+      ],
+      "settings": {
+        "name": "Veins",
+        "value": "#3fb8ffff"
+      }
+    },
+    {
+      "id": "pan",
+      "type": "Panner",
+      "position": [
+        -1100,
+        80
+      ],
+      "settings": {
+        "in.speed": "0.04,0.02"
+      }
+    },
+    {
+      "id": "noise",
+      "type": "Noise",
+      "position": [
+        -870,
+        80
+      ],
+      "settings": {
+        "in.scale": "6",
+        "octaves": "3"
+      }
+    },
+    {
+      "id": "sharp",
+      "type": "Power",
+      "position": [
+        -640,
+        80
+      ],
+      "settings": {
+        "in.b": "2"
+      }
+    },
+    {
+      "id": "mix",
+      "type": "Lerp",
+      "position": [
+        -400,
+        -120
+      ],
+      "settings": {}
+    },
+    {
+      "id": "rim",
+      "type": "Fresnel",
+      "position": [
+        -640,
+        240
+      ],
+      "settings": {
+        "in.power": "2.5"
+      }
+    },
+    {
+      "id": "rimColor",
+      "type": "ColorProperty",
+      "position": [
+        -640,
+        340
+      ],
+      "settings": {
+        "name": "Rim",
+        "value": "#36c6ffff"
+      }
+    },
+    {
+      "id": "glow",
+      "type": "Multiply",
+      "position": [
+        -400,
+        260
+      ],
+      "settings": {}
+    },
+    {
+      "id": "smooth",
+      "type": "FloatProperty",
+      "position": [
+        -400,
+        90
+      ],
+      "settings": {
+        "name": "Smoothness",
+        "value": "0.65"
+      }
+    },
+    {
+      "id": "surface",
+      "type": "Surface",
+      "position": [
+        -160,
+        -40
+      ],
+      "settings": {}
+    }
+  ],
+  "links": [
+    {
+      "from": "base",
+      "fromPort": "rgb",
+      "to": "mix",
+      "toPort": "a"
+    },
+    {
+      "from": "veins",
+      "fromPort": "rgb",
+      "to": "mix",
+      "toPort": "b"
+    },
+    {
+      "from": "pan",
+      "fromPort": "out",
+      "to": "noise",
+      "toPort": "uv"
+    },
+    {
+      "from": "noise",
+      "fromPort": "out",
+      "to": "sharp",
+      "toPort": "a"
+    },
+    {
+      "from": "sharp",
+      "fromPort": "out",
+      "to": "mix",
+      "toPort": "t"
+    },
+    {
+      "from": "mix",
+      "fromPort": "out",
+      "to": "surface",
+      "toPort": "color"
+    },
+    {
+      "from": "rim",
+      "fromPort": "out",
+      "to": "glow",
+      "toPort": "a"
+    },
+    {
+      "from": "rimColor",
+      "fromPort": "rgb",
+      "to": "glow",
+      "toPort": "b"
+    },
+    {
+      "from": "glow",
+      "fromPort": "out",
+      "to": "surface",
+      "toPort": "emission"
+    },
+    {
+      "from": "smooth",
+      "fromPort": "out",
+      "to": "surface",
+      "toPort": "smoothness"
+    }
+  ]
+}

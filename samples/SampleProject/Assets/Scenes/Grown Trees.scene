@@ -1,0 +1,1369 @@
+{
+  "format": 1,
+  "name": "Grown Trees",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": true,
+    "cloudCoverage": 0.3,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 40,
+    "windSpeed": 7,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.45,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "22959451-bc6a-4340-a27a-7670abbff2b6",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 40,
+          "y": 1,
+          "z": 40
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": false,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.32,
+              0.3,
+              0.2,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f739aa76-fd94-49da-9fdb-f7ad8b7dd162",
+      "name": "Grass",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Grass",
+          "area": {
+            "x": 80,
+            "y": 60
+          },
+          "distance": 80,
+          "density": 8,
+          "blades": 8,
+          "height": 0.5,
+          "heightVariation": 0.35,
+          "lengthVariation": 0.6,
+          "lengthPatchScale": 5,
+          "tufts": 0.05,
+          "width": 0.045,
+          "clumpRadius": 0.13,
+          "onTerrain": true,
+          "layer": -1,
+          "minSlope": 0,
+          "maxSlope": 40,
+          "minHeight": -10000,
+          "maxHeight": 10000,
+          "patchScale": 14,
+          "patchStrength": 0.35,
+          "seed": 1,
+          "farDensity": 0.35,
+          "farWidth": 1,
+          "nearDistance": 16,
+          "midDistance": 38,
+          "receiveShadows": true,
+          "castShadows": true,
+          "shadowDistance": 22,
+          "material": {
+            "shader": "Grass",
+            "properties": {
+              "BaseColor": [
+                0.17,
+                0.32,
+                0.1,
+                1
+              ],
+              "TipColor": [
+                0.55,
+                0.74,
+                0.24,
+                1
+              ],
+              "DryColor": [
+                0.68,
+                0.6,
+                0.28,
+                1
+              ],
+              "Dryness": [
+                0.3
+              ],
+              "Sway": [
+                1.4
+              ],
+              "GroundBlend": [
+                0.6
+              ],
+              "GroundLight": [
+                0.7
+              ],
+              "Variation": [
+                0.3
+              ],
+              "RootDarkness": [
+                0.45
+              ],
+              "Translucency": [
+                0.7
+              ]
+            }
+          },
+          "flowerDensity": 0.6,
+          "flowerHeight": 0.5,
+          "flowerSize": 0.06,
+          "flowerDistance": 45,
+          "flowerPatchScale": 9,
+          "flowerPatchStrength": 0.85,
+          "flowerColors": [
+            {
+              "x": 0.96,
+              "y": 0.95,
+              "z": 0.88,
+              "w": 1
+            },
+            {
+              "x": 0.98,
+              "y": 0.8,
+              "z": 0.14,
+              "w": 1
+            },
+            {
+              "x": 0.92,
+              "y": 0.38,
+              "z": 0.58,
+              "w": 1
+            },
+            {
+              "x": 0.52,
+              "y": 0.4,
+              "z": 0.88,
+              "w": 1
+            }
+          ],
+          "flowerMaterial": {
+            "shader": "Flower",
+            "properties": {
+              "StemColor": [
+                0.2,
+                0.4,
+                0.12,
+                1
+              ],
+              "MiddleColor": [
+                0.95,
+                0.7,
+                0.1,
+                1
+              ],
+              "Sway": [
+                1.2
+              ],
+              "Translucency": [
+                0.8
+              ]
+            }
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6408f891-5f4d-4b2a-b815-bc6197b15b6e",
+      "name": "Recipe Oak",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -24,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Oak",
+            "height": 9,
+            "trunkRadius": 0.34,
+            "trunkTaper": 0.22,
+            "trunkBend": 5,
+            "trunkLean": 0,
+            "flare": 0.7,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Round",
+            "branches": 9,
+            "branchStart": 0.24,
+            "branchEnd": 0.96,
+            "branchLength": 0.5,
+            "branchAngle": 52,
+            "branchAngleVariance": 14,
+            "branchRadius": 0.42,
+            "childBranches": 5,
+            "childLength": 0.55,
+            "childAngle": 48,
+            "childRadius": 0.5,
+            "gravity": 0.12,
+            "upward": 0.15,
+            "twist": 30,
+            "method": "Recipe",
+            "growthCycles": 20,
+            "vigour": 1.1,
+            "apical": 0.1,
+            "competition": 0.6,
+            "phototropism": 0.8,
+            "shedding": 0.35,
+            "reach": 0.62,
+            "foliage": 1700,
+            "leaves": "Cluster",
+            "leafSize": 1,
+            "leavesPerBranch": 14,
+            "trunkStiffness": 0.7,
+            "branchSway": 0.8,
+            "leafFlutter": 0.8,
+            "lodDistance1": 45,
+            "lodDistance2": 130,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.33,
+                  0.26,
+                  1
+                ],
+                "Sway": [
+                  0.3
+                ],
+                "Furrow": [
+                  0.85
+                ],
+                "Ridges": [
+                  13
+                ],
+                "Moss": [
+                  0.35
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.22,
+                  0.36,
+                  0.14,
+                  1
+                ],
+                "Sway": [
+                  1.1
+                ],
+                "Flutter": [
+                  0.4
+                ],
+                "Variation": [
+                  0.4
+                ],
+                "CanopyShade": [
+                  0.6
+                ],
+                "Translucency": [
+                  0.8
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Oak",
+          "seed": 1,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0f7255dc-31ab-46a7-b5d0-194b0c71e3a7",
+      "name": "Grown Oak 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Oak",
+            "height": 9,
+            "trunkRadius": 0.34,
+            "trunkTaper": 0.22,
+            "trunkBend": 5,
+            "trunkLean": 0,
+            "flare": 0.7,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Round",
+            "branches": 9,
+            "branchStart": 0.24,
+            "branchEnd": 0.96,
+            "branchLength": 0.5,
+            "branchAngle": 52,
+            "branchAngleVariance": 14,
+            "branchRadius": 0.42,
+            "childBranches": 5,
+            "childLength": 0.55,
+            "childAngle": 48,
+            "childRadius": 0.5,
+            "gravity": 0.12,
+            "upward": 0.15,
+            "twist": 30,
+            "method": "Growth",
+            "growthCycles": 20,
+            "vigour": 1.1,
+            "apical": 0.1,
+            "competition": 0.6,
+            "phototropism": 0.8,
+            "shedding": 0.35,
+            "reach": 0.62,
+            "foliage": 1700,
+            "leaves": "Cluster",
+            "leafSize": 1,
+            "leavesPerBranch": 14,
+            "trunkStiffness": 0.7,
+            "branchSway": 0.8,
+            "leafFlutter": 0.8,
+            "lodDistance1": 45,
+            "lodDistance2": 130,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.33,
+                  0.26,
+                  1
+                ],
+                "Sway": [
+                  0.3
+                ],
+                "Furrow": [
+                  0.85
+                ],
+                "Ridges": [
+                  13
+                ],
+                "Moss": [
+                  0.35
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.22,
+                  0.36,
+                  0.14,
+                  1
+                ],
+                "Sway": [
+                  1.1
+                ],
+                "Flutter": [
+                  0.4
+                ],
+                "Variation": [
+                  0.4
+                ],
+                "CanopyShade": [
+                  0.6
+                ],
+                "Translucency": [
+                  0.8
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Oak",
+          "seed": 1,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f9be3a25-9b6c-4b07-8c25-9cc7f346e2fa",
+      "name": "Grown Oak 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Oak",
+            "height": 9,
+            "trunkRadius": 0.34,
+            "trunkTaper": 0.22,
+            "trunkBend": 5,
+            "trunkLean": 0,
+            "flare": 0.7,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Round",
+            "branches": 9,
+            "branchStart": 0.24,
+            "branchEnd": 0.96,
+            "branchLength": 0.5,
+            "branchAngle": 52,
+            "branchAngleVariance": 14,
+            "branchRadius": 0.42,
+            "childBranches": 5,
+            "childLength": 0.55,
+            "childAngle": 48,
+            "childRadius": 0.5,
+            "gravity": 0.12,
+            "upward": 0.15,
+            "twist": 30,
+            "method": "Growth",
+            "growthCycles": 20,
+            "vigour": 1.1,
+            "apical": 0.1,
+            "competition": 0.6,
+            "phototropism": 0.8,
+            "shedding": 0.35,
+            "reach": 0.62,
+            "foliage": 1700,
+            "leaves": "Cluster",
+            "leafSize": 1,
+            "leavesPerBranch": 14,
+            "trunkStiffness": 0.7,
+            "branchSway": 0.8,
+            "leafFlutter": 0.8,
+            "lodDistance1": 45,
+            "lodDistance2": 130,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.33,
+                  0.26,
+                  1
+                ],
+                "Sway": [
+                  0.3
+                ],
+                "Furrow": [
+                  0.85
+                ],
+                "Ridges": [
+                  13
+                ],
+                "Moss": [
+                  0.35
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.22,
+                  0.36,
+                  0.14,
+                  1
+                ],
+                "Sway": [
+                  1.1
+                ],
+                "Flutter": [
+                  0.4
+                ],
+                "Variation": [
+                  0.4
+                ],
+                "CanopyShade": [
+                  0.6
+                ],
+                "Translucency": [
+                  0.8
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Oak",
+          "seed": 2,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b4997c6d-2546-4623-b8e8-708c834e4ee6",
+      "name": "Grown Oak 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 10,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Oak",
+            "height": 9,
+            "trunkRadius": 0.34,
+            "trunkTaper": 0.22,
+            "trunkBend": 5,
+            "trunkLean": 0,
+            "flare": 0.7,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Round",
+            "branches": 9,
+            "branchStart": 0.24,
+            "branchEnd": 0.96,
+            "branchLength": 0.5,
+            "branchAngle": 52,
+            "branchAngleVariance": 14,
+            "branchRadius": 0.42,
+            "childBranches": 5,
+            "childLength": 0.55,
+            "childAngle": 48,
+            "childRadius": 0.5,
+            "gravity": 0.12,
+            "upward": 0.15,
+            "twist": 30,
+            "method": "Growth",
+            "growthCycles": 20,
+            "vigour": 1.1,
+            "apical": 0.1,
+            "competition": 0.6,
+            "phototropism": 0.8,
+            "shedding": 0.35,
+            "reach": 0.62,
+            "foliage": 1700,
+            "leaves": "Cluster",
+            "leafSize": 1,
+            "leavesPerBranch": 14,
+            "trunkStiffness": 0.7,
+            "branchSway": 0.8,
+            "leafFlutter": 0.8,
+            "lodDistance1": 45,
+            "lodDistance2": 130,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.33,
+                  0.26,
+                  1
+                ],
+                "Sway": [
+                  0.3
+                ],
+                "Furrow": [
+                  0.85
+                ],
+                "Ridges": [
+                  13
+                ],
+                "Moss": [
+                  0.35
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.22,
+                  0.36,
+                  0.14,
+                  1
+                ],
+                "Sway": [
+                  1.1
+                ],
+                "Flutter": [
+                  0.4
+                ],
+                "Variation": [
+                  0.4
+                ],
+                "CanopyShade": [
+                  0.6
+                ],
+                "Translucency": [
+                  0.8
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Oak",
+          "seed": 3,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b7f55e50-bb14-441c-810b-3a97a5f6eb5d",
+      "name": "Grown Birch 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 21,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Birch",
+            "height": 11,
+            "trunkRadius": 0.13,
+            "trunkTaper": 0.2,
+            "trunkBend": 5.5,
+            "trunkLean": 3,
+            "flare": 0.3,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Round",
+            "branches": 13,
+            "branchStart": 0.3,
+            "branchEnd": 0.97,
+            "branchLength": 0.34,
+            "branchAngle": 42,
+            "branchAngleVariance": 14,
+            "branchRadius": 0.4,
+            "childBranches": 4,
+            "childLength": 0.55,
+            "childAngle": 42,
+            "childRadius": 0.5,
+            "gravity": 0.35,
+            "upward": 0.1,
+            "twist": 35,
+            "method": "Growth",
+            "growthCycles": 18,
+            "vigour": 1.1,
+            "apical": 0.3,
+            "competition": 0.9,
+            "phototropism": 0.6,
+            "shedding": 0.6,
+            "reach": 0.34,
+            "foliage": 800,
+            "leaves": "Cluster",
+            "leafSize": 0.8,
+            "leavesPerBranch": 12,
+            "trunkStiffness": 0.35,
+            "branchSway": 1.3,
+            "leafFlutter": 1.6,
+            "lodDistance1": 45,
+            "lodDistance2": 130,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.86,
+                  0.84,
+                  0.78,
+                  1
+                ],
+                "Sway": [
+                  0.5
+                ],
+                "Furrow": [
+                  0.12
+                ],
+                "Ridges": [
+                  6
+                ],
+                "Marks": [
+                  0.9
+                ],
+                "Moss": [
+                  0
+                ],
+                "Shade": [
+                  0.1
+                ],
+                "Smoothness": [
+                  0.15
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.36,
+                  0.48,
+                  0.16,
+                  1
+                ],
+                "Sway": [
+                  1.4
+                ],
+                "Flutter": [
+                  0.8
+                ],
+                "Variation": [
+                  0.4
+                ],
+                "CanopyShade": [
+                  0.4
+                ],
+                "Translucency": [
+                  1
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Birch",
+          "seed": 2,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ed4e8e46-d26c-4f21-9fff-82d9c3dcbf3f",
+      "name": "Grown Pine 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Tree",
+          "definition": {
+            "name": "Pine",
+            "height": 14,
+            "trunkRadius": 0.3,
+            "trunkTaper": 0.06,
+            "trunkBend": 2.5,
+            "trunkLean": 0,
+            "flare": 0.4,
+            "sides": 8,
+            "segmentLength": 0.9,
+            "levels": 2,
+            "crown": "Conical",
+            "branches": 24,
+            "branchStart": 0.16,
+            "branchEnd": 0.98,
+            "branchLength": 0.42,
+            "branchAngle": 78,
+            "branchAngleVariance": 8,
+            "branchRadius": 0.28,
+            "childBranches": 4,
+            "childLength": 0.4,
+            "childAngle": 55,
+            "childRadius": 0.5,
+            "gravity": 0.45,
+            "upward": 0.08,
+            "twist": 20,
+            "method": "Growth",
+            "growthCycles": 20,
+            "vigour": 1.1,
+            "apical": 0.9,
+            "competition": 0.9,
+            "phototropism": 0.4,
+            "shedding": 0.4,
+            "reach": 0.3,
+            "foliage": 1000,
+            "leaves": "Spray",
+            "leafSize": 1.4,
+            "leavesPerBranch": 9,
+            "trunkStiffness": 0.6,
+            "branchSway": 0.7,
+            "leafFlutter": 0.5,
+            "lodDistance1": 55,
+            "lodDistance2": 150,
+            "billboardDistance": 220,
+            "billboardFade": 40,
+            "bark": {
+              "shader": "Bark",
+              "properties": {
+                "Color": [
+                  0.4,
+                  0.27,
+                  0.2,
+                  1
+                ],
+                "Sway": [
+                  0.25
+                ],
+                "Furrow": [
+                  1
+                ],
+                "Ridges": [
+                  15
+                ],
+                "Moss": [
+                  0.15
+                ]
+              }
+            },
+            "leaf": {
+              "shader": "Leaves",
+              "properties": {
+                "Color": [
+                  0.13,
+                  0.27,
+                  0.16,
+                  1
+                ],
+                "Sway": [
+                  0.9
+                ],
+                "Flutter": [
+                  0.25
+                ],
+                "Variation": [
+                  0.35
+                ],
+                "CanopyShade": [
+                  0.5
+                ],
+                "Translucency": [
+                  0.35
+                ],
+                "Softness": [
+                  0.3
+                ]
+              }
+            },
+            "castShadows": true
+          },
+          "source": "Pine",
+          "seed": 1,
+          "stickToGround": true,
+          "detailScale": 1,
+          "castShadows": true,
+          "receiveShadows": true,
+          "drawDistance": 0
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "bf296b07-d323-4c25-947f-1e1291182d7d",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 100,
+          "z": 0
+        },
+        "rotation": {
+          "x": -24,
+          "y": 215,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.95,
+            "z": 0.86,
+            "w": 1
+          },
+          "intensity": 2.4,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.9,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 200,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "679f461d-3f3a-4b74-8c57-206dff3ebf91",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 2,
+          "z": 14
+        },
+        "rotation": {
+          "x": -10,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 55,
+          "nearClip": 0.3,
+          "farClip": 3000,
+          "physicalLens": false,
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "FXAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "04f55701-3078-4ac4-bf9f-1bf4b4144332",
+      "name": "Global Volume",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Fixed",
+            "compensation": -0.7,
+            "minimum": -3,
+            "maximum": 3,
+            "speed": 2,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.2,
+            "threshold": 1,
+            "scatter": 0.7,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "intensity": 0.8,
+            "radius": 0.9,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.012,
+            "anisotropy": 0.6,
+            "intensity": 1,
+            "maxDistance": 120,
+            "distant": 0,
+            "baseHeight": 0,
+            "heightFalloff": 0,
+            "ambient": 0.4,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": false
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

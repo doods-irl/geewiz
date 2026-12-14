@@ -159,7 +159,7 @@ public class ReflectionProbeInspectorTests
             SceneRenderer.RenderPreview(context, scene, new SceneView(face, Vector4.Zero, Sky: true, PostProcessing: false));
         Assert.Empty(context.Captures);                    // no probe captures started from a preview
         Assert.Equal(0, context.Resets);                   // and no history reset
-        Assert.Equal(6, context.Meshes);                   // the ball, once in each view
+        Assert.Equal(5, context.Meshes);                   // the ball, in each view that sees it (not the one looking up: it is below)
     }
 
     // ---------------------------------------------------------------- the Inspector

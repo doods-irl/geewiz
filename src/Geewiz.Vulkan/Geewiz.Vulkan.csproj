@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Vulkan rendering, presentation and offscreen capture (see docs/vulkan-backend.md). -->
+    <RootNamespace>Geewiz.Vulkan</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Geewiz.Core\Geewiz.Core.csproj" />
+    <ProjectReference Include="..\Geewiz.Runtime\Geewiz.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Geewiz.Editor.Tests" />
+  </ItemGroup>
+
+</Project>

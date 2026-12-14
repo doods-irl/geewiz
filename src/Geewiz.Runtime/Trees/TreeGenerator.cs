@@ -1,0 +1,536 @@
+using System.Numerics;
+
+namespace Geewiz;
+
+/// <summary>One level of detail of a grown tree: its bark and its leaves (a tree with no leaves has no leaf mesh).</summary>
+public sealed record TreeLod(Mesh Bark, Mesh? Leaves)
+{
+    public int Triangles => Bark.TriangleCount + (Leaves?.TriangleCount ?? 0);
+}
+
+/// <summary>A tree grown from a <see cref="TreeDefinition"/> and a seed: meshes at three levels of detail and the materials to draw them with.</summary>
+public sealed class GeneratedTree
+{
+    public required TreeLod[] Lods { get; init; }
+
+    /// <summary>The bark's and the leaves' shader settings: the definition's, with the shader's Height set to this tree's so the tops sway most.</summary>
+    public required ShaderLayer BarkMaterial { get; init; }
+    public required ShaderLayer LeafMaterial { get; init; }
+
+    /// <summary>The box round the full tree.</summary>
+    public BoundingBox Bounds { get; init; }
+
+    public int Seed { get; init; }
+
+    /// <summary>How far from the camera, in metres, the tree is drawn as a <see cref="Billboard"/> instead of meshes (0: never).</summary>
+    public float BillboardDistance { get; init; }
+
+    /// <summary>Where the hand-over to the billboard starts and ends: the cards are drawn from <see cref="BillboardFrom"/>, the meshes until <see cref="BillboardTo"/>, and across the gap each fades as the other comes in.</summary>
+    public float BillboardFrom { get; init; }
+    public float BillboardTo { get; init; }
+
+    /// <summary>The tree as a few cards for great distances: drawn the first time it is asked for (null when <see cref="BillboardDistance"/> is 0).</summary>
+    public TreeBillboard? Billboard => BillboardDistance > 0 ? _billboard ??= TreeBillboard.Bake(this) : null;
+    TreeBillboard? _billboard;
+}
+
+/// <summary>
+/// Grows trees: a trunk bends up as a tube, branches leave it at angles that fit the kind of tree and grow branches of their own, and the last generation
+/// carries the leaves. Every branch draws its random numbers from a stream of its own (made from the seed and the branch's place in the tree), so the same seed
+/// always grows the same tree, and the simpler levels of detail keep exactly the trunk and branches of the full one, just without its finest twigs.
+/// </summary>
+public static class TreeGenerator
+{
+    /// <summary>The full tree and two simpler ones for distance.</summary>
+    public const int LodCount = 3;
+
+    public static GeneratedTree Generate(TreeDefinition definition, int seed)
+    {
+        var lods = new TreeLod[LodCount];
+        // A grown tree is grown once and every level of detail is built from the same skeleton (the finer levels leave the thin branches out).
+        var skeleton = definition.Method == TreeMethod.Growth ? TreeGrowth.Grow(definition, seed) : null;
+        for (var i = 0; i < LodCount; i++) lods[i] = new Grower(definition, seed, i, skeleton).Grow();
+        var height = MathF.Max(definition.Height, 0.1f);
+        // The hand-over to the billboard: centred on its distance (at least a little past the last mesh level), as wide as asked but not reaching back past that level.
+        var far = MathF.Max(definition.BillboardDistance, definition.LodDistance2 + 10);
+        var width = Math.Clamp(definition.BillboardFade, 0, 2 * (far - definition.LodDistance2));
+        var (fadeFrom, fadeTo) = definition.BillboardDistance > 0 ? (far - width / 2, far + width / 2) : (0f, 0f);
+        ShaderLayer Material(ShaderLayer source, BoundingBox? crown = null)
+        {
+            var copy = new ShaderLayer { Shader = source.Shader, Properties = new(source.Properties), Textures = new(source.Textures) };
+            copy.Properties["Height"] = [height];
+            copy.Properties["Pivot"] = [0f];
+            if (source.Shader is "Bark" or "Leaves")
+            {
+                // The wind's hierarchy is the tree's, not the material's: bark and leaves get the same numbers, so the leaves stay on the branches that carry them.
+                copy.Properties["TrunkFlex"] = [TrunkFlex(definition.TrunkStiffness)];
+                copy.Properties["BranchFlex"] = [BranchFlex(definition.BranchSway)];
+                if (source.Shader == "Leaves") copy.Properties["Flutter"] = [Math.Clamp(definition.LeafFlutter, 0, 3) * 0.5f];
+            }
+            if (fadeTo > fadeFrom && source.Shader is "Bark" or "Leaves") { copy.Properties["FadeFrom"] = [fadeFrom]; copy.Properties["FadeTo"] = [fadeTo]; }   // the meshes fade out across the hand-over
+            if (crown is { } box && source.Shader == "Leaves")
+            {
+                // Cards are cut out of a picture the engine draws.
+                if (definition.Leaves is LeafKind.Cluster or LeafKind.Spray) copy.Textures["Cutout"] = LeafTextures.Ensure(definition.Leaves);
+                // Where the crown is and how far it reaches, so the leaves shader can darken the inside and lighten the outside.
+                var (centre, half) = (box.Center, box.Size * 0.5f);
+                copy.Properties["Crown"] = [centre.X, centre.Y, centre.Z, 0f];
+                copy.Properties["CrownSize"] = [MathF.Max(half.X, 0.1f), MathF.Max(half.Y, 0.1f), MathF.Max(half.Z, 0.1f), 0f];
+            }
+            return copy;
+        }
+        return new GeneratedTree
+        {
+            Lods = lods, Seed = seed, BillboardDistance = definition.BillboardDistance, BillboardFrom = fadeFrom, BillboardTo = fadeTo, BarkMaterial = Material(definition.Bark), LeafMaterial = Material(definition.Leaf, lods[0].Leaves?.Bounds),
+            Bounds = lods[0].Leaves is { } leaves ? Union(lods[0].Bark.Bounds, leaves.Bounds) : lods[0].Bark.Bounds,
+        };
+    }
+
+    /// <summary>How far the top of the trunk moves, in metres for each metre of height, at a wind strength of 1 (what the Bark and Leaves shaders' TrunkFlex is).</summary>
+    public static float TrunkFlex(float stiffness)
+    {
+        var give = 1 - Math.Clamp(stiffness, 0, 1);
+        return 0.004f + 0.16f * give * give;
+    }
+
+    /// <summary>How far a branch turns about its pivot, in radians at a wind strength of 1 (what the Bark and Leaves shaders' BranchFlex is).</summary>
+    public static float BranchFlex(float sway) => Math.Clamp(sway, 0, 3) * 0.22f;
+
+    static BoundingBox Union(BoundingBox a, BoundingBox b) => new(Vector3.Min(a.Min, b.Min), Vector3.Max(a.Max, b.Max));
+
+    // Deterministic mixing (HashCode is different every run, so it can't make a tree the same every time).
+    static ulong Mix(ulong a, ulong b)
+    {
+        var z = a * 0x9E3779B97F4A7C15UL + b + 0x632BE59BD9B4E019UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        return z ^ (z >> 31);
+    }
+
+    sealed class Grower
+    {
+        readonly TreeDefinition _def;
+        readonly int _seed, _lod, _maxLevel, _sides;
+        readonly float _segment, _height;
+        readonly MeshBuilder _bark = new(), _leaves = new();
+        readonly Vector3 _crownCentre;
+        const float SoftNormals = 0.7f;
+        int _leafId;
+
+        readonly TreeSkeleton? _skeleton;
+
+        public Grower(TreeDefinition def, int seed, int lod, TreeSkeleton? skeleton = null)
+        {
+            (_def, _seed, _lod, _skeleton) = (def, seed, lod, skeleton);
+            _height = MathF.Max(def.Height, 0.1f);
+            // Each simpler level drops a generation of branches (but never the first), takes sides off the tubes and makes the steps longer.
+            var levels = Math.Clamp(def.Levels, 0, 3);
+            _maxLevel = levels == 0 ? 0 : Math.Max(1, levels - lod);
+            _sides = Math.Max(lod == 0 ? 3 : 4, def.Sides >> lod);
+            _segment = MathF.Max(def.SegmentLength, 0.1f) * (1 + lod);
+            _crownCentre = new Vector3(0, _height * 0.65f, 0);
+        }
+
+        RandomStream Stream(int id, int salt = 0) => new(Mix(Mix((ulong)(uint)_seed, (ulong)(uint)id), (ulong)salt));
+
+        public TreeLod Grow()
+        {
+            if (_skeleton is not null) return GrowFromSkeleton(_skeleton);
+            var rnd = Stream(0, 7);
+            var lean = MathF.Tan(_def.TrunkLean * MathF.PI / 180);
+            var lean2 = rnd.InsideCircle();
+            var up = Vector3.Normalize(new Vector3(lean2.X * lean, 1, lean2.Y * lean));
+            var trunkRadius = MathF.Max(_def.TrunkRadius, 0.005f);
+            Branch(Vector3.Zero, up, _height, trunkRadius, MathF.Max(trunkRadius * _def.TrunkTaper, 0.004f), 0, 1, rnd.Range(0, MathF.Tau), TreeSwayFrame.Trunk);
+            var bark = _bark.ToMesh("Tree bark");
+            var leaves = _leaves.VertexCount > 0 ? _leaves.ToMesh("Tree leaves") : null;
+            return new TreeLod(bark, leaves);
+        }
+
+        // ---------------------------------------------------------------- from a grown skeleton
+
+        TreeLod GrowFromSkeleton(TreeSkeleton skeleton)
+        {
+            var nodes = skeleton.Nodes;
+            // Each simpler level leaves out the thin branches (and the sides of the tubes).
+            var minRadius = _lod switch { 0 => 0f, 1 => 0.012f, _ => 0.03f } * MathF.Max(1, _height / 8);
+            bool Keep(int i) => i >= 0 && !nodes[i].Removed && (nodes[i].Order == 0 || nodes[i].Radius >= minRadius);
+            Branches(skeleton, Keep);
+
+            // Leaves on the tips of the twigs that are kept: a few segments back from each end, spread over them.
+            var tips = new List<int>();
+            for (var i = 0; i < nodes.Count; i++)
+                if (Keep(i) && nodes[i].Order > 0 && !(Keep(nodes[i].Main)) && nodes[i].Cycle >= 0) tips.Add(i);
+            if (_def.Leaves != LeafKind.None && tips.Count > 0)
+            {
+                var share = _lod switch { 0 => 1f, 1 => 0.4f, _ => 0.18f };
+                var perTip = _def.Foliage * share / tips.Count;
+                var rnd = Stream(0, 23);
+                foreach (var tip in tips)
+                {
+                    // The twig: this tip and a few nodes back along its branch.
+                    var chain = new List<Vector3>();
+                    var chainNodes = new List<int>();
+                    for (var i = tip; i >= 0 && chain.Count < 4; i = nodes[i].Parent)
+                    {
+                        chain.Add(nodes[i].Position);
+                        chainNodes.Add(i);
+                        if (nodes[i].Order == 0) break;
+                    }
+                    chain.Reverse();
+                    chainNodes.Reverse();
+                    if (chain.Count < 2) { chain.Insert(0, nodes[tip].Position - nodes[tip].Direction * 0.3f); chainNodes.Insert(0, tip); }
+                    var count = (int)perTip + (rnd.Chance(perTip - (int)perTip) ? 1 : 0);
+                    if (count <= 0) continue;
+                    // Each leaf rides on the node of the twig nearest where it grows (carried rigidly by it, so it moves exactly as the twig does there).
+                    var points = chain.ToArray();
+                    TreeSwayData Sway(float s) => nodes[chainNodes[NearestPoint(points, s)]].Hierarchy;
+                    Leafy(points, 1, tip * 7 + 1, Sway, nodes[tip].Frame, nodes[tip].AxisLength > 1e-4f ? nodes[tip].Along / nodes[tip].AxisLength : 1, count);
+                }
+                default(TreeSwayData).Apply(_leaves);
+            }
+            var bark = _bark.ToMesh("Tree bark");
+            var leaves = _leaves.VertexCount > 0 ? _leaves.ToMesh("Tree leaves") : null;
+            return new TreeLod(bark, leaves);
+        }
+
+        /// <summary>The bark: every branch is one tube, from where it joins the branch it grew from to its tip.</summary>
+        void Branches(TreeSkeleton skeleton, Func<int, bool> keep)
+        {
+            var nodes = skeleton.Nodes;
+            for (var start = 0; start < nodes.Count; start++)
+            {
+                var n = nodes[start];
+                // A branch starts at the root, or at a side shoot's first node (the parent's Lateral points at it).
+                var isStart = start == 0 || (n.Parent >= 0 && nodes[n.Parent].Lateral == start);
+                if (!isStart || !keep(start)) continue;
+                var run = new List<int>();
+                for (var i = start; keep(i); i = nodes[i].Main) run.Add(i);
+                var points = new List<Vector3>();
+                var radii = new List<float>();
+                var data = new List<TreeSwayData>();
+                if (n.Parent >= 0)
+                {
+                    // The branch's foot is where it leaves its parent: there it is the pivot, and moves only as its parent carries it.
+                    points.Add(nodes[n.Parent].Position);
+                    radii.Add(nodes[run[0]].Radius * 1.05f);
+                    data.Add(nodes[run[0]].Frame.At(0));
+                }
+                foreach (var i in run) { points.Add(nodes[i].Position); radii.Add(nodes[i].Radius); data.Add(nodes[i].Hierarchy); }
+                if (points.Count < 2) continue;
+                var cumulative = new float[points.Count];
+                for (var i = 1; i < points.Count; i++) cumulative[i] = cumulative[i - 1] + Vector3.Distance(points[i - 1], points[i]);
+                var total = MathF.Max(cumulative[^1], 1e-4f);
+                (int Index, float Blend) Find(float t)
+                {
+                    var d = t * total;
+                    var i = 1;
+                    while (i < points.Count - 1 && cumulative[i] < d) i++;
+                    var span = MathF.Max(cumulative[i] - cumulative[i - 1], 1e-5f);
+                    return (i, Math.Clamp((d - cumulative[i - 1]) / span, 0, 1));
+                }
+                float Radius(float t)
+                {
+                    var (i, b) = Find(t);
+                    var r = Maths.Lerp(radii[i - 1], radii[i], b);
+                    return n.Order == 0 && start == 0 ? r * (1 + _def.Flare * MathF.Exp(-t * 14)) : r;
+                }
+                TreeSwayData Data(float t)
+                {
+                    var (i, b) = Find(t);
+                    return TreeSwayData.Lerp(data[i - 1], data[i], b);
+                }
+                var sides = Math.Max(3, _sides - n.Order * (_lod == 0 ? 1 : 2));
+                var profile = Enumerable.Range(0, sides).Select(k => new Vector2(MathF.Cos(MathF.Tau * k / sides), MathF.Sin(MathF.Tau * k / sides))).ToArray();
+                _bark.Sweep(profile, PathFrames.Build(points), closedProfile: true, metresPerV: MathF.Max(radii[0] * 6, 0.5f), scale: Radius, data: t => Data(t).Data, anchors: t => { var d = Data(t); return (d.Anchor1, d.Anchor2); });
+            }
+            default(TreeSwayData).Apply(_bark);
+        }
+
+        /// <summary>Grows one branch (the trunk is level 0): a bent path, its tube, then its children, or its leaves if it is a last generation.</summary>
+        void Branch(Vector3 origin, Vector3 direction, float length, float radiusStart, float radiusEnd, int level, int id, float turn, TreeSwayFrame frame)
+        {
+            var rnd = Stream(id);
+            var steps = Math.Clamp((int)MathF.Ceiling(length / _segment), level == 0 ? 3 : 2, 48);
+            var points = new Vector3[steps + 1];
+            points[0] = origin;
+            var d = direction;
+            var bend = MathF.Tan((level == 0 ? _def.TrunkBend : _def.TrunkBend * 1.6f) * MathF.PI / 180);
+            for (var i = 1; i <= steps; i++)
+            {
+                var t = (float)i / steps;
+                d += rnd.OnSphere() * bend;
+                if (level == 0) d += Vector3.UnitY * 0.12f;                               // the trunk straightens itself up
+                else d += Vector3.UnitY * ((_def.Upward - _def.Gravity * t) * 0.22f);      // branches sag towards their tips, or reach for the light
+                d = Vector3.Normalize(d);
+                points[i] = points[i - 1] + d * (length / steps);
+            }
+
+            // The tube. Its radius thins along the branch; the trunk flares at the foot.
+            float Radius(float t)
+            {
+                var r = radiusStart + (radiusEnd - radiusStart) * MathF.Pow(t, 0.85f);
+                return level == 0 ? r * (1 + _def.Flare * MathF.Exp(-t * 14)) : r;
+            }
+            var sides = Math.Max(3, _sides - level * (_lod == 0 ? 1 : 2));
+            var profile = Enumerable.Range(0, sides).Select(i => new Vector2(MathF.Cos(MathF.Tau * i / sides), MathF.Sin(MathF.Tau * i / sides))).ToArray();
+            // Every vertex knows its place in the sway hierarchy: this branch's pivot and how far along it is, and what carries it.
+            _bark.Sweep(profile, PathFrames.Build(points), closedProfile: true, metresPerV: MathF.Max(radiusStart * 6, 0.5f), scale: Radius,
+                data: t => frame.At(t).Data, anchors: t => { var d = frame.At(t); return (d.Anchor1, d.Anchor2); });
+            default(TreeSwayData).Apply(_bark);
+
+            if (level < _maxLevel)
+            {
+                var count = level == 0 ? _def.Branches : _def.ChildBranches;
+                var start = level == 0 ? _def.BranchStart : 0.25f;
+                var end = level == 0 ? _def.BranchEnd : 0.95f;
+                for (var j = 0; j < count; j++)
+                {
+                    var childRandom = Stream(id * 31 + j + 1, 3);
+                    // Evenly up the branch, each a little off its place; the first of the trunk's are lowest.
+                    var s = Math.Clamp(start + (end - start) * ((j + childRandom.Range(0.1f, 0.9f)) / count), 0, 1);
+                    var (at, tangent) = Along(points, s);
+                    var crown = level == 0 ? CrownScale((s - start) / MathF.Max(end - start, 1e-3f), childRandom) : 1;
+                    var childLength = level == 0
+                        ? _height * _def.BranchLength * crown
+                        : length * _def.ChildLength * childRandom.Range(0.8f, 1.2f);
+                    if (childLength < 0.05f) continue;
+                    var angle = (level == 0 ? _def.BranchAngle : _def.ChildAngle) + childRandom.Range(-1, 1) * _def.BranchAngleVariance;
+                    var azimuth = turn + j * 2.399963f + childRandom.Range(-1, 1) * _def.Twist * MathF.PI / 180; // the golden angle between neighbours
+                    var childDirection = Leave(tangent, angle * MathF.PI / 180, azimuth);
+                    var r0 = Radius(s) * (level == 0 ? _def.BranchRadius : _def.ChildRadius);
+                    var childId = id * 31 + j + 1;
+                    Branch(at, childDirection, childLength, MathF.Max(r0, 0.01f), MathF.Max(r0 * 0.22f, 0.004f), level + 1, childId, azimuth + 1.3f, frame.Child(at, s, TreeSwayFrame.PhaseOf(childId)));
+                }
+            }
+            if (level == _maxLevel && _def.Leaves != LeafKind.None)
+            {
+                Leafy(points, level, id, frame.At, frame, 1);
+                default(TreeSwayData).Apply(_leaves);
+            }
+        }
+
+        /// <summary>How long a trunk branch is at a place up the crown (0 the first branch, 1 the last), as a share of the full length.</summary>
+        float CrownScale(float h, RandomStream rnd) => _def.Crown switch
+        {
+            TreeCrown.Conical => 1.05f - 0.85f * h,
+            TreeCrown.Round => 0.3f + 0.8f * MathF.Sqrt(MathF.Max(0, 1 - (2 * h - 1) * (2 * h - 1))),
+            TreeCrown.Columnar => 0.4f + 0.12f * MathF.Sin(h * 6),
+            TreeCrown.Umbrella => 0.3f + 0.75f * h,
+            _ => rnd.Range(0.35f, 1.1f),
+        };
+
+        /// <summary>Which of a path's points is nearest the place a share of the way along it (by length).</summary>
+        static int NearestPoint(Vector3[] points, float s)
+        {
+            var total = 0f;
+            for (var i = 1; i < points.Length; i++) total += Vector3.Distance(points[i - 1], points[i]);
+            var (target, run, best, bestDistance) = (s * total, 0f, 0, float.MaxValue);
+            for (var i = 0; i < points.Length; i++)
+            {
+                if (i > 0) run += Vector3.Distance(points[i - 1], points[i]);
+                if (MathF.Abs(run - target) < bestDistance) (best, bestDistance) = (i, MathF.Abs(run - target));
+            }
+            return best;
+        }
+
+        /// <summary>The point a share of the way along a path (by length), and which way the path runs there.</summary>
+        static (Vector3 Point, Vector3 Tangent) Along(Vector3[] points, float s)
+        {
+            var total = 0f;
+            for (var i = 1; i < points.Length; i++) total += Vector3.Distance(points[i - 1], points[i]);
+            var target = s * total;
+            for (var i = 1; i < points.Length; i++)
+            {
+                var segment = Vector3.Distance(points[i - 1], points[i]);
+                if (target <= segment || i == points.Length - 1)
+                {
+                    var f = segment > 1e-6f ? Math.Clamp(target / segment, 0, 1) : 0;
+                    return (Vector3.Lerp(points[i - 1], points[i], f), Maths.Normalize(points[i] - points[i - 1]));
+                }
+                target -= segment;
+            }
+            return (points[^1], Vector3.UnitY);
+        }
+
+        /// <summary>A direction <paramref name="angle"/> away from <paramref name="tangent"/>, turned <paramref name="azimuth"/> round it.</summary>
+        static Vector3 Leave(Vector3 tangent, float angle, float azimuth)
+        {
+            var n = Vector3.Cross(tangent, MathF.Abs(tangent.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
+            n = Vector3.Normalize(n);
+            var b = Vector3.Cross(tangent, n);
+            return Vector3.Normalize(tangent * MathF.Cos(angle) + (n * MathF.Cos(azimuth) + b * MathF.Sin(azimuth)) * MathF.Sin(angle));
+        }
+
+        // ---------------------------------------------------------------- leaves
+
+        /// <summary>The leaves of one branch. <paramref name="sway"/> gives the place in the sway hierarchy of a point a share of the way along the branch (each leaf takes that of
+        /// where it grows, so it rides on its branch); fronds instead each become a branch of their own leaving <paramref name="carrier"/> at <paramref name="carrierShare"/>.</summary>
+        void Leafy(Vector3[] points, int level, int id, Func<float, TreeSwayData> sway, TreeSwayFrame carrier, float carrierShare, int countOverride = -1)
+        {
+            var rnd = Stream(id, 11);
+            // A simpler tree has fewer twigs to carry the foliage, so each carries more leaves, but fewer in all: about a third of the leaves one level down, about
+            // a fifth two down, each a little bigger to cover for it.
+            var branchy = _def.Levels >= 2;
+            var share = _lod switch { 0 => 1f, 1 => branchy ? _def.ChildBranches * 0.33f : 0.5f, _ => branchy ? _def.ChildBranches * 0.17f : 0.25f };
+            var count = _def.Leaves == LeafKind.Frond
+                ? (level == 0 ? _def.LeavesPerBranch : 0)
+                : (int)MathF.Min(MathF.Max(_def.LeavesPerBranch * share, 2), 45);
+            if (countOverride >= 0) count = countOverride;
+            // (Fronds keep their number, so they need little; other leaves are so few two levels down that they must be much bigger to keep the crown as full.)
+            var size = _def.LeafSize * (_lod == 2 && _def.Leaves != LeafKind.Frond ? 1.92f : 1 + 0.3f * _lod);
+            if (_def.Leaves == LeafKind.Frond) { Fronds(points[^1], count, size, rnd, carrier, carrierShare, id); return; }
+            if (_def.Leaves is LeafKind.Cluster or LeafKind.Spray)
+            {
+                for (var k = 0; k < count; k++)
+                {
+                    var s = 0.25f + 0.75f * ((k + rnd.Range(0.05f, 0.95f)) / MathF.Max(count, 1));
+                    var (at, tangent) = Along(points, s);
+                    sway(s).Apply(_leaves);
+                    var forward = Vector3.Normalize(tangent * 0.45f + rnd.OnSphere() * 0.9f + Vector3.UnitY * 0.15f);
+                    var side = Vector3.Normalize(Vector3.Cross(forward, rnd.OnSphere()));
+                    Card(at + rnd.OnSphere() * 0.04f, forward, side, size * rnd.Range(0.8f, 1.2f));
+                }
+                return;
+            }
+            for (var k = 0; k < count; k++)
+            {
+                var s = 0.2f + 0.8f * ((k + rnd.Range(0.05f, 0.95f)) / MathF.Max(count, 1));
+                var (at, tangent) = Along(points, s);
+                sway(s).Apply(_leaves);
+                var forward = Vector3.Normalize(tangent * 0.5f + rnd.OnSphere() * 0.85f);
+                var length = size * rnd.Range(0.75f, 1.25f);
+                var position = at + rnd.OnSphere() * 0.05f;
+                var side = Vector3.Normalize(Vector3.Cross(forward, rnd.OnSphere()));
+                if (_def.Leaves == LeafKind.Tuft)
+                    for (var arm = 0; arm < 3; arm++)
+                    {
+                        var turn = Quaternion.CreateFromAxisAngle(forward, arm * MathF.PI / 3);
+                        Kite(position, forward, Vector3.Transform(side, turn), length, length * 0.5f);
+                    }
+                else if (_lod == 0) CurvedLeaf(position, forward, side, length, length * 0.62f);
+                else Kite(position, forward, side, length, length * 0.62f);
+            }
+        }
+
+        int NextLeaf() => _leafId++ % 4000;
+
+        /// <summary>
+        /// A card of leaves: a quad standing from <paramref name="at"/> along <paramref name="forward"/>, its picture's twig growing out of the foot, bending a little under its
+        /// weight. Normals lean to the crown's outside as for leaves, so a crown of cards lights as one soft mass.
+        /// </summary>
+        void Card(Vector3 at, Vector3 forward, Vector3 side, float size)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(side, forward));
+            var id = NextLeaf();
+            var half = side * (size * 0.5f);
+            var tip = at + forward * size - Vector3.UnitY * (size * 0.12f);
+            Vector3[] corners = [at - half * 0.35f, at + half * 0.35f, tip + half, tip - half];
+            (float U, float T)[] coordinates = [(0, 0), (1, 0), (1, 1), (0, 1)];
+            var indices = new int[4];
+            for (var i = 0; i < 4; i++)
+            {
+                var radial = Maths.Normalize(corners[i] - _crownCentre);
+                var n = Maths.Normalize(Vector3.Lerp(normal * (Vector3.Dot(normal, radial) < 0 ? -1 : 1), radial, 0.8f));
+                indices[i] = _leaves.AddVertex(corners[i], n, new Vector2(coordinates[i].U, LeafV(id, coordinates[i].T)));
+            }
+            _leaves.AddTriangle(indices[0], indices[1], indices[2]);
+            _leaves.AddTriangle(indices[0], indices[2], indices[3]);
+        }
+        static float LeafV(int id, float t) => id + 0.01f + 0.97f * t;
+
+        /// <summary>
+        /// A leaf with a shape: a point at the twig, widest 40% out, narrowing to the tip, cupped a little (the edges raised) and drooping at the tip under its weight,
+        /// in six points and four triangles. Normals as for <see cref="Kite"/>.
+        /// </summary>
+        void CurvedLeaf(Vector3 at, Vector3 forward, Vector3 side, float length, float width)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(side, forward));
+            var up = normal.Y >= 0 ? normal : -normal;
+            Vector3 Shaped(float t, float across, float cup) =>
+                at + forward * (length * t) + side * (width * 0.5f * across) + up * (length * cup) - Vector3.UnitY * (length * 0.2f * t * t);
+            (Vector3 Point, float T, float U)[] points =
+            [
+                (Shaped(0, 0, 0), 0, 0.5f),
+                (Shaped(0.4f, -1, 0.07f), 0.4f, 0),
+                (Shaped(0.4f, 1, 0.07f), 0.4f, 1),
+                (Shaped(0.75f, -0.5f, 0.05f), 0.75f, 0.15f),
+                (Shaped(0.75f, 0.5f, 0.05f), 0.75f, 0.85f),
+                (Shaped(1, 0, 0), 1, 0.5f),
+            ];
+            var id = NextLeaf();
+            var indices = new int[points.Length];
+            for (var i = 0; i < points.Length; i++)
+            {
+                var radial = Maths.Normalize(points[i].Point - _crownCentre);
+                var n = Maths.Normalize(Vector3.Lerp(normal * (Vector3.Dot(normal, radial) < 0 ? -1 : 1), radial, SoftNormals));
+                indices[i] = _leaves.AddVertex(points[i].Point, n, new Vector2(points[i].U, LeafV(id, points[i].T)));
+            }
+            _leaves.AddTriangle(indices[0], indices[1], indices[2]);
+            _leaves.AddTriangle(indices[1], indices[3], indices[2]);
+            _leaves.AddTriangle(indices[2], indices[3], indices[4]);
+            _leaves.AddTriangle(indices[3], indices[5], indices[4]);
+        }
+
+        /// <summary>One leaf: a flat diamond from <paramref name="at"/> along <paramref name="forward"/>, widest a little way out. Its normals lean towards the crown's outside so the foliage lights as a soft mass.</summary>
+        void Kite(Vector3 at, Vector3 forward, Vector3 side, float length, float width)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(side, forward));
+            Vector3[] corners = [at, at + forward * (length * 0.4f) + side * (width / 2), at + forward * length, at + forward * (length * 0.4f) - side * (width / 2)];
+            // U runs across the leaf; V is this leaf's number plus 0.01 + 0.97 of how far along it is, so the Leaves shader can give each leaf its own tone and flutter.
+            var id = NextLeaf();
+            Vector2[] uvs = [new(0.5f, LeafV(id, 0)), new(1, LeafV(id, 0.4f)), new(0.5f, LeafV(id, 1)), new(0, LeafV(id, 0.4f))];
+            var indices = new int[4];
+            for (var i = 0; i < 4; i++)
+            {
+                var radial = Maths.Normalize(corners[i] - _crownCentre);
+                var n = Maths.Normalize(Vector3.Lerp(normal * (Vector3.Dot(normal, radial) < 0 ? -1 : 1), radial, SoftNormals));
+                indices[i] = _leaves.AddVertex(corners[i], n, uvs[i]);
+            }
+            _leaves.AddTriangle(indices[0], indices[1], indices[2]);
+            _leaves.AddTriangle(indices[0], indices[2], indices[3]);
+        }
+
+        /// <summary>Palm fronds: long strips that leave the trunk's top at about forty degrees, arc over and droop.</summary>
+        void Fronds(Vector3 top, int count, float length, RandomStream rnd, TreeSwayFrame carrier, float carrierShare, int id)
+        {
+            const int steps = 7;
+            for (var k = 0; k < count; k++)
+            {
+                var azimuth = MathF.Tau * k / MathF.Max(count, 1) + rnd.Range(-0.2f, 0.2f);
+                var frondId = NextLeaf();
+                // A frond is a branch of its own: it turns about where it leaves the top of the trunk.
+                var frond = carrier.Child(top, carrierShare, TreeSwayFrame.PhaseOf(id * 131 + k + 7));
+                var outward = new Vector3(MathF.Cos(azimuth), 0, MathF.Sin(azimuth));
+                var side = new Vector3(-outward.Z, 0, outward.X);
+                var d = Vector3.Normalize(outward * 0.8f + Vector3.UnitY * rnd.Range(0.5f, 0.9f));
+                var points = new Vector3[steps + 1];
+                points[0] = top;
+                for (var i = 1; i <= steps; i++)
+                {
+                    d = Vector3.Normalize(d - Vector3.UnitY * 0.22f);
+                    points[i] = points[i - 1] + d * (length * rnd.Range(0.9f, 1.1f) / steps);
+                }
+                var rows = new (int Left, int Right)[steps + 1];
+                for (var i = 0; i <= steps; i++)
+                {
+                    var half = length * 0.1f * MathF.Sin(MathF.PI * MathF.Min(1, (i + 1.2f) / (steps + 1.5f))) * 0.9f + 0.01f;
+                    var tangent = Maths.Normalize(points[Math.Min(i + 1, steps)] - points[Math.Max(i - 1, 0)]);
+                    var normal = Maths.Normalize(Vector3.Cross(side, tangent));
+                    if (normal.Y < 0) normal = -normal;
+                    var radial = Maths.Normalize(points[i] - _crownCentre);
+                    var n = Maths.Normalize(Vector3.Lerp(normal, radial, 0.4f));
+                    var v = LeafV(frondId, (float)i / steps);
+                    frond.At((float)i / steps).Apply(_leaves);
+                    rows[i] = (_leaves.AddVertex(points[i] - side * half, n, new Vector2(0, v)), _leaves.AddVertex(points[i] + side * half, n, new Vector2(1, v)));
+                }
+                default(TreeSwayData).Apply(_leaves);
+                for (var i = 0; i < steps; i++)
+                {
+                    _leaves.AddTriangle(rows[i].Left, rows[i].Right, rows[i + 1].Right);
+                    _leaves.AddTriangle(rows[i].Left, rows[i + 1].Right, rows[i + 1].Left);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,1056 @@
+{
+  "format": 1,
+  "name": "Showcase Harbor",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.5,
+      "y": 0.52,
+      "z": 0.5,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": true,
+    "cloudCoverage": 0.1,
+    "cloudDensity": 1,
+    "cloudBase": 1800,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 40,
+    "windSpeed": 7,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1.5,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "bd3d6ec0-6bce-44ef-998b-dd9f14edfbf1",
+      "name": "Land",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Terrain",
+          "resolution": 513,
+          "size": {
+            "x": 1100,
+            "y": 120,
+            "z": 1100
+          },
+          "layers": [
+            {
+              "name": "Jungle Floor",
+              "color": {
+                "x": 0.24,
+                "y": 0.42,
+                "z": 0.18,
+                "w": 1
+              },
+              "texture": null,
+              "tiling": 4
+            },
+            {
+              "name": "Rock",
+              "color": {
+                "x": 0.4,
+                "y": 0.38,
+                "z": 0.34,
+                "w": 1
+              },
+              "texture": null,
+              "tiling": 6
+            },
+            {
+              "name": "Sand",
+              "color": {
+                "x": 0.88,
+                "y": 0.8,
+                "z": 0.6,
+                "w": 1
+              },
+              "texture": null,
+              "tiling": 4
+            },
+            {
+              "name": "Mud",
+              "color": {
+                "x": 0.3,
+                "y": 0.24,
+                "z": 0.17,
+                "w": 1
+              },
+              "texture": null,
+              "tiling": 4
+            },
+            {
+              "name": "Seagrass",
+              "color": {
+                "x": 0.09,
+                "y": 0.2,
+                "z": 0.12,
+                "w": 1
+              },
+              "texture": null,
+              "tiling": 6
+            }
+          ],
+          "castShadows": true,
+          "collide": true,
+          "detailDistance": 4,
+          "drawDistance": 0,
+          "dataPath": "Assets/Terrain/Land-bd3d6ec0.terrain",
+          "heightData": "",
+          "splatData": "",
+          "paintTexture": "terrain:03abd5b726864a4a881119ea161a2a0d",
+          "layerAtlasTexture": "terrain:8974dc3cbd4c41868bba67be2c509cc6"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "20e8a5b4-1c9c-4376-912d-3d7156302167",
+      "name": "Ocean",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 21.45,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Water",
+          "infinite": true,
+          "size": {
+            "x": 60,
+            "y": 60
+          },
+          "radius": 100000,
+          "quality": "High",
+          "model": "Spectral",
+          "seed": 1,
+          "waveHeight": 0.7,
+          "waveLength": 22,
+          "choppiness": 0.6,
+          "waveSpeed": 1,
+          "useWind": true,
+          "direction": 0,
+          "shallowColor": {
+            "x": 0.12,
+            "y": 0.45,
+            "z": 0.55,
+            "w": 1
+          },
+          "deepColor": {
+            "x": 0.02,
+            "y": 0.1,
+            "z": 0.2,
+            "w": 1
+          },
+          "foamColor": {
+            "x": 0.95,
+            "y": 0.97,
+            "z": 1,
+            "w": 1
+          },
+          "clarity": 2.2,
+          "opacity": 0.93,
+          "shoreFade": 0.45,
+          "foamAmount": 0.9,
+          "foamShoreWidth": 0.8,
+          "caustics": 1,
+          "reflection": 0.95,
+          "reflectionDistance": 600,
+          "detailScale": 1,
+          "rippleDistance": 260,
+          "glitter": 1,
+          "ripples": 0.8,
+          "scatter": 0.6,
+          "smoothness": 0.9,
+          "seabed": true,
+          "murk": 0,
+          "murkColor": {
+            "x": 0.34,
+            "y": 0.42,
+            "z": 0.22,
+            "w": 1
+          },
+          "depthArea": {
+            "x": 1100,
+            "y": 1100
+          },
+          "maxDepth": 45
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c20eca4a-9faf-454b-a111-bd6b5fa7c09b",
+      "name": "Sea Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -23.4,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 300,
+          "y": 1,
+          "z": 300
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": false,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.12,
+              0.22,
+              0.26,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f3ee54cf-e5dd-4440-a9a0-c576cf3ea9b9",
+      "name": "City",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -240,
+          "y": 21.6,
+          "z": -380
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Skyline",
+          "area": {
+            "x": 520,
+            "y": 420
+          },
+          "blockSize": 40,
+          "streetWidth": 11,
+          "seed": 4,
+          "minHeight": 16,
+          "maxHeight": 170,
+          "coreBias": 0.75,
+          "density": 0.9,
+          "detail": 0.7,
+          "avoidWater": true,
+          "maxSlope": 12,
+          "foundation": 6,
+          "concrete": {
+            "x": 0.62,
+            "y": 0.6,
+            "z": 0.58,
+            "w": 1
+          },
+          "glass": {
+            "x": 0.16,
+            "y": 0.27,
+            "z": 0.36,
+            "w": 1
+          },
+          "glassShare": 0.7,
+          "variety": 0.35,
+          "litWindows": 0.6,
+          "glow": 1.8,
+          "nightLights": -1,
+          "smoothness": 0.78,
+          "drawDistance": 6000,
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "60ecb781-6709-473c-aef1-087973a6a7cb",
+      "name": "Vegetation",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "PaintedInstances",
+          "data": "Assets/Scatter/Showcase Harbor Trees.scatter",
+          "palette": [
+            {
+              "name": "Palms",
+              "tree": "Palm",
+              "treeVariants": 5,
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "Lit",
+              "properties": {
+                "Color": [
+                  0.55,
+                  0.52,
+                  0.48,
+                  1
+                ]
+              },
+              "weight": 1,
+              "minScale": 0.9,
+              "maxScale": 1.3,
+              "randomYaw": true,
+              "tilt": 2,
+              "alignToSlope": false,
+              "sink": 0,
+              "followGround": true,
+              "spacing": 5,
+              "minSlope": 0,
+              "maxSlope": 16,
+              "minHeight": 22.4,
+              "maxHeight": 30.6,
+              "levels": [
+                {
+                  "distance": 40,
+                  "detail": 0.3
+                },
+                {
+                  "distance": 120,
+                  "detail": 0.1
+                }
+              ]
+            },
+            {
+              "name": "Oaks",
+              "tree": "Oak",
+              "treeVariants": 5,
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "Lit",
+              "properties": {
+                "Color": [
+                  0.55,
+                  0.52,
+                  0.48,
+                  1
+                ]
+              },
+              "weight": 1,
+              "minScale": 0.8,
+              "maxScale": 1.3,
+              "randomYaw": true,
+              "tilt": 2,
+              "alignToSlope": false,
+              "sink": 0,
+              "followGround": true,
+              "spacing": 6,
+              "minSlope": 0,
+              "maxSlope": 36,
+              "minHeight": 27.6,
+              "maxHeight": 81.6,
+              "levels": [
+                {
+                  "distance": 40,
+                  "detail": 0.3
+                },
+                {
+                  "distance": 120,
+                  "detail": 0.1
+                }
+              ]
+            },
+            {
+              "name": "Birches",
+              "tree": "Birch",
+              "treeVariants": 5,
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "Lit",
+              "properties": {
+                "Color": [
+                  0.55,
+                  0.52,
+                  0.48,
+                  1
+                ]
+              },
+              "weight": 1,
+              "minScale": 0.85,
+              "maxScale": 1.3,
+              "randomYaw": true,
+              "tilt": 2,
+              "alignToSlope": false,
+              "sink": 0,
+              "followGround": true,
+              "spacing": 5,
+              "minSlope": 0,
+              "maxSlope": 34,
+              "minHeight": 31.6,
+              "maxHeight": 101.6,
+              "levels": [
+                {
+                  "distance": 40,
+                  "detail": 0.3
+                },
+                {
+                  "distance": 120,
+                  "detail": 0.1
+                }
+              ]
+            },
+            {
+              "name": "Pines",
+              "tree": "Pine",
+              "treeVariants": 5,
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "Lit",
+              "properties": {
+                "Color": [
+                  0.55,
+                  0.52,
+                  0.48,
+                  1
+                ]
+              },
+              "weight": 1,
+              "minScale": 0.8,
+              "maxScale": 1.4,
+              "randomYaw": true,
+              "tilt": 2,
+              "alignToSlope": false,
+              "sink": 0,
+              "followGround": true,
+              "spacing": 5,
+              "minSlope": 0,
+              "maxSlope": 44,
+              "minHeight": 49.6,
+              "maxHeight": 141.6,
+              "levels": [
+                {
+                  "distance": 40,
+                  "detail": 0.3
+                },
+                {
+                  "distance": 120,
+                  "detail": 0.1
+                }
+              ]
+            },
+            {
+              "name": "Bushes",
+              "tree": "Bush",
+              "treeVariants": 5,
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "shader": "Lit",
+              "properties": {
+                "Color": [
+                  0.55,
+                  0.52,
+                  0.48,
+                  1
+                ]
+              },
+              "weight": 1,
+              "minScale": 0.8,
+              "maxScale": 1.4,
+              "randomYaw": true,
+              "tilt": 2,
+              "alignToSlope": false,
+              "sink": 0,
+              "followGround": true,
+              "spacing": 2.4,
+              "minSlope": 0,
+              "maxSlope": 42,
+              "minHeight": 23.6,
+              "maxHeight": 101.6,
+              "levels": [
+                {
+                  "distance": 40,
+                  "detail": 0.3
+                },
+                {
+                  "distance": 120,
+                  "detail": 0.1
+                }
+              ]
+            }
+          ],
+          "drawDistance": 0,
+          "detailScale": 1
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "611c6161-0a85-4acb-b112-cfe707cba05e",
+      "name": "Grass",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Grass",
+          "area": {
+            "x": 1100,
+            "y": 1100
+          },
+          "distance": 120,
+          "density": 8,
+          "blades": 8,
+          "height": 0.55,
+          "heightVariation": 0.35,
+          "lengthVariation": 0.6,
+          "lengthPatchScale": 5,
+          "tufts": 0.05,
+          "width": 0.045,
+          "clumpRadius": 0.13,
+          "onTerrain": true,
+          "layer": 0,
+          "minSlope": 0,
+          "maxSlope": 40,
+          "minHeight": 24.800001,
+          "maxHeight": 10000,
+          "patchScale": 14,
+          "patchStrength": 0.35,
+          "seed": 1,
+          "farDensity": 0.35,
+          "farWidth": 1,
+          "nearDistance": 16,
+          "midDistance": 38,
+          "receiveShadows": true,
+          "castShadows": true,
+          "shadowDistance": 22,
+          "material": {
+            "shader": "Grass",
+            "properties": {
+              "BaseColor": [
+                0.17,
+                0.32,
+                0.1,
+                1
+              ],
+              "TipColor": [
+                0.55,
+                0.74,
+                0.24,
+                1
+              ],
+              "DryColor": [
+                0.68,
+                0.6,
+                0.28,
+                1
+              ],
+              "Dryness": [
+                0.3
+              ],
+              "Sway": [
+                1.4
+              ],
+              "GroundBlend": [
+                0.6
+              ],
+              "GroundLight": [
+                0.7
+              ],
+              "Variation": [
+                0.3
+              ],
+              "RootDarkness": [
+                0.45
+              ],
+              "Translucency": [
+                0.7
+              ]
+            }
+          },
+          "flowerDensity": 1.2,
+          "flowerHeight": 0.5,
+          "flowerSize": 0.06,
+          "flowerDistance": 55,
+          "flowerPatchScale": 9,
+          "flowerPatchStrength": 0.9,
+          "flowerColors": [
+            {
+              "x": 0.96,
+              "y": 0.95,
+              "z": 0.88,
+              "w": 1
+            },
+            {
+              "x": 0.98,
+              "y": 0.8,
+              "z": 0.14,
+              "w": 1
+            },
+            {
+              "x": 0.92,
+              "y": 0.38,
+              "z": 0.58,
+              "w": 1
+            },
+            {
+              "x": 0.52,
+              "y": 0.4,
+              "z": 0.88,
+              "w": 1
+            }
+          ],
+          "flowerMaterial": {
+            "shader": "Flower",
+            "properties": {
+              "StemColor": [
+                0.2,
+                0.4,
+                0.12,
+                1
+              ],
+              "MiddleColor": [
+                0.95,
+                0.7,
+                0.1,
+                1
+              ],
+              "Sway": [
+                1.2
+              ],
+              "Translucency": [
+                0.8
+              ]
+            }
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "00295af6-569a-48bd-a33c-f3fcec85df66",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 190,
+          "y": 59.6,
+          "z": -380
+        },
+        "rotation": {
+          "x": -3,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.3,
+          "farClip": 6000,
+          "physicalLens": true,
+          "focalLength": 22,
+          "sensorHeight": 24,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": true,
+          "exposureCompensation": -1,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "FXAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d0bf85f5-b6a1-439f-8058-68c252692f10",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 100,
+          "z": 0
+        },
+        "rotation": {
+          "x": 4.5,
+          "y": 270,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.55,
+            "z": 0.32,
+            "w": 1
+          },
+          "intensity": 0.4,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.9,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 400,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f992d64b-8d2e-4ff1-a6c1-b49edbaf6428",
+      "name": "Global Volume",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Fixed",
+            "compensation": 0.9,
+            "minimum": -3,
+            "maximum": 3,
+            "speed": 2,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.9,
+            "threshold": 1.2,
+            "scatter": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 0.92,
+              "z": 0.85,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 14,
+            "saturation": 18,
+            "colorFilter": {
+              "x": 1,
+              "y": 0.97,
+              "z": 0.93,
+              "w": 1
+            },
+            "active": true
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.25,
+            "smoothness": 0.5,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": true
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "intensity": 0.8,
+            "radius": 0.9,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 0.9,
+            "maxDistance": 400,
+            "active": true
+          },
+          "volumetricFog": {
+            "density": 0.0015,
+            "anisotropy": 0.7,
+            "intensity": 1.1,
+            "maxDistance": 140,
+            "distant": 0.1,
+            "baseHeight": 27.6,
+            "heightFalloff": 0.02,
+            "ambient": 0.5,
+            "tint": {
+              "x": 1,
+              "y": 0.93,
+              "z": 0.85,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

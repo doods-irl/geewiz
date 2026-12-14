@@ -27,7 +27,7 @@ public sealed class AssetDatabase
 
     static readonly HashSet<string> TextFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".animator", ".asset", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".shader", ".txt", ".xml", ".yaml", ".yml",
+        ".animator", ".asset", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".terrainstyle", ".shader", ".txt", ".universe", ".xml", ".yaml", ".yml",
     };
 
     readonly Dictionary<Guid, AssetRecord> _byId = [];
@@ -38,6 +38,19 @@ public sealed class AssetDatabase
 
     public string Root { get; }
     public IReadOnlyCollection<AssetRecord> Assets => _byId.Values;
+
+    /// <summary>
+    /// Folders whose contents belong to one thing and aren't assets of their own: a terrain's folder of tiles ("Hills.terrain") would otherwise get a sidecar
+    /// for every tile.
+    /// </summary>
+    public const string OpaqueFolderExtension = ".terrain";
+
+    static bool InOpaqueFolder(string file, string assetsFolder)
+    {
+        var relative = System.IO.Path.GetRelativePath(assetsFolder, System.IO.Path.GetDirectoryName(file) ?? assetsFolder);
+        return relative.Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
+            .Any(part => part.EndsWith(OpaqueFolderExtension, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Creates missing sidecars, repairs invalid or duplicate ids, and rebuilds dependencies.</summary>
     public void Refresh()
@@ -50,7 +63,7 @@ public sealed class AssetDatabase
         if (!Directory.Exists(folder)) return;
 
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-                     .Where(p => !IsMeta(p)).Order(StringComparer.Ordinal))
+                     .Where(p => !IsMeta(p) && !InOpaqueFolder(p, folder)).Order(StringComparer.Ordinal))
         {
             var path = Relative(file);
             var meta = ReadMeta(file);

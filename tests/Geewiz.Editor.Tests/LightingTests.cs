@@ -140,6 +140,46 @@ public class LightingTests
     }
 
     [Fact]
+    public void MeshLights_AreGlowingShapes_AndAModelShinesFromItsOwnBox()
+    {
+        var path = TestGlb.Write(Path.GetTempPath(), $"meshlight-{Guid.NewGuid():N}.glb");
+        try
+        {
+            var scene = new Scene();
+            var entity = AddLight(scene, new Light { Kind = LightType.Mesh }, new Vector3(10, 0, 0));
+            entity.Transform.Scale = new Vector3(2);
+            entity.Add(new MeshRenderer { Model = path });
+            var light = Lighting.From(scene).Locals.Single();
+            Assert.True(light.Glowing);
+            Assert.Equal(LightShape.Box, light.Shape);
+            // The test model is a strip a metre wide and two tall, standing on the ground: doubled, its box is 2 × 4 and its middle 2 m up.
+            Assert.Equal(new Vector3(10, 2, 0), light.Position);
+            Assert.Equal(1f, light.Extents.X, 3);
+            Assert.Equal(2f, light.Extents.Y, 3);
+
+            Assert.False(Lighting.From(SceneWithPoint()).Locals.Single().Glowing);   // other lights are as they were
+        }
+        finally { File.Delete(path); }
+
+        static Scene SceneWithPoint()
+        {
+            var s = new Scene();
+            AddLight(s, new Light { Kind = LightType.Point }, Vector3.Zero);
+            return s;
+        }
+    }
+
+    [Fact]
+    public void GlowingShapes_LightByHowMuchOfTheViewTheyFill()
+    {
+        var glsl = Shaders.FragmentSource(Shaders.Find("PBR")!);
+        Assert.Contains("ShapeLight(i, f0, alpha, spec)", glsl);
+        Assert.Contains("float QuadShare(", glsl);
+        Assert.Contains("float SphereShare(", glsl);
+        Assert.Contains("ShapeLight(i, vec3(0.04), 0.5, spec)", Shaders.FragmentSource(Shaders.Find("Lit")!));
+    }
+
+    [Fact]
     public void UpToFourLocalLights_CastShadows_SoftnessFromTheirSize()
     {
         var scene = new Scene();
@@ -157,6 +197,7 @@ public class LightingTests
     {
         var glsl = Shaders.FragmentSource(Shaders.Find("Lit")!);
         Assert.Contains("NearestOnLight(i)", glsl);
+        Assert.Contains("fade /= max(d * d, 0.01)", glsl);   // point and spot lights: a quarter as bright twice as far
         Assert.Contains("uniform samplerCubeShadow uLocalShadowMap0;", glsl);
     }
 }

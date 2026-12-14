@@ -1,0 +1,2039 @@
+{
+  "format": 1,
+  "name": "IK Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 15.5,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.45,
+    "directionalAmbient": 0.6,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "bdbdf361-7c64-4057-9512-d844f30481f7",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.6,
+          "y": 1.15,
+          "z": -5.4
+        },
+        "rotation": {
+          "x": -3,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c703d4cc-dea1-417b-a638-bd3f5a4f4f7e",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.96,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1.6,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.85,
+          "shadowResolution": "High",
+          "shadowDistance": 40,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "47c88771-974b-442f-a440-f4f2b40f86cf",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.1,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 30,
+          "y": 0.2,
+          "z": 30
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.46,
+              0.52,
+              0.4,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6f1a1f4-6b24-4553-bb28-e589d5b078b9",
+      "name": "Step 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.08,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.16,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5767ec42-a452-4e8a-936f-b3d67a52d7a6",
+      "name": "Step 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.16,
+          "z": -4.55
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.32,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "175e5bd3-46e8-4201-b9cf-96369cb308e2",
+      "name": "Step 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.24,
+          "z": -5.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.48,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2488ace4-7037-466f-a489-e6480159ac37",
+      "name": "Step 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.32,
+          "z": -5.65
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.64,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6feb4be-6232-4504-bade-0253c84f005b",
+      "name": "Step 5",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.39999998,
+          "z": -6.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.79999995,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6e966f0-b60c-4841-a1b7-9d76527f0c77",
+      "name": "Step 6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.48,
+          "z": -6.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.96,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "adf3aed3-25d2-4192-b4f4-3d464420227c",
+      "name": "Step 7",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.56,
+          "z": -7.3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.12,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d46b4a66-3c99-4066-9a1d-9eca75e353ff",
+      "name": "Step 8",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.64,
+          "z": -7.8500004
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.28,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9611d72e-f273-45aa-84d3-d01e55c22c52",
+      "name": "Landing",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.64,
+          "z": -9.599999
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.28,
+          "z": 2.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.62,
+              0.6,
+              0.56,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "728b70c1-002b-4275-baca-cebcd2deb3d7",
+      "name": "Ramp",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.4,
+          "y": 0.55,
+          "z": -6.5
+        },
+        "rotation": {
+          "x": 14,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.2,
+          "z": 6
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.7,
+              0.55,
+              0.4,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ff2e9009-fab6-4e7e-9cf0-e5525e705a95",
+      "name": "Rock 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.5051017,
+          "y": 0.07744782,
+          "z": -2.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.75792736,
+          "y": 0.5413767,
+          "z": 0.64965206
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4dbec1f6-cda8-4007-80aa-a27a15db9013",
+      "name": "Rock 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.2551553,
+          "y": 0.03322214,
+          "z": -2.85
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.41394994,
+          "y": 0.29567853,
+          "z": 0.35481423
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c28edb49-2170-4bdf-9576-ee675d754dec",
+      "name": "Rock 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.52021,
+          "y": 0.06691316,
+          "z": -3.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6759912,
+          "y": 0.48285085,
+          "z": 0.57942104
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "49b34d3c-a602-44e0-b086-5683ca0e6cd1",
+      "name": "Rock 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.8118186,
+          "y": 0.081914306,
+          "z": -4.15
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.79266685,
+          "y": 0.5661906,
+          "z": 0.67942876
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "467430ed-42d3-4111-82ca-16c7add60307",
+      "name": "Rock 5",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.09079,
+          "y": 0.07656796,
+          "z": -4.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.7510841,
+          "y": 0.53648865,
+          "z": 0.64378643
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "13d32ab1-9294-4ff6-b4f2-bb108cfdde19",
+      "name": "Rock 6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.445882,
+          "y": 0.080745056,
+          "z": -5.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.7835727,
+          "y": 0.55969477,
+          "z": 0.6716337
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "98636904-1688-457a-9928-4df625ae5029",
+      "name": "Rock 7",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.4496653,
+          "y": 0.036410134,
+          "z": -6.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.43874547,
+          "y": 0.31338963,
+          "z": 0.37606758
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "50eb85ca-1e52-4af6-b16a-1dea77540702",
+      "name": "Rock 8",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.0562413,
+          "y": 0.052108716,
+          "z": -6.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.56084555,
+          "y": 0.40060398,
+          "z": 0.48072478
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0df3e33e-ab31-4985-ae60-8a80727398c3",
+      "name": "Rock 9",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.1256049,
+          "y": 0.04850849,
+          "z": -7.3999996
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.53284377,
+          "y": 0.38060272,
+          "z": 0.45672327
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.45,
+              0.45,
+              0.47,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6dea94ec-da33-4c38-b3ac-c10bd6d6e4b1",
+      "name": "Stairs Walker",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.02,
+          "z": -3.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "builtin:Humanoid",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": "Walk",
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": true,
+          "applyRootMotion": false,
+          "clips": []
+        },
+        {
+          "type": "IKRig",
+          "weight": 1,
+          "groundFeet": true,
+          "stepUp": 0.45,
+          "stepDown": 0.6,
+          "pelvisSpeed": 10,
+          "maxFootTilt": 35,
+          "ankleHeight": -1,
+          "lookWeight": 1,
+          "lookRange": 80,
+          "lookSpeed": 8,
+          "leftHandWeight": 1,
+          "rightHandWeight": 1,
+          "matchHandRotation": false,
+          "handSpeed": 8
+        },
+        {
+          "type": "CharacterController",
+          "height": 1.8,
+          "radius": 0.28,
+          "center": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "slopeLimit": 45,
+          "stepHeight": 0.3,
+          "skinWidth": 0.02,
+          "snapToGround": true,
+          "coyoteTime": 0.1,
+          "worldCenter": {
+            "x": 0,
+            "y": 0.91999996,
+            "z": -3.1
+          },
+          "feet": {
+            "x": 0,
+            "y": 0.01999998,
+            "z": -3.1
+          }
+        },
+        {
+          "type": "Script",
+          "script": "PaceAlong",
+          "fields": {
+            "speed": 1.3,
+            "distance": 6,
+            "travelled": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d69d82eb-1fa8-4194-abf9-a2658f71996e",
+      "name": "Ramp Walker",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.4,
+          "y": 0.02,
+          "z": -3.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "builtin:Humanoid",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": "Walk",
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": true,
+          "applyRootMotion": false,
+          "clips": []
+        },
+        {
+          "type": "IKRig",
+          "weight": 1,
+          "groundFeet": true,
+          "stepUp": 0.45,
+          "stepDown": 0.6,
+          "pelvisSpeed": 10,
+          "maxFootTilt": 35,
+          "ankleHeight": -1,
+          "lookWeight": 1,
+          "lookRange": 80,
+          "lookSpeed": 8,
+          "leftHandWeight": 1,
+          "rightHandWeight": 1,
+          "matchHandRotation": false,
+          "handSpeed": 8
+        },
+        {
+          "type": "CharacterController",
+          "height": 1.8,
+          "radius": 0.28,
+          "center": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "slopeLimit": 45,
+          "stepHeight": 0.3,
+          "skinWidth": 0.02,
+          "snapToGround": true,
+          "coyoteTime": 0.1,
+          "worldCenter": {
+            "x": 2.4,
+            "y": 0.91999996,
+            "z": -3.6
+          },
+          "feet": {
+            "x": 2.4,
+            "y": 0.01999998,
+            "z": -3.6
+          }
+        },
+        {
+          "type": "Script",
+          "script": "PaceAlong",
+          "fields": {
+            "speed": 1.3,
+            "distance": 6,
+            "travelled": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b8c779db-f3f8-43bf-84a4-315f90196afb",
+      "name": "Rock Walker",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.4,
+          "y": 0.02,
+          "z": -1.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "builtin:Humanoid",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": "Walk",
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": true,
+          "applyRootMotion": false,
+          "clips": []
+        },
+        {
+          "type": "IKRig",
+          "weight": 1,
+          "groundFeet": true,
+          "stepUp": 0.45,
+          "stepDown": 0.6,
+          "pelvisSpeed": 10,
+          "maxFootTilt": 35,
+          "ankleHeight": -1,
+          "lookWeight": 1,
+          "lookRange": 80,
+          "lookSpeed": 8,
+          "leftHandWeight": 1,
+          "rightHandWeight": 1,
+          "matchHandRotation": false,
+          "handSpeed": 8
+        },
+        {
+          "type": "CharacterController",
+          "height": 1.8,
+          "radius": 0.28,
+          "center": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "slopeLimit": 45,
+          "stepHeight": 0.3,
+          "skinWidth": 0.02,
+          "snapToGround": true,
+          "coyoteTime": 0.1,
+          "worldCenter": {
+            "x": -2.4,
+            "y": 0.91999996,
+            "z": -1.6
+          },
+          "feet": {
+            "x": -2.4,
+            "y": 0.01999998,
+            "z": -1.6
+          }
+        },
+        {
+          "type": "Script",
+          "script": "PaceAlong",
+          "fields": {
+            "speed": 1.3,
+            "distance": 6,
+            "travelled": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c91b0ed1-6c8f-4afd-9f02-085d402d4462",
+      "name": "Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4.6,
+          "y": 1.7,
+          "z": -2.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.22,
+          "y": 0.22,
+          "z": 0.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.95,
+              0.35,
+              0.2,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Script",
+          "script": "Bob",
+          "fields": {
+            "height": 0.25,
+            "cyclesPerSecond": 0.5,
+            "start": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "96ebd0d6-17fc-4c3f-8049-7d10a8b2dee7",
+      "name": "Post",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5.5,
+          "y": 1.2,
+          "z": -1.55
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.08,
+          "y": 2.4,
+          "z": 0.08
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.5,
+              0.35,
+              0.2,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "603c675f-c5d0-40ea-909d-732e361b907f",
+      "name": "Grip",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5.5,
+          "y": 1.15,
+          "z": -1.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": []
+    },
+    {
+      "id": "16a2fa2b-1827-44c5-8ed5-1e23689a571a",
+      "name": "Bystander",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5,
+          "y": 0,
+          "z": -1.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 40,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "builtin:Humanoid",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {}
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": null,
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": false,
+          "applyRootMotion": false,
+          "clips": []
+        },
+        {
+          "type": "IKRig",
+          "weight": 1,
+          "groundFeet": true,
+          "stepUp": 0.45,
+          "stepDown": 0.6,
+          "pelvisSpeed": 10,
+          "maxFootTilt": 35,
+          "ankleHeight": -1,
+          "lookTargetId": "c91b0ed1-6c8f-4afd-9f02-085d402d4462",
+          "lookWeight": 1,
+          "lookRange": 80,
+          "lookSpeed": 8,
+          "rightHandTargetId": "603c675f-c5d0-40ea-909d-732e361b907f",
+          "leftHandWeight": 1,
+          "rightHandWeight": 1,
+          "matchHandRotation": false,
+          "handSpeed": 8
+        }
+      ],
+      "children": []
+    }
+  ]
+}

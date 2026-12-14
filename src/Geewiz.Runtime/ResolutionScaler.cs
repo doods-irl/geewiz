@@ -27,12 +27,13 @@ public sealed class ResolutionScaler(float minimum = ResolutionScaler.DefaultMin
 
     const int BaseHoldWindows = 4, MaxHoldWindows = 16;
 
-    float _time, _frames;
+    float _time, _frames, _longest;
     int _goodWindows, _holdWindows = BaseHoldWindows, _sinceRise = int.MaxValue;
 
     /// <summary>Starts again at full size (a new scene or game).</summary>
     public void Reset()
     {
+        _longest = 0;
         (Scale, _time, _frames, _goodWindows, _holdWindows, _sinceRise) = (Maximum, 0, 0, 0, BaseHoldWindows, int.MaxValue);
     }
 
@@ -40,12 +41,16 @@ public sealed class ResolutionScaler(float minimum = ResolutionScaler.DefaultMin
     public void Frame(float seconds)
     {
         // A pause, or loading, isn't what the picture costs.
-        if (seconds > 0.25f) return;
+        if (!float.IsFinite(seconds) || seconds <= 0 || seconds > 0.25f) return;
+        _longest = MathF.Max(_longest, seconds);
         _time += seconds;
         _frames++;
         if (_time < WindowSeconds) return;
         var average = _time / _frames;
-        (_time, _frames) = (0, 0);
+        // A single shader compilation or streaming stall cannot be fixed by reducing
+        // resolution. Keep recurring slow frames and sustained overload in the estimate.
+        if (_frames >= 8 && _longest > 2 * average) average = (_time - _longest) / (_frames - 1);
+        (_time, _frames, _longest) = (0, 0, 0);
         if (_sinceRise < int.MaxValue) _sinceRise++;
 
         if (average > targetSeconds * SlowFactor)

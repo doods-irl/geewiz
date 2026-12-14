@@ -178,7 +178,7 @@ public class VolumeCameraInspectorTests
         Assert.Empty(sky.Canvases);                                          // the Scene view draws the frustum when it is selected
         Assert.Contains(sky.Drawn, d => d.Contains("across at 16:9"));
         Assert.Equal(["Sky", "Color"], sky.SegmentOptions["Clear"]);
-        Assert.Equal(["None", "FXAA"], sky.SegmentOptions["Antialiasing"]);
+        Assert.Equal(["None", "FXAA", "TAA"], sky.SegmentOptions["Antialiasing"]);
         Assert.DoesNotContain("Background", sky.Drawn);
 
         camera.Clear = CameraClear.Color;

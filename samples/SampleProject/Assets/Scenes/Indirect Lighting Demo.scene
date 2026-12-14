@@ -1,0 +1,857 @@
+{
+  "format": 1,
+  "name": "Indirect Lighting Demo",
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.02,
+      "y": 0.03,
+      "z": 0.08,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.08,
+      "y": 0.1,
+      "z": 0.18,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.03,
+      "y": 0.03,
+      "z": 0.04,
+      "w": 1
+    },
+    "horizonSharpness": 2,
+    "sunDisc": false,
+    "sunSize": 2,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 15,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.04,
+    "directionalAmbient": 0.6,
+    "clouds": false
+  },
+  "roots": [
+    {
+      "id": "ae2e8cae-0247-5467-8d87-1eb3139dc71c",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 20,
+          "z": 0
+        },
+        "rotation": {
+          "x": -35,
+          "y": 20,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.95,
+            "z": 0.88,
+            "w": 1
+          },
+          "intensity": 3,
+          "shadows": "Soft",
+          "shadowResolution": "High",
+          "shadowDistance": 60
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "57ed087d-9b3b-53f3-a523-067e988b4cc9",
+      "name": "Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 2.1,
+          "z": -8.6
+        },
+        "rotation": {
+          "x": -6,
+          "y": 150,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 75,
+          "farClip": 400
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1c979ac3-ee6a-529c-8c8b-305f1181c573",
+      "name": "Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "tonemapping": {
+            "active": true,
+            "mode": "ACES"
+          },
+          "exposure": {
+            "active": true,
+            "mode": "Fixed",
+            "compensation": -3
+          },
+          "screenLighting": {
+            "bounce": 1,
+            "radius": 3,
+            "contactShadows": true,
+            "contactLength": 0.6,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a3c4796b-7bd6-5d43-bcf9-2c8e9db77bc7",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 60,
+          "y": 0.5,
+          "z": 60
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.45,
+              0.42,
+              0.38,
+              1
+            ],
+            "Smoothness": [
+              0.1
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "926a2d1c-d2d3-5661-b61a-715b2bf6f471",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.01,
+          "z": -5.0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 8.0,
+          "y": 0.02,
+          "z": 10.0
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d6d29626-41c7-51d2-9c6a-7a0a040c3632",
+      "name": "Ceiling",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 4.1,
+          "z": -5.0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 8.4,
+          "y": 0.2,
+          "z": 10.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d6f2f2e1-4c4e-59f6-af78-552514a2a548",
+      "name": "Red Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4.1,
+          "y": 2.0,
+          "z": -5.0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.2,
+          "y": 4.0,
+          "z": 10.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.08,
+              0.06,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ddcf5e91-1216-5549-a309-4a81aa00557a",
+      "name": "Green Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.1,
+          "y": 2.0,
+          "z": -5.0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.2,
+          "y": 4.0,
+          "z": 10.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.1,
+              0.6,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "beccbf1b-29c1-5f53-b71f-0740df766c01",
+      "name": "Back Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.0,
+          "z": -10.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 8.0,
+          "y": 4.0,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1213ba3c-d66d-56f4-89dc-6614f51e6794",
+      "name": "Front Left",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.6,
+          "y": 2.0,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.8,
+          "y": 4.0,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "76ced222-2ba5-5bd8-a643-140536c29b49",
+      "name": "Front Right",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 2.0,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.8,
+          "y": 4.0,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fc194587-86ed-570e-8122-21b6e8235a29",
+      "name": "Lintel",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.5,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.4,
+          "y": 1.0,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f07cb894-3edb-5804-882c-0e26209e30a9",
+      "name": "Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.2,
+          "y": 0.6,
+          "z": -6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 1.2,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.85,
+              0.85,
+              0.85,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "57974a16-9efc-5cad-b176-bab8a8f9edd4",
+      "name": "Block",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.6,
+          "y": 0.75,
+          "z": -7.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 25,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 1.5,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.8,
+              0.78,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "599f9bdc-cc4b-529d-8217-b1d2c03c7b06",
+      "name": "Lamp",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.5,
+          "y": 2.8,
+          "z": -8.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.3,
+          "y": 0.3,
+          "z": 0.3
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              1,
+              0.85,
+              0.6,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 1,
+            "y": 0.8,
+            "z": 0.55,
+            "w": 1
+          },
+          "intensity": 40,
+          "range": 12
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4b481b82-1607-563a-ae45-ef7d6a981cbb",
+      "name": "Probes",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.0,
+          "z": -4.0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "LightProbeGrid",
+          "size": {
+            "x": 11.0,
+            "y": 7.0,
+            "z": 15.0
+          },
+          "spacing": 0.5,
+          "fade": 1,
+          "rays": 192,
+          "bounces": 3,
+          "lampBounce": true,
+          "strength": 1,
+          "data": "Assets/Lighting/Indirect Lighting Demo.probes"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "93f6663a-dcee-5aad-a4bf-5d1740a061ed",
+      "name": "Room Haze",
+      "active": false,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "FogVolume",
+          "shape": "Box",
+          "size": {
+            "x": 8,
+            "y": 4,
+            "z": 10
+          },
+          "density": 0.25,
+          "color": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "edgeSoftness": 0.5,
+          "heightFalloff": 0.3
+        }
+      ],
+      "children": []
+    }
+  ]
+}

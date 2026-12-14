@@ -47,7 +47,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
 {
     static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".cs", ".txt", ".md", ".json", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".shader", ".glsl", ".hlsl", ".scene", ".layout", ".prefab", ".preset", ".htn", ".animator",
+        ".cs", ".txt", ".md", ".json", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".shader", ".glsl", ".hlsl", ".scene", ".layout", ".prefab", ".preset", ".terrainstyle", ".htn", ".universe", ".animator",
     };
 
     public string Path { get; } = path;
@@ -293,8 +293,8 @@ public sealed class ProjectPanel : EditorPanel
     (string Key, DateTime At, List<string> Results)? _searchCache;
 
     /// <summary>Ids of the virtual Built in folder and its subfolders (not on disk).</summary>
-    public const string BuiltIn = "builtin:", BuiltInComponents = "builtin:Components", BuiltInScripts = "builtin:Scripts", BuiltInShaders = "builtin:Shaders", BuiltInPresets = "builtin:Presets";
-    static readonly string[] BuiltInFolders = [BuiltInComponents, BuiltInScripts, BuiltInShaders, BuiltInPresets];
+    public const string BuiltIn = "builtin:", BuiltInComponents = "builtin:Components", BuiltInScripts = "builtin:Scripts", BuiltInShaders = "builtin:Shaders", BuiltInPresets = "builtin:Presets", BuiltInStyles = "builtin:Terrain Styles";
+    static readonly string[] BuiltInFolders = [BuiltInComponents, BuiltInScripts, BuiltInShaders, BuiltInPresets, BuiltInStyles];
 
     readonly DirectoryCache _cache = new(TimeSpan.FromSeconds(1));
     readonly HashSet<string> _revealInTree = []; // tree nodes to open so the shown folder is visible
@@ -522,6 +522,7 @@ public sealed class ProjectPanel : EditorPanel
         if (gui.MenuItem("New Folder")) Created(ProjectFiles.NewFolder(folder), rename: true);
         if (gui.MenuItem("New Script")) Created(ProjectFiles.NewGameScript(folder), rename: true);
         if (gui.MenuItem("New Shader")) Created(ProjectFiles.NewShader(folder), rename: true);
+        if (gui.MenuItem("New Shader Graph")) Created(ProjectFiles.NewShaderGraph(folder), rename: true);
         if (gui.MenuItem("New Animator Controller")) Created(ProjectFiles.NewAnimator(folder), rename: true);
         var dataTypes = ScriptTypes.DataTypes.OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
         if (dataTypes.Count == 0) gui.MenuItem("New Data Asset (no class extends DataAsset yet)", enabled: false);
@@ -748,6 +749,7 @@ public sealed class ProjectPanel : EditorPanel
             BuiltInComponents => EntityInspector.ComponentTypes.Select(t => new BuiltInItem(BuiltInKind.Component, t.Name)),
             BuiltInScripts => ScriptTypes.BuiltIn.Select(t => new BuiltInItem(BuiltInKind.Script, t.Name)),
             BuiltInPresets => ComponentPreset.BuiltIn.Select(p => new BuiltInItem(BuiltInKind.Preset, $"{p.Component}/{p.Name}")),
+            BuiltInStyles => TerrainStyleFile.BuiltIn.Select(t => new BuiltInItem(BuiltInKind.TerrainStyle, t.Name)),
             _ => Shaders.BuiltIns.Select(s => new BuiltInItem(BuiltInKind.Shader, s.Name)),
         };
         if (_search.Trim() is { Length: > 0 } search) items = items.Where(i => i.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
@@ -756,7 +758,7 @@ public sealed class ProjectPanel : EditorPanel
             NextTile(gui);
             gui.Tile($"{item.Name}##{item.Id}", Icons.For(item), _selectedPath == item.Id, TileSize);
             if (item.Description is { } description) gui.Tooltip(description);
-            if (item.Kind != BuiltInKind.Preset) gui.DragSource(item.Kind == BuiltInKind.Shader ? MeshRendererInspector.ShaderDragKind : EntityInspector.ComponentDragKind, item.Name, item.Name);
+            if (item.Kind is not (BuiltInKind.Preset or BuiltInKind.TerrainStyle)) gui.DragSource(item.Kind == BuiltInKind.Shader ? MeshRendererInspector.ShaderDragKind : EntityInspector.ComponentDragKind, item.Name, item.Name);
             if (gui.ItemClicked)
             {
                 _selectedPath = item.Id;
@@ -768,6 +770,7 @@ public sealed class ProjectPanel : EditorPanel
         {
             BuiltInShaders => "Drag a shader onto a MeshRenderer's shader slot, or onto Add Layer.",
             BuiltInPresets => "Apply one from the right-click menu on a component's title. Copy it to Assets to change it: a preset in the project replaces the editor's of the same name.",
+            BuiltInStyles => "Choose one in a Terrain's Simulate section. Copy it to Assets to change it: a style file in the project replaces the editor's of the same name.",
             _ => "Drag onto an object in the Hierarchy, or onto Add Component in the Inspector, to add it.",
         }, TextTone.Muted);
     }
@@ -801,12 +804,14 @@ public sealed class ProjectPanel : EditorPanel
         var item = new ProjectItem(file);
         if (item.IsScene) Editor.Scenes.Open(Relative(root, file));
         else if (Models.IsModel(file)) PrefabCommands.PlaceModel(Editor, Relative(root, file));
+        else if (file.EndsWith(UniverseFile.Extension, StringComparison.OrdinalIgnoreCase)) UniverseEditorPanel.OpenFile(Editor, Relative(root, file));
+        else if (file.EndsWith(ShaderGraph.Extension, StringComparison.OrdinalIgnoreCase)) ShaderGraphPanel.OpenFile(Editor, Relative(root, file));
         else if (item.IsText) Editor.Project.OpenInCodeEditor(file);
         else Editor.Project.Reveal(file);
     }
 }
 
-public enum BuiltInKind { Component, Script, Shader, Preset }
+public enum BuiltInKind { Component, Script, Shader, Preset, TerrainStyle }
 
 /// <summary>A built-in component, script or shader, as selected in the Project panel's Built in folder.</summary>
 public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
@@ -816,9 +821,15 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
     static readonly Dictionary<string, string> ComponentDescriptions = new()
     {
         [nameof(MeshRenderer)] = "Draws a primitive shape with a shader, plus any shader layers on top.",
+        [nameof(PaintedInstances)] = "Things painted onto the ground with the Scene view's nature painter: rocks, bushes, flowers from a palette, kept in a .scatter file and drawn in one call per brush, only what is in view.",
+        [nameof(MeshInstances)] = "Draws the object's MeshRenderer many times in one draw call, only the copies in view: scatter rocks, trees and debris over an area (on a terrain if there is one), or add copies from a script.",
         [nameof(Camera)] = "What the Game view shows: the first active camera's view.",
         [nameof(Light)] = "A directional light, like the sun. The scene's first active light lights it.",
         [nameof(Rigidbody)] = "Moves the object with physics: gravity, collisions and forces.",
+        [nameof(Ragdoll)] = "An active ragdoll: a physical body of capsules and joints follows the Animator's pose with muscles, so it can be shoved, stumble, fall, lie there and get back up. Needs an Animator on a humanoid model; works while the game plays.",
+        [nameof(IKRig)] = "Procedural animation on top of the Animator: feet stand on stairs and slopes (the pelvis drops, legs bend, feet tip), the head turns to look at a target, and hands reach for objects. Needs an Animator on a rigged model with the usual humanoid bone names.",
+        [nameof(FogVolume)] = "Fog in one place: a box or ball of mist, smoke or haze, lit by the sun, sky and nearby lamps like the scene's volumetric fog. Seen through post-processing.",
+        [nameof(LightProbeGrid)] = "A grid of baked light: bake it and surfaces inside the box take their ambient light from the places near them (dimmer and greener under trees, open sky in a gap) instead of from the sky alone.",
         [nameof(ReflectionProbe)] = "Captures what's around it for shiny (PBR) surfaces inside its box to reflect: put one in each room or distinct area.",
         [nameof(Animator)] = "Plays a rigged model's animations: one clip on a loop, or a state machine (a .animator file) that blends clips as scripts set parameters. Bones move on the CPU, so shadows and clicking follow.",
         [nameof(NavMeshSurface)] = "Says the scene has ground to find paths over, and for what size of agent: the static colliders and terrain are baked into a navigation mesh when the game starts.",
@@ -829,6 +840,9 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(ParticleSystem)] = "Emits many small pictures that move, change and fade: fire, smoke, sparks, rain, magic. Start from a preset.",
         [nameof(AudioSource)] = "Plays a sound (WAV, OGG or MP3) from the object: positional, fading with distance, on a mixer bus. Scripts call Play(), Stop() and Pause().",
         [nameof(AudioListener)] = "Where sounds are heard from: put it on the camera or the player. With none, the first active camera is used.",
+        [nameof(CameraRig)] = "Makes the camera follow something: third person, orbit, first person, vehicle chase, on a rail, or fixed and watching. It moves on springs, leads where the target is going and keeps out of walls.",
+        [nameof(EnvironmentDirector)] = "Sets the whole look of the scene from one preset (time of day, clouds, rain and wind, haze and mist) and blends from one to the next: Clear Summer Afternoon, Golden Hour, Coastal Mist, Heavy Rainfall...",
+        [nameof(ReverbZone)] = "Makes sounds echo like the space they're in while the listener is inside its box: a room, a hall, a cave, a forest. Under water, sound is muffled without one.",
         [nameof(Volume)] = "Post-processing for the camera: exposure, tonemapping, bloom, colour grading, vignette, grain and ambient occlusion. Global, or a box the camera walks into.",
         [nameof(SceneLink)] = "Goes to another scene (through a loading screen if you like): on start, on a button click, on a trigger, or from a script.",
         [nameof(Outline)] = "Comic-book ink lines around the object and its children: silhouettes, creases and overlapping parts.",
@@ -847,13 +861,14 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         BuiltInKind.Component => ComponentDescriptions.GetValueOrDefault(Name),
         BuiltInKind.Script => ScriptTypes.BuiltIn.FirstOrDefault(t => t.Name == Name) is { } type ? ScriptTypes.Description(type) : null,
         BuiltInKind.Preset => $"Ready-made values for a {Name.Split('/')[0]}.",
+        BuiltInKind.TerrainStyle => "How a Terrain's simulated land is shaped, worn and painted: the starting shape, the erosion settings and the paint rules.",
         _ => Shaders.Find(Name)?.Description,
     };
 
     public void OnInspectorGui(Gui gui, IEditorContext editor)
     {
         gui.Heading(Name);
-        gui.Text($"Built-in {Kind.ToString().ToLowerInvariant()}", TextTone.Muted);
+        gui.Text($"Built-in {(Kind == BuiltInKind.TerrainStyle ? "terrain style" : Kind.ToString().ToLowerInvariant())}", TextTone.Muted);
         if (Description is { } description) gui.Paragraph(description);
         gui.Space();
 
@@ -881,6 +896,15 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
                     if (gui.Button(changed ? "Open the Project's Inspector" : "Copy Inspector to Assets to Edit##copyInspector")) ComponentMenu.EditInspector(editor, component);
                     gui.Tooltip("Its Inspector is a file: the editor's own is copied into Assets/Editor/Inspectors/, and the copy takes its place. Delete the file to go back.");
                 }
+                break;
+            case BuiltInKind.TerrainStyle when TerrainStyleFile.BuiltIn.FirstOrDefault(t => t.Name == Name) is { } style:
+                gui.LabeledValue("Starting shape", style.Settings.Style.ToString());
+                gui.LabeledValue("Size", $"{style.Settings.Size.X:0} × {style.Settings.Size.Z:0} m, up to {style.Settings.Size.Y:0} m high");
+                gui.LabeledValue("Layers", string.Join(", ", style.Materials.Layers.Select(l => l.Name)));
+                gui.LabeledValue("Rules", style.Materials.Rules.Count.ToString());
+                gui.Space();
+                if (editor.Project.Root is not null && gui.Button("Copy to Assets to Edit##copyStyle") && TerrainStyleLibrary.CopyToAssets(editor, style) is { } stylePath)
+                    editor.Selection.Select(new ProjectItem(stylePath));
                 break;
             case BuiltInKind.Preset when Name.Split('/') is [var componentName, var presetName] && ComponentPreset.BuiltIn.FirstOrDefault(p => p.Component == componentName && p.Name == presetName) is { } preset:
                 foreach (var (key, value) in preset.Values.Take(12)) gui.LabeledValue(ReflectionInspector.Pretty(key), value?.ToJsonString() ?? "null");

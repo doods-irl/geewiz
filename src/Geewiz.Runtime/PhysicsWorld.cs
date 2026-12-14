@@ -37,6 +37,8 @@ public sealed partial class PhysicsWorld : IDisposable
         public readonly int Order = order;
         public Signature? Signature;
         public Body? Body;
+        /// <summary>For a terrain: the heightfield tiles that exist now, by chunk (a terrain has no single body).</summary>
+        public Dictionary<(int X, int Z), TerrainTile>? Tiles;
         public Mobility Mobility;
         /// <summary>Shapes made for this body; let go of when it goes.</summary>
         public readonly List<Shape> Shapes = [];
@@ -54,6 +56,8 @@ public sealed partial class PhysicsWorld : IDisposable
         public float AppliedDrag = float.NaN, AppliedAngularDrag = float.NaN, AppliedGravity = float.NaN;
         /// <summary>A kinematic body that was given a velocity to arrive somewhere, which must be stopped when it stops being moved.</summary>
         public bool Gliding;
+        /// <summary>One of a ragdoll's parts, known to queries (rays, sweeps, overlaps) as that character, but not to contact events.</summary>
+        public bool IsRagdoll;
 
         public bool Moves => Mobility is Mobility.Dynamic or Mobility.Kinematic;
         public bool HasBody => Body is not null;
@@ -81,6 +85,9 @@ public sealed partial class PhysicsWorld : IDisposable
         _scene = scene;
         _settings = (settings ?? Physics.Settings).Clone();
         Gravity = _settings.Gravity;
+        // A scene standing on a planet may take that planet's pull instead of the project's.
+        if (scene.Universe is { UseUniverse: true, PlanetGravity: true, Mode: UniverseAnchorMode.Surface } && UniverseSky.AnchorBody(scene).SurfaceGravity is > 0 and var pull)
+            Gravity = new Vector3(0, -(float)pull, 0);
         _layerMasks = _settings.CollisionMasks();
 
         // Object layer = the object's layer × 2 + 1 when it can move; static things on the same layer sit apart, so they never test each other.
@@ -165,8 +172,10 @@ public sealed partial class PhysicsWorld : IDisposable
     public void Step(float dt)
     {
         using (Profiler.Scope("Physics: Sync Scene")) SyncFromScene(dt);
+        using (Profiler.Scope("Physics: Terrain Tiles")) StreamTerrain();
         using (Profiler.Scope("Physics: Joints")) SyncJoints();
         using (Profiler.Scope("Physics: Forces")) ApplyForcesAndGravity(dt);
+        using (Profiler.Scope("Physics: Ragdolls")) DriveRagdolls(dt);
         lock (_eventLock) _events.Clear();
         PhysicsUpdateError problem;
         using (Profiler.Scope("Physics: Simulate")) lock (JoltEngine.Gate) problem = _system.Update(dt, 1, JoltEngine.Jobs);
@@ -208,11 +217,14 @@ public sealed partial class PhysicsWorld : IDisposable
         var body = entity.Get<Rigidbody>() is { Enabled: true } r ? r : null;
         if (colliders.Count == 0 && body is null)
         {
+            // A road's bridges are solid: rebuilt when the road is.
+            if (entity.Get<Road>() is { Enabled: true } road && road.DeckTriangles.Indices.Length > 0)
+                return new Signature("deck", 0, false, Vector3.One, $"deck{road.Revision}");
             // Terrain is solid ground: rebuilt when its shape changes.
             if (entity.Get<Terrain>() is not { Enabled: true, Collide: true } terrain) return null;
-            Matrix4x4.Decompose(entity.Transform.WorldMatrix(), out var terrainScale, out _, out _);
+            Matrix4x4.Decompose(entity.Transform.WorldMatrix(), out var terrainScale, out var terrainRotation, out var terrainPosition);
             return new Signature("terrain", 0, false, new Vector3(MathF.Abs(terrainScale.X), MathF.Abs(terrainScale.Y), MathF.Abs(terrainScale.Z)),
-                $"terrain{terrain.HeightVersion}{terrain.Size}{terrain.Resolution}");
+                $"terrain{terrain.Size}{terrain.Resolution}{terrainPosition}{terrainRotation}");
         }
 
         var kind = body is null ? "static" : body.IsKinematic ? "kinematic" : colliders.Count == 0 ? "ghost" : "dynamic";
@@ -258,19 +270,37 @@ public sealed partial class PhysicsWorld : IDisposable
         var position = entity.Transform.WorldPosition();
         var rotation = entity.Transform.WorldRotation();
         var mass = MathF.Max(item.Rigidbody?.Mass ?? 1, 1e-3f);
-        var terrain = signature.Kind == "terrain";
-
-        Shape shape;
-        if (terrain)
+        if (signature.Kind == "deck")
         {
+            var (vertices, indices) = entity.Get<Road>()!.DeckTriangles;
+            var triangles = new IndexedTriangle[indices.Length / 3];
+            for (var i = 0; i < triangles.Length; i++) triangles[i] = new IndexedTriangle(indices[i * 3], indices[i * 3 + 1], indices[i * 3 + 2]);
+            using var mesh = new MeshShapeSettings(vertices, triangles);
+            var surface = mesh.Create();
+            item.Shapes.Add(surface);
             item.Friction = 0.7f;
-            shape = TerrainShape(entity.Get<Terrain>()!, scale);
-            item.Shapes.Add(shape);
+            item.Mobility = Mobility.Static;
+            // The triangles are in the world already.
+            using var made = new BodyCreationSettings(surface, Vector3.Zero, Quaternion.Identity, MotionType.Static, new ObjectLayer(ObjectLayerOf(entity.Layer, false))) { Friction = item.Friction };
+            var solid = _bodies.CreateBody(made);
+            _bodies.AddBody(solid.ID, Activation.DontActivate);
+            item.Body = solid;
+            _byBody[solid.ID.ID] = item;
+            return;
         }
-        else shape = BuildShape(item, colliders, scale);
+        if (signature.Kind == "terrain")
+        {
+            // The ground is a heightfield per chunk, made as things come near (see StreamTerrain); none exist yet.
+            item.Friction = 0.7f;
+            item.Mobility = Mobility.Static;
+            item.Tiles = [];
+            return;
+        }
+
+        var shape = BuildShape(item, colliders, scale);
 
         // A trigger that never moves still has to find the static things it overlaps, which only a (kinematic) sensor does.
-        var isStatic = signature.Kind is "static" or "terrain";
+        var isStatic = signature.Kind == "static";
         var sensor = item.IsTrigger;
         var motion = isStatic && !sensor ? MotionType.Static : isStatic || item.Kinematic ? MotionType.Kinematic : MotionType.Dynamic;
         item.Mobility = motion switch { MotionType.Static => Mobility.Static, MotionType.Kinematic => Mobility.Kinematic, _ => Mobility.Dynamic };
@@ -297,17 +327,6 @@ public sealed partial class PhysicsWorld : IDisposable
         _bodies.AddBody(body.ID, motion == MotionType.Dynamic ? Activation.Activate : Activation.DontActivate);
         item.Body = body;
         _byBody[body.ID.ID] = item;
-    }
-
-    /// <summary>A terrain's ground: a triangle mesh.</summary>
-    Shape TerrainShape(Terrain terrain, Vector3 scale)
-    {
-        var ground = terrain.CollisionTriangles();
-        var triangles = new JoltPhysicsSharp.Triangle[ground.Length];
-        for (var i = 0; i < ground.Length; i++)
-            triangles[i] = new JoltPhysicsSharp.Triangle(ground[i].A * scale, ground[i].B * scale, ground[i].C * scale);
-        using var settings = new MeshShapeSettings(triangles);
-        return settings.Create();
     }
 
     /// <summary>The body's shape: one collider, or all of them together, each placed where it sits on the object.</summary>
@@ -379,6 +398,7 @@ public sealed partial class PhysicsWorld : IDisposable
 
     void Remove(Item item)
     {
+        ClearTiles(item);
         if (item.Body is { } body)
         {
             var id = body.ID;
@@ -409,6 +429,8 @@ public sealed partial class PhysicsWorld : IDisposable
             if (moved) (item.SeenPosition, item.SeenRotation) = (transform.Position, transform.Rotation);
             return;
         }
+        // A bridge's body is already in the world: when its road moves it is made again, not moved.
+        if (item.Signature?.Kind == "deck") return;
         if (item.Entity.Layer != item.Layer)
         {
             item.Layer = item.Entity.Layer;
@@ -543,6 +565,10 @@ public sealed partial class PhysicsWorld : IDisposable
     /// <summary>Lets the simulation skip a pair: objects that are told to ignore each other, and the ends of a joint that doesn't let them collide.</summary>
     ValidateResult OnContactValidate(PhysicsSystem system, in Body a, in Body b, RVector3 baseOffset, in CollideShapeResult result)
     {
+        // A ragdoll does not bump the object it is the body of (a capsule it came with).
+        if (_ragdollBodies.Count > 0 && (_ragdollBodies.ContainsKey(a.ID.ID) || _ragdollBodies.ContainsKey(b.ID.ID))
+            && Lookup(a.ID) is { } one && Lookup(b.ID) is { } other && ReferenceEquals(one.Entity, other.Entity))
+            return ValidateResult.RejectAllContactsForThisBodyPair;
         if (_noCollide.Count == 0 && _ignored.Count == 0) return ValidateResult.AcceptAllContactsForThisBodyPair;
         if (Lookup(a.ID) is not { } first || Lookup(b.ID) is not { } second) return ValidateResult.AcceptAllContactsForThisBodyPair;
         var pair = Key(first.Entity, second.Entity);
@@ -552,9 +578,10 @@ public sealed partial class PhysicsWorld : IDisposable
     /// <summary>A contact point appeared (called from the simulation's threads).</summary>
     void OnContactAdded(PhysicsSystem system, in Body a, in Body b, in ContactManifold manifold, ref ContactSettings settings)
     {
-        if (Lookup(a.ID) is not { } first || Lookup(b.ID) is not { } second) return;
         var normal = manifold.WorldSpaceNormal; // from the first body towards the second
         var point = manifold.PointCount > 0 ? manifold.GetWorldSpaceContactPointOn1(0) : (a.Position + b.Position) / 2;
+        if (_ragdollBodies.Count > 0) RagdollContactAdded(a, b, normal, point);
+        if (Lookup(a.ID) is not { } first || Lookup(b.ID) is not { } second || first.IsRagdoll || second.IsRagdoll) return;
         var speed = MathF.Max(0, Vector3.Dot(a.GetPointVelocity(point) - b.GetPointVelocity(point), normal));
         var trigger = first.IsTrigger || second.IsTrigger;
         lock (_eventLock) _events.Add(new ContactEvent(true, first, second, point, normal, speed, trigger));
@@ -563,7 +590,8 @@ public sealed partial class PhysicsWorld : IDisposable
     /// <summary>A contact point went away (called from the simulation's threads).</summary>
     void OnContactRemoved(PhysicsSystem system, ref SubShapeIDPair pair)
     {
-        if (Lookup(pair.Body1ID) is not { } first || Lookup(pair.Body2ID) is not { } second) return;
+        if (_ragdollBodies.Count > 0) RagdollContactRemoved(pair.Body1ID, pair.Body2ID);
+        if (Lookup(pair.Body1ID) is not { } first || Lookup(pair.Body2ID) is not { } second || first.IsRagdoll || second.IsRagdoll) return;
         lock (_eventLock) _events.Add(new ContactEvent(false, first, second, default, default, 0, first.IsTrigger || second.IsTrigger));
     }
 
@@ -674,6 +702,7 @@ public sealed partial class PhysicsWorld : IDisposable
 
     List<(Item Item, float T, Vector3 Normal)> RayHits(Vector3 origin, Vector3 direction, float maxDistance, bool hitTriggers, Entity? ignore, int layerMask)
     {
+        EnsureTerrainAlong(origin, origin + direction * maxDistance, 0.5f);
         var found = new List<RayCastResult>();
         var ray = new JoltPhysicsSharp.Ray(origin, direction * maxDistance);
         _system.NarrowPhaseQuery.CastRay(ray, RaySettings, CollisionCollectorType.AllHit, found);
@@ -682,7 +711,7 @@ public sealed partial class PhysicsWorld : IDisposable
         {
             if (!Wanted(result.BodyID, hitTriggers, ignore, layerMask, out var item)) continue;
             var t = result.Fraction * maxDistance;
-            var normal = item.Body!.GetWorldSpaceSurfaceNormal(new SubShapeID(result.subShapeID2), origin + direction * t);
+            var normal = (item.Body ?? item.Tiles![TileOf(item, result.BodyID)].Body).GetWorldSpaceSurfaceNormal(new SubShapeID(result.subShapeID2), origin + direction * t);
             hits.Add((item, t, normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : -direction));
         }
         return hits;
@@ -708,6 +737,7 @@ public sealed partial class PhysicsWorld : IDisposable
             if (item.Body is { } body && item.Mobility == Mobility.Dynamic) item.Rigidbody?.Remember(body.GetLinearVelocity(), body.GetAngularVelocity());
             if (item.Rigidbody is { } rb && ReferenceEquals(rb.World, this)) rb.World = null;
         }
+        DisposeRagdolls();
         DisposeJoints();
         _disposed = true;
         lock (JoltEngine.Gate)
@@ -717,6 +747,7 @@ public sealed partial class PhysicsWorld : IDisposable
             _system.OnContactValidate -= OnContactValidate;
             foreach (var item in _items.Values)
             {
+                ClearTiles(item);
                 if (item.Body is { } body)
                 {
                     _bodies.RemoveBody(body.ID);

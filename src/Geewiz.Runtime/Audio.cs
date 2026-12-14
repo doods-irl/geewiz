@@ -284,6 +284,9 @@ public sealed class AudioSource : Component
     /// <summary>The mixer bus it plays on (Project Settings > Audio).</summary>
     public string Bus { get; set; } = "Effects";
 
+    /// <summary>0..1: how much it echoes in the space it's in (a <see cref="ReverbZone"/>). Only positional sounds echo.</summary>
+    public float Reverb { get; set; } = 1f;
+
     // ---------------------------------------------------------------- what scripts do
 
     /// <summary>Plays <see cref="Clip"/> from the start (again, if it's playing).</summary>

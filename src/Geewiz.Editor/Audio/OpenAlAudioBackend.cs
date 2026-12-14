@@ -27,6 +27,108 @@ public sealed unsafe class OpenAlAudioBackend : IAudioBackend
         (_al, _alc) = (al, alc);
         _device = device;
         _context = context;
+        _efx = Efx.TryLoad(al, alc, device);
+    }
+
+    // ---------------------------------------------------------------- echoes and muffling (OpenAL's effects extension, when the device has it)
+
+    readonly Efx? _efx;
+
+    /// <summary>Whether the device can echo and muffle sounds.</summary>
+    public bool HasEffects => _efx is not null;
+
+    public void SetEnvironment(in AudioEnvironment e) => _efx?.SetReverb(e);
+
+    /// <summary>
+    /// The effects extension (EFX): one reverb on one shared send that every positional voice feeds, and a low-pass filter on each voice's direct sound for muffling. Filters are
+    /// copied into a source when attached, so two filter objects are set up and attached afresh for each voice.
+    /// </summary>
+    sealed class Efx
+    {
+        const int EffectType = 0x8001, EffectReverb = 0x0001;
+        const int ReverbDensity = 0x0001, ReverbDiffusion = 0x0002, ReverbGain = 0x0003, ReverbGainHF = 0x0004, ReverbDecay = 0x0005, ReverbDecayHFRatio = 0x0006,
+            ReverbReflectionsGain = 0x0007, ReverbReflectionsDelay = 0x0008, ReverbLateGain = 0x0009, ReverbLateDelay = 0x000A;
+        const int SlotEffect = 0x0001, SlotGain = 0x0002;
+        const int FilterType = 0x8001, FilterLowpass = 0x0001, LowpassGain = 0x0001, LowpassGainHF = 0x0002;
+        const int DirectFilter = 0x20005, AuxiliarySendFilter = 0x20006;
+
+        readonly delegate* unmanaged[Cdecl]<int, uint*, void> _genEffects, _genSlots, _genFilters;
+        readonly delegate* unmanaged[Cdecl]<uint, int, int, void> _effecti, _sloti, _filteri, _sourcei;
+        readonly delegate* unmanaged[Cdecl]<uint, int, float, void> _effectf, _slotf, _filterf;
+        readonly delegate* unmanaged[Cdecl]<uint, int, int, int, int, void> _source3i;
+        readonly uint _effect, _slot, _direct, _send;
+
+        Efx(AL al)
+        {
+            nint F<T>(string name)
+            {
+                var at = (nint)al.GetProcAddress(name);
+                return at == 0 ? throw new EntryPointNotFoundException(name) : at;
+            }
+            _genEffects = (delegate* unmanaged[Cdecl]<int, uint*, void>)F<nint>("alGenEffects");
+            _genSlots = (delegate* unmanaged[Cdecl]<int, uint*, void>)F<nint>("alGenAuxiliaryEffectSlots");
+            _genFilters = (delegate* unmanaged[Cdecl]<int, uint*, void>)F<nint>("alGenFilters");
+            _effecti = (delegate* unmanaged[Cdecl]<uint, int, int, void>)F<nint>("alEffecti");
+            _effectf = (delegate* unmanaged[Cdecl]<uint, int, float, void>)F<nint>("alEffectf");
+            _sloti = (delegate* unmanaged[Cdecl]<uint, int, int, void>)F<nint>("alAuxiliaryEffectSloti");
+            _slotf = (delegate* unmanaged[Cdecl]<uint, int, float, void>)F<nint>("alAuxiliaryEffectSlotf");
+            _filteri = (delegate* unmanaged[Cdecl]<uint, int, int, void>)F<nint>("alFilteri");
+            _filterf = (delegate* unmanaged[Cdecl]<uint, int, float, void>)F<nint>("alFilterf");
+            _sourcei = (delegate* unmanaged[Cdecl]<uint, int, int, void>)F<nint>("alSourcei");
+            _source3i = (delegate* unmanaged[Cdecl]<uint, int, int, int, int, void>)F<nint>("alSource3i");
+            uint id;
+            _genEffects(1, &id); _effect = id;
+            _genSlots(1, &id); _slot = id;
+            _genFilters(1, &id); _direct = id;
+            _genFilters(1, &id); _send = id;
+            _effecti(_effect, EffectType, EffectReverb);
+            _filteri(_direct, FilterType, FilterLowpass);
+            _filteri(_send, FilterType, FilterLowpass);
+            SetReverb(AudioEnvironment.Open);
+        }
+
+        public static Efx? TryLoad(AL al, ALContext alc, Device* device)
+        {
+            try
+            {
+                if (!alc.IsExtensionPresent(device, "ALC_EXT_EFX")) { Log.Info("Sound: the device has no effects, so there are no echoes or muffling."); return null; }
+                var efx = new Efx(al);
+                return al.GetError() == AudioError.NoError ? efx : null;
+            }
+            catch (EntryPointNotFoundException e)
+            {
+                Log.Info($"Sound: no echoes or muffling ({e.Message} is missing).");
+                return null;
+            }
+        }
+
+        public void SetReverb(in AudioEnvironment e)
+        {
+            _effectf(_effect, ReverbDensity, Math.Clamp(e.Density, 0, 1));
+            _effectf(_effect, ReverbDiffusion, 1);
+            _effectf(_effect, ReverbGain, Math.Clamp(e.Wet, 0, 1));
+            _effectf(_effect, ReverbGainHF, Math.Clamp(e.Brightness, 0.01f, 1));
+            _effectf(_effect, ReverbDecay, Math.Clamp(e.Decay, 0.1f, 20));
+            _effectf(_effect, ReverbDecayHFRatio, Math.Clamp(0.3f + e.Brightness, 0.1f, 2));
+            _effectf(_effect, ReverbReflectionsGain, Math.Clamp(e.Early, 0, 3.16f));
+            _effectf(_effect, ReverbReflectionsDelay, Math.Clamp(e.Delay, 0, 0.3f));
+            _effectf(_effect, ReverbLateGain, 1.26f);
+            _effectf(_effect, ReverbLateDelay, Math.Clamp(e.Delay * 1.5f, 0, 0.1f));
+            _sloti(_slot, SlotEffect, (int)_effect); // the slot takes a copy: give it the new settings
+            _slotf(_slot, SlotGain, e.Wet > 0 ? 1 : 0);
+        }
+
+        /// <summary>A voice's muffling and how much of it echoes.</summary>
+        public void Apply(uint source, in VoiceState state)
+        {
+            var muffle = Math.Clamp(state.Muffle, 0, 1);
+            _filterf(_direct, LowpassGain, 1 - muffle * 0.35f);       // muffled sound is a little quieter as well as duller
+            _filterf(_direct, LowpassGainHF, MathF.Max(1 - muffle, 0.01f));
+            _sourcei(source, DirectFilter, (int)_direct);
+            _filterf(_send, LowpassGain, Math.Clamp(state.Reverb, 0, 1));
+            _filterf(_send, LowpassGainHF, MathF.Max(1 - muffle, 0.01f));
+            _source3i(source, AuxiliarySendFilter, state.Reverb > 0 ? (int)_slot : 0, 0, (int)_send);
+        }
     }
 
     /// <summary>The sound device's name, for the log.</summary>
@@ -146,6 +248,7 @@ public sealed unsafe class OpenAlAudioBackend : IAudioBackend
             al.SetSourceProperty(source, SourceBoolean.SourceRelative, !state.Spatial);
             var position = state.Spatial ? state.Position : Vector3.Zero;
             al.SetSourceProperty(source, SourceVector3.Position, position.X, position.Y, position.Z);
+            owner._efx?.Apply(source, state);
         }
 
         public void Pause() { if (!Released) owner._al.SourcePause(source); }

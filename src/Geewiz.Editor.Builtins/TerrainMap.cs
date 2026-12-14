@@ -72,14 +72,15 @@ public static class TerrainMap
     }
 
     static string LayersKey(List<TerrainLayer> layers) =>
-        string.Join('|', layers.Take(Terrain.Layer).Select(l => $"{l.Color}/{l.Texture}"));
+        string.Join('|', layers.Take(Terrain.MaxLayers).Select(l => $"{l.Color}/{l.Texture}"));
 
     /// <summary>The map as RGBA bytes, <paramref name="size"/> pixels square, top row first (the terrain's -Z edge).</summary>
     public static byte[] Pixels(Terrain terrain, int size, MapView view)
     {
         var pixels = new byte[size * size * 4];
-        var tints = Enumerable.Range(0, Terrain.Layer).Select(i => i < terrain.Layers.Count ? Tint(terrain.Layers[i]) : Vector3.One).ToArray();
+        var tints = Enumerable.Range(0, Math.Max(Terrain.Layer, terrain.Layers.Count)).Select(i => i < terrain.Layers.Count ? Tint(terrain.Layers[i]) : Vector3.One).ToArray();
         var light = Vector3.Normalize(new Vector3(-1f, 1.6f, -1f));
+        var weights = new float[Terrain.MaxLayers];
         // Slopes are read over about one map pixel, in metres on the ground.
         float stepX = terrain.Size.X / size, stepZ = terrain.Size.Z / size;
         for (var py = 0; py < size; py++)
@@ -100,8 +101,9 @@ public static class TerrainMap
                 if (view == MapView.Height) color = HeightColor(height / MathF.Max(terrain.Size.Y, 1e-4f));
                 else
                 {
-                    var w = terrain.LayerWeightsAtLocal(x, z);
-                    color = tints[0] * w.X + tints[1] * w.Y + tints[2] * w.Z + tints[3] * w.W;
+                    var n = terrain.WeightsAtLocal(x, z, weights);
+                    color = Vector3.Zero;
+                    for (var l = 0; l < n && l < tints.Length; l++) color += tints[l] * weights[l];
                 }
                 if (view == MapView.Paint) shade = 1;
 

@@ -111,6 +111,34 @@ public static class VolumeDiagrams
         gui.OverlayText(new Vector2(12, 6), "blur", Line);
     }
 
+    /// <summary>Lift, gamma and gain as curves, one a channel: input brightness (0..1, the finished picture's) across, output up.</summary>
+    public static (Vector2[] Red, Vector2[] Green, Vector2[] Blue) ToneCurvePoints(PostSettings settings, Vector2 size, float margin = 10, int steps = 48)
+    {
+        var plot = new Plot(size, margin);
+        var terms = settings.LiftGammaGainTerms;
+        var (r, g, b) = (new Vector2[steps + 1], new Vector2[steps + 1], new Vector2[steps + 1]);
+        for (var i = 0; i <= steps; i++)
+        {
+            var x = i / (float)steps;
+            var y = Vector3.Clamp(LensEffects.ApplyLiftGammaGain(new Vector3(x), terms), Vector3.Zero, Vector3.One);
+            (r[i], g[i], b[i]) = (plot.At(x, y.X), plot.At(x, y.Y), plot.At(x, y.Z));
+        }
+        return (r, g, b);
+    }
+
+    public static void ToneCurve(Gui gui, PostSettings settings)
+    {
+        var size = gui.Canvas("##toneCurve", 90);
+        var plot = new Plot(size, 10);
+        gui.OverlayLine(plot.At(0, 0), plot.At(1, 1), Faint, 1f);       // no change
+        var (r, g, b) = ToneCurvePoints(settings, size);
+        gui.OverlayPolyline(r, new Vector4(1f, 0.35f, 0.3f, 0.9f), thickness: 1.5f);
+        gui.OverlayPolyline(g, new Vector4(0.35f, 0.9f, 0.4f, 0.9f), thickness: 1.5f);
+        gui.OverlayPolyline(b, new Vector4(0.4f, 0.6f, 1f, 0.9f), thickness: 1.5f);
+        gui.OverlayText(new Vector2(12, 6), "out", Line);
+        gui.OverlayText(new Vector2(size.X - 30, size.Y - 24), "in", Line);
+    }
+
     /// <summary>How much of the picture is fog at distances from 0 to the fog's maximum distance.</summary>
     public static Vector2[] FogPoints(PostSettings settings, Vector2 size, float margin = 10, int steps = 64)
     {

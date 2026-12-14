@@ -123,6 +123,12 @@ public abstract class Component
     /// </summary>
     [JsonIgnore] public bool Enabled { get; set; } = true;
 
+    /// <summary>
+    /// Called on a component that was made by copying <paramref name="source"/> through its saved form (Play mode, duplicating an object), after it has its saved values.
+    /// A component with data that isn't in its saved form (a terrain's tiles on disk, with edits not saved yet) takes it from the source here.
+    /// </summary>
+    protected internal virtual void CopiedFrom(Component source) { }
+
     /// <summary>Saved only when off, so scene files stay short.</summary>
     [JsonInclude, JsonPropertyName("enabled"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal bool? SavedEnabled
@@ -228,6 +234,44 @@ public sealed class MeshRenderer : Component, IShaderSettings
 
     /// <summary>Shows shadows cast onto it.</summary>
     public bool ReceiveShadows { get; set; } = true;
+
+    /// <summary>
+    /// Draws coarser copies of the mesh when the object is far away (<see cref="Lods"/>), made automatically by simplifying it (or an authored model per level). Not for animated
+    /// models, which are drawn as they are posed.
+    /// </summary>
+    public bool LevelsOfDetail { get; set; }
+
+    /// <summary>The levels, nearest first: from each one's distance (metres to the object's middle) on, its share of the triangles is drawn.</summary>
+    public List<InstanceLod> Lods { get; set; } = [new() { Distance = 30, Detail = 0.5f }, new() { Distance = 80, Detail = 0.2f }, new() { Distance = 200, Detail = 0.07f }];
+
+    /// <summary>With levels of detail: not drawn at all beyond this many metres (0: always drawn).</summary>
+    public float CullDistance { get; set; }
+
+    /// <summary>The level drawn last frame (0 the full mesh, -1 culled): it changes a little past each distance coming nearer, so standing at one doesn't flicker.</summary>
+    [JsonIgnore, Hide] public int ShownLevel { get; private set; }
+
+    /// <summary>
+    /// The mesh to draw for a camera at <paramref name="camera"/>: the full one close up, a coarser level further off (the full one until that level has been made, which happens
+    /// in the background), or null when it is beyond <see cref="CullDistance"/>.
+    /// </summary>
+    public Mesh? MeshFor(Vector3 camera)
+    {
+        var mesh = Mesh();
+        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<Animator>() is { Enabled: true } || Entity.Get<SplineMesh>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
+        var world = DrawMatrix();
+        var distance = Vector3.Distance(camera, Vector3.Transform(mesh.Bounds.Center, world));
+        bool Past(float limit, int level) => distance >= limit * (ShownLevel >= level ? 0.92f : 1f);     // a little nearer to come back down a level
+        if (CullDistance > 0 && Past(CullDistance, int.MaxValue)) { ShownLevel = -1; return null; }
+        var chosen = 0;
+        for (var i = 0; i < Lods.Count; i++) if (Past(MathF.Max(Lods[i].Distance, 0), i + 1)) chosen = i + 1;
+        if (ShownLevel == -1 && CullDistance > 0 && distance >= CullDistance * 0.92f) return null;
+        ShownLevel = chosen;
+        if (chosen == 0) return mesh;
+        var lod = Lods[chosen - 1];
+        if (!string.IsNullOrEmpty(lod.Model) && Models.Load(lod.Model) is { } authored)
+            return string.IsNullOrEmpty(lod.ModelPart) ? authored.Combined : authored.Part(lod.ModelPart)?.Mesh ?? authored.Combined;
+        return MeshLevels.Get(mesh, lod.Detail) ?? mesh;
+    }
 
     /// <inheritdoc/>
     public string Shader { get; set; } = Shaders.Default;
@@ -337,6 +381,15 @@ public sealed class MeshRenderer : Component, IShaderSettings
     static ShaderLayer Copy(ShaderLayer layer) => new() { Shader = layer.Shader, Properties = new(layer.Properties), Textures = new(layer.Textures), Enabled = layer.Enabled };
 }
 
+/// <summary>How a camera's picture, drawn smaller than the screen (<see cref="Camera.PixelHeight"/>), is scaled up to it.</summary>
+public enum CameraUpscale
+{
+    /// <summary>Blended: soft, like a lower resolution on a monitor.</summary>
+    Smooth,
+    /// <summary>Hard-edged square pixels, each the same whole number of screen pixels: a pixelated look.</summary>
+    Sharp,
+}
+
 /// <summary>What the Game view shows: a perspective view along the entity's forward (−Z) direction.</summary>
 public sealed class Camera : Component
 {
@@ -344,14 +397,149 @@ public sealed class Camera : Component
     public float NearClip { get; set; } = 0.1f;
     public float FarClip { get; set; } = 1000f;
 
+    // ---------------------------------------------------------------- a real camera's lens
+
+    /// <summary>
+    /// Behave like a real camera: the view's width comes from the lens (<see cref="FocalLength"/> on a sensor of <see cref="SensorHeight"/>), the picture is exposed by the
+    /// <see cref="Aperture"/>, <see cref="Shutter"/> and <see cref="Iso"/> (or metered, with <see cref="AutoExposure"/>), and with <see cref="DepthOfField"/> what is nearer or
+    /// farther than the focus blurs by the lens's aperture. Off: the field of view is set by hand and the exposure is the Volume's.
+    /// </summary>
+    public bool PhysicalLens { get; set; }
+
+    /// <summary>
+    /// Draw the picture this many pixels tall (its width follows the screen's shape) and scale it up to the screen: fewer pixels to draw, and with
+    /// <see cref="CameraUpscale.Sharp"/>, a pixelated look. 0: the screen's own resolution (times the project's Render Scale).
+    /// </summary>
+    public int PixelHeight { get; set; }
+
+    /// <summary>How a picture drawn at <see cref="PixelHeight"/> is scaled up: blended smoothly, or as hard-edged square pixels.</summary>
+    public CameraUpscale Upscale { get; set; } = CameraUpscale.Smooth;
+
+    /// <summary>Full-screen shaders run on the finished picture, in order (a shader with a <c>screen { }</c> block: outlines, pixel styles, scanlines, tints...).</summary>
+    public List<ShaderLayer> ScreenShaders { get; set; } = [];
+
+    /// <summary>The lens, in millimetres (24 is wide, 35 a street photographer's, 50 normal, 85 a portrait, 200 telephoto), and the sensor's height (24 mm is a full-frame camera's).</summary>
+    public float FocalLength { get; set; } = 35f;
+    public float SensorHeight { get; set; } = 24f;
+
+    /// <summary>The f-number: small lets in more light and blurs more of the picture (1.4 is wide open, 8 is landscapes, 16 is as sharp as it gets).</summary>
+    public float Aperture { get; set; } = 8f;
+
+    /// <summary>How long the shutter is open, as a share of a second written as the number under it (125 means 1/125 s).</summary>
+    public float Shutter { get; set; } = 125f;
+
+    /// <summary>The sensor's sensitivity: doubling it is a stop more light, and noisier.</summary>
+    public float Iso { get; set; } = 100f;
+
+    /// <summary>Let the camera meter the scene and choose the exposure (in the range <see cref="MinEv"/> to <see cref="MaxEv"/>) rather than using the settings above; the aperture still decides the blur.</summary>
+    public bool AutoExposure { get; set; }
+
+    /// <summary>Stops brighter (+) or darker (−) than the settings or the meter give.</summary>
+    public float ExposureCompensation { get; set; }
+
+    /// <summary>With auto exposure: the darkest and brightest scenes it adapts to (EV at ISO 100: a night street is about 4, an overcast day 12, full sun 15) and how fast.</summary>
+    public float MinEv { get; set; } = 2f;
+    public float MaxEv { get; set; } = 17f;
+    public float AdaptSpeed { get; set; } = 2f;
+
+    /// <summary>Blur what is nearer or farther than <see cref="FocusDistance"/> the way this lens does.</summary>
+    public bool DepthOfField { get; set; }
+
+    /// <summary>How far, in metres, the lens is focused.</summary>
+    public float FocusDistance { get; set; } = 10f;
+
+    /// <summary>
+    /// How many blades close the aperture: 0 is a perfectly round hole; 5 to 9 make the polygon real lenses have. It shapes the out-of-focus highlights (bokeh) and
+    /// the flare's ghosts, and sets the starburst's points (as many as the blades when even, twice as many when odd).
+    /// </summary>
+    public int ApertureBlades { get; set; }
+
+    /// <summary>Turns the blades' polygon, in degrees.</summary>
+    public float BladeRotation { get; set; }
+
+    /// <summary>Blur what moves across the picture while the shutter is open: a slow shutter (30, so 1/30 s) smears, a fast one (1000) freezes.</summary>
+    public bool MotionBlur { get; set; }
+
+    /// <summary>0..1: how much the lens darkens the picture's corners. Real lenses darken more wide open (a small f-number) and the wider they see.</summary>
+    public float Vignetting { get; set; }
+
+    /// <summary>0..1: colour fringes towards the picture's edges, where the lens bends red and blue light by different amounts.</summary>
+    public float ChromaticAberration { get; set; }
+
+    // ---------------------------------------------------------------- on the lens (any camera)
+
+    /// <summary>0..1: smudges and specks of dust on the front of the lens. Invisible in soft light; they glow when a bright light shines into the lens.</summary>
+    public float LensDirt { get; set; }
+
+    /// <summary>0..1: rain drops on the lens: they bend the picture behind them, run down, and catch bright light.</summary>
+    public float LensRain { get; set; }
+
+    /// <summary>0..1: frost creeping in from the edges of the lens: it frosts the picture and lights up in bright light.</summary>
+    public float LensFrost { get; set; }
+
+    /// <summary>How strongly dirt, drops and frost light up when bright light falls on the lens (1 is natural).</summary>
+    public float OverlayGlow { get; set; } = 1f;
+
+    /// <summary>What is on the lens, as the renderer needs it (null when nothing is).</summary>
+    [JsonIgnore, Hide]
+    public LensOverlay? Overlay => LensDirt > 0 || LensRain > 0 || LensFrost > 0
+        ? new LensOverlay(Math.Clamp(LensDirt, 0, 1), Math.Clamp(LensRain, 0, 1), Math.Clamp(LensFrost, 0, 1), Math.Clamp(OverlayGlow, 0, 10))
+        : null;
+
+    /// <summary>The lens as the renderer needs it (null for an ordinary camera).</summary>
+    [JsonIgnore, Hide]
+    public LensSettings? Lens => PhysicalLens
+        ? new LensSettings(Aperture, 1f / MathF.Max(Shutter, 1e-3f), Iso, FocalLength, SensorHeight, AutoExposure, MinEv, MaxEv, AdaptSpeed, ExposureCompensation, DepthOfField, FocusDistance)
+        {
+            Blades = ApertureBlades >= 3 ? Math.Min(ApertureBlades, 16) : 0, BladeRotation = BladeRotation, MotionBlur = MotionBlur,
+            Vignetting = Math.Clamp(Vignetting, 0, 1), ChromaticAberration = Math.Clamp(ChromaticAberration, 0, 1),
+        }
+        : null;
+
+    /// <summary>How tall the view is, in degrees: the lens's when this is a physical camera, otherwise <see cref="FieldOfView"/>.</summary>
+    [JsonIgnore, Hide] public float VerticalFieldOfView => BaseFieldOfView + CameraBlend.FieldOfViewFor(this);
+
+    /// <summary>The view's height in degrees before any blend from another camera.</summary>
+    internal float BaseFieldOfView => (PhysicalLens ? PhysicalCamera.FieldOfView(FocalLength, SensorHeight) : FieldOfView) + FieldOfViewOffset;
+
+    /// <summary>Degrees added to the view while the game runs (a camera rig widening it with speed). Not saved.</summary>
+    [JsonIgnore, Hide] public float FieldOfViewOffset { get; set; }
+
+    /// <summary>Which camera shows: the enabled one with the highest priority (the first of equals). Raise one's priority, or enable it, to cut or blend to it.</summary>
+    public int Priority { get; set; }
+
+    /// <summary>Seconds the view takes to blend from the camera that was showing when this one takes over (0: a cut).</summary>
+    public float BlendIn { get; set; }
+
     /// <summary>Sky: the scene's sky fills the background. Color: <see cref="Background"/> does.</summary>
     public CameraClear Clear { get; set; } = CameraClear.Sky;
 
     public Vector4 Background { get; set; } = new(0.19f, 0.30f, 0.47f, 1f);
 
+    /// <summary>Camera shake: add trauma from a script (<see cref="AddShake"/>) and the view shudders and settles by itself.</summary>
+    [JsonIgnore, Hide] public CameraShake Shake { get; } = new();
+
+    /// <summary>Shakes the view: 0.2 is a bump, 0.6 a hard hit, 1 an explosion. Fades on its own.</summary>
+    public void AddShake(float trauma) => Shake.Add(trauma);
+
+    long _shakeFrame = -1;
+
+    /// <summary>The camera's world matrix with any shake on it (steady once the trauma has faded).</summary>
+    Matrix4x4 ShakenWorld()
+    {
+        var world = CameraBlend.WorldFor(this, Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity);
+        if (Shake.Trauma <= 0) return world;
+        if (_shakeFrame != Time.Frame) { _shakeFrame = Time.Frame; Shake.Tick(Time.UnscaledDelta); } // once per frame, however often the view is asked for
+        if (Shake.Trauma <= 0 || !Matrix4x4.Decompose(world, out var scale, out var rotation, out var translation)) return world;
+        var turn = Shake.Rotation * (MathF.PI / 180);
+        rotation *= Quaternion.CreateFromYawPitchRoll(turn.Y, turn.X, turn.Z);
+        translation += Vector3.Transform(Shake.Offset, rotation);
+        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation);
+    }
+
     public Matrix4x4 View()
     {
-        var world = Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity;
+        var world = ShakenWorld();
         // Ignore scale: scaling a camera shouldn't stretch what it sees.
         if (Matrix4x4.Decompose(world, out _, out var rotation, out var translation))
             world = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation);
@@ -365,7 +553,7 @@ public sealed class Camera : Component
     /// </summary>
     public (Matrix4x4 View, Vector3 Eye) EyeView()
     {
-        var world = Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity;
+        var world = ShakenWorld();
         if (!Matrix4x4.Decompose(world, out _, out var rotation, out var translation)) return (Matrix4x4.Identity, world.Translation);
         Matrix4x4.Invert(Matrix4x4.CreateFromQuaternion(rotation), out var view);
         return (view, translation);
@@ -375,14 +563,20 @@ public sealed class Camera : Component
     public Antialiasing Antialiasing { get; set; } = Antialiasing.None;
 
     public Matrix4x4 Projection(float aspect) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(Math.Clamp(FieldOfView, 1f, 179f)), MathF.Max(aspect, 0.01f),
+        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(Math.Clamp(VerticalFieldOfView, 1f, 179f)), MathF.Max(aspect, 0.01f),
             MathF.Max(NearClip, 0.001f), MathF.Max(FarClip, NearClip + 0.01f));
 
     /// <summary>The first active camera in the running game (or the given scene).</summary>
     public static Camera? Main => MainIn(ScriptRunner.ActiveScene);
 
-    public static Camera? MainIn(Scene? scene) =>
-        scene?.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Camera>()).FirstOrDefault(c => c.Enabled);
+    public static Camera? MainIn(Scene? scene)
+    {
+        Camera? best = null;
+        if (scene is null) return null;
+        foreach (var camera in scene.Active<Camera>())
+            if (camera.Enabled && (best is null || camera.Priority > best.Priority)) best = camera;
+        return best;
+    }
 
     Matrix4x4 ViewProjection() => View() * Projection(Screen.Width / (float)Screen.Height);
 
@@ -433,13 +627,18 @@ public enum ShadowResolution { Low = 512, Medium = 1024, High = 2048, VeryHigh =
 /// </list>
 /// Bigger lights give softer shadows.
 /// </summary>
-public sealed class Light : Component
+[ComponentFamily("Light", ComponentTier.Standard, Summary = "Every kind of light, with the full set of shadow and sky settings.")]
+public sealed class Light : Component, ILightSource
 {
     /// <summary>Directional, point or spot. (Not "Type": scene files use "type" to say which component it is.)</summary>
     public LightType Kind { get; set; } = LightType.Directional;
 
     /// <summary>RGBA, 0..1 (alpha is ignored).</summary>
     public Vector4 Color { get; set; } = new(1f, 0.96f, 0.9f, 1f);
+
+    /// <summary>
+    /// How bright. Point and spot lights: how bright they are a metre away (a quarter of that two metres away, and so on). Mesh lights: how bright their surface is.
+    /// </summary>
     public float Intensity { get; set; } = 1f;
 
     /// <summary>Point and spot lights: how far the light reaches, in metres.</summary>
@@ -453,6 +652,12 @@ public sealed class Light : Component
 
     /// <summary>Area lights: width and height in metres (scaled with the object).</summary>
     public Vector2 AreaSize { get; set; } = new(2f, 1f);
+
+    /// <summary>
+    /// Mesh lights: draw the object's mesh glowing in the light's colour, as bright as its <see cref="Intensity"/> (its own shader is set aside), so what you see matches
+    /// what it lights. A mesh light's intensity is how bright its surface is: it lights things by how big it looks from them.
+    /// </summary>
+    public bool GlowingMesh { get; set; } = true;
 
     /// <summary>Cast shadows, with hard or soft edges. (Point, spot, area and mesh lights: up to 4 at once.)</summary>
     public ShadowMode Shadows { get; set; } = ShadowMode.Soft;
@@ -502,6 +707,26 @@ public sealed class Light : Component
 
     /// <summary>How bright the glow is (0: none).</summary>
     public float FlareStrength { get; set; } = 0.3f;
+
+    // ---------------------------------------------------------------- in the camera's lens (any kind)
+
+    /// <summary>
+    /// How bright a flare the camera's lens makes of this light (0: none). Its brightness is measured from the frame each time: a sun behind a hill, a building or a
+    /// thick cloud makes no flare, and one half hidden makes half a flare.
+    /// </summary>
+    public float LensFlare { get; set; }
+
+    /// <summary>Ghosts: soft shapes of the aperture strung along a line through the middle of the picture, reflections between the lens's glass surfaces.</summary>
+    public float FlareGhosts { get; set; } = 1f;
+
+    /// <summary>A faint rainbow ring around the light.</summary>
+    public float FlareHalo { get; set; } = 0.5f;
+
+    /// <summary>The spiky star around the light, from the aperture's blades (more of it when the aperture is closed down).</summary>
+    public float FlareStarburst { get; set; } = 1f;
+
+    /// <summary>Veiling glare: light scattered inside the lens, washing out the whole picture's contrast, most of all near the light.</summary>
+    public float FlareVeilingGlare { get; set; } = 0.5f;
 }
 
 /// <summary>A thing in a scene: a name, a transform, components, and child entities.</summary>
@@ -532,7 +757,13 @@ public sealed class Entity
     /// <summary>Active, and every ancestor active too.</summary>
     public bool IsActiveInHierarchy() => Active && (Parent?.IsActiveInHierarchy() ?? true);
 
-    public T? Get<T>() where T : Component => Components.OfType<T>().FirstOrDefault();
+    public T? Get<T>() where T : Component
+    {
+        var components = Components;
+        for (var i = 0; i < components.Count; i++)
+            if (components[i] is T found) return found;
+        return null;
+    }
 
     public T Add<T>() where T : Component, new() => (T)Add(new T());
 
@@ -545,6 +776,17 @@ public sealed class Entity
         return component;
     }
 
+    /// <summary>Puts <paramref name="replacement"/> where <paramref name="old"/> is in the component list (same order), taking the old one off. False when the old one isn't on this object.</summary>
+    public bool Replace(Component old, Component replacement)
+    {
+        var index = Components.IndexOf(old);
+        if (index < 0) return false;
+        old.Entity = null;
+        replacement.Entity = this;
+        Components[index] = replacement;
+        return true;
+    }
+
     public bool Remove(Component component)
     {
         if (!Components.Remove(component)) return false;
@@ -552,13 +794,29 @@ public sealed class Entity
         return true;
     }
 
-    /// <summary>This entity and all its descendants, depth first.</summary>
+    /// <summary>This entity and all its descendants, depth first (parents before their children, children in order).</summary>
     public IEnumerable<Entity> SelfAndDescendants()
     {
+        // Walked with a stack of positions instead of nested iterators, so a deep hierarchy costs one step per entity, not one per level.
+        var stack = new List<(Entity Parent, int Next)>();
         yield return this;
-        foreach (var child in Children)
-            foreach (var descendant in child.SelfAndDescendants())
-                yield return descendant;
+        var (current, next) = (this, 0);
+        while (true)
+        {
+            if (next < current.Children.Count)
+            {
+                var child = current.Children[next];
+                stack.Add((current, next + 1));
+                (current, next) = (child, 0);
+                yield return child;
+            }
+            else
+            {
+                if (stack.Count == 0) yield break;
+                (current, next) = stack[^1];
+                stack.RemoveAt(stack.Count - 1);
+            }
+        }
     }
 
     public override string ToString() => Name;
@@ -584,10 +842,73 @@ public sealed class Scene
     /// <summary>The scene's astronomical parent, position and time. Environment is the local look below this layer.</summary>
     public UniverseAnchorSettings Universe { get; set; } = new();
 
+    /// <summary>
+    /// Which editor tabs this scene's author turned on or off, by tab id; a tab not listed follows its own rule (a content tab shows when the scene has the content). Null when
+    /// nothing was changed. The game takes no notice of it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, bool>? EditorTabs { get; set; }
+
     public List<Entity> Roots { get; init; } = [];
 
     /// <summary>Every entity, depth first in hierarchy order.</summary>
-    public IEnumerable<Entity> All() => Roots.SelectMany(r => r.SelfAndDescendants());
+    public IEnumerable<Entity> All()
+    {
+        // One stack for the whole scene (not a new one for each root).
+        var stack = new List<(List<Entity> Siblings, int Next)>();
+        var (siblings, next) = (Roots, 0);
+        while (true)
+        {
+            if (next < siblings.Count)
+            {
+                var entity = siblings[next++];
+                yield return entity;
+                if (entity.Children.Count > 0)
+                {
+                    stack.Add((siblings, next));
+                    (siblings, next) = (entity.Children, 0);
+                }
+            }
+            else
+            {
+                if (stack.Count == 0) yield break;
+                (siblings, next) = stack[^1];
+                stack.RemoveAt(stack.Count - 1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The components of type <typeparamref name="T"/> (a class or an interface) on every entity that is active in the hierarchy, in hierarchy order: the fast way to ask "which lights, terrains, roads or
+    /// water are there". Inactive entities are skipped with all their children, so each entity is visited once (no walk up the parents for each), and no list is built.
+    /// </summary>
+    public IEnumerable<T> Active<T>() where T : class
+    {
+        var stack = new List<(List<Entity> Siblings, int Next)>();
+        var (siblings, next) = (Roots, 0);
+        while (true)
+        {
+            if (next < siblings.Count)
+            {
+                var entity = siblings[next++];
+                if (!entity.Active) continue;
+                var components = entity.Components;
+                for (var i = 0; i < components.Count; i++)
+                    if (components[i] is T found) yield return found;
+                if (entity.Children.Count > 0)
+                {
+                    stack.Add((siblings, next));
+                    (siblings, next) = (entity.Children, 0);
+                }
+            }
+            else
+            {
+                if (stack.Count == 0) yield break;
+                (siblings, next) = stack[^1];
+                stack.RemoveAt(stack.Count - 1);
+            }
+        }
+    }
 
     public Entity? Find(Guid id) => All().FirstOrDefault(e => e.Id == id);
 

@@ -1,0 +1,1856 @@
+{
+  "format": 1,
+  "name": "Mesh Light Studio",
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.1,
+      "y": 0.11,
+      "z": 0.14,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.14,
+      "y": 0.15,
+      "z": 0.17,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.05,
+      "y": 0.05,
+      "z": 0.05,
+      "w": 1
+    },
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.12,
+      "y": 0.13,
+      "z": 0.16,
+      "w": 1
+    },
+    "ambientIntensity": 0.42,
+    "fog": "Off",
+    "sunDisc": false,
+    "clouds": false
+  },
+  "roots": [
+    {
+      "id": "065e14e0-db60-5038-86e9-72e595b3357e",
+      "name": "Studio Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.65,
+          "z": 10.85
+        },
+        "rotation": {
+          "x": -5,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 35,
+          "nearClip": 0.08,
+          "farClip": 80,
+          "clear": "Sky",
+          "antialiasing": "FXAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "7d013489-030d-538e-a11f-dac550bc4588",
+      "name": "Fixed exposure and bloom",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "weight": 1,
+          "exposure": {
+            "mode": "Fixed",
+            "compensation": -0.55,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.15,
+            "threshold": 2.2,
+            "scatter": 0.65,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f190add5-9e53-514d-aa36-d77f7d655811",
+      "name": "Slate floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.09,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 18,
+          "y": 0.18,
+          "z": 15
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.43,
+              0.43,
+              0.43,
+              1
+            ],
+            "Smoothness": [
+              0.63,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "992eb9fa-7061-5b57-98de-b06fa2625317",
+      "name": "Back wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.6,
+          "z": -2.35
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 18,
+          "y": 5.2,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.57,
+              0.57,
+              0.57,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a6a6b0cd-b492-5148-b760-bf7a02ae0105",
+      "name": "Ceiling",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 18,
+          "y": 0.2,
+          "z": 9
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.42,
+              0.42,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "11b43080-ec30-514a-ad27-655973e1cf5a",
+      "name": "Baffle -6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 2.44,
+          "z": -0.28
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.16,
+          "y": 4.88,
+          "z": 3.92
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.33,
+              0.33,
+              0.33,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "452cb00f-9730-53d1-ae4a-40b091f9ec86",
+      "name": "Baffle -2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2,
+          "y": 2.44,
+          "z": -0.28
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.16,
+          "y": 4.88,
+          "z": 3.92
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.33,
+              0.33,
+              0.33,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9f559872-36d4-54d2-8e6c-0a5bd5b9eff9",
+      "name": "Baffle 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 2.44,
+          "z": -0.28
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.16,
+          "y": 4.88,
+          "z": 3.92
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.33,
+              0.33,
+              0.33,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f81d8cd3-18e5-5ece-a422-332f722b4bc4",
+      "name": "Baffle 6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 2.44,
+          "z": -0.28
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.16,
+          "y": 4.88,
+          "z": 3.92
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.33,
+              0.33,
+              0.33,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "70ef9291-2f9c-584c-97eb-09bda5376978",
+      "name": "Panel / Backdrop",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 2.33,
+          "z": -2.18
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3.68,
+          "y": 4.38,
+          "z": 0.12
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.68,
+              0.68,
+              0.68,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d768a533-3062-5036-ab9c-a07262ad4f72",
+      "name": "Panel / Plinth",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 0.27,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.92,
+          "y": 0.54,
+          "z": 1.65
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.36,
+              0.36,
+              0.36,
+              1
+            ],
+            "Smoothness": [
+              0.45,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4b7cceb4-7587-546b-ab9e-ba06c260949a",
+      "name": "Panel / Brushed rim",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 0.555,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.98,
+          "y": 0.035,
+          "z": 1.68
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.75,
+              0.75,
+              1
+            ],
+            "Smoothness": [
+              0.64,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.68,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "36b228b5-430d-5722-80a7-c260c8931da4",
+      "name": "Panel / Matte porcelain",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4.72,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.82,
+              0.82,
+              0.82,
+              1
+            ],
+            "Smoothness": [
+              0.16,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "48d53b44-f772-59ec-a30a-379d299bbcde",
+      "name": "Panel / Polished metal",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3.32,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.88,
+              0.88,
+              0.88,
+              1
+            ],
+            "Smoothness": [
+              0.82,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.93,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "23e6f9b9-247e-5355-83db-7eb1d1e72f01",
+      "name": "Panel / Shadow flag",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 0.88,
+          "z": -0.53
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.12,
+          "y": 0.62,
+          "z": 0.16
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.23,
+              0.23,
+              0.23,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3e5b6364-dfc9-5857-9af8-a4dc47090dc7",
+      "name": "Panel / Wide warm mesh",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 3.48,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 60,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.85,
+          "y": 0.64,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Quad",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.52,
+              0.52,
+              0.52,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "intensity": 11,
+          "color": {
+            "x": 1,
+            "y": 0.46,
+            "z": 0.18,
+            "w": 1
+          },
+          "range": 6,
+          "shadows": "Soft",
+          "shadowResolution": "Low",
+          "shadowBlur": 0.55,
+          "shadowStrength": 0.93,
+          "shadowBias": 0.025
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fb9384d6-5cbb-58c1-9929-c6dc68930ae6",
+      "name": "Panel / Suspension -1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5,
+          "y": 4.19,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.022,
+          "y": 1.42,
+          "z": 0.022
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.15,
+              0.15,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "7cd2b93a-8ee4-5f92-9e94-5ca66fdc1f5b",
+      "name": "Panel / Suspension 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 4.19,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.022,
+          "y": 1.42,
+          "z": 0.022
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.15,
+              0.15,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "dc6096e2-7027-5411-8e22-e5f1531292e2",
+      "name": "Globe / Backdrop",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.33,
+          "z": -2.18
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3.68,
+          "y": 4.38,
+          "z": 0.12
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.68,
+              0.68,
+              0.68,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "67cb91c4-9f46-5d5a-9f29-e7ceb7eace8a",
+      "name": "Globe / Plinth",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.27,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.92,
+          "y": 0.54,
+          "z": 1.65
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.36,
+              0.36,
+              0.36,
+              1
+            ],
+            "Smoothness": [
+              0.45,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2f98bdd8-69f4-5b69-a15d-b7bb5d18aad0",
+      "name": "Globe / Brushed rim",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.555,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.98,
+          "y": 0.035,
+          "z": 1.68
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.75,
+              0.75,
+              1
+            ],
+            "Smoothness": [
+              0.64,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.68,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1eb482d1-fe49-526e-9add-43a6f5b21b16",
+      "name": "Globe / Matte porcelain",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.72,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.82,
+              0.82,
+              0.82,
+              1
+            ],
+            "Smoothness": [
+              0.16,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c8819714-3858-5713-a017-3a34adb2d93f",
+      "name": "Globe / Polished metal",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0.68,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.88,
+              0.88,
+              0.88,
+              1
+            ],
+            "Smoothness": [
+              0.82,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.93,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "54d6445a-cb2e-5ca5-9395-486e9feadca8",
+      "name": "Globe / Shadow flag",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.2,
+          "y": 0.88,
+          "z": -0.53
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.12,
+          "y": 0.62,
+          "z": 0.16
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.23,
+              0.23,
+              0.23,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ac90b9d9-6abb-59f0-a979-a78ecb82a634",
+      "name": "Globe / Neutral mesh",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.22,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.94,
+          "y": 0.94,
+          "z": 0.94
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.52,
+              0.52,
+              0.52,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "intensity": 10,
+          "color": {
+            "x": 1,
+            "y": 0.94,
+            "z": 0.84,
+            "w": 1
+          },
+          "range": 6,
+          "shadows": "Soft",
+          "shadowResolution": "Low",
+          "shadowBlur": 0.55,
+          "shadowStrength": 0.93,
+          "shadowBias": 0.025
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e037acf3-fffb-53aa-8eae-a057be97fc87",
+      "name": "Globe / Pendant",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 4.27,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.045,
+          "y": 1.4,
+          "z": 0.045
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.14,
+              0.14,
+              0.14,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6dac5ded-5033-54b5-b0bb-ab88dd40a952",
+      "name": "Tube / Backdrop",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 2.33,
+          "z": -2.18
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3.68,
+          "y": 4.38,
+          "z": 0.12
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.68,
+              0.68,
+              0.68,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "dbc1ca73-6602-5ab4-8c3f-7169c631c2d6",
+      "name": "Tube / Plinth",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0.27,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.92,
+          "y": 0.54,
+          "z": 1.65
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.36,
+              0.36,
+              0.36,
+              1
+            ],
+            "Smoothness": [
+              0.45,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3d063e68-d139-57a5-ba66-6bd51b785e22",
+      "name": "Tube / Brushed rim",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0.555,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.98,
+          "y": 0.035,
+          "z": 1.68
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.75,
+              0.75,
+              1
+            ],
+            "Smoothness": [
+              0.64,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.68,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "eadb04c5-e513-5c52-844a-5141f4962276",
+      "name": "Tube / Matte porcelain",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.2800000000000002,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.82,
+              0.82,
+              0.82,
+              1
+            ],
+            "Smoothness": [
+              0.16,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "79576cf8-508c-56c5-9eea-6969a9186ae3",
+      "name": "Tube / Polished metal",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.68,
+          "y": 1.19,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.22,
+          "y": 1.22,
+          "z": 1.22
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.88,
+              0.88,
+              0.88,
+              1
+            ],
+            "Smoothness": [
+              0.82,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0.93,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9794482e-d83b-5838-aeae-9560952fb32d",
+      "name": "Tube / Shadow flag",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.2,
+          "y": 0.88,
+          "z": -0.53
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.12,
+          "y": 0.62,
+          "z": 0.16
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.23,
+              0.23,
+              0.23,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3401aefa-76d6-559d-875b-821a8b73d515",
+      "name": "Tube / Cool linear mesh",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 3.26,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 90
+        },
+        "scale": {
+          "x": 0.18,
+          "y": 1.54,
+          "z": 0.18
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.52,
+              0.52,
+              0.52,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "intensity": 25,
+          "color": {
+            "x": 0.21,
+            "y": 0.55,
+            "z": 1,
+            "w": 1
+          },
+          "range": 6,
+          "shadows": "Soft",
+          "shadowResolution": "Low",
+          "shadowBlur": 0.55,
+          "shadowStrength": 0.93,
+          "shadowBias": 0.025
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "23e62b5c-ccef-59b6-9904-5809ec3d7eeb",
+      "name": "Tube / Suspension -1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.71,
+          "y": 4.08,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.022,
+          "y": 1.64,
+          "z": 0.022
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.15,
+              0.15,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "441882c8-190e-56d8-a54d-a30133f2b76f",
+      "name": "Tube / Suspension 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.29,
+          "y": 4.08,
+          "z": 0.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.022,
+          "y": 1.64,
+          "z": 0.022
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.15,
+              0.15,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.32,
+              0,
+              0,
+              0
+            ],
+            "Metallic": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5ef6f664-58ff-536e-b7fa-cb254881067f",
+      "name": "Baked lamp bounce",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.25,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "LightProbeGrid",
+          "size": {
+            "x": 13,
+            "y": 5,
+            "z": 5
+          },
+          "spacing": 0.5,
+          "rays": 256,
+          "bounces": 2,
+          "lampBounce": true,
+          "strength": 0.8,
+          "data": "Assets/Scenes/Mesh Light Studio.probes"
+        }
+      ],
+      "children": []
+    }
+  ]
+}

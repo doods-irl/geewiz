@@ -1,15 +1,14 @@
 using Geewiz.Core;
 using ImGuiNET;
 using Silk.NET.Input;
+using Geewiz.Vulkan;
 using Silk.NET.Maths;
-using Silk.NET.OpenGL;
-using Silk.NET.OpenGL.Extensions.ImGui;
 using Silk.NET.Windowing;
 
 namespace Geewiz.Editor.Host;
 
 /// <summary>
-/// Owns the OS window, the OpenGL context, input and the ImGui backend, and drives the frame loop.
+/// Owns the OS window, the Vulkan device and what it presents to the window, input and the ImGui backend, and drives the frame loop.
 /// Everything the user sees is drawn by <see cref="EditorShell"/>.
 /// </summary>
 public sealed class EditorApp : IDisposable
@@ -18,17 +17,20 @@ public sealed class EditorApp : IDisposable
     const int FirstStepFrame = 5;
     const int FramesBetweenSteps = 10;
     const int FramesBeforeCapture = 20;
-    const int MaxSettlingFrames = 60 * 60; // don't wait on compiling scripts for more than ~a minute
+    const long MaxSettlingMs = 60_000;
 
     readonly EditorOptions _options;
     readonly DevPointer _shellPointer = new();
     readonly IWindow _window;
-    GL? _gl;
     IInputContext? _input;
-    ImGuiController? _imgui;
+    VkGpu? _gpu;
+    VkSceneRenderer? _renderer;
+    VkPresenter? _presenter;
+    VkInterface? _ui;
+    VulkanImGui? _imgui;
     EditorShell? _shell;
     int _frame;          // dev-hook schedule; paused while scripts compile so --exec can use script commands
-    int _settlingFrames;
+    long? _settlingSince;
 
     public EditorApp(EditorOptions options)
     {
@@ -38,34 +40,43 @@ public sealed class EditorApp : IDisposable
         {
             Title = "Geewiz",
             Size = new Vector2D<int>(1600, 900),
-            VSync = true,
-            // 3.3 core + forward-compatible is the most macOS will give a modern GL app.
-            API = new GraphicsAPI(ContextAPI.OpenGL, ContextProfile.Core,
-                ContextFlags.ForwardCompatible, new APIVersion(3, 3)),
+            VSync = !Benchmarking.Active, // a benchmark is timed without waiting for the screen
+            API = GraphicsAPI.DefaultVulkan,
+            // Dev/test: GEEWIZ_HIDDEN_WINDOW=1 never shows the window (captures and benchmarks run without taking over the screen).
+            IsVisible = !Hidden,
         };
 
         _window = Window.Create(windowOptions);
         _window.Load += OnLoad;
         _window.Render += OnRender;
-        _window.FramebufferResize += size => _gl?.Viewport(0, 0, (uint)size.X, (uint)size.Y);
         _window.Closing += OnClosing;
     }
 
     public void Run() => _window.Run();
 
+    static bool Hidden => Environment.GetEnvironmentVariable("GEEWIZ_HIDDEN_WINDOW") == "1";
+
     void OnLoad()
     {
-        _gl = _window.CreateOpenGL();
         _input = _window.CreateInput();
         StartAudio();
-        _shell = new EditorShell(_window, _input, _options, new Graphics.GlGraphics(_gl)) { Pointer = _shellPointer };
+        // A hidden window (captures, benchmarks, tests) is drawn offscreen: it has no surface, so nothing waits on a compositor that never shows it.
+        _gpu = VkGpu.TryCreate(out var why, Hidden ? null : SurfaceOf(_window)) ?? throw new InvalidOperationException($"Geewiz needs Vulkan: {why}");
+        _renderer = new VkSceneRenderer(_gpu);
+        // Each frame's GPU time, for the profiler (and a benchmark's numbers).
+        _renderer.GpuTimed = (pass, ms) =>
+        {
+            Profiler.Counter($"GPU {pass} (ms)", Math.Round(ms, 2));
+            if (Benchmarking.Active) Benchmarking.GpuPass(pass, ms);
+        };
+        var framebuffer = _window.FramebufferSize;
+        _presenter = new VkPresenter(_gpu, framebuffer.X, framebuffer.Y, vsync: !Benchmarking.Active, offscreen: Hidden);
+        _ui = new VkInterface(_gpu, _presenter.Pass);
+        _shell = new EditorShell(_window, _input, _options, new Graphics.VulkanGraphics(_gpu, _renderer, _ui)) { Pointer = _shellPointer };
         // A scripted run (--exec) can take over the pointer; otherwise ImGui gets the real input as it is.
-        _imgui = new ImGuiController(_gl, _window, _options.ExecSteps.Count > 0 ? new DevInputContext(_input, _shellPointer) : _input, ConfigureImGui);
+        _imgui = new VulkanImGui(_window, _options.ExecSteps.Count > 0 ? new DevInputContext(_input, _shellPointer) : _input, _ui, ConfigureImGui);
 
-        Log.Info($"OpenGL {_gl.GetStringS(StringName.Version)} on {_gl.GetStringS(StringName.Renderer)}");
-        _gl.GetInteger(GetPName.MaxTextureImageUnits, out var fragmentUnits);
-        _gl.GetInteger(GetPName.MaxCombinedTextureImageUnits, out var combinedUnits);
-                if (combinedUnits < 20) Log.Warning("This GPU has fewer than 20 texture units: reflections and some shader textures may not draw.");
+        Log.Info($"Vulkan on {_gpu.DeviceName}{(Hidden ? " (offscreen)" : "")}");
         Log.Info($"Settings directory: {_options.SettingsDirectory}");
 
         // Scripts stopped at a breakpoint keep the editor alive through this loop.
@@ -75,6 +86,36 @@ public sealed class EditorApp : IDisposable
 
     bool _justResumed;
 
+    /// <summary>The window's Vulkan surface: the instance extensions it needs, and the surface made on the instance.</summary>
+    static unsafe VkWindowSurface SurfaceOf(IWindow window)
+    {
+        var surface = window.VkSurface ?? throw new InvalidOperationException("Geewiz needs Vulkan: the window has no Vulkan surface.");
+        var names = surface.GetRequiredExtensions(out var count);
+        var extensions = new List<string>();
+        for (var i = 0; i < count; i++) extensions.Add(Silk.NET.Core.Native.SilkMarshal.PtrToString((nint)names[i]) ?? "");
+        return new VkWindowSurface(extensions, instance => surface.Create<Silk.NET.Vulkan.AllocationCallbacks>(new Silk.NET.Core.Native.VkHandle(instance), null).Handle);
+    }
+
+    /// <summary>
+    /// One frame of the window: opens the window's picture, starts the interface's frame, runs <paramref name="body"/> (the editor draws its views and
+    /// interface), draws the interface and presents. False when there was nothing to draw on (the window is minimised).
+    /// </summary>
+    bool Frame(float delta, Action body)
+    {
+        var framebuffer = _window.FramebufferSize;
+        bool opened;
+        using (Profiler.Scope("Vulkan: Wait for the window")) opened = _presenter!.Begin(framebuffer.X, framebuffer.Y, new System.Numerics.Vector4(0.08f, 0.08f, 0.09f, 1f));
+        if (!opened) return false;
+        _ui!.BeginFrame(_presenter.Slot);
+        using (Profiler.Scope("ImGui: Update")) _imgui!.Update(delta);
+        body();
+        using (Profiler.Scope("ImGui: Render")) _imgui!.Render(_presenter.Commands, _presenter.Width, _presenter.Height);
+        _ui.FlushUploads();
+        var capture = CaptureDue();
+        var pixels = _presenter.End(capture is not null);
+        if (capture is { } file && pixels is not null) SaveCapture(pixels, file);
+        return true;
+    }
     /// <summary>
     /// The game stopped at a breakpoint, in the middle of a frame: draws the editor frame after frame (nothing in the game runs)
     /// until the debugger is told to carry on, then opens a fresh frame for the rest of the one that was interrupted.
@@ -92,15 +133,13 @@ public sealed class EditorApp : IDisposable
 
             _shellPointer.Tick();
             _shell!.ApplyDevInput();
-            _imgui!.Update(delta); // starts the next frame (and finishes the empty one the game was running in)
-            _gl!.ClearColor(0.08f, 0.08f, 0.09f, 1f);
-            _gl.Clear(ClearBufferMask.ColorBufferBit);
-            _frame++; // the frame that was interrupted already ran its scripted step
-            RunScriptedSteps();
-            _shell.DrawPaused();
-            _imgui.Render();
-            CaptureIfDue();
-            _window.GLContext?.SwapBuffers();
+            // The interface's update starts the next frame (and finishes the empty one the game was running in).
+            Frame(delta, () =>
+            {
+                _frame++; // the frame that was interrupted already ran its scripted step
+                RunScriptedSteps();
+                _shell.DrawPaused();
+            });
             Thread.Sleep(6);
         }
         if (_window.IsClosing)
@@ -125,7 +164,7 @@ public sealed class EditorApp : IDisposable
         AudioSystem.Preview = new AudioSystem(Geewiz.Audio.Backend);
     }
 
-    // Runs inside ImGuiController's constructor: after the ImGui context exists, before the first frame.
+    // Runs inside VulkanImGui's constructor: after the ImGui context exists, before the first frame.
     void ConfigureImGui()
     {
         var io = ImGui.GetIO();
@@ -153,9 +192,12 @@ public sealed class EditorApp : IDisposable
     {
         if (_justResumed) { deltaSeconds = 1.0 / 60; _justResumed = false; } // the time spent stopped isn't game time
         var cpuStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        var wall = deltaSeconds;
+        if (Benchmarking.Active) deltaSeconds = Benchmarking.Step; // the same game time every frame, however fast they come, so every run sees the same thing
         Profiler.BeginFrame(deltaSeconds);
         try { OnRenderFrame(deltaSeconds); }
         finally { Profiler.EndFrame(); }
+        if (Benchmarking.Active) FinishBenchmarkFrame(wall, System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds);
         if (!LogFrameTimes) return;
         _cpuSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalSeconds;
         _wallSeconds += deltaSeconds;
@@ -167,24 +209,50 @@ public sealed class EditorApp : IDisposable
         (_cpuSeconds, _wallSeconds, _worstSeconds, _timedFrames) = (0, 0, 0, 0);
     }
 
+    bool _benchmarkDone;
+
+    void FinishBenchmarkFrame(double wallSeconds, double cpuMs)
+    {
+        if (Benchmarking.Frame == 0)
+            Benchmarking.Describe(Environment.GetEnvironmentVariable("GEEWIZ_START_SCENE") is { Length: > 0 } scene ? Path.GetFileNameWithoutExtension(scene) : "scene",
+                _gpu?.DeviceName ?? "");
+        Benchmarking.EndFrame(wallSeconds * 1000, cpuMs);
+        if (!Benchmarking.Finished || _benchmarkDone) return;
+        _benchmarkDone = true;
+        var line = Benchmarking.Write();
+        Log.Info("Benchmark: " + line);
+        Console.WriteLine("BENCHMARK " + line);
+        _window.Close();
+    }
+
     void OnRenderFrame(double deltaSeconds)
     {
         _shellPointer.Tick();
+        MainThread.Pump(); // finishes background jobs started by editor tools
         _shell!.ApplyDevInput();
-        using (Profiler.Scope("ImGui: Update")) _imgui!.Update((float)deltaSeconds);
-
-        _gl!.ClearColor(0.08f, 0.08f, 0.09f, 1f);
-        _gl.Clear(ClearBufferMask.ColorBufferBit);
-
-        RunScriptedSteps();
-        AudioSystem.Preview?.Update(null, (float)deltaSeconds);
-        using (Profiler.Scope("Editor: Draw")) _shell!.Draw();
-
-        using (Profiler.Scope("ImGui: Render")) _imgui!.Render();
-
-        CaptureIfDue();
+        Frame((float)deltaSeconds, () =>
+        {
+            RunScriptedSteps();
+            AudioSystem.Preview?.Update(null, (float)deltaSeconds);
+            using (Profiler.Scope("Editor: Draw")) _shell!.Draw();
+        });
         if (_shell.CloseRequested) _window.Close(); // Exit, Cmd+Q or a reload: now that the frame is done
-        if (!_shell.IsSettling || ++_settlingFrames > MaxSettlingFrames) _frame++;
+        // A hidden Vulkan window can draw thousands of empty frames per second
+        // during script compilation. Only count game frames once the player starts.
+        if (!_shell.IsSettling)
+        {
+            _settlingSince = null;
+            _frame++;
+        }
+        else
+        {
+            var now = Environment.TickCount64;
+            _settlingSince ??= now;
+            if (now - _settlingSince.Value < MaxSettlingMs) return;
+            if (_options.CapturePath != null && _shell.WaitingForPlayer)
+                throw new TimeoutException("Player did not start within 60 seconds. No frame was captured.");
+            _frame++;
+        }
     }
 
     void RunScriptedSteps()
@@ -200,16 +268,31 @@ public sealed class EditorApp : IDisposable
         }
     }
 
-    void CaptureIfDue()
-    {
-        if (_options.CapturePath is not { } path) return;
-        var captureFrame = FirstStepFrame + _options.ExecSteps.Count * FramesBetweenSteps + FramesBeforeCapture;
-        if (_frame != captureFrame) return;
+    int _captureFrame, _captureFrames;
 
-        var size = _window.FramebufferSize;
-        FrameCapture.SaveBmp(_gl!, size.X, size.Y, path);
-        Log.Info($"Captured {size.X}x{size.Y} frame to {path}");
-        _window.Close();
+    /// <summary>Where this frame is to be saved (--capture), or null.</summary>
+    string? CaptureDue()
+    {
+        if (_options.CapturePath is not { } path) return null;
+        // Let the moving-camera benchmark finish its 60 warmup and 180 measured frames, plus queued GPU queries.
+        var benchmark = _options.Player && Enum.TryParse<Antialiasing>(Environment.GetEnvironmentVariable("GEEWIZ_CAMERA_BENCHMARK"), true, out var mode) && Enum.IsDefined(mode);
+        var captureFrame = FirstStepFrame + _options.ExecSteps.Count * FramesBetweenSteps + (benchmark ? 265 : FramesBeforeCapture);
+        // GEEWIZ_CAPTURE_FRAMES=n: that many frames one after another (path_0.bmp, path_1.bmp, ...), to compare one frame with the next (flicker, shimmer).
+        var frames = int.TryParse(Environment.GetEnvironmentVariable("GEEWIZ_CAPTURE_FRAMES"), out var n) && n > 1 ? Math.Min(n, 32) : 1;
+        if (_frame < captureFrame || _frame >= captureFrame + frames) return null;
+        (_captureFrame, _captureFrames) = (captureFrame, frames);
+        return frames == 1 ? path : Path.Combine(Path.GetDirectoryName(path) ?? "", $"{Path.GetFileNameWithoutExtension(path)}_{_frame - captureFrame}{Path.GetExtension(path)}");
+    }
+
+    void SaveCapture(byte[] pixels, string file)
+    {
+        var (captureFrame, frames) = (_captureFrame, _captureFrames);
+        var size = new Vector2D<int>(_presenter!.Width, _presenter.Height);
+        FrameCapture.SaveBmp(pixels, size.X, size.Y, file);
+        // GEEWIZ_PROFILE_SAVE=path: the profiler's frames so far, saved with the capture (to see where the processor's time went on an unattended run).
+        if (Environment.GetEnvironmentVariable("GEEWIZ_PROFILE_SAVE") is { Length: > 0 } profile && _frame == captureFrame + frames - 1) Profiler.Save(profile);
+        Log.Info($"Captured {size.X}x{size.Y} frame to {file}");
+        if (_frame == captureFrame + frames - 1) _window.Close();
     }
 
     void OnClosing()
@@ -224,7 +307,7 @@ public sealed class EditorApp : IDisposable
             catch (Exception e) { Log.Error($"Could not save the workspace: {e.Message}"); }
         }
 
-        // GPU resources must be released here: the GL context is gone once Run() returns.
+        _gpu?.WaitIdle();
         _imgui?.Dispose();
         _imgui = null;
         _input?.Dispose();
@@ -233,7 +316,11 @@ public sealed class EditorApp : IDisposable
 
     public void Dispose()
     {
-        _gl?.Dispose();
+        _gpu?.WaitIdle();
+        _ui?.Dispose();
+        _presenter?.Dispose();
+        _renderer?.Dispose();
+        _gpu?.Dispose();
         _window.Dispose();
     }
 }

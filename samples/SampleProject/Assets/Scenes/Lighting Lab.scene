@@ -1,0 +1,851 @@
+{
+  "format": 1,
+  "name": "Lighting Lab",
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.02,
+      "y": 0.025,
+      "z": 0.045,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.04,
+      "y": 0.045,
+      "z": 0.06,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.02,
+      "y": 0.02,
+      "z": 0.02,
+      "w": 1
+    },
+    "horizonSharpness": 2,
+    "sunDisc": false,
+    "sunSize": 2,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Color",
+    "ambientColor": {
+      "x": 0.05,
+      "y": 0.055,
+      "z": 0.07,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.04,
+    "clouds": false
+  },
+  "roots": [
+    {
+      "id": "8b1373b0-8fc6-5fa9-87d3-ad75e2d78473",
+      "name": "Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.2,
+          "z": 10.5
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 55,
+          "farClip": 200
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "70ddb9bb-6ffe-57e0-8886-00f0cd821ede",
+      "name": "Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "tonemapping": {
+            "active": true,
+            "mode": "ACES"
+          },
+          "bloom": {
+            "active": true,
+            "intensity": 0.25,
+            "threshold": 1.2
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2f90ad36-153c-56bd-be23-3e29991a184c",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.6,
+          "y": 1,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.55,
+              0.55,
+              0.56,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.35
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6415711-4a62-5073-9ee7-b606521f6b44",
+      "name": "Back Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 16,
+          "y": 6,
+          "z": 0.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.7,
+              0.68,
+              0.64,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a6c09b0f-b33b-54ec-bd2d-bee198cb8255",
+      "name": "Left Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -7,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.2,
+          "y": 6,
+          "z": 12
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.62,
+              0.66,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6a1a71d3-bee6-5dee-85c0-c6e5a65f3af8",
+      "name": "Rough Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.7,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.85,
+              0.85,
+              0.85,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.15
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c37589e9-2c24-55da-97db-aa187ee81148",
+      "name": "Glossy Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1,
+          "y": 0.7,
+          "z": 1.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.85,
+              0.85,
+              0.85,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.9
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "25df8986-3d6c-5bc6-9a76-4daa716086d5",
+      "name": "Gold Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": 0.7,
+          "z": 1.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              1,
+              0.78,
+              0.35,
+              1
+            ],
+            "Metallic": [
+              1
+            ],
+            "Smoothness": [
+              0.75
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d37ce0aa-576e-513c-b505-f3b65846846d",
+      "name": "Red Ball",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0.7,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.12,
+              0.1,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.5
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fe4573f5-b017-5263-85c8-395c37f44d32",
+      "name": "Block",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4.5,
+          "y": 1,
+          "z": -2.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 25,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.6,
+          "y": 2,
+          "z": 1.6
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.5,
+              0.6,
+              0.7,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "265261d6-8d38-577e-bc94-3cbd6a431d7f",
+      "name": "Column",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.5,
+          "y": 1.5,
+          "z": -2.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 1.5,
+          "z": 0.9
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.78,
+              0.74,
+              1
+            ],
+            "Metallic": [
+              0.0
+            ],
+            "Smoothness": [
+              0.5
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "324514c8-7ac8-5c94-8dd0-c9d8c617ef5e",
+      "name": "Bulb",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 2.6,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.35,
+          "y": 0.35,
+          "z": 0.35
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              1,
+              0.78,
+              0.5,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 1,
+            "y": 0.78,
+            "z": 0.5,
+            "w": 1
+          },
+          "intensity": 40,
+          "range": 12,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d1ba54e2-e4bf-5a76-8336-665ece5c5d54",
+      "name": "Tube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.6,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 90
+        },
+        "scale": {
+          "x": 0.15,
+          "y": 1.2,
+          "z": 0.15
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Capsule",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              0.55,
+              0.75,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 0.55,
+            "y": 0.75,
+            "z": 1,
+            "w": 1
+          },
+          "intensity": 18,
+          "range": 12,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "91e9ff40-6333-5d51-9a0a-c46f8bbfc9c3",
+      "name": "Ceiling Panel",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.5,
+          "y": 4.5,
+          "z": 0.5
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Quad",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              1,
+              0.97,
+              0.92,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 1,
+            "y": 0.97,
+            "z": 0.92,
+            "w": 1
+          },
+          "intensity": 8,
+          "range": 14,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "21ea7386-a2b2-5765-ad49-8aab33aea2d5",
+      "name": "Glow Cube",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.5,
+          "y": 0.4,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 30,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              1,
+              0.45,
+              0.7,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 1,
+            "y": 0.45,
+            "z": 0.7,
+            "w": 1
+          },
+          "intensity": 10,
+          "range": 8,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0340af68-0749-53eb-b386-59d715c08ea1",
+      "name": "Point",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -5.5,
+          "y": 2.5,
+          "z": 2.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Point",
+          "color": {
+            "x": 1,
+            "y": 0.9,
+            "z": 0.7,
+            "w": 1
+          },
+          "intensity": 4,
+          "range": 9,
+          "shadows": "Soft",
+          "radius": 0.1
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f4509485-1654-5d4d-af70-e7d252cfe2ab",
+      "name": "Glowing Model",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0,
+          "z": 2.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": -40,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "shader": "Unlit",
+          "castShadows": false,
+          "properties": {
+            "Color": [
+              0.4,
+              1,
+              0.6,
+              1
+            ]
+          },
+          "model": "Assets/Models/Tentacle.glb"
+        },
+        {
+          "type": "Light",
+          "kind": "Mesh",
+          "color": {
+            "x": 0.4,
+            "y": 1,
+            "z": 0.6,
+            "w": 1
+          },
+          "intensity": 2,
+          "range": 8,
+          "shadows": "Soft"
+        }
+      ],
+      "children": []
+    }
+  ]
+}

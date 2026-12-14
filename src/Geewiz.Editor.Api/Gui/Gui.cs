@@ -239,6 +239,12 @@ public abstract class Gui
     /// </param>
     public abstract ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, float? aspect = null);
 
+    /// <summary>
+    /// A viewport filling <paramref name="size"/> whose picture is drawn exactly <paramref name="imageSize"/> big, centred (dark bars round it): a picture shown at a whole
+    /// number of screen pixels to each of its own stays even. By default, fitted by its aspect.
+    /// </summary>
+    public virtual ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, Vector2 imageSize) => Viewport(id, texture, size, imageSize.X / MathF.Max(imageSize.Y, 1));
+
     // ---------------------------------------------------------------- code
 
     /// <summary>
@@ -305,6 +311,9 @@ public abstract class Gui
     /// </summary>
     /// <param name="resizable">The user can drag the lines between columns to resize them (side-by-side panes).</param>
     public abstract IDisposable Table(string id, int columns, bool borders = false, bool resizable = false);
+
+    /// <summary>A table whose columns start at these shares of the width (resizable: the user can drag the lines between them). By default, equal columns.</summary>
+    public virtual IDisposable Table(string id, IReadOnlyList<float> widths, bool resizable = true) => Table(id, widths.Count, resizable: resizable);
 
     /// <summary>Opens (or closes) the next <see cref="TreeNode"/>, e.g. to reveal a folder the user navigated into.</summary>
     public abstract void SetNextOpen(bool open);
@@ -451,6 +460,16 @@ public abstract class Gui
     /// Ignored while typing in a text field, except Enter and Escape.
     /// </summary>
     public abstract bool KeyPressed(string key);
+
+    /// <summary>
+    /// The movement keys held for a view being flown through: x right (D) less left (A), y up (E) less down (Q), z forward (W) less back (S). Zero unless
+    /// <paramref name="overView"/>, while typing, or with Cmd/Ctrl or Alt held. While the pointer is over such a view those letters are the view's, not editor shortcuts.
+    /// </summary>
+    public virtual Vector3 FlyKeys(bool overView, out bool fast)
+    {
+        fast = false;
+        return default;
+    }
 
     /// <summary>
     /// The last widget was clicked this frame: the left button went down on it and came up on it without being

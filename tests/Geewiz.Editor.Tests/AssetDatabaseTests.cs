@@ -26,6 +26,22 @@ public class AssetDatabaseTests
     }
 
     [Fact]
+    public void ATerrainTileFolder_IsOneThing_NotAnAssetPerTile()
+    {
+        using var dir = new TempDir();
+        dir.Write("Assets/Terrain/Hills-1234.terrain/terrain.json", "{}");
+        dir.Write("Assets/Terrain/Hills-1234.terrain/h_0_0.1.bin", "tile");
+        dir.Write("Assets/Textures/Stone.png", "pixels");
+
+        var database = new AssetDatabase(dir.Path);
+        database.Refresh();
+        Assert.NotNull(database.Find("Assets/Textures/Stone.png"));
+        Assert.Null(database.Find("Assets/Terrain/Hills-1234.terrain/h_0_0.1.bin"));
+        Assert.Null(database.Find("Assets/Terrain/Hills-1234.terrain/terrain.json"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir.Path, "Assets/Terrain/Hills-1234.terrain"), "*.meta"));
+    }
+
+    [Fact]
     public void SidecarMove_PreservesIdentity_WhileDuplicateGetsANewOne()
     {
         using var dir = new TempDir();

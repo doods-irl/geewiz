@@ -61,14 +61,25 @@ public sealed class EnvironmentPanel : EditorPanel
                 Field(nameof(EnvironmentSettings.CloudThickness), 100, 6000);
                 Field(nameof(EnvironmentSettings.CloudSize), 500, 30000);
                 Field(nameof(EnvironmentSettings.CloudDetail), 0, 1);
+                Field(nameof(EnvironmentSettings.CloudLayering), 0, 1);
+                Field(nameof(EnvironmentSettings.CloudMiddle), 0, 1);
+                Field(nameof(EnvironmentSettings.CloudHigh), 0, 1);
                 Field(nameof(EnvironmentSettings.CloudSilverLining), 0, 0.9f);
-                Field(nameof(EnvironmentSettings.WindDirection), -180, 180);
-                Field(nameof(EnvironmentSettings.WindSpeed), 0, 100);
                 Field(nameof(EnvironmentSettings.CloudShadows));
                 if (environment.CloudShadows) Field(nameof(EnvironmentSettings.CloudShadowStrength), 0, 1);
-                gui.Paragraph("3D clouds lit by the main light, drifting with the wind; their shadows sweep across the scene. " +
+                gui.Paragraph("3D clouds lit by the main light, drifting with the wind (see Wind); their shadows sweep across the scene. " +
                     "Quality and sky resolution are in Edit > Project Settings > Graphics.", TextTone.Muted);
             }
+        }
+
+        if (gui.Section("Wind"))
+        {
+            using var indent = gui.Indent();
+            Field(nameof(EnvironmentSettings.WindDirection), -180, 180);
+            Field(nameof(EnvironmentSettings.WindSpeed), 0, 100);
+            Field(nameof(EnvironmentSettings.WindStrength), 0, 3);
+            Field(nameof(EnvironmentSettings.WindGustiness), 0, 1);
+            gui.Paragraph("One wind moves the clouds and sways foliage: shaders with a vertex block (the built-in Foliage) read its strength and gusts; Direction and Speed also drift the clouds.", TextTone.Muted);
         }
 
         if (gui.Section("Sun Position"))
@@ -96,8 +107,11 @@ public sealed class EnvironmentPanel : EditorPanel
             Field(nameof(EnvironmentSettings.Ambient));
             if (environment.Ambient == AmbientMode.Color) Field(nameof(EnvironmentSettings.AmbientColor));
             Field(nameof(EnvironmentSettings.AmbientIntensity), 0, 2);
+            if (environment.Ambient == AmbientMode.Sky) Field(nameof(EnvironmentSettings.DirectionalAmbient), 0, 1);
             gui.Paragraph(environment.Ambient == AmbientMode.Sky
-                ? "Shadowed sides facing up take the sky's colour; facing down, the ground's."
+                ? environment.DirectionalAmbient > 0 && environment.Sky != SkyMode.Color
+                    ? "Shadowed sides take the sky's light from the way they face: warm towards a sunset, cool away from it, the ground's bounce below."
+                    : "Shadowed sides facing up take the sky's colour; facing down, the ground's."
                 : "One colour fills all shadowed sides.", TextTone.Muted);
         }
 
@@ -120,7 +134,13 @@ public sealed class EnvironmentPanel : EditorPanel
                     if (environment.Sky != SkyMode.Physical)
                         gui.Text("Atmosphere fog takes its colours from the Physical sky; with this sky it's plain exponential fog.", TextTone.Warning);
                 }
-                else Field(nameof(EnvironmentSettings.FogDensity), 0.001f, 0.3f);
+                else
+                {
+                    Field(nameof(EnvironmentSettings.FogDensity), 0.001f, 0.3f);
+                    Field(nameof(EnvironmentSettings.FogHeight), 0, 2000);
+                    gui.Tooltip("How high the fog reaches (metres): thickest at the floor, thinning upwards, so the sky clears overhead. 0: the same all the way up");
+                    if (environment.FogHeight > 0) Field(nameof(EnvironmentSettings.FogFloor), -500, 3000);
+                }
             }
         }
     }
@@ -133,6 +153,7 @@ public sealed class EnvironmentPanel : EditorPanel
         Field(nameof(EnvironmentSettings.AtmosphericRefraction));
         gui.Text("Air (blue sky, red sunsets)", TextTone.Muted);
         Field(nameof(EnvironmentSettings.AirDensity), 0, 5);
+        Field(nameof(EnvironmentSettings.AirColor));
         Field(nameof(EnvironmentSettings.AirHeight), 1, 30);
         gui.Text("Haze (glow around the sun, pale horizon)", TextTone.Muted);
         Field(nameof(EnvironmentSettings.Haze), 0, 20);

@@ -425,7 +425,7 @@ public static class ScriptTypes
 {
     /// <summary>The scripts every project has (Spin, Bob, Follow...).</summary>
     public static IReadOnlyList<Type> BuiltIn { get; } =
-        [typeof(Spin), typeof(Bob), typeof(Follow), typeof(LookAt), typeof(MoveWithKeys), typeof(Lifetime)];
+        [typeof(Spin), typeof(Bob), typeof(Follow), typeof(LookAt), typeof(MoveWithKeys), typeof(PaceAlong), typeof(Shover), typeof(Lifetime)];
 
     static Dictionary<string, Type> _types = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
@@ -697,6 +697,8 @@ public sealed class ScriptRunner : IDisposable
     /// <summary>One game frame of <paramref name="seconds"/>.</summary>
     public void Tick(float seconds)
     {
+        // Days pass where the scene says they should (play runs on a copy of the scene, so stopping puts the date back).
+        if (_scene.Universe is { UseUniverse: true, RunClock: true } sky) sky.JulianDate += seconds * sky.TimeScale / 86400.0;
         using var tick = Profiler.Scope("Game Tick");
         Time.Advance(seconds);
         Debug.Advance(); // what was drawn for one frame goes, and what has run its time
@@ -715,7 +717,11 @@ public sealed class ScriptRunner : IDisposable
             {
                 using var fixedUpdate = Profiler.Scope("Scripts: FixedUpdate");
                 foreach (var script in ActiveScripts().ToList()) Call(script, MethodsOf(script).FixedUpdate, "FixedUpdate");
-                Vehicles.Step(_scene, _physics.StepSeconds); // cars, tyres and bullets act on what scripts just set
+                using (Profiler.Scope("Vehicles")) Vehicles.Step(_scene, _physics.StepSeconds); // cars, tyres and bullets act on what scripts just set
+                using (Profiler.Scope("Environment")) EnvironmentDirector.StepAll(_scene, _physics.StepSeconds);   // before the weather: it tells it what to be
+                using (Profiler.Scope("Weather")) Weather.StepAll(_scene, _physics.StepSeconds);
+                using (Profiler.Scope("Grass trail")) GrassTrail.StepAll(_scene, _physics.StepSeconds);
+                using (Profiler.Scope("Shallow water")) ShallowWater.StepAll(_scene, _physics.StepSeconds);
             });
 
         using (Profiler.Scope("Mouse Events")) _mouse.Update(); // OnMouseEnter/Over/Exit/Down/Drag/Up, then Update
@@ -723,7 +729,7 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("Scripts: Update"))
             foreach (var script in scripts) Call(script, MethodsOf(script).Update, "Update");
         using (Profiler.Scope("AI: Planners")) Planner.UpdateAll(_scene, Time.Delta); // plans use the facts scripts just set; the actions they start run this frame
-        using (Profiler.Scope("AI: Navigation")) NavAgent.UpdateAll(_scene, Time.Delta); // and agents walk where they were just told to
+        using (Profiler.Scope("AI: Navigation")) { NavMesh.Follow(_scene); NavAgent.UpdateAll(_scene, Time.Delta); } // and agents walk where they were just told to
         using (Profiler.Scope("Animation")) Animator.UpdateAll(_scene, Time.Delta); // and animations play with the parameters scripts set and where agents moved
         using (Profiler.Scope("Timelines")) Timeline.UpdateAll(_scene, Time.Delta);
         using (Profiler.Scope("Routines")) _routines.Tick(); // routines carry on after Update, like coroutines
@@ -732,6 +738,8 @@ public sealed class ScriptRunner : IDisposable
         AudioSystem.Active = _audio;
         using (Profiler.Scope("Scripts: LateUpdate"))
             foreach (var script in scripts) Call(script, MethodsOf(script).LateUpdate, "LateUpdate");
+        using (Profiler.Scope("Chase Cameras")) ChaseCamera.UpdateAll(_scene, _physics, Time.Delta); // after everything that moves what they follow
+        using (Profiler.Scope("Camera Rigs")) CameraRig.UpdateAll(_scene, _physics, Time.Delta);
         using (Profiler.Scope("UI")) UISystem.EndFrame(_scene); // scripts have seen this frame's clicks
         Gamepad.Tick(seconds); // rumbles run down
         LocalizedText.UpdateAll(_scene);
@@ -743,7 +751,7 @@ public sealed class ScriptRunner : IDisposable
     }
 
     IEnumerable<Script> ActiveScripts() =>
-        _scene.All().Where(e => e.IsActiveInHierarchy()).SelectMany(e => e.Components.OfType<Script>()).Where(s => s.Enabled);
+        _scene.Active<Script>().Where(s => s.Enabled);
 
     void FlushDestroyed()
     {

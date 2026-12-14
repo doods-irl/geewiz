@@ -10,6 +10,9 @@ public interface IPanelService
     /// <summary>Raised when panel kinds are registered or panels open/close.</summary>
     event Action? Changed;
 
+    /// <summary>Brings a workspace tab to the front by its id ("scene" is the classic layout). False when there is no such tab to show, as in editors without tabs.</summary>
+    bool ShowTab(string id) => false;
+
     /// <summary>Registers a panel kind and generates its Window menu command. Throws on duplicate ids.</summary>
     void Register(PanelDescriptor descriptor);
 
