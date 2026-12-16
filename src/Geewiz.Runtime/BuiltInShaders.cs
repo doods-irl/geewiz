@@ -148,7 +148,7 @@ public static partial class Shaders
                     float FadeTo = 0  range 0..5000  tooltip "Where the fade is complete (the tree sets this)"
                     vector Crown = (0, 2, 0, 0)  tooltip "The middle of the crown, in the mesh's own units (the tree sets this)"
                     vector CrownSize = (2, 2, 2, 0)  tooltip "How far the crown reaches from its middle in each direction (the tree sets this)"
-                    float Smoothness = 0.15  range 0..1  tooltip "How tight and bright the highlight is"
+                    float Smoothness = 0.45  range 0..1  tooltip "How waxy the leaves are: a tight bright glint of sun and a sheen of sky at a glance (0.3 matte leaves; 0.7 glossy ones like laurel or avocado)"
                 }
                 options { cull off  normals fixed }
                 vertex {
@@ -179,16 +179,41 @@ public static partial class Shaders
                     rgb = mix(rgb, AutumnColor.rgb * (0.75 + 0.5 * rnd), step(fract(rnd * 3.31 + tree * 0.37), Autumn));
                     vec3 fromMiddle = (LocalPosition - Crown.xyz) / max(CrownSize.xyz, vec3(0.1));
                     float outer = clamp(length(fromMiddle), 0.0, 1.0);
-                    float ao = mix(1.0 - CanopyShade, 1.0, smoothstep(0.2, 0.95, outer)) * (0.92 + 0.08 * clamp(fromMiddle.y, -1.0, 1.0));
+                    // Sky light reaching a leaf: little deep in the crown, less under it (the leaves above block the sky) than on top.
+                    float ao = mix(1.0 - CanopyShade, 1.0, smoothstep(0.2, 0.95, outer)) * (0.8 + 0.2 * clamp(fromMiddle.y, -1.0, 1.0));
                     float wrapped = clamp((dot(Normal, LightDirection) + Softness) / (1.0 + Softness), 0.0, 1.0) * Shadow;
                     vec3 light = Ambient * ao + LightColor * wrapped * Caustics() * mix(1.0, ao, 0.6) + OtherSuns() + OtherLights();
                     // The sun shining through leaves that have it behind them, mostly on the outside of the crown where they are thin and few.
-                    float through = ThinTransmission(0.3) * Shadow * mix(0.35, 1.0, outer);
-                    vec3 transmitted = ToLinear(rgb * vec3(1.1, 1.05, 0.55)) * LightColor * through * Translucency * 0.9;
+                    // A leaf in another leaf's shadow still gets what came through that one: a faint, deeper green (the light has crossed two leaves).
+                    vec3 leafFilter = ToLinear(rgb * vec3(1.1, 1.05, 0.55));
+                    float through = ThinTransmission(0.3) * mix(0.35, 1.0, outer);
+                    vec3 transmitted = leafFilter * LightColor * through * Translucency * 0.9 * (Shadow + (1.0 - Shadow) * 0.3 * ao * leafFilter);
+                    // The leaf's waxy skin (glass-like, about 3.5% reflected head on): the sun glints off it and the sky shows in it at a glance. From each leaf's
+                    // own face, not the crown's rounded normal, so leaves catch the light one by one; far off, where a leaf is under a pixel, from the crown's.
+                    vec3 crownNormal = Normal;
+                    vec3 face = cross(dFdx(vRelativePosition), dFdy(vRelativePosition));
+                    if (dot(face, face) > 1e-24)
+                    {
+                        face = normalize(face);
+                        if (dot(face, ViewDirection) < 0.0) face = -face;
+                        // Half the card's own facing: a card is a cluster of leaves, each turned a little its own way, not one sheet of glass.
+                        vec3 tilt = vec3(fract(rnd * 13.17), fract(rnd * 7.73), fract(rnd * 3.31)) - 0.5;      // and each leaf turned its own little way
+                        Normal = normalize(mix(face + tilt * 0.7, crownNormal, mix(0.5, 1.0, smoothstep(25.0, 90.0, distance(vRelativePosition, uCameraRelative)))));
+                    }
+                    float rough = mix(0.85, 0.35, Smoothness);
+                    float facing = clamp(dot(Normal, ViewDirection), 0.0, 1.0);
+                    // Only what the skin adds at a glance: its head-on reflection is already in the leaf's colour (a photographed leaf has it). Not a mirror even
+                    // then: hairs, veins and the leaves around it keep the sky's sheen to a fraction.
+                    float glance = 0.1 * (1.0 - rough) * pow(1.0 - facing, 5.0);
+                    // The sun's glint, spread as wide as the leaves of a card are turned (a card is many leaves, not one flat one), and never brighter than the leaf's
+                    // own lit colour: leaves are dark, so a flat card glinting at full strength would turn white.
+                    vec3 gloss = LightColor * Shadow * Caustics() * min(GgxHighlight(LightDirection, vec3(0.035), max(rough, 0.5)), vec3(0.05))
+                               + min(SkyReflection(reflect(-ViewDirection, Normal), rough), Ambient * 3.0) * glance * ao * ao;   // (the glare round the sun spread over a whole card would be a white slab)
+                    Normal = crownNormal;
                     dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = Smoothness;
                     dbgTransmission = transmitted;
-                    vec3 linear = ToLinear(rgb) * light + dbgTransmission;
-                    return vec4(ToSrgb(linear * (1.0 - 0.4 * Wetness()) * WaterLight(WorldPosition.y)) + SunSpecular(Smoothness) * 0.1, 1.0);
+                    vec3 linear = (ToLinear(rgb) * light + dbgTransmission) * (1.0 - 0.4 * Wetness()) + gloss;
+                    return vec4(ToSrgb(linear * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
 

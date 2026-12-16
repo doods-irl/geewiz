@@ -118,7 +118,7 @@ internal static class HillsideScans
         Layer(0,"grass_ground",2.51f,new(.91f,1.13f,.79f,1));
         Layer(1,"rock_face_03",2.7f,new(.88f,.99f,1.12f,1));
         Layer(2,"stony_dirt_path",2.17f,new(1.46f,1.45f,1.36f,1));
-        Layer(3,"forest_ground_04",3.15f,new(1.04f,.94f,.8f,1));
+        Layer(3,"forest_ground_04",3.15f,new(.8f,.88f,.72f,1));   // seen from afar: litter with ferns and grass through it, about 8% reflective, olive brown
         terrain.Refresh();
 
         // Rectangles in the UV charts, in pixels from the top left. V=0 is the base.

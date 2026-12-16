@@ -81,7 +81,7 @@ public class BillboardAndKindsTests
         var layers = tree.InstanceLayers();
         Assert.Equal(["Bark", "Leaves", "Billboard"], layers.Select(l => l.Settings.Shader));
         Assert.True(layers[0].CastShadows && layers[1].CastShadows);
-        Assert.False(layers[2].CastShadows);                                                // the cards cast no shadow
+        Assert.True(layers[2].CastShadows);                                                 // the cards cast too: the shadow pass switches to them at half the distance
         var far = Math.Max(200f, tree.Definition.LodDistance2 + 10);
         Assert.Equal(4, layers[0].Field.LevelMeshes.Count);
         Assert.Same(TreeBillboard.Nothing, layers[0].Field.LevelMeshes[3]);                 // the bark and leaves are nothing past it
@@ -119,7 +119,7 @@ public class BillboardAndKindsTests
     }
 
     [Fact]
-    public void PaintedTrees_HaveBillboardsToo_AndTheyCastNoShadow()
+    public void PaintedTrees_HaveBillboardsToo_AndTheyCastShadows()
     {
         var scene = new Scene { Name = "Painted" };
         var painted = new PaintedInstances { Palette = [new ScatterBrush { Name = "Pines", Tree = "Pine", TreeVariants = 2, CastShadows = true }] };
@@ -127,8 +127,8 @@ public class BillboardAndKindsTests
         Add(scene, "Forest", Vector3.Zero, painted);
         var layers = painted.InstanceLayers();
         Assert.Contains(layers, l => l.Settings.Shader == "Billboard");
-        Assert.All(layers.Where(l => l.Settings.Shader == "Billboard"), l => Assert.False(l.CastShadows));
-        Assert.All(layers.Where(l => l.Settings.Shader != "Billboard"), l => Assert.True(l.CastShadows));
+        Assert.Contains(layers, l => l.Settings.Shader == "Billboard");
+        Assert.All(layers, l => Assert.True(l.CastShadows));
     }
 
     [Fact]

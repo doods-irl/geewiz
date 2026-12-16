@@ -184,6 +184,89 @@ Frame times vary between runs. The sky table alone showed no clear win. The fina
 rendering settings as the early cutout run with an additional shader generator refactor and inspector edits.
 The 16.67 ms frame budget remains a target for the slowest views.
 
+## Exposed for the sun
+
+The Hillside looked flat because three things lifted its shade, not because the sky light was wrong (turning off bounce,
+screen-space light and fog moved the sun-to-shade ratio on the ground only from 2.1 to 2.6 stops).
+
+- **Ground fog was real fog.** The volumetric fog's density of 0.0027 per metre is about 1.1 km visibility: a 45% veil at 300 m.
+  Hillside now uses 0.0008 (about 4 km), which keeps a light veil down the valley; the mist view still sets its own 0.019.
+- **Vegetation had no dark interiors.** Hillside's leaves now block more sky inside the crown (`CanopyShade` 0.68 for bushes,
+  0.72 for trees, was 0.38 and 0.49), wrap the sun less far round (`Softness` 0.22, was 0.39) and grass is darker at the root
+  (`RootDarkness` 0.5, was 0.2). The Leaves shader's crown occlusion now darkens the lower half more (0.8 to 1.0 from bottom to
+  top, was 0.92 to 1.0), since the leaves above block the sky.
+- **The lens was about a stop over sunny-16.** The camera is now f/11, 1/210 s, ISO 100 (EV100 14.6, was 14.0), so sunlit
+  grass sits below the tone curve's shoulder and shade falls into its toe. ACES stays: AgX at the same exposure looked greyer.
+- **Bloom:** intensity 0.12, threshold 1.2, scatter 0.65, a faint glow around clouds and bright highlights.
+
+`GEEWIZ_HILLSIDE_SET="Volume.VolumetricFog.Density=0.001;Environment.Haze=1"` (with `GEEWIZ_CALIBRATION=1`) tries settings on
+`Environment`, `Volume` or `Sun` without editing the scene.
+
+Hillside player, same machine: GPU median 12.29 ms, frame p99 16.52 ms, no hitches (11.76 and 15.49 before, within run-to-run
+variation plus the bloom pass).
+
+## Leaves: waxy skin and light through
+
+The Leaves shader now treats a leaf as a thin, waxy, translucent sheet:
+
+- **Gloss from each leaf's own face.** The crown's rounded normal still drives diffuse light, but the highlight uses the card's
+  geometric face (turned towards the viewer, tilted a little per leaf), half blended with the crown normal, fading fully to it
+  between 25 and 90 m where a leaf is under a pixel.
+- **Sun glint:** GGX with a 3.5% head-on reflectance (a cuticle is glass-like), spread at least as wide as roughness 0.5 because a card
+  is many leaves turned many ways, and capped at 5% of the sun's light. Leaves are dark (about 5% linear albedo), so an uncapped glint
+  turned whole cards white when backlit.
+- **Sky sheen:** only what the skin adds at a glance (0.1 × (1 − roughness) × Schlick), since the photographed leaf textures
+  already contain the head-on reflection. Limited to three times the ambient sky so the bright sky round the sun doesn't paint whole
+  cards, and darkened by crown occlusion squared.
+- **Light through a shaded leaf.** A leaf in another leaf's shadow still transmits what came through that one: 30% of the leaf's
+  transmission colour again, times crown occlusion, so a faint, deeper green.
+- `Smoothness` now means how waxy the leaves are: 0.3 matte, 0.7 glossy (laurel, avocado). Default 0.45, was 0.15 for a highlight
+  that was 10% strength and added in display values; the new terms are added in linear light.
+
+Cost: within run-to-run variation on Hillside (GPU median 12.59 ms).
+
+## Tree shadows past 39 m and the woodland floor
+
+**Billboards now cast shadows.** The shadow pass picks tree versions at half the camera's distances (`ShadowLodScale` 2),
+so in the shadow maps a tree became its billboard from 39 m, and billboards were excluded from casting (in `Tree` and
+`PaintedInstances`). Every tree between 39 m and the shadow distance (155 m on Hillside) cast nothing: woodland floor in that
+range stood in full sun. The billboard's crossed cards give a tree-shaped shadow from any sun direction.
+Cost on Hillside: shadow pass 2.5 to 4.0 ms, GPU median 12.6 to 14.1–14.3 ms, frame p99 18.5 ms. That is the price of shadows
+that were missing; the outer two cascades drawing the same instances twice is the first place to win it back.
+
+**Woodland floor colour.** The Hillside tinted its leaf-litter texture (1.04, 0.94, 0.80), which made it orange (red 1.8 × green,
+real litter is about 1.3) and pink-peach once the air's blue was over it. Now (0.80, 0.88, 0.72): olive brown, about 8%
+reflective, as the floor looks from afar with its ferns and grass. Layer colours set on the Terrain are overridden by
+`HillsideScans`, which sets the tints actually used.
+
+Rocks already sit in the ground through the weathered rock shader (soil and turf blended in at the base). Local exposure was not
+added: it would lift the woods, against the look of a camera set for the sun.
+
+## Shadow cascades
+
+**Per-copy culling.** `RecordShadows` culled casters per batch: if any copy of a mesh touched a cascade, every copy of it was
+drawn there, and a batch can hold one tree kind's copies over the whole shadow distance. Each copy now gets a bounding sphere
+that is tested against each cascade, and a cascade draws only its own copies (a batch fully inside shares one upload).
+Measured with temporary GPU timestamps per cascade (4096², Hillside): the outer cascades were cheap anyway; the shadow pass went
+from 3.96 to about 3.87 ms.
+
+**Where the time went:** pixel fill in the near cascades, not triangles.
+
+| Cascade (Hillside ends 10, 31, 72, 155 m) | 4096² | 2048² | Instances | Triangles |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 1.17 ms | 0.33 ms | 346 | 0.21 M |
+| 1 | 1.39 ms | 0.42 ms | 1,714 | 0.46 M |
+| 2 | 0.84 ms | 0.28 ms | 3,649 | 0.61 M |
+| 3 | 0.35 ms | 0.14 ms | 5,166 | 0.66 M |
+
+At 4096² the nearest cascade has 5 mm texels, and cut-out leaf cards near the camera cover millions of them. With soft shadows
+the filter already spreads each edge over several texels, and a 2048² capture differed from 4096² by 0.5/255 on average with
+no visible change. The Hillside now uses `ShadowResolution.High` (2048²). The engine keeps VeryHigh available: matched to
+screen pixels, the first metres in front of the camera can still use it with hard shadows.
+
+Hillside player after both: shadow pass 1.18 ms (was 3.96), GPU median 10.3–10.4 ms, frame p99 15.1–15.2 ms, within the
+16.67 ms budget again (was 18.5 ms).
+
 ## Still open from the brief
 
 - Diagnostics still need per-pass history rejection, cloud optical depth and isolated probe contributions.

@@ -485,7 +485,7 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var layers = new List<InstanceLayer>();
         for (var i = 0; i < Palette.Count; i++)
             foreach (var (settings, field, _) in brushes[i].Fields)
-                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows && settings.Shader != "Billboard", Palette[i].ReceiveShadows, field, DrawDistance));
+                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows, Palette[i].ReceiveShadows, field, DrawDistance));
         return layers;
     }
 

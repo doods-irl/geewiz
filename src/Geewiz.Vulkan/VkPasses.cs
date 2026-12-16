@@ -222,18 +222,53 @@ public sealed unsafe partial class VkSceneRenderer
             var layers = Layers(map);
             var frusta = map.Matrices.Select(matrix => new Frustum(matrix)).ToArray();
             var batches = new List<(GpuMesh Mesh, VkBuffer Buffer, ulong Offset, uint Count, Texture? Mask, int Visible)>();
+            // Each face draws only the copies in its own light view. A batch (one mesh's copies, which can spread over the whole shadow distance) is
+            // otherwise drawn whole into every cascade that any one of its copies touches: the outer cascades would draw nearly every tree.
+            var faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(1);
+            var picked = new List<Matrix4x4>();
+            var counts = new int[frusta.Length];
             foreach (var caster in map.Casters)
             {
                 if (caster.Worlds.Length == 0 || MeshOf(caster.Mesh) is not { } mesh) continue;
-                // Share transforms across all faces but skip batches outside each light view.
-                int visible = 0;
+                var worlds = caster.Worlds;
+                if (faceOf.Length < worlds.Length) { System.Buffers.ArrayPool<byte>.Shared.Return(faceOf); faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(worlds.Length); }
+                var bounds = caster.Mesh.Bounds;
+                var half = (bounds.Size * 0.5f).Length();
+                int all = 0;
+                Array.Clear(counts);
+                for (int w = 0; w < worlds.Length; w++)
+                {
+                    // A sphere round each copy: one transform, then a few plane tests per face.
+                    ref readonly var world = ref worlds[w];
+                    var centre = Vector3.Transform(bounds.Center, world);
+                    var scale = MathF.Sqrt(MathF.Max(new Vector3(world.M11, world.M12, world.M13).LengthSquared(),
+                        MathF.Max(new Vector3(world.M21, world.M22, world.M23).LengthSquared(), new Vector3(world.M31, world.M32, world.M33).LengthSquared())));
+                    int faces = 0;
+                    for (int i = 0; i < frusta.Length; i++)
+                        if (frusta[i].Intersects(centre, half * scale)) { faces |= 1 << i; counts[i]++; }
+                    faceOf[w] = (byte)faces;
+                    all |= faces;
+                }
+                if (all == 0) continue;
+                // Faces that see every copy share one upload; the others get just their own copies.
+                (VkBuffer Buffer, ulong Offset)? whole = null;
                 for (int i = 0; i < frusta.Length; i++)
-                    foreach (var world in caster.Worlds)
-                        if (frusta[i].Intersects(caster.Mesh.Bounds, world)) { visible |= 1 << i; break; }
-                if (visible == 0) continue;
-                var (buffer, offset) = _ring.Put<Matrix4x4>(caster.Worlds, 16);
-                batches.Add((mesh, buffer, offset, (uint)caster.Worlds.Length, caster.Mask, visible));
+                {
+                    if (counts[i] == 0) continue;
+                    if (counts[i] == worlds.Length)
+                    {
+                        whole ??= _ring.Put<Matrix4x4>(worlds, 16);
+                        batches.Add((mesh, whole.Value.Buffer, whole.Value.Offset, (uint)worlds.Length, caster.Mask, 1 << i));
+                        continue;
+                    }
+                    picked.Clear();
+                    for (int w = 0; w < worlds.Length; w++)
+                        if ((faceOf[w] & (1 << i)) != 0) picked.Add(worlds[w]);
+                    var (buffer, offset) = _ring.Put<Matrix4x4>(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(picked), 16);
+                    batches.Add((mesh, buffer, offset, (uint)picked.Count, caster.Mask, 1 << i));
+                }
             }
+            System.Buffers.ArrayPool<byte>.Shared.Return(faceOf);
             for (int face = 0; face < layers.Frames.Length; face++)
             {
                 var vertex = _depth.VertexWriter();

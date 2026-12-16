@@ -108,7 +108,7 @@ public sealed class Tree : Component, IInstanceLayers
         {
             _billboard.SetMeshes([(TreeBillboard.Nothing, 0), (billboard.Mesh, cardsFrom)]);
             _billboard.Build([world], billboard.Mesh);
-            layers.Add(new InstanceLayer(Faded(billboard.Material, detail), false, ReceiveShadows, _billboard, DrawDistance));
+            layers.Add(new InstanceLayer(Faded(billboard.Material, detail), CastShadows, ReceiveShadows, _billboard, DrawDistance));
         }
         _layers = [.. layers];
     }
@@ -128,7 +128,8 @@ public sealed class Tree : Component, IInstanceLayers
     {
         Prepare();
         _grown!.Billboard?.Ensure();
-        // The draw distance and shadow settings are the object's, read fresh so they apply without growing the tree again (the billboard casts none).
-        return [.. _layers.Select(l => l with { CastShadows = CastShadows && Definition.CastShadows && !ReferenceEquals(l.Field, _billboard), ReceiveShadows = ReceiveShadows, DrawDistance = DrawDistance })];
+        // The draw distance and shadow settings are the object's, read fresh so they apply without growing the tree again. The billboard casts too: its crossed
+        // cards make a tree-shaped shadow from any sun, and without it the ground under every far tree would stand in full sun.
+        return [.. _layers.Select(l => l with { CastShadows = CastShadows && Definition.CastShadows, ReceiveShadows = ReceiveShadows, DrawDistance = DrawDistance })];
     }
 }

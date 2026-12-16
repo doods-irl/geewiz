@@ -380,7 +380,7 @@ public class HillsideBenchmark
         meadow.Material.Properties["Dryness"]=[.21f];
         meadow.Material.Properties["TipColor"]=[.55f,.585f,.35f,1];
         meadow.Material.Properties["BaseColor"]=[.31f,.338f,.179f,1];
-        meadow.Material.Properties["RootDarkness"]=[.2f];
+        meadow.Material.Properties["RootDarkness"]=[.5f];
         var floor=TerrainUnderstory.Floor(t);
         floor.Layer=0;
         var turf=CoverLayer.Preset(CoverKind.Tussocks);
@@ -495,16 +495,17 @@ public class HillsideBenchmark
         env.CloudBase=2050;
         env.CloudThickness=1100;
         var sun=Add("Afternoon",new Light { Kind=LightType.Directional,Color=new(1,.905f,.765f,1),Intensity=PhysicalCamera.SunIntensity(135000,new(1,.905f,.765f,1)),
-            Shadows=ShadowMode.Soft,ShadowStrength=.94f,ShadowDistance=155,ShadowResolution=ShadowResolution.VeryHigh,ShadowBias=.026f });
+            Shadows=ShadowMode.Soft,ShadowStrength=.94f,ShadowDistance=155,ShadowResolution=ShadowResolution.High,ShadowBias=.026f });
         sun.Transform.Rotation=new(-27,274,0);
         Add("Exposure",new Volume { IsGlobal=true,
             Exposure=new ExposureOverride { Active=true,Mode=ExposureMode.Fixed,Compensation=0 },
             Tonemapping=new TonemappingOverride { Active=true,Mode=Tonemapping.ACES },
-            VolumetricFog=new VolumetricFogOverride { Active=true,Density=.0027f,BaseHeight=124,HeightFalloff=.082f,Ambient=.19f,
+            VolumetricFog=new VolumetricFogOverride { Active=true,Density=.0008f,BaseHeight=124,HeightFalloff=.082f,Ambient=.19f,
                 MaxDistance=155,Intensity=.99f,Anisotropy=.54f,Distant=.022f },
             ScreenLighting=new ScreenLightingOverride { Active=true,Bounce=.72f,Radius=3.4f,ContactShadows=true,ContactLength=.74f },
-            AmbientOcclusion=new AmbientOcclusionOverride { Active=true,IndirectOnly=true,HorizonSampling=true,Intensity=.78f,Radius=1.6f } });
-        Add("Trail",new Camera { PhysicalLens=true, Aperture=11, Shutter=138, Iso=100,
+            AmbientOcclusion=new AmbientOcclusionOverride { Active=true,IndirectOnly=true,HorizonSampling=true,Intensity=.78f,Radius=1.6f },
+            Bloom=new BloomOverride { Active=true,Intensity=.12f,Threshold=1.2f,Scatter=.65f } });
+        Add("Trail",new Camera { PhysicalLens=true, Aperture=11, Shutter=210, Iso=100,
             FocalLength=12/MathF.Tan(.525f), SensorHeight=24, FieldOfView=float.RadiansToDegrees(1.05f),NearClip=.08f,FarClip=40000,Antialiasing=Antialiasing.TAA });
         return scene;
     }
@@ -598,12 +599,12 @@ public class HillsideBenchmark
                 }
                 tree.Leaf.Properties["BillboardBrightness"]=[.67f];
                 tree.Leaf.Properties["Translucency"]=[.51f];
-                tree.Leaf.Properties["CanopyShade"]=[.38f];
+                tree.Leaf.Properties["CanopyShade"]=[.68f];
                 if (brush.Tree!="Bush")
                 {
                     tree.Leaf.Properties["Translucency"]=[.89f];
-                    tree.Leaf.Properties["Softness"]=[.39f];
-                    tree.Leaf.Properties["CanopyShade"]=[.49f];
+                    tree.Leaf.Properties["Softness"]=[.22f];
+                    tree.Leaf.Properties["CanopyShade"]=[.72f];
                     tree.LeafSize*=.82f;
                     tree.Competition=.55f;
                     bool oak=brush.Tree=="Oak";
@@ -744,6 +745,16 @@ public class HillsideBenchmark
                     Assert.Equal(ExposureMode.Fixed,exposure.Mode);
                     Assert.Equal(0,exposure.Compensation);
                     if (name == "histogram") exposure.Mode = ExposureMode.Histogram;
+                    // GEEWIZ_HILLSIDE_SET="Environment.LandscapeBounce=0;Volume.ScreenLighting.Active=false": try a setting without editing the scene.
+                    foreach (var setting in (Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_SET") ?? "").Split(';',StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var (path,value)=(setting.Split('=')[0].Split('.'),setting.Split('=')[1]);
+                        object owner=path[0] switch { "Environment"=>loaded.Environment, "Volume"=>loaded.Active<Volume>().Single(), "Sun"=>loaded.Active<Light>().Single(), _=>throw new ArgumentException(path[0]) };
+                        for (int i=1;i<path.Length-1;i++) owner=owner.GetType().GetProperty(path[i])!.GetValue(owner)!;
+                        var property=owner.GetType().GetProperty(path[^1]) ?? throw new ArgumentException(setting);
+                        property.SetValue(owner,property.PropertyType.IsEnum ? Enum.Parse(property.PropertyType,value,true)
+                            : Convert.ChangeType(value,property.PropertyType,System.Globalization.CultureInfo.InvariantCulture));
+                    }
                     if (name == "automatic") exposure.Mode = ExposureMode.Automatic;
                 }
                 if (checkWeather || stability)
