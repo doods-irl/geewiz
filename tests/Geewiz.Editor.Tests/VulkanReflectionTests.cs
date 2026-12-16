@@ -12,7 +12,7 @@ public class VulkanReflectionTests
     [Fact]
     public void AllFacesAndRoughMipSurviveAcrossFramesAndResize()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(96, 32);
@@ -52,7 +52,7 @@ public class VulkanReflectionTests
     [Fact]
     public void SkyOrientationAndLocalProbeSelectionAreIndependentPerDraw()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(96, 32);

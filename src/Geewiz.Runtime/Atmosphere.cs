@@ -43,6 +43,9 @@ public sealed class Atmosphere
     public float MieScattering { get; init; } = EarthMieScattering;
     public float MieExtinction { get; init; } = EarthMieScattering + EarthMieAbsorption;
     public float MieHeight { get; init; } = 1.2f;
+
+    /// <summary>The sky's light on things in the same units as the sun's (see <see cref="AmbientLight"/>), not the older brighter estimate.</summary>
+    public bool PhysicalSkyLight { get; init; }
     public float MieAnisotropy { get; init; } = 0.8f;
     public Vector3 Ozone { get; init; } = EarthOzone;
     public float OzoneAltitude { get; init; } = 25;
@@ -71,6 +74,7 @@ public sealed class Atmosphere
             MieScattering = EarthMieScattering * MathF.Max(0, e.Haze),
             MieExtinction = (EarthMieScattering + EarthMieAbsorption) * MathF.Max(0, e.Haze),
             MieHeight = Math.Clamp(e.HazeHeight, 0.05f, 50f),
+            PhysicalSkyLight = e.PhysicalSkyLight,
             MieAnisotropy = Math.Clamp(e.HazeForwardScattering, 0f, 0.95f),
             Ozone = EarthOzone * MathF.Max(0, e.Ozone),
             OzoneAltitude = MathF.Max(0, e.OzoneAltitude),
@@ -293,6 +297,29 @@ public sealed class Atmosphere
         return here / Vector3.Max(overhead, new Vector3(1e-6f));
     }
 
+    /// <summary>
+    /// With <see cref="PhysicalSkyLight"/>: the sky's light under a share <paramref name="cover"/> (0..1) of cloud. A cloud deck takes the sun's light that falls
+    /// on it and sends about half of it out of its base (the rest back up), as a grey glow from the whole dome; the clear part of the sky still sheds its own
+    /// light. The direct sun itself is dimmed where the clouds are, by their shadows, not here. <paramref name="sunColor"/> as for <see cref="AmbientLight"/>.
+    /// </summary>
+    public (Vector3 Sky, Vector3 Ground) AmbientLightUnderCloud(Vector3 sunDirection, Vector3 sunColor, float cover)
+    {
+        var (sky, ground) = AmbientLight(sunDirection, sunColor);
+        cover = Math.Clamp(cover, 0, 1);
+        if (!PhysicalSkyLight || cover <= 0) return (sky, ground);
+        var sun = Apparent(sunDirection);
+        var overhead = Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f));
+        var sunOnLevel = SunTransmittance(sun) / overhead * MathF.Max(sun.Y, 0) * sunColor;
+        // Grey: a cloud scatters all colours alike.
+        var glow = new Vector3(Vector3.Dot(sunOnLevel, new Vector3(0.2126f, 0.7152f, 0.0722f))) * (cover * CloudBaseShare);
+        var clear = 1 - cover * 0.85f;
+        // The ground's bounce: what it gets of the sun and the clear sky shrinks with the cloud; the clouds' glow lights it too.
+        return (sky * clear + glow, ground * clear + GroundAlbedo * glow);
+    }
+
+    /// <summary>The share of the sunlight a cloud deck intercepts that leaves through its base (thick cloud scatters much of it back up).</summary>
+    public const float CloudBaseShare = 0.5f;
+
     /// <summary>The light the sky sheds on things (linear): average of the sky above, and of the lit ground below.</summary>
     public (Vector3 Sky, Vector3 Ground) AmbientLight(Vector3 sunDirection, Vector3 sunColor)
     {
@@ -303,8 +330,21 @@ public sealed class Atmosphere
             var angle = i * MathF.PI / 3;
             sky += Radiance(new Vector3(MathF.Cos(angle) * 0.8f, 0.6f, MathF.Sin(angle) * 0.8f), sun) * 0.125f;
         }
-        sky *= SkyBrightness * MathF.PI * 0.5f;
-        var sunOnGround = SunTransmittance(sun) * MathF.Max(sun.Y, 0) * SkyBrightness * 0.05f;
+        Vector3 sunOnGround;
+        if (PhysicalSkyLight)
+        {
+            // The radiance's cosine-weighted average over the hemisphere (the seven directions above) times pi is the sky's irradiance on level ground, per
+            // unit of sunlight above the air. The sun's light is given relative to noon overhead (see SunTint), so both are divided by the air's transmittance
+            // straight up: what reaches the ground then stands against the sun exactly as the atmosphere makes it.
+            var overhead = Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f));
+            sky = sky * MathF.PI / overhead;
+            sunOnGround = SunTransmittance(sun) * MathF.Max(sun.Y, 0) / overhead;
+        }
+        else
+        {
+            sky *= SkyBrightness * MathF.PI * 0.5f;
+            sunOnGround = SunTransmittance(sun) * MathF.Max(sun.Y, 0) * SkyBrightness * 0.05f;
+        }
         var ground = GroundAlbedo * (sunOnGround + sky);
         var night = NightLight * MathF.PI * 2; // starlight still fills shadows a little at night
         return (sky * sunColor + night, ground * sunColor + GroundAlbedo * night);

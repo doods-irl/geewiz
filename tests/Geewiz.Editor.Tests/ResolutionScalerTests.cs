@@ -86,6 +86,16 @@ public class ResolutionScalerTests
     }
 
     [Fact]
+    public void BelowTargetDoesNotPeriodicallyGrowAndDiscardHistory()
+    {
+        var scaler = new ResolutionScaler();
+        for (int i = 0; i < 21; i++) scaler.Frame(.024f); // One complete 504 ms measurement window.
+        var reduced = scaler.Scale;
+        Assert.True(reduced < 1f);
+        Assert.Equal(reduced, Run(scaler, _ => .0175f, 20));
+    }
+
+    [Fact]
     public void LongPauses_AreNotWhatThePictureCosts()
     {
         var scaler = new ResolutionScaler();

@@ -10,7 +10,7 @@ namespace Geewiz.Vulkan;
 /// <summary>
 /// Owns the Vulkan instance, selected device, graphics queue and optional presentation surface.
 /// </summary>
-public sealed unsafe class VkGpu : IDisposable
+public sealed unsafe partial class VkGpu : IDisposable
 {
     internal readonly Vk Vk = Vk.GetApi();
     internal Instance Instance;
@@ -63,7 +63,87 @@ public sealed unsafe class VkGpu : IDisposable
     }
 
     /// <summary>Waits until the card has finished everything given to it.</summary>
-    public void WaitIdle() { if (Device.Handle != 0) Vk.DeviceWaitIdle(Device); }
+    public void WaitIdle()
+    {
+        if (Device.Handle == 0) return;
+        Vk.DeviceWaitIdle(Device);
+        _completed = _submitted;
+        _fenced.Clear();
+        Collect();
+    }
+
+    // ---------------------------------------------------------------- retirement
+    // Every submission to the queue is numbered. Something let go of is destroyed once the submission after it (which may still use it: it can be recorded
+    // into commands not yet submitted) has finished. A fence's signal covers all work submitted before it, so any finished fence finishes every earlier
+    // submission too, those without a fence of their own included.
+
+    ulong _submitted, _completed;
+    readonly List<(ulong Serial, Fence Fence)> _fenced = [];
+    readonly Queue<(ulong After, Action Destroy)> _retired = new();
+
+    /// <summary>How many submissions have been made, and how many are known to have finished.</summary>
+    public (ulong Submitted, ulong Completed) Serials => (_submitted, _completed);
+
+    /// <summary>Things retired and not yet destroyed (waiting for the card).</summary>
+    public int Retiring => _retired.Count;
+
+    /// <summary>Submits to the queue, numbering the submission (every submission goes through here).</summary>
+    internal Result Submit(SubmitInfo* submit, Fence fence)
+    {
+        var result = Vk.QueueSubmit(Queue, 1, submit, fence);
+        if (result != Result.Success) return result;
+        _submitted++;
+        if (fence.Handle != 0)
+        {
+            // A fence is reused: its earlier submission is covered by this one.
+            _fenced.RemoveAll(f => f.Fence.Handle == fence.Handle);
+            _fenced.Add((_submitted, fence));
+        }
+        return result;
+    }
+
+    /// <summary>Waits for everything submitted so far (a synchronous read back or upload).</summary>
+    internal void WaitQueue()
+    {
+        Vk.QueueWaitIdle(Queue);
+        _completed = _submitted;
+        _fenced.Clear();
+        Collect();
+    }
+
+    /// <summary>
+    /// Destroys <paramref name="destroy"/>'s things once the card can no longer be using them: after the next submission has finished, plus
+    /// <paramref name="moreSubmissions"/> more (for what the presentation engine holds, which no fence covers).
+    /// </summary>
+    public void Retire(Action destroy, int moreSubmissions = 0)
+    {
+        if (Device.Handle == 0) return;
+        _retired.Enqueue((_submitted + 1 + (ulong)moreSubmissions, destroy));
+    }
+
+    /// <summary>Shutting down: waits for the card, then destroys everything retired (nothing is left to submit that could use it).</summary>
+    public void DestroyRetired()
+    {
+        if (Device.Handle == 0) return;
+        WaitIdle();
+        while (_retired.Count > 0) _retired.Dequeue().Destroy();
+    }
+
+    /// <summary>Destroys what was retired and is now finished with. Cheap: called at the start of each frame.</summary>
+    public void Collect()
+    {
+        if (Device.Handle == 0) return;
+        for (var i = _fenced.Count - 1; i >= 0; i--)
+        {
+            if (Vk.GetFenceStatus(Device, _fenced[i].Fence) != Result.Success) continue;
+            // (A fence reset for a later submission reads unsignalled: then only what is known finished counts.)
+            if (_fenced[i].Serial > _completed) _completed = _fenced[i].Serial;
+            _fenced.RemoveRange(0, i + 1);
+            break;
+        }
+        // Retired in order, so their serials only grow: (a later moreSubmissions may be smaller, but that only delays the ones behind it).
+        while (_retired.Count > 0 && _retired.Peek().After <= _completed) _retired.Dequeue().Destroy();
+    }
 
     internal static void Check(Result result, string what)
     {
@@ -260,32 +340,19 @@ public sealed unsafe class VkGpu : IDisposable
             Vk.DestroyBuffer(Device, buffer, null);
             return null;
         }
-        var alloc = new MemoryAllocateInfo { SType = StructureType.MemoryAllocateInfo, AllocationSize = needs.Size, MemoryTypeIndex = type };
-        DeviceMemory memory;
-        var result = Vk.AllocateMemory(Device, &alloc, null, &memory);
-        if (result is Result.ErrorOutOfDeviceMemory or Result.ErrorOutOfHostMemory)
+        if (!BindBuffer(buffer, type, out var memory))
         {
             Vk.DestroyBuffer(Device, buffer, null);
             return null;
         }
-        Check(result, "allocating a buffer's memory");
-        Vk.BindBufferMemory(Device, buffer, memory, 0);
         return (buffer, memory);
     }
 
-    internal void Write<T>(DeviceMemory memory, ReadOnlySpan<T> data, ulong offset = 0) where T : unmanaged
+    /// <summary>Copies <paramref name="data"/> into a buffer the processor can see (coherent memory: the card sees it without flushing).</summary>
+    internal void Write<T>(VkBuffer buffer, ReadOnlySpan<T> data, ulong offset = 0) where T : unmanaged
     {
         if (data.Length == 0) return;
-        void* at;
-        Vk.MapMemory(Device, memory, offset, (ulong)(data.Length * sizeof(T)), 0, &at);
-        data.CopyTo(new Span<T>(at, data.Length));
-        Vk.UnmapMemory(Device, memory);
-    }
-
-    internal void Free(VkBuffer buffer, DeviceMemory memory)
-    {
-        Vk.DestroyBuffer(Device, buffer, null);
-        Vk.FreeMemory(Device, memory, null);
+        data.CopyTo(new Span<T>((void*)(Map(buffer) + (nint)offset), data.Length));
     }
 
     /// <summary>An image in the card's own memory, with a view of it, and how much memory it has.</summary>
@@ -298,15 +365,7 @@ public sealed unsafe class VkGpu : IDisposable
         };
         VkImage image;
         Check(Vk.CreateImage(Device, &info, null, &image), "creating an image");
-        Vk.GetImageMemoryRequirements(Device, image, out var needs);
-        var alloc = new MemoryAllocateInfo
-        {
-            SType = StructureType.MemoryAllocateInfo, AllocationSize = needs.Size,
-            MemoryTypeIndex = MemoryType(needs.MemoryTypeBits, MemoryPropertyFlags.DeviceLocalBit),
-        };
-        DeviceMemory memory;
-        Check(Vk.AllocateMemory(Device, &alloc, null, &memory), "allocating an image's memory");
-        Vk.BindImageMemory(Device, image, memory, 0);
+        var memory = BindImage(image, MemoryPropertyFlags.DeviceLocalBit);
         var viewInfo = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo, Image = image, ViewType = ImageViewType.Type2D, Format = format, SubresourceRange = new ImageSubresourceRange(aspect, 0, 1, 0, 1),
@@ -329,6 +388,8 @@ public sealed unsafe class VkGpu : IDisposable
         if (Device.Handle != 0)
         {
             Vk.DeviceWaitIdle(Device);
+            while (_retired.Count > 0) _retired.Dequeue().Destroy();
+            FreeAllMemory();
             if (Pool.Handle != 0) Vk.DestroyCommandPool(Device, Pool, null);
             Vk.DestroyDevice(Device, null);
             Device = default;

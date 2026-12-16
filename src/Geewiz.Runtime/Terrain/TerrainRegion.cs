@@ -60,6 +60,11 @@ public sealed class TerrainRegion
         settings.Resolution = points;
         settings.Size = new Vector3(window * cell.X, terrain.Size.Y, window * cell.Y);
         settings.Start = start;
+        settings.Province = terrain.Landscape?.Province is { } p ? p with
+        {
+            East = p.East + (x0 + window*.5f)*cell.X - terrain.Size.X*.5f,
+            North = p.North + (z0 + window*.5f)*cell.Y - terrain.Size.Z*.5f
+        } : null;
         settings.PinEdges = true;
         settings.Uplift = 0; // the land around doesn't rise, so neither may this: reworking only wears the ground
         return new TerrainRegion { X0 = x0, Z0 = z0, Cells = window, CoreX0 = coreX, CoreZ0 = coreZ, CoreCells = core, Step = step, Settings = settings };
@@ -101,6 +106,8 @@ public sealed class TerrainRegion
         data.WriteHeights(X0, Z0, side, side, heights);
 
         if (materials is not null) ApplyPaint(terrain, result, materials);
+        if (terrain.Landscape is { } prior && result.Landscape is { } patch)
+            terrain.Landscape = prior.Rework(this, terrain, patch);
         terrain.RegionEdited(X0, Z0, X0 + Cells, Z0 + Cells);
     }
 

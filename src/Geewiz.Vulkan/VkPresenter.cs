@@ -109,10 +109,11 @@ public sealed unsafe class VkPresenter : IDisposable
         var vk = _gpu.Vk;
         var chosen = ChooseFormat();
         (Width, Height) = (Math.Max(1, width), Math.Max(1, height));
-        // The pass is made for one format: a different one needs a new pass (the device is idle here, or nothing has used the old one).
+        // The pass is made for one format: a different one needs a new pass (the old one is retired with the old pictures).
         if (Pass.Handle != 0 && chosen.Format != Format)
         {
-            vk.DestroyRenderPass(_gpu.Device, Pass, null);
+            var old = Pass;
+            _gpu.Retire(() => _gpu.Vk.DestroyRenderPass(_gpu.Device, old, null), PresentationLag);
             Pass = default;
             PassVersion++;
         }
@@ -151,7 +152,12 @@ public sealed unsafe class VkPresenter : IDisposable
             };
             SwapchainKHR swapchain;
             VkGpu.Check(_gpu.Swapchains!.CreateSwapchain(_gpu.Device, &info, null, &swapchain), "creating the window's swapchain");
-            if (_swapchain.Handle != 0) _gpu.Swapchains.DestroySwapchain(_gpu.Device, _swapchain, null);
+            if (_swapchain.Handle != 0)
+            {
+                // Retired, not destroyed: pictures from it may still be on their way to the screen.
+                var old = _swapchain;
+                _gpu.Retire(() => _gpu.Swapchains!.DestroySwapchain(_gpu.Device, old, null), PresentationLag);
+            }
             _swapchain = swapchain;
             uint count = 0;
             _gpu.Swapchains.GetSwapchainImages(_gpu.Device, _swapchain, &count, null);
@@ -211,10 +217,25 @@ public sealed unsafe class VkPresenter : IDisposable
     /// <summary>Makes the pictures again for a new size (the window was resized, or the swapchain went out of date).</summary>
     public void Resize(int width, int height)
     {
-        _gpu.Vk.DeviceWaitIdle(_gpu.Device);
-        DestroyPictures(keepSwapchain: true);
+        // The old pictures go once nothing can be using them: the frames in flight finished, and a few more frames for what the presentation engine may
+        // still be showing (no fence covers that). Nothing waits here.
+        var (framebuffers, views, presentable, images, memory) = (_framebuffers, _views, _presentable, _images, _offscreenMemory);
+        (_framebuffers, _views, _presentable, _images, _offscreenMemory) = ([], [], [], [], default);
+        var offscreen = _offscreen;
+        _gpu.Retire(() =>
+        {
+            var vk = _gpu.Vk;
+            foreach (var f in framebuffers) vk.DestroyFramebuffer(_gpu.Device, f, null);
+            foreach (var v in views) vk.DestroyImageView(_gpu.Device, v, null);
+            foreach (var semaphore in presentable) vk.DestroySemaphore(_gpu.Device, semaphore, null);
+            if (!offscreen) return;
+            foreach (var i in images) _gpu.FreeImage(i);
+        }, PresentationLag);
         Build(width, height);
     }
+
+    /// <summary>Submissions to wait, beyond the frames in flight, before destroying what was presented: the presentation engine holds a few pictures.</summary>
+    const int PresentationLag = Frames + 2;
 
     void DestroyPictures(bool keepSwapchain)
     {
@@ -224,8 +245,7 @@ public sealed unsafe class VkPresenter : IDisposable
         foreach (var s in _presentable) vk.DestroySemaphore(_gpu.Device, s, null);
         if (_offscreen)
         {
-            foreach (var i in _images) vk.DestroyImage(_gpu.Device, i, null);
-            if (_offscreenMemory.Handle != 0) vk.FreeMemory(_gpu.Device, _offscreenMemory, null);
+            foreach (var i in _images) _gpu.FreeImage(i);
             _offscreenMemory = default;
         }
         else if (!keepSwapchain && _swapchain.Handle != 0)
@@ -248,6 +268,7 @@ public sealed unsafe class VkPresenter : IDisposable
         _slot = (_slot + 1) % Frames;
         var fence = _fences[_slot];
         vk.WaitForFences(_gpu.Device, 1, &fence, true, ulong.MaxValue);
+        _gpu.Collect();
         if (!_offscreen)
         {
             uint image;
@@ -317,7 +338,7 @@ public sealed unsafe class VkPresenter : IDisposable
             submit.SignalSemaphoreCount = 1;
             submit.PSignalSemaphores = &presentable;
         }
-        VkGpu.Check(vk.QueueSubmit(_gpu.Queue, 1, &submit, _fences[_slot]), "submitting the window's frame");
+        VkGpu.Check(_gpu.Submit(&submit, _fences[_slot]), "submitting the window's frame");
         if (!_offscreen)
         {
             var swapchain = _swapchain;
@@ -331,12 +352,9 @@ public sealed unsafe class VkPresenter : IDisposable
             else if (result != Result.Success) VkGpu.Check(result, "presenting");
         }
         if (readback is not { } r) return null;
-        vk.QueueWaitIdle(_gpu.Queue);
+        _gpu.WaitQueue();
         var pixels = new byte[Width * Height * 4];
-        void* mapped;
-        vk.MapMemory(_gpu.Device, r.Memory, 0, (ulong)pixels.Length, 0, &mapped);
-        new Span<byte>(mapped, pixels.Length).CopyTo(pixels);
-        vk.UnmapMemory(_gpu.Device, r.Memory);
+        new Span<byte>((void*)_gpu.Map(r.Buffer), pixels.Length).CopyTo(pixels);
         _gpu.Free(r.Buffer, r.Memory);
         if (Format is Format.B8G8R8A8Unorm or Format.B8G8R8A8Srgb)
             for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);

@@ -69,6 +69,7 @@ public class CloudTests
     {
         var overcast = Clouds(coverage: 1);
         var clear = Clouds(coverage: 0);
+        Assert.Equal(1,overcast.ShadowAt(new Vector3(0,overcast.Base+overcast.Thickness+1,0)));
         var points = Enumerable.Range(0, 50).Select(i => new Vector3(i * 211f, 0, i * 97f)).ToArray();
         Assert.All(points, p => Assert.Equal(1, clear.ShadowAt(p)));
         Assert.True(points.Average(p => overcast.ShadowAt(p)) < 0.5f);

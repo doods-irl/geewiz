@@ -11,11 +11,12 @@ namespace Geewiz.Vulkan;
 
 /// <summary>
 /// One draw of a mesh with one of the engine's surface shaders: its material, its uniform blocks as filled for this draw (<see cref="SpirvBlockWriter"/>), its copies
-/// (world matrices made relative to the render origin, the components' numbers still tucked in their corners; null for a single draw, whose place is in the blocks),
+/// (world matrices before subtracting InstanceOrigin, the components' numbers still tucked in their corners; null for a single draw, whose place is in the blocks),
 /// and for each of the material's textures (<see cref="VkMaterial.Samplers"/>, in order) the picture to read, or null for the slot's stand-in.
 /// </summary>
 public sealed class VkMaterialDraw(VkMaterial material, Mesh mesh, byte[]? vertexBlock, byte[]? fragmentBlock, Matrix4x4[]? instances, VkTextureSource?[] textures)
 {
+    public Vector3 InstanceOrigin { get; init; }
     public Matrix4x4? CullProjection { get; init; }
     public int ReflectionSlot { get; init; }
 
@@ -32,6 +33,7 @@ public sealed class VkMaterialDraw(VkMaterial material, Mesh mesh, byte[]? verte
     public byte[]? VertexBlock { get; } = vertexBlock;
     public byte[]? FragmentBlock { get; } = fragmentBlock;
     public Matrix4x4[]? Instances { get; } = instances;
+    public int InstanceCount { get; init; } = instances?.Length ?? 0;
     public VkTextureSource?[] Textures { get; } = textures;
 }
 
@@ -462,11 +464,7 @@ internal sealed unsafe partial class VkTextures : IDisposable
         };
         VkImage image;
         VkGpu.Check(vk.CreateImage(_gpu.Device, &info, null, &image), "creating a texture");
-        vk.GetImageMemoryRequirements(_gpu.Device, image, out var needs);
-        var alloc = new MemoryAllocateInfo { SType = StructureType.MemoryAllocateInfo, AllocationSize = needs.Size, MemoryTypeIndex = _gpu.MemoryType(needs.MemoryTypeBits, MemoryPropertyFlags.DeviceLocalBit) };
-        DeviceMemory memory;
-        VkGpu.Check(vk.AllocateMemory(_gpu.Device, &alloc, null, &memory), "allocating a texture's memory");
-        vk.BindImageMemory(_gpu.Device, image, memory, 0);
+        var memory = _gpu.BindImage(image, MemoryPropertyFlags.DeviceLocalBit);
         var viewInfo = new ImageViewCreateInfo
         {
             SType = StructureType.ImageViewCreateInfo, Image = image, ViewType = viewType, Format = format, SubresourceRange = new ImageSubresourceRange(aspect, 0, mips, 0, layers),
@@ -521,7 +519,7 @@ internal sealed unsafe partial class VkTextures : IDisposable
             var staging = _gpu.HostBuffer(bytes, BufferUsageFlags.TransferSrcBit);
             _staging.Add(staging);
             source = staging.Buffer;
-            _gpu.Write<byte>(staging.Memory, pixels);
+            _gpu.Write<byte>(staging.Buffer, pixels);
         }
 
         Barrier(commands, image.Image, ImageAspectFlags.ColorBit, 0, mips, 1, ImageLayout.Undefined, ImageLayout.TransferDstOptimal, 0, AccessFlags.TransferWriteBit,
@@ -605,8 +603,7 @@ internal sealed unsafe partial class VkTextures : IDisposable
     {
         var vk = _gpu.Vk;
         vk.DestroyImageView(_gpu.Device, image.View, null);
-        vk.DestroyImage(_gpu.Device, image.Image, null);
-        vk.FreeMemory(_gpu.Device, image.Memory, null);
+        _gpu.FreeImage(image.Image);
     }
 
     public void Dispose()

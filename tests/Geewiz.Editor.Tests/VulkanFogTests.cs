@@ -27,7 +27,7 @@ public class VulkanFogTests
     [Fact]
     public void ComputeProbeRelightingMatchesCpuAcrossSunChanges()
     {
-        using var gpu = VkGpu.TryCreate(out _);
+        using var gpu = TestVulkan.Device(out _);
         if (gpu == null) return;
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 64);
@@ -65,7 +65,7 @@ public class VulkanFogTests
     [Fact]
     public void FogTracksRecombinedLightAndClearsWhenGridIsRemoved()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 64);
@@ -93,7 +93,7 @@ public class VulkanFogTests
     [InlineData(false)]
     public void LocalFogStopsAtVisibleGeometryAndStaysInsideVolume(bool sphere)
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 64);
@@ -114,7 +114,7 @@ public class VulkanFogTests
     [Fact]
     public void LocalLightToggleAndDistantHazeChangeScattering()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(65, 65);

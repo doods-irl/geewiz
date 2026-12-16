@@ -117,20 +117,27 @@ public sealed partial class PhysicsWorld
             max = Vector3.Max(max, corner);
         }
         // Above or below the ground's whole height range: nothing there to touch (queries along a ray ask for the footprint at any height, because their steps can jump the range).
-        if (!anyHeight && (max.Y < -1 || min.Y > terrain.Size.Y + 1)) return;
-        if (!terrain.ChunksTouching(min, max, out var cx0, out var cz0, out var cx1, out var cz1)) return;
-        var made = 0;
-        for (var cz = cz0; cz <= cz1; cz++)
-            for (var cx = cx0; cx <= cx1; cx++)
-            {
-                var tiles = item.Tiles!;
-                if (tiles.TryGetValue((cx, cz), out var tile))
+        float reach = terrain.RockReach();
+        if (!anyHeight && (max.Y < -1-reach || min.Y > terrain.Size.Y + 1+reach)) return;
+        int made = 0;
+        void Request(Vector3 low, Vector3 high, bool rocksOnly)
+        {
+            if (!terrain.ChunksTouching(low, high, out var cx0, out var cz0, out var cx1, out var cz1)) return;
+            for (var cz = cz0; cz <= cz1; cz++)
+                for (var cx = cx0; cx <= cx1; cx++)
                 {
-                    tile.LastUsed = _stream;
-                    if (tile.Version != terrain.ChunkVersion(cx, cz)) { DropTile(item, (cx, cz)); MakeTile(item, terrain, cx, cz); }
+                    if (rocksOnly && !terrain.OwnsRocks(cx,cz)) continue;
+                    var tiles = item.Tiles!;
+                    if (tiles.TryGetValue((cx, cz), out var tile))
+                    {
+                        tile.LastUsed = _stream;
+                        if (tile.Version != terrain.ChunkVersion(cx, cz)) { DropTile(item, (cx, cz)); MakeTile(item, terrain, cx, cz); }
+                    }
+                    else if (made++ < MaxTilesPerQuery) MakeTile(item, terrain, cx, cz);
                 }
-                else if (made++ < MaxTilesPerQuery) MakeTile(item, terrain, cx, cz);
-            }
+        }
+        Request(min,max,false);
+        if (reach > 0) Request(min-new Vector3(reach),max+new Vector3(reach),true);
     }
 
     void MakeTile(Item item, Terrain terrain, int cx, int cz)
@@ -147,7 +154,27 @@ public sealed partial class PhysicsWorld
         using var settings = new HeightFieldShapeSettings(samples, offset, spacing, (uint)count) { BlockSize = TileBlockSize, ActiveEdgeCosThresholdAngle = 0.996f };
         settings.DetermineMinAndMaxSample(out _, out _, out _);
         settings.BitsPerSample = Math.Min(8u, settings.CalculateBitsPerSampleForError(0.02f));
-        var shape = settings.Create();
+        Shape shape = settings.Create();
+        if (terrain.OwnsRocks(cx,cz))
+        {
+            var vertices = new List<Vector3>();
+            var triangles = new List<IndexedTriangle>();
+            foreach (var (mesh, local) in terrain.RocksIn(cx,cz))
+            {
+                uint first = (uint)vertices.Count;
+                foreach (var point in mesh.Positions) vertices.Add(Vector3.Transform(point,local)*scale);
+                var indices = mesh.Indices;
+                for (int i=0; i<indices.Count; i+=3)
+                    triangles.Add(new(first+indices[i],first+indices[i+1],first+indices[i+2]));
+            }
+            using var cliffSettings = new MeshShapeSettings(vertices.ToArray(),triangles.ToArray());
+            using var cliff = cliffSettings.Create();
+            using var ground = shape;
+            using var combined = new StaticCompoundShapeSettings();
+            combined.AddShape(Vector3.Zero,Quaternion.Identity,ground,0);
+            combined.AddShape(Vector3.Zero,Quaternion.Identity,cliff,0);
+            shape = combined.Create();
+        }
 
         var entity = item.Entity;
         using var creation = new BodyCreationSettings(shape, entity.Transform.WorldPosition(), entity.Transform.WorldRotation(), MotionType.Static, new ObjectLayer(ObjectLayerOf(entity.Layer, false)))

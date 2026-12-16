@@ -13,13 +13,14 @@ public static class TerrainRenderer
     }
 
     /// <summary>Draws every terrain with the Terrain shader: the nodes its quadtree picks for the camera, skipping the ones out of view.</summary>
-    public static void Draw(IRenderContext context, Scene scene, RenderView view)
+    public static void Draw(IRenderContext context, Scene scene, RenderView view, IReadOnlyList<ReflectionProbe>? probes = null, bool skyCaptured = false)
     {
         var nodes = new List<Terrain.TerrainNode>();
         foreach (var (entity, terrain) in In(scene))
         {
             if (ShaderFor(terrain) is not { } shader) continue;
             var world = entity.Transform.WorldMatrix();
+            if (terrain.Landscape != null) context.UseProbe(SceneRenderer.ProbeFor(probes,world.Translation,skyCaptured));
             var (values, textures) = Settings(shader, terrain);
             var camera = ToLocal(world, view.CameraPosition, out var scale);
             terrain.PrefetchAround(camera, PrefetchRadius(terrain));
@@ -27,7 +28,7 @@ public static class TerrainRenderer
             terrain.SelectNodes(camera, nodes, (min, max) => InView(min, max, world, view.ViewProjection), 0, DrawLimit(terrain, scale));
             var groundView = entity.Get<Watershed>() is { Enabled: true, Map: { } runoff } ? view with { RunoffMap = runoff } : view;
             foreach (var node in nodes)
-                context.DrawMesh(terrain.NodeMesh(node), world, shader, values, groundView, receiveShadows: true, textures);
+                context.DrawMesh(terrain.NodeMesh(node), world, shader, values, groundView.AtLevel(node.Level), receiveShadows: true, textures);
             if (terrain.ContinueBeyondEdges)
             {
                 // The land carried on past the edges: the same shader and paint, in its own squares.
@@ -38,7 +39,15 @@ public static class TerrainRenderer
                 {
                     var band = TerrainBeyond.BandOf(node);
                     var (own, maps) = bands[(int)band] ??= BeyondSettings(shader, terrain, values, textures, band);
-                    context.DrawMesh(terrain.Beyond.NodeMesh(node), world, shader, own, view, receiveShadows: true, maps);
+                    // A deeper split makes a continuation node finer, whereas each ring triples its width.
+                    var regionView = view;
+                    if (DebugViews.Current == DebugView.GeometryLod)
+                    {
+                        float spacing = (terrain.Resolution - 1) * MathF.Pow(3, node.Ring) /
+                            ((1 << node.Level) * TerrainBeyond.CellsIn(node));
+                        regionView = view.AtLevel((int)MathF.Round(MathF.Log2(spacing)));
+                    }
+                    context.DrawMesh(terrain.Beyond.NodeMesh(node), world, shader, own, regionView, receiveShadows: true, maps);
                 }
             }
         }
@@ -71,6 +80,18 @@ public static class TerrainRenderer
             values[i] = p.Kind == ShaderPropertyKind.Texture ? new Vector4(1, 1, 0, 0) : p.Default;
             switch (p.Name)
             {
+                case "CanopyMap" when terrain.Landscape is { CanopyWidth: >0, CanopyMap: { Length: >0 } map } land:
+                    textures[i]=map;
+                    values[i]=new(1/land.CanopyWidth,1/land.CanopyWidth,.5f,.5f);
+                    break;
+                case "RangeRock" when terrain.Landscape != null:
+                    textures[i] = terrain.Layers.FirstOrDefault(l => l.IsRock && !string.IsNullOrWhiteSpace(l.Texture))?.Texture;
+                    break;
+                case "Grain" when terrain.Landscape != null: textures[i] = TerrainGrain.Key; break;
+                case "Relief1" or "Relief2" or "Relief3" or "Relief4":
+                    textures[i] = LayerAt(terrain,p.Name[6]-'1')?.NormalMap;
+                    break;
+                case "HasRelief": values[i] = new(terrain.Layers.Take(4).Any(l=>!string.IsNullOrEmpty(l.NormalMap)) ? 1 : 0); break;
                 case "Splat": textures[i] = terrain.PaintTexture; break;
                 case "Paint1": textures[i] = terrain.PaintTextureFor(0); break;
                 case "Paint2" or "Paint3" or "Paint4":
@@ -78,6 +99,26 @@ public static class TerrainRenderer
                     break;
                 case "Atlas": textures[i] = terrain.LayerAtlasTexture; break;
                 case "Tiles1" or "Tiles2" or "Tiles3" or "Tiles4": values[i] = terrain.LayerTilings()[p.Name[5] - '1']; break;
+                case "MeadowLayers" when terrain.Landscape != null:
+                    int meadow = 0;
+                    for (int layerIndex=0; layerIndex<Math.Min(16,terrain.Layers.Count); layerIndex++)
+                    {
+                        if (terrain.Layers[layerIndex].IsMeadow) meadow |= 1 << layerIndex;
+                    }
+                    values[i] = new(meadow);
+                    break;
+                case "CliffLayers" when terrain.Landscape != null:
+                    int mask = 0;
+                    for (int layerIndex=0; layerIndex<Math.Min(16,terrain.Layers.Count); layerIndex++)
+                        if (terrain.Layers[layerIndex].IsRock) mask |= 1 << layerIndex;
+                    values[i] = new(mask);
+                    break;
+                case "Bedding" when terrain.Landscape?.Province is { } beds:
+                    values[i] = beds.Bedding;
+                    break;
+                case "RegionOffset" when terrain.Landscape?.Province is { } province:
+                    values[i] = new(province.East, province.North, province.Treeline, 0);
+                    break;
                 case "SizeX": values[i] = new Vector4(terrain.Size.X); break;
                 case "SizeZ": values[i] = new Vector4(terrain.Size.Z); break;
                 default:

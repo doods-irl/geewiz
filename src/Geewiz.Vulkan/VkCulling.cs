@@ -19,7 +19,7 @@ public sealed unsafe partial class VkSceneRenderer
     struct CullParams
     {
         public Matrix4x4 Projection;
-        public Vector4 Center, Extent;
+        public Vector4 Center, Extent, Origin;
         public uint Count, Terrain;
     }
 
@@ -28,18 +28,18 @@ public sealed unsafe partial class VkSceneRenderer
     DescriptorSetLayout _cullSet;
     public bool GpuCulling { get; set; } = Environment.GetEnvironmentVariable("GEEWIZ_DISABLE_GPU_CULLING") != "1";
 
-    Indirect CullInstances(CommandBuffer cmd, VkMaterialDraw draw, uint indices, Matrix4x4[] copies)
+    Indirect CullInstances(CommandBuffer cmd, VkMaterialDraw draw, uint indices, ReadOnlySpan<Matrix4x4> copies)
     {
         // One frame-slot allocation: indirect command, source matrices, compacted matrices.
         ulong bytes = 32 + 128ul * (ulong)copies.Length;
         var (buffer, offset, address) = _ring.Reserve(bytes, 256);
         new Span<uint>((void*)address, 8).Clear();
         *(uint*)address = indices;
-        copies.AsSpan().CopyTo(new Span<Matrix4x4>((void*)(address + 32), copies.Length));
+        copies.CopyTo(new Span<Matrix4x4>((void*)(address + 32), copies.Length));
         var bounds = draw.Mesh.Bounds;
         DispatchCull(cmd, buffer, offset, bytes, new CullParams
         {
-            Projection = draw.CullProjection!.Value, Count = (uint)copies.Length,
+            Projection = draw.CullProjection!.Value, Origin = new(draw.InstanceOrigin, 0), Count = (uint)copies.Length,
             Center = new(bounds.Center, 1), Extent = new(bounds.Size * 0.5f, 0)
         });
         return new(buffer, offset);
@@ -68,7 +68,7 @@ public sealed unsafe partial class VkSceneRenderer
         #version 450
         layout(local_size_x = 64) in;
         layout(std430, set=0, binding=0) buffer Records { uvec4 words[]; };
-        layout(push_constant) uniform Cull { mat4 vp; vec4 center, extent; uint count, terrain; } u;
+        layout(push_constant) uniform Cull { mat4 vp; vec4 center, extent, origin; uint count, terrain; } u;
         mat4 loadMatrix(uint j)
         {
             return mat4(uintBitsToFloat(words[j]), uintBitsToFloat(words[j+1]),
@@ -98,6 +98,7 @@ public sealed unsafe partial class VkSceneRenderer
             }
             uint src = 2 + 4*i;
             mat4 world = loadMatrix(src);
+            world[3].xyz -= u.origin.xyz;
             // The spare row holds plant data. Strip it for the test and copy the original bits for rendering.
             world[0].w = world[1].w = world[2].w = 0.0;
             world[3].w = 1.0;
@@ -105,7 +106,8 @@ public sealed unsafe partial class VkSceneRenderer
             vec3 extent = u.extent.xyz + vec3(max(1.0, length(u.extent.xyz)));
             if (!visible(u.vp * world, u.center, extent)) return;
             uint dst = 2 + 4*(u.count + atomicAdd(words[0].y, 1u));
-            for (uint k = 0; k < 4; ++k) words[dst+k] = words[src+k];
+            for (uint k = 0; k < 3; ++k) words[dst+k] = words[src+k];
+            words[dst+3] = uvec4(floatBitsToUint(world[3].xyz), words[src+3].w);
         }
         """;
 }

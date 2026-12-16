@@ -149,18 +149,29 @@ public static class FogShaderCode
             if (tEnd <= tStart) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
             float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-            float dt = (tEnd - tStart) / float(uSteps);
-            float phaseSun = Phase(dot(dir, uSunDirection), uAnisotropy);
+            // Concentrate intervals near the eye for narrow shafts between branches.
+            // Keep isolated fog volumes uniformly sampled across their own extent.
+            float invSteps = 1.0/float(uSteps);
+            float bias = uDensity>0.0 ? .62 : 0.0;
+            float cosine = dot(dir,uSunDirection);
+            // Broad diffuse lobe plus a narrower forward lobe for sunlit aerosols.
+            float phaseSun = mix(Phase(cosine,uAnisotropy), Phase(cosine, min(.84,1.36*uAnisotropy)),.22);
             vec3 scattered = vec3(0.0);
             // Broad cloud shadows vary slowly along a fog ray. Sample each half
             // once and interpolate, keeping the cost independent of step count.
-            float nearSun = CloudSunTransmission(uCameraPosition + dir * (0.25 * tEnd), uSunDirection, uCloudShadow, 2);
-            float farSun = CloudSunTransmission(uCameraPosition + dir * (0.75 * tEnd), uSunDirection, uCloudShadow, 2);
+            float nearSun = CloudSunTransmission(uCameraPosition + dir * mix(tStart,tEnd,.25), uSunDirection, uCloudShadow, 2);
+            float farSun = CloudSunTransmission(uCameraPosition + dir * mix(tStart,tEnd,.75), uSunDirection, uCloudShadow, 2);
             float through = 1.0;
             for (int i = 0; i < 64; i++)
             {
                 if (i >= uSteps) break;
-                float t = tStart + (float(i) + jitter) * dt;
+                float a0 = float(i)*invSteps;
+                float b0 = a0+invSteps;
+                float left = mix(a0,a0*a0,bias);
+                float right = mix(b0,b0*b0,bias);
+                float dt = (right-left)*(tEnd-tStart);
+                float fraction = mix(left,right,jitter);
+                float t = mix(tStart,tEnd,fraction);
                 vec3 p = uCameraPosition + dir * t;
                 float scene = t < uMaxDistance ? uDensity * exp(-max(p.y - uBaseHeight, 0.0) * uHeightFalloff) : 0.0;
                 vec3 volumeTint;
@@ -170,9 +181,8 @@ public static class FogShaderCode
                 vec3 tint = (uTint * scene + volumeTint * local) / sigma;
 
                 vec3 light = AmbientAt(p) * uAmbientAmount;
-                // The sun lights haze from every side (a floor of 40%), most strongly when you look towards it.
-                if (dot(uSunColor, uSunColor) > 0.0) light += uSunColor * (0.4 + 0.6 * phaseSun) * 2.0 * SunShadow(p)
-                    * mix(nearSun, farSun, smoothstep(0.25, 0.75, (float(i) + jitter) / float(uSteps)));
+                if (dot(uSunColor, uSunColor) > 0.0) light += uSunColor * (0.14 + 0.86 * phaseSun) * 2.0 * SunShadow(p)
+                    * mix(nearSun, farSun, smoothstep(0.25, 0.75, fraction));
                 for (int j = 0; j < 8; j++)
                 {
                     if (j >= uLightCount) break;

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Geewiz;
 
 /// <summary>
@@ -7,8 +9,21 @@ namespace Geewiz;
 /// </summary>
 public static class PhysicalCamera
 {
-    /// <summary>How bright a surface of engine value 1 is, in candelas per square metre: a white wall in full sun (110 000 lux) comes to about 1.9, so about 28 000 nits.</summary>
+    /// <summary>How bright a surface of engine value 1 is, in candelas per square metre: an 80% diffuse white wall under 110 000 lux comes to about 1.9, or 28 000 nits.</summary>
     public const float NitsPerUnit = 14700f;
+
+    // The diffuse shader folds 1/pi into its light units. These are normal-incidence
+    // illuminances at the reference overhead sun, before weather and elevation tint.
+    static float LuxPerUnit(Vector4 color) => MathF.PI * NitsPerUnit *
+        Math.Max(0, .2126f*color.X + .7152f*color.Y + .0722f*color.Z);
+
+    public static float SunLux(float intensity, Vector4 color) => Math.Max(0,intensity)*LuxPerUnit(color);
+    public static float SunIntensity(float lux, Vector4 color)
+    {
+        float scale = LuxPerUnit(color);
+        return scale > 1e-6f ? Math.Max(0,lux)/scale : 0;
+    }
+    public static float GreyCardEv100(float lux) => MeteredEv100(.18f*Math.Max(0,lux)/(MathF.PI*NitsPerUnit));
 
     /// <summary>The exposure value at ISO 100 that a setting of aperture (f-number), shutter time (seconds) and ISO is equal to: higher lets in less light.</summary>
     public static float Ev100(float aperture, float shutterSeconds, float iso) =>
@@ -57,6 +72,50 @@ public static class PhysicalCamera
             }
         return weights > 0 ? MathF.Pow(2, (float)(sum / weights)) : 0.18f;
     }
+
+    /// <summary>Weighted trimmed log mean of a small linear HDR image. Coordinates start at the upper left.</summary>
+    public static float HistogramLuminance(ReadOnlySpan<float> rgba, int width, int height, PostSettings settings)
+    {
+        const int bins = 128;
+        Span<float> weights = stackalloc float[bins];
+        Span<float> sums = stackalloc float[bins];
+        weights.Clear();
+        sums.Clear();
+        float radius = Math.Clamp(settings.MeterRadius, .05f, 1);
+        float total = 0;
+        for (int y = 0; y < height; y++)
+        {
+            float dy = ((y + .5f) / height - settings.MeterCenterY) / radius;
+            for (int x = 0; x < width; x++)
+            {
+                int i = 4 * (y * width + x);
+                float lum = .2126f * rgba[i] + .7152f * rgba[i+1] + .0722f * rgba[i+2];
+                if (!float.IsFinite(lum)) continue;
+                float dx = ((x + .5f) / width - settings.MeterCenterX) / radius;
+                float weight = MathF.Exp(-.5f * (dx*dx + dy*dy));
+                float log = MathF.Log2(Math.Clamp(lum, 1f/65536, 65536));
+                int bin = Math.Clamp((int)((log + 16) * 4), 0, bins - 1);
+                weights[bin] += weight;
+                sums[bin] += weight * log;
+                total += weight;
+            }
+        }
+        if (total <= 0) return .18f;
+        float low = Math.Clamp(settings.LowPercentile, 0, 99);
+        float high = Math.Clamp(settings.HighPercentile, low + 1, 100);
+        float from = total * low * .01f, to = total * high * .01f;
+        float cursor = 0, included = 0, sum = 0;
+        for (int b = 0; b < bins && cursor < to; b++)
+        {
+            if (weights[b] <= 0) continue;
+            float next = cursor + weights[b];
+            float used = Math.Max(0, Math.Min(next, to) - Math.Max(cursor, from));
+            sum += used * (sums[b] / weights[b]);
+            included += used;
+            cursor = next;
+        }
+        return included > 0 ? MathF.Pow(2, sum / included) : .18f;
+    }
 }
 
 /// <summary>
@@ -85,7 +144,8 @@ public sealed class ExposureAdaptation
     /// <param name="fallback">What to use before there has been any reading.</param>
     /// <param name="seconds">Time since the last call.</param>
     /// <param name="speed">How fast it eases once settled.</param>
-    public float Step(float luminance, float wanted, bool higherIsDarker, float fallback, float seconds, float speed)
+    /// <param name="darkeningSpeed">Optional separate response when the picture needs to darken.</param>
+    public float Step(float luminance, float wanted, bool higherIsDarker, float fallback, float seconds, float speed, float? darkeningSpeed = null)
     {
         if (!float.IsFinite(wanted) || !(luminance > NothingThere) && !Settled) return float.IsNaN(_value) ? fallback : _value;
         if (!Settled)
@@ -95,6 +155,7 @@ public sealed class ExposureAdaptation
             _frames++;
             return _value;
         }
+        if (darkeningSpeed.HasValue && (higherIsDarker ? wanted > _value : wanted < _value)) speed = darkeningSpeed.Value;
         _value = seconds > 2 ? wanted : _value + (wanted - _value) * (1 - MathF.Exp(-seconds * MathF.Max(speed, 0.01f)));   // (back after a while: no fade from long ago)
         return _value;
     }

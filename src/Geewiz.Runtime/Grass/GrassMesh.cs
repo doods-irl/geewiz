@@ -52,25 +52,30 @@ public static class GrassMesh
             var forward = new Vector3(-side.Z, 0, side.X);
             // Blades of one clump are not of a length: a few short ones at its foot, most near full height, each bending its own amount and broader or finer than the next.
             var bladeHeight = height * (random.Value() < 0.28f ? random.Range(0.35f, 0.65f) : random.Range(0.75f, 1.12f));
-            var curve = bladeHeight * random.Range(0.12f, 0.75f);        // how far the tip leans from the foot
+            var curve = bladeHeight * random.Range(0.14f, 0.89f);        // how far the tip leans from the foot
             var wide = width * random.Range(0.7f, 1.3f);
             var outward = new Vector3(root.X, 0, root.Y);
             var lean = outward.LengthSquared() > 1e-6f ? Vector3.Normalize(outward) * 0.35f + forward * 0.65f : forward;
             lean += new Vector3(random.Range(-0.6f, 0.6f), 0, random.Range(-0.6f, 0.6f));
             lean = Vector3.Normalize(lean);
             var soft = Vector3.Normalize(Vector3.UnitY * 0.75f + lean * 0.35f + new Vector3(root.X, 0, root.Y) * 0.6f);
+            // Quadratic control point, with the outer blades bowing away from the tuft.
+            var bend = curve / Math.Max(.001f,bladeHeight);
+            var control = Vector3.UnitY * (bladeHeight*.64f) + lean * (curve*.06f);
+            var end = Vector3.UnitY * (bladeHeight*(1-.59f*bend*bend)) + lean*curve;
+            var twist = random.Range(-.81f,.81f);
             var pointed = segments > 1;
 
             int Vertex(int i, float edge)   // edge: -1 left, 0 the middle (the tip), +1 right
             {
                 var t = (float)i / segments;
                 var half = wide * 0.5f * (1 - (pointed ? 0.85f : 0.8f) * MathF.Pow(t, 1.5f));
-                // Bending over: the tip goes out along the lean and comes down a little, so the blade is an arc and not a leaning stick.
-                var centre = new Vector3(root.X, bladeHeight * (t - 0.18f * curve / bladeHeight * t * t), root.Y) + lean * (curve * t * t);
-                // Normals face up and out, so a patch lights as a soft carpet rather than as a thousand flat strips; across the blade they fan a little, so each one is ribbed with light.
-                var normal = Vector3.Normalize(soft + side * (0.45f * edge));
+                var centre = outward + 2*t*(1-t)*control + t*t*end;
+                var tangent = Vector3.Normalize((1-2*t)*control + t*end);
+                var across = Vector3.Transform(side,Quaternion.CreateFromAxisAngle(tangent,twist*t));
+                var normal = Vector3.Normalize(soft + across*(.34f*edge) - lean*(.36f*tangent.Y));
                 var v = b + 0.01f + 0.97f * t;
-                return builder.AddVertex(centre + side * (half * edge), normal, new Vector2(0.5f + 0.5f * edge, v));
+                return builder.AddVertex(centre + across * (half * edge), normal, new Vector2(0.5f + 0.5f * edge, v));
             }
 
             var rows = new (int Left, int Right)[segments + 1];

@@ -152,7 +152,7 @@ public sealed class TreeBillboard
             Mesh = builder.ToMesh("Tree billboard"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top),
             Material = new ShaderLayer
             {
-                Shader = "Billboard", Properties = new() { ["Height"] = [top], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo] },
+                Shader = "Billboard", Properties = new() { ["Height"] = [top], ["Brightness"] = tree.LeafMaterial.Properties.GetValueOrDefault("BillboardBrightness") ?? [1.15f], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo] },
                 Textures = new() { ["Cutout"] = textureKey },
             },
         };

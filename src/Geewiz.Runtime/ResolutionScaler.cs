@@ -17,7 +17,9 @@ public sealed class ResolutionScaler(float minimum = ResolutionScaler.DefaultMin
     public const float SlowFactor = 1.12f;
 
     /// <summary>Quick enough to try a larger picture.</summary>
-    public const float FastFactor = 1.06f;
+    // A 6% rise costs up to 12% more pixels. A 17.5 ms frame
+    // already misses 60 Hz and cannot afford to grow again.
+    public const float FastFactor = 1.01f;
 
     public float Minimum { get; } = minimum;
     public float Maximum { get; } = maximum;

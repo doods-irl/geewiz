@@ -295,6 +295,14 @@ public static class TerrainInspector
         if (result.Chosen is { } file) SetTexture(editor, terrain, layer, file);
         else if (result.Cleared) SetTexture(editor, terrain, layer, null);
         if (result.Reveal) AssetSlots.Reveal(editor, layer.Texture);
+        if (terrain.UsesLayerAtlas) return;
+        var before = layer.NormalMap;
+        var normal = gui.Slot("Normal map", before == null ? null : Path.GetFileName(before), AssetSlots.Image(editor, before, "Drop a tangent-space normal map"));
+        if (normal.Chosen != null || normal.Cleared)
+            editor.Undo.Execute("Change terrain normal map",
+                () => { layer.NormalMap = normal.Chosen; editor.Scenes.MarkDirty(); },
+                () => { layer.NormalMap = before; editor.Scenes.MarkDirty(); });
+        if (normal.Reveal) AssetSlots.Reveal(editor, before);
     }
 
     static void SetTexture(IEditorContext editor, Terrain terrain, TerrainLayer layer, string? texture)

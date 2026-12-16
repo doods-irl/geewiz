@@ -35,7 +35,8 @@ public class VulkanParityTests
         /// A floor and a box lit by the sun, seen from above and in front, drawn <paramref name="frames"/> times as the scene renderer would (jittered for TAA),
         /// with <paramref name="post"/>; extra draws through <paramref name="more"/>. The last picture, RGBA.
         /// </summary>
-        public byte[] Draw(PostSettings post, int frames = 1, Action<VulkanContext, RenderView>? more = null, string shader = "Lit", Vector3? eye = null, Lighting? lighting = null)
+        public byte[] Draw(PostSettings post, int frames = 1, Action<VulkanContext, RenderView>? more = null, string shader = "Lit", Vector3? eye = null, Lighting? lighting = null,
+            Func<int, Matrix4x4>? boxAt = null, bool motion = false)
         {
             var lit = Shaders.Find(shader)!;
             var values = lit.Properties.Select(p => p.Default).ToArray();
@@ -46,11 +47,14 @@ public class VulkanParityTests
             var floor = Primitives.Get(PrimitiveShape.Plane);
             var box = Primitives.Get(PrimitiveShape.Cube);
             var floorWorld = Matrix4x4.CreateScale(10, 1, 10);
-            var boxWorld = Matrix4x4.CreateTranslation(0, 0.5f, 0);
+            var objects = new ObjectMotion();
+            var boxKey = new object();
             for (var f = 0; f < frames; f++)
             {
+                var boxWorld = boxAt?.Invoke(f) ?? Matrix4x4.CreateTranslation(0, 0.5f, 0);
                 Temporal.Begin();
-                var context = new VulkanContext(Width, Height, Renderer, Clouds, Temporal, ScreenLight, Reflections, Motion);
+                using var scratch = new VulkanContext.InstanceScratch();
+                var context = new VulkanContext(Width, Height, Renderer, Clouds, Temporal, ScreenLight, Reflections, Motion, motion ? objects : null) { Scratch = scratch };
                 var vp = baseVp;
                 if (post.Antialiasing == Antialiasing.TAA)
                 {
@@ -62,6 +66,7 @@ public class VulkanParityTests
                 context.PrepareScreenReflections(view, [], post);
                 context.DrawMesh(floor, floorWorld, lit, values, view);
                 context.DrawMesh(box, boxWorld, lit, values, view);
+                context.DrawMotion(boxKey, box, boxWorld, view);
                 more?.Invoke(context, view);
                 OutlineObject Solid(Mesh mesh, Matrix4x4 world) => new(mesh, world, Vector4.One, 1, 1, 0, 0, false, false, 0);
                 context.PostProcess(post, view, [Solid(floor, floorWorld), Solid(box, boxWorld)]);
@@ -80,7 +85,7 @@ public class VulkanParityTests
 
     static Harness? Make()
     {
-        var gpu = VkGpu.TryCreate(out var why);
+        var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return null; }
         return new Harness(gpu);
     }
@@ -107,7 +112,7 @@ public class VulkanParityTests
     [Fact]
     public void RendererReleasesOutstandingTargetsAndViewHistoriesOnShutdown()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var target = renderer.CreateTarget(Width, Height);
@@ -125,6 +130,24 @@ public class VulkanParityTests
         Assert.False(history.TemporalValid);
         Assert.All(history.Temporal, image => Assert.Null(image));
         target.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IndirectOcclusionPreservesDirectSunAndShadesAmbient(bool horizon)
+    {
+        using var h = Make();
+        if (h is null) return;
+        var settings = new PostSettings { Tonemapping = Tonemapping.ACES, IndirectOcclusion = true, HorizonSampling = horizon,
+            AmbientOcclusion = 1, AmbientOcclusionRadius = .8f };
+        var sun = new Lighting(-Vector3.UnitY, Vector3.One, Vector3.Zero);
+        var direct = h.Draw(Post(), lighting: sun);
+        Assert.Equal(direct, h.Draw(settings, 4, lighting: sun));
+        var ambient = new Lighting(-Vector3.UnitY, Vector3.Zero, new Vector3(.35f));
+        var open = h.Draw(Post(), 3, lighting: ambient);
+        var shaded = h.Draw(settings, 4, lighting: ambient);
+        Assert.True(Brightness(shaded) < Brightness(open) - .05, $"{Brightness(shaded)} vs {Brightness(open)}");
     }
 
     [Fact]
@@ -251,6 +274,7 @@ public class VulkanParityTests
     [Theory]
     [InlineData("Foliage")]
     [InlineData("Terrain")]
+    [InlineData("Billboard")]
     public void GpuVisibility_PreservesVisibleGeometryAndRejectsEmptyBatches(string name)
     {
         using var h = Make();
@@ -263,7 +287,7 @@ public class VulkanParityTests
         {
             if (name == "Terrain")
                 foreach (var m in copies) context.DrawMesh(cube, m, shader, values, view);
-            else context.DrawMeshInstanced(cube, copies, shader, values, view);
+            else context.DrawMeshInstanced(cube, copies, shader, values, view with { Origin = new Vector3(256, 0, -256) });
         }
         var baseline = h.Draw(Post());
         h.Renderer.GpuCulling = true;
@@ -276,6 +300,32 @@ public class VulkanParityTests
         var direct = h.Draw(Post(), more: Extra);
         Assert.True(Difference(baseline, direct) > 0.01);
         Assert.Equal(direct, culled);
+    }
+
+    [Fact]
+    public void TemporalAntialiasing_FollowsAMovingObject()
+    {
+        var h = Make();
+        if (h is null) return;
+        var taa = new PostSettings { Tonemapping = Tonemapping.ACES, Antialiasing = Antialiasing.TAA };
+        // A box sliding across the floor, a tenth of a unit a frame: it ends where the still one stands.
+        Matrix4x4 Sliding(int f) => Matrix4x4.CreateTranslation(-1.2f + f * 0.1f, 0.5f, 0);
+        const int frames = 12;
+        // (A harness each: its temporal history and jitter start afresh.)
+        h.Dispose();
+        byte[] Run(Func<int, Matrix4x4> boxAt, bool motion)
+        {
+            using var fresh = Make()!;
+            return fresh.Draw(taa, frames, boxAt: boxAt, motion: motion);
+        }
+        var still = Run(_ => Sliding(frames - 1), false);
+        var followed = Run(Sliding, true);
+        var unfollowed = Run(Sliding, false);
+        // Followed, the moving box keeps its history and comes out close to the still one; not followed, its history is thrown away (or smeared).
+        var withMotion = Difference(still, followed);
+        var withoutMotion = Difference(still, unfollowed);
+        Console.WriteLine($"TAA moving box: {withMotion:F3} from the still box with motion vectors, {withoutMotion:F3} without");
+        Assert.True(withMotion < withoutMotion * 0.8, $"with motion {withMotion:F3}, without {withoutMotion:F3}");
     }
 
     [Fact]

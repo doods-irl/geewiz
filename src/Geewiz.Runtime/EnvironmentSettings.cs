@@ -44,6 +44,9 @@ public sealed class EnvironmentSettings
     /// <summary>Physical sky: brightness, in stops (+1 is twice as bright).</summary>
     public float Exposure { get; set; }
 
+    /// <summary>Cache clear-air radiance above the horizon for each main camera.</summary>
+    public bool SkyViewLut { get; set; }
+
     /// <summary>Physical sky: the planet's radius in km (Earth: 6360). Smaller planets have a more curved horizon.</summary>
     public float PlanetRadius { get; set; } = 6360;
 
@@ -106,6 +109,7 @@ public sealed class EnvironmentSettings
     /// larger values bring the effect into a scene's scale).
     /// </summary>
     public float AtmosphereFogScale { get; set; } = 40;
+    public bool AerialPerspectiveLut { get; set; }
 
     // ---------------------------------------------------------------- clouds
 
@@ -189,6 +193,15 @@ public sealed class EnvironmentSettings
 
     /// <summary>How bright the ambient light is.</summary>
     public float AmbientIntensity { get; set; } = 0.45f;
+
+    /// <summary>
+    /// With a physical sky and the sky's ambient: the sky lights things as much as the same atmosphere says it does against the sun (its radiance over the
+    /// hemisphere, in the sun's own units), so the sun's side and the shadowed side differ as they do outdoors, by about 5 to 15 times at midday depending on the
+    /// haze. <see cref="AmbientIntensity"/> 1 is then exactly that. Off: the older, brighter sky light (about four times as bright at the same intensity),
+    /// kept so scenes made with it look as they did.
+    /// </summary>
+    public bool PhysicalSkyLight { get; set; }
+    public float LandscapeBounce { get; set; }
 
     /// <summary>
     /// 0 to 1: how much the sky's ambient depends on which way a surface faces. 0 is the flat model (one colour for everything facing up, another for facing down); 1 is the sky's own light

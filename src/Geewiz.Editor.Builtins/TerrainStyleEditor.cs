@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Builtins;
 /// </summary>
 public static class TerrainStyleEditor
 {
-    static readonly string[] MaskNames = ["Height", "Slope", "Curvature", "Flow", "Rivers", "Water", "Wetness", "Sediment", "Soil depth", "Temperature", "Rainfall", "Rock strata"];
+    static readonly string[] MaskNames = ["Height", "Slope", "Curvature", "Flow", "Rivers", "Water", "Wetness", "Sediment", "Soil depth", "Temperature", "Rainfall", "Rock strata", "Rock hardness", "Exposed rock", "Sun exposure", "Plant habitat", "Tree canopy"];
     static readonly string[] ShapeNames = ["Hills", "Mountains", "Canyon desert", "Islands"];
 
     enum Op { None, Remove, Move, Duplicate, Add }
@@ -87,7 +87,7 @@ public static class TerrainStyleEditor
         Slide(gui, "Base elevation (m)", s.BaseElevation, 0, 4000, v => s.BaseElevation = v, "How high the lowest ground is above sea level: a high plateau is colder, so snow lies lower");
         Slide(gui, "Sea temperature (°C)", s.SeaTemperature, -10, 40, v => s.SeaTemperature = v, "Air temperature at sea level");
         Slide(gui, "Cooling (°C/km)", s.LapseRate, 0, 12, v => s.LapseRate = v, "How fast the air cools with height");
-        Slide(gui, "Rock bands", s.StrataBands, 0, 20, v => s.StrataBands = v, "How many hard and soft rock bands fit in the height range (0: uniform rock); soft bands wear back under hard caps, which makes cliffs and the Rock strata mask");
+        if (s.Province == null) Slide(gui, "Rock bands", s.StrataBands, 0, 20, v => s.StrataBands = v, "How many hard and soft rock bands fit in the height range (0: uniform rock); soft bands wear back under hard caps, which makes cliffs and the Rock strata mask");
         Slide(gui, "Band hardness", s.StrataContrast, 1, 10, v => s.StrataContrast = v, "How much harder the hard bands are");
         Slide(gui, "Terracing", s.Terracing, 0, 1, v => s.Terracing = v, "How much the bands shape the land itself: hard layers stand as cliffs, soft ones step back as ledges");
         Slide(gui, "Rock detail", s.RockDetail, 0, 8, v => s.RockDetail = v, "Metres of cracks and flutes added to steep rock after the land is shaped");

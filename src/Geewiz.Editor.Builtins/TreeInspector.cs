@@ -72,7 +72,8 @@ public static class TreeInspector
                 Field(nameof(TreeDefinition.Phototropism), "How hard shoots reach for open light", 0, 2);
                 Field(nameof(TreeDefinition.Shedding), "How readily branches in shade are dropped", 0, 1);
                 Field(nameof(TreeDefinition.BranchStart), "How far up the trunk it is kept bare, as a share of the height", 0, 0.8f);
-                Field(nameof(TreeDefinition.BranchAngle), "The angle side branches leave at, from the one they grow on (degrees)", 5, 120);
+                Field(nameof(TreeDefinition.BranchAngle), "The angle main branches leave the trunk at (degrees)", 5, 120);
+                Field(nameof(TreeDefinition.ChildAngle), "The angle smaller forks leave their parent branch at (degrees)", 5, 120);
                 Field(nameof(TreeDefinition.BranchAngleVariance), "How much that varies", 0, 60);
                 Field(nameof(TreeDefinition.Gravity), "How much branches sag towards their tips", 0, 1.5f);
                 Field(nameof(TreeDefinition.Upward), "How much they reach for the light on their own", 0, 1);

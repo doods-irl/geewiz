@@ -55,6 +55,8 @@ public sealed record VkFrame(IReadOnlyList<VkDraw> Draws, Matrix4x4 ViewProjecti
     public List<VkLineBatch> Lines { get; } = [];
     /// <summary>The frame's ink lines, drawn over the scene after its surfaces (null: none).</summary>
     public VkInk? Ink { get; init; }
+    /// <summary>The objects that moved since last frame, for the temporal resolve to follow (null: none, or not tracked).</summary>
+    public VkMotion? Motion { get; init; }
     /// <summary>Lens flares from bright lights (null: none in view).</summary>
     public VkFlares? Flares { get; init; }
     /// <summary>Motion blur over the time the shutter was open (null: none this frame).</summary>
@@ -126,13 +128,14 @@ public sealed unsafe class VkTarget : IDisposable
         Framebuffer = framebuffer;
     }
 
-    bool _disposed;
+    bool _disposed, _retiring;
 
+    /// <summary>Lets the picture go: destroyed once the card has finished with it (see <see cref="VkGpu.Retire"/>), without waiting here.</summary>
     public void Dispose()
     {
-        if (_disposed || _gpu.Device.Handle == 0) return;
-        _gpu.WaitIdle();
-        ReleaseCompleted();
+        if (_disposed || _retiring || _gpu.Device.Handle == 0) return;
+        _retiring = true;
+        _gpu.Retire(ReleaseCompleted);
     }
 
     // Only for targets whose final reader has passed its fence.
@@ -148,11 +151,9 @@ public sealed unsafe class VkTarget : IDisposable
         vk.DestroyFramebuffer(device, Framebuffer, null);
         if (FilteredView.Handle != 0) vk.DestroyImageView(device, FilteredView, null);
         vk.DestroyImageView(device, _colorView, null);
-        vk.DestroyImage(device, Color, null);
-        vk.FreeMemory(device, _colorMemory, null);
+        _gpu.FreeImage(Color);
         vk.DestroyImageView(device, _depthView, null);
-        vk.DestroyImage(device, Depth, null);
-        vk.FreeMemory(device, _depthMemory, null);
+        _gpu.FreeImage(Depth);
     }
 }
 
@@ -350,7 +351,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         // A single copy's matrix, for draws that aren't instanced (the shader reads the uniform world matrix then, but the attribute must be there).
         (_oneCopy, _oneCopyMemory) = gpu.HostBuffer(64, BufferUsageFlags.VertexBufferBit);
         Span<Matrix4x4> identity = [Matrix4x4.Identity];
-        gpu.Write<Matrix4x4>(_oneCopyMemory, identity);
+        gpu.Write<Matrix4x4>(_oneCopy, identity);
     }
 
     // ---------------------------------------------------------------- the shaders
@@ -524,6 +525,13 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         if (_timestampPools[0].Handle != 0) _timestamps = _timestampPools[slot];
     }
 
+    /// <summary>Lets go of meshes' buffers on the card now (they are freed once the frames in flight are done with them), rather than when unused a while.</summary>
+    public void ForgetMeshes(IEnumerable<Mesh> meshes)
+    {
+        foreach (var mesh in meshes)
+            if (_meshes.Remove(mesh, out var gpu)) _deadMeshes[_slot].Add(gpu);
+    }
+
     GpuMesh? MeshOf(Mesh mesh)
     {
         if (mesh.Indices.Count == 0 || mesh.Positions.Count == 0) return null;
@@ -581,7 +589,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var bytes = (ulong)(data.Length * sizeof(T));
         if (bytes == 0) return;
         var staging = _gpu.HostBuffer(bytes, BufferUsageFlags.TransferSrcBit);
-        _gpu.Write(staging.Memory, data);
+        _gpu.Write(staging.Buffer, data);
         _uploadStaging[_slot].Add(staging);
         var commands = _uploadBuffers[_slot];
         if (!_uploading)
@@ -614,18 +622,33 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             if (MeshOf(draw.Mesh) is not { } mesh) continue;
             Indirect indirect = default;
             var (copies, copiesAt, count) = (_oneCopy, 0ul, 1u);
-            if (draw.Instances is { Length: > 0 } instances)
+            if (draw.Instances is { } source)
             {
+                if (draw.InstanceCount == 0) continue;
+                var instances = source.AsSpan(0, draw.InstanceCount);
                 if (_gpu.SupportsCompute && GpuCulling && draw.CullProjection.HasValue && instances.Length is >= 256 and <= 500000)
                 {
                     indirect = CullInstances(commands, draw, mesh.Count, instances);
                     (copies, copiesAt) = (indirect.Buffer, indirect.Offset + 32 + (ulong)instances.Length * 64);
                     dispatched = true;
                 }
-                else (copies, copiesAt) = _ring.Put<Matrix4x4>(instances, 16);
+                else if (draw.InstanceOrigin == Vector3.Zero)
+                    (copies, copiesAt) = _ring.Put<Matrix4x4>(instances, 16);
+                else
+                {
+                    var allocation = _ring.Reserve((ulong)instances.Length * 64, 16);
+                    var (buffer, offset, address) = allocation;
+                    var mapped = new Span<Matrix4x4>((void*)address, instances.Length);
+                    for (int i = 0; i < instances.Length; ++i)
+                    {
+                        var m = instances[i];
+                        m.Translation -= draw.InstanceOrigin;
+                        mapped[i] = m;
+                    }
+                    (copies, copiesAt) = (buffer, offset);
+                }
                 count = (uint)instances.Length;
             }
-            else if (draw.Instances is { Length: 0 }) continue;
             else if (_gpu.SupportsCompute && GpuCulling && draw.CullProjection.HasValue && draw.Patch != null) tiles++;
             ReflectionInputsFor(draw);
             if (draw.ReflectionSlot > 0 && _cubes.TryGetValue(draw.ReflectionSlot, out var cube))
@@ -760,6 +783,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var vk = _gpu.Vk;
         var device = _gpu.Device;
         using (Profiler.Scope("Vulkan: Wait for a frame slot")) BeginSlot((int)((_frame + 1) % FramesInFlight));
+        _gpu.Collect();
         BeginTiming();
         _frame++;
         ForgetOldScratch();
@@ -769,7 +793,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var toSun = -Vector3.Normalize(frame.SunDirection);
         Span<Vector4> light = [new(toSun, 0), new(frame.SunColor, 0), new(frame.AmbientUp, 0), new(frame.AmbientDown, 0)];
         // (Only the plain-mesh path reads it: this slot's own buffer, whose last frame has finished.)
-        if (frame.Draws.Count > 0) _gpu.Write<Vector4>(_light[_slot].Memory, light);
+        if (frame.Draws.Count > 0) _gpu.Write<Vector4>(_light[_slot].Buffer, light);
 
         // Meshes not drawn for a while go (their buffers are no longer in use: the last frame has finished).
         if (_frame % 60 == 0)
@@ -784,7 +808,8 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var begin = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo, Flags = CommandBufferUsageFlags.OneTimeSubmitBit };
         vk.BeginCommandBuffer(commands, &begin);
         // The frame before may still be running: everything here waits for it on the card (its passes read what this one's passes write: shadow maps,
-        // histories, scratch targets). The overlap wanted is the processor recording while the card draws, not two frames drawn at once.
+        // histories, scratch targets). The overlap wanted is the processor recording while the card draws, not two frames drawn at once. (Measured December
+        // 2026: with no barrier at all, Island and Cloud Presets took the same time to within noise; each frame keeps the card busy on its own.)
         var all = new MemoryBarrier
         {
             SType = StructureType.MemoryBarrier, SrcAccessMask = AccessFlags.MemoryReadBit | AccessFlags.MemoryWriteBit, DstAccessMask = AccessFlags.MemoryReadBit | AccessFlags.MemoryWriteBit,
@@ -835,10 +860,16 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         _gpu.BeginLabel(commands, "Scene");
         using (Profiler.Scope("Vulkan: Scene")) DrawScene(commands, scene, frame, skySet, mirrored: false);
         _gpu.EndLabel(commands);
+        // Where the moving objects were last frame, for the temporal resolve (while the scene's depth is still an attachment).
+        var moved = frame.Temporal is not null ? DrawMotionVectors(commands, scene, frame.Motion) : null;
+        // The contact history carries AO to the next frame's indirect lighting. Do not
+        // apply it again to the resolved scene, which includes sunlight and emissives.
+        var indirect = frame.Post is { IndirectOcclusion: true, ShowOcclusion: false }
+            && frame.ScreenLight?.ContactShader != null ? frame.Occlusion : null;
         if (frame.ScreenLight is { } closeLight)
         {
             _gpu.BeginLabel(commands, "Screen-space light");
-            using (Profiler.Scope("Vulkan: Screen light")) RenderScreenLight(commands, scene, closeLight, HistoryFor(target, frame));
+            using (Profiler.Scope("Vulkan: Screen light")) RenderScreenLight(commands, scene, closeLight, HistoryFor(target, frame), indirect);
             _gpu.EndLabel(commands);
         }
         Stamp(commands, 5);
@@ -864,11 +895,33 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             using (Profiler.Scope("Vulkan: Fog")) scene = ApplyFog(commands, scene, depth, frame.Fog);
             _gpu.EndLabel(commands);
         }
+        // The main view has finished reading the previous reflection history. Build
+        // its replacement now so AO can consume the same full-resolution surface data.
+        VkSsrImages? reflectionImages = null;
+        VkTarget? sharedSurfaces = null;
+        if (frame.ReflectionCapture is { } capture)
+        {
+            reflectionImages = ReflectionTargets(scene, HistoryFor(target, frame));
+            ReconstructSurfaces(commands, depth, reflectionImages.NormalDepth!, capture.InverseViewProjection, capture.Camera, capture.Forward);
+            if (frame.Occlusion is { } ao && ao.Inverse == capture.InverseViewProjection && ao.Camera == capture.Camera && ao.Forward == capture.Forward)
+                sharedSurfaces = reflectionImages.NormalDepth;
+        }
+        VkTarget? occluded = null;
+        if (indirect == null && frame.Occlusion is { } occlusion)
+        {
+            _gpu.BeginLabel(commands, "Ambient occlusion");
+            using (Profiler.Scope("Vulkan: Ambient occlusion")) occluded = RenderOcclusion(commands, depth, occlusion, sharedSurfaces, frame.Post?.IndirectOcclusion == true);
+            _gpu.EndLabel(commands);
+        }
+        _occlusionFor = (occluded, frame.Occlusion?.Intensity ?? 0);
+        // AO follows the jittered depth. Resolve it with geometry to avoid
+        // applying a new half-resolution shadow pattern on each finished frame.
         _temporalRan = frame.Temporal != null;
         if (frame.Temporal is { } temporal)
         {
             _gpu.BeginLabel(commands, "Temporal anti-aliasing");
-            using (Profiler.Scope("Vulkan: Temporal AA")) scene = ApplyTemporal(commands, scene, depth, temporal, HistoryFor(target, frame));
+            using (Profiler.Scope("Vulkan: Temporal AA")) scene = ApplyTemporal(commands, scene, depth, temporal, HistoryFor(target, frame), moved);
+            _occlusionFor = default; // already included in the temporal result
             _gpu.EndLabel(commands);
         }
         Stamp(commands, 6);
@@ -884,25 +937,6 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             using (Profiler.Scope("Vulkan: Motion blur")) scene = ApplyMotionBlur(commands, scene, depth, motion);
             _gpu.EndLabel(commands);
         }
-        // The main view has finished reading the previous reflection history. Build
-        // its replacement now so AO can consume the same full-resolution surface data.
-        VkSsrImages? reflectionImages = null;
-        VkTarget? sharedSurfaces = null;
-        if (frame.ReflectionCapture is { } capture)
-        {
-            reflectionImages = ReflectionTargets(scene, HistoryFor(target, frame));
-            ReconstructSurfaces(commands, depth, reflectionImages.NormalDepth!, capture.InverseViewProjection, capture.Camera, capture.Forward);
-            if (frame.Occlusion is { } ao && ao.Inverse == capture.InverseViewProjection && ao.Camera == capture.Camera && ao.Forward == capture.Forward)
-                sharedSurfaces = reflectionImages.NormalDepth;
-        }
-        VkTarget? occluded = null;
-        if (frame.Occlusion is { } occlusion)
-        {
-            _gpu.BeginLabel(commands, "Ambient occlusion");
-            using (Profiler.Scope("Vulkan: Ambient occlusion")) occluded = RenderOcclusion(commands, depth, occlusion, sharedSurfaces);
-            _gpu.EndLabel(commands);
-        }
-        _occlusionFor = (occluded, frame.Occlusion?.Intensity ?? 0);
         _gpu.BeginLabel(commands, "Post");
         _viewHistory = frame.Post is not null ? HistoryFor(target, frame) : null;
         if (Meters(frame.Post) || HasOverlay(frame.Post)) MeterLight(commands, scene, _viewHistory!, Meters(frame.Post), HasOverlay(frame.Post));
@@ -935,7 +969,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             _uploading = false;
         }
         vk.ResetFences(device, 1, &fence);
-        VkGpu.Check(vk.QueueSubmit(_gpu.Queue, 1, &submit, fence), "submitting");
+        VkGpu.Check(_gpu.Submit(&submit, fence), "submitting");
         LastRecordMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
@@ -1159,9 +1193,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
                 {
                     var size = Math.Max(ChunkSize, bytes);
                     var (buffer, memory) = gpu.HostBuffer(size, BufferUsageFlags.UniformBufferBit | BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferSrcBit | BufferUsageFlags.StorageBufferBit | BufferUsageFlags.IndirectBufferBit, onCard: true);
-                    void* mapped;
-                    gpu.Vk.MapMemory(gpu.Device, memory, 0, size, 0, &mapped);
-                    _chunks.Add((buffer, memory, (nint)mapped, size));
+                    _chunks.Add((buffer, memory, gpu.Map(buffer), size));
                 }
                 var at = (_used + align - 1) / align * align;
                 var chunk = _chunks[_chunk];
@@ -1176,11 +1208,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
 
         public void Dispose()
         {
-            foreach (var (buffer, memory, _, _) in _chunks)
-            {
-                gpu.Vk.UnmapMemory(gpu.Device, memory);
-                gpu.Free(buffer, memory);
-            }
+            foreach (var (buffer, memory, _, _) in _chunks) gpu.Free(buffer, memory);
             _chunks.Clear();
         }
     }
@@ -1218,13 +1246,10 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
                 AccessFlags.TransferReadBit, AccessFlags.ShaderReadBit, PipelineStageFlags.TransferBit, PipelineStageFlags.AllCommandsBit);
             vk.EndCommandBuffer(commands);
             var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &commands };
-            VkGpu.Check(vk.QueueSubmit(_gpu.Queue, 1, &submit, default), "submitting the read back");
-            VkGpu.Check(vk.QueueWaitIdle(_gpu.Queue), "waiting for the read back");
+            VkGpu.Check(_gpu.Submit(&submit, default), "submitting the read back");
+            _gpu.WaitQueue();
             var pixels = new byte[size];
-            void* mapped;
-            vk.MapMemory(device, readback.Memory, 0, size, 0, &mapped);
-            new Span<byte>(mapped, pixels.Length).CopyTo(pixels);
-            vk.UnmapMemory(device, readback.Memory);
+            new Span<byte>((void*)_gpu.Map(readback.Buffer), pixels.Length).CopyTo(pixels);
             return pixels;
         }
         finally
@@ -1242,7 +1267,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var device = _gpu.Device;
         if (device.Handle == 0 || _closed) return;
         _closed = true;
-        vk.DeviceWaitIdle(device);
+        _gpu.WaitIdle();   // (and destroys what was retired before)
         // (Before the fences go: the ink's surfaces wait on them.)
         foreach (var skies in _retiredSkies)
             foreach (var sky in skies) sky.ReleaseCompleted();
@@ -1250,6 +1275,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             foreach (var target in retired) target.ReleaseCompleted();
         DestroyLines();
         DestroyInk();
+        DestroyMotion();
         DisposeLens();
         foreach (var gpu in _meshes.Values) Free(gpu);
         foreach (var (material, _) in _materials.Values) material?.Dispose();
@@ -1294,5 +1320,6 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         foreach (var (buffer, memory) in _light) _gpu.Free(buffer, memory);
         vk.DestroyRenderPass(device, _depthScenePass, null);
         vk.DestroyRenderPass(device, _pass, null);
+        _gpu.DestroyRetired();   // what this retired as it went: destroyed now, while the device is still here
     }
 }

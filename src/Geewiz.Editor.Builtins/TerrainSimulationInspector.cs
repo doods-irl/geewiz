@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Geewiz.Editor.Builtins;
 
 /// <summary>What the simulation preview shows: the finished ground, or one of the maps it was worked out from.</summary>
-public enum SimulationView { Result, Height, Rivers, Wetness, Sediment, Slope, Soil, Moisture, Temperature }
+public enum SimulationView { Result, Height, Rivers, Wetness, Sediment, Slope, Soil, Moisture, Temperature, Region, Hardness, Exposure, Sun, Habitat, Canopy }
 
 /// <summary>
 /// The "Simulate" section of the Terrain Inspector: land made by simulating erosion rather than by drawing a heightmap. Pick a style, run it on a background
@@ -61,13 +61,94 @@ public static class TerrainSimulationInspector
     static readonly string[] ResolutionNames = ["129 (quick look)", "257", "513", "1025 (large, saved as tiles)"];
     static readonly int[] OutputResolutions = [0, 1025, 2049, 4097];
     static readonly string[] OutputNames = ["Same as the simulation", "1025", "2049", "4097 (very large)"];
-    static readonly string[] ViewNames = ["Result", "Height", "Rivers and lakes", "Wetness", "Sediment", "Slope", "Soil depth", "Rainfall", "Temperature"];
+    static readonly string[] ViewNames = ["Result", "Height", "Rivers and lakes", "Wetness", "Sediment", "Slope", "Soil depth", "Rainfall", "Temperature", "Region and playable area", "Rock hardness", "Exposed rock", "Sun exposure", "Plant habitat", "Tree canopy"];
+
+    // Preserve contrast across kilometre-scale windows. The default scene fog targets much shorter views.
+    public static float RegionalFogScale(Vector3 size) => Math.Clamp(9000 / Math.Max(1,Math.Max(size.X,size.Z)),1,6);
+
+    static void DrawProvince(Gui gui, TerrainSimulationSettings s)
+    {
+        bool enabled = s.Province != null;
+        if (gui.Toggle("Regional landscape", ref enabled))
+        {
+            bool coast = s.Style == TerrainStyle.Islands;
+            s.Province = enabled ? new TerrainProvince { Island = coast, Relief = coast ? 210 : 1750,
+                IslandRadius = s.Size.X * .42f, Seed = s.Seed } : null;
+            if (enabled && !coast) s.Size = new(s.Size.X, Math.Max(700, s.Size.Y), s.Size.Z);
+            if (enabled && s.Size.X < 400 && s.Size.Z < 400)
+            {
+                s.Size = TerrainSimulationSettings.For(coast ? TerrainStyle.Islands : TerrainStyle.Mountains).Size;
+                if (coast) s.Province = s.Province! with { IslandRadius = 1050 };
+            }
+        }
+        gui.Tooltip("Bake a playable window in a larger region. Apply also adds cliff blocks, loose rocks, trees and distant terrain.");
+        if (s.Province is not { } p || !gui.Section("Regional controls", defaultOpen: false)) return;
+        float Slide(string label, float value, float min, float max)
+        {
+            gui.Slider(label, ref value, min, max);
+            return value;
+        }
+        int scatter = p.ScatterSeed;
+        gui.IntField("Placement seed", ref scatter);
+        int seed = p.Seed;
+        gui.IntField("Region seed", ref seed);
+        bool island = p.Island;
+        if (gui.Toggle("Island coastline", ref island))
+        {
+            s.SeaLevel = island ? .18f : 0;
+            p = p with { Relief = island ? 210 : 1750 };
+            s.Size = new(s.Size.X, island ? 240 : 700, s.Size.Z);
+        }
+        float span = Slide("Region width (km)", p.Span/1000, 12, 80)*1000;
+        var east = Math.Max(0, (span-s.Size.X)*.5f);
+        var north = Math.Max(0, (span-s.Size.Z)*.5f);
+        p = p with
+        {
+            ScatterSeed = scatter, Seed = seed, Span = span, Island = island,
+            East = Math.Clamp(Slide("East (m)",p.East,-east,east),-east,east),
+            North = Math.Clamp(Slide("North (m)",p.North,-north,north),-north,north),
+            Relief = Slide(island ? "Island relief (m)" : "Range relief (m)", p.Relief,100,island ? 1200 : 5000),
+            IslandRadius = island ? Slide("Island radius (m)",p.IslandRadius,60,6000) : p.IslandRadius
+        };
+        gui.Paragraph("Run Simulate and choose Region and playable area to see where the window falls. Raise Height if peaks flatten.", TextTone.Muted);
+        if (gui.Section("Rock and vegetation", defaultOpen: false))
+        {
+            bool solid = p.SolidOutcrops;
+            gui.Toggle("Solid cliff ledges", ref solid);
+            gui.Tooltip("Add collision for exposed bedrock with terrain physics. Loose scree stays decorative.");
+            p = p with
+            {
+                SolidOutcrops = solid,
+                LedgeScale = Slide("Ledge scale",p.LedgeScale,.5f,2),
+                Strike = Slide("Bed strike (degrees)",p.Strike,-180,180),
+                Dip = Slide("Bed dip (degrees)",p.Dip,-45,45),
+                BedThickness = Slide("Bed thickness (m)",p.BedThickness,2,150),
+                RidgeIncision = p.Island ? p.RidgeIncision : Slide("Ridge incision",p.RidgeIncision,0,1),
+                FaultThrow = Slide("Fault throw (m)",p.FaultThrow,-150,150),
+                BlockDensity = Slide("Outcrop density",p.BlockDensity,0,1),
+                Treeline = Slide("Treeline elevation (m)",p.Treeline,0,5000),
+                Vegetation = Slide("Plant density",p.Vegetation,0,2)
+            };
+        }
+        s.Province = p;
+    }
 
     public static void Draw(Gui gui, IEditorContext editor, Terrain terrain)
     {
         if (!gui.Section("Simulate", defaultOpen: false)) return;
         var state = StateOf(terrain);
-        if (!state.Initialised) { state.Settings.Size = terrain.Size; state.Initialised = true; }
+        if (!state.Initialised)
+        {
+            if (terrain.Landscape?.Recipe is { } recipe)
+            {
+                state.Settings = recipe.Clone();
+                state.Style = recipe.Style;
+                state.StyleName = StyleNames[(int)recipe.Style];
+                state.Materials = TerrainPresets.Materials(recipe.Style);
+            }
+            state.Settings.Size = terrain.Size;
+            state.Initialised = true;
+        }
         Collect(state);
         CollectDetail(editor, terrain, state);
         CollectRegion(editor, terrain, state);
@@ -80,6 +161,24 @@ public static class TerrainSimulationInspector
         {
             TerrainStyleEditor.DrawPicker(gui, editor, state);
             s = state.Settings;
+            DrawProvince(gui, s);
+            if (s.Province != null || terrain.Landscape != null)
+            {
+                if (gui.Button("Use atmospheric distance##regionalFog"))
+                {
+                    var environment = editor.Scenes.Active.Environment;
+                    var before = (environment.Sky,environment.Fog,environment.AtmosphereFogScale);
+                    float scale = RegionalFogScale(s.Size);
+                    void Set(SkyMode sky, FogMode fog,float thickness)
+                    {
+                        (environment.Sky,environment.Fog,environment.AtmosphereFogScale) = (sky,fog,thickness);
+                        editor.Scenes.MarkDirty();
+                    }
+                    editor.Undo.Execute("Use atmospheric distance", () => Set(SkyMode.Physical,FogMode.Atmosphere,scale),
+                        () => Set(before.Sky,before.Fog,before.AtmosphereFogScale));
+                }
+                gui.Tooltip("Switch to physical sky with air thickness scaled to the playable area. Adjust fog scale in Environment.");
+            }
 
             var seedValue = s.Seed;
             if (gui.IntField("Seed##sim", ref seedValue)) s.Seed = seedValue;
@@ -146,7 +245,13 @@ public static class TerrainSimulationInspector
         if (state.Result is { } result)
         {
             var view = (int)state.View;
-            if (gui.Dropdown("Show", ref view, ViewNames)) state.View = (SimulationView)view;
+            if (result.Landscape is { } land)
+            {
+                gui.Text($"{land.Blocks.Length:N0} rocks, {land.Trees.Length:N0} trees");
+                if (land.Province.Island) gui.Paragraph($"For the sea, place a Water surface {result.SeaLevel*result.Size.Y:F1} m above the terrain base.", TextTone.Muted);
+            }
+            else if (view >= (int)SimulationView.Region) state.View = (SimulationView)(view = 0);
+            if (gui.Dropdown("Show", ref view, result.Landscape == null ? ViewNames[..(int)SimulationView.Region] : ViewNames)) state.View = (SimulationView)view;
             var box = gui.Canvas("##simPreview", 160);
             var (min, max) = TerrainMap.Fit(box, result.Size);
             gui.OverlayTexture(Preview(state), min, max);
@@ -302,6 +407,27 @@ public static class TerrainSimulationInspector
     public static byte[] Pixels(TerrainSimulationResult map, TerrainMaterialSet materials, SimulationView view, int size)
     {
         var pixels = new byte[size * size * 4];
+        if (view == SimulationView.Region && map.Landscape is { } region)
+        {
+            var p = region.Province;
+            var sampler = new TerrainGeology(p);
+            float step = p.Span/size;
+            for (int i=0; i<size*size; ++i)
+            {
+                float x = (i%size+.5f)*step-p.Span*.5f, z = (i/size+.5f)*step-p.Span*.5f;
+                float h = sampler.Height(x,z);
+                float shade = Math.Clamp(.72f + (sampler.Height(x+step,z+step)-h)/step*.55f,.22f,1);
+                float edge = Math.Max(Math.Abs(x-p.East)-map.Size.X*.5f, Math.Abs(z-p.North)-map.Size.Z*.5f);
+                var tint = Math.Abs(edge)<step ? new Vector3(255,184,56) :
+                    h<map.SeaLevel*map.Size.Y ? new Vector3(47,94,130) :
+                    Vector3.Lerp(new(90,136,90), new(240,236,225),Math.Clamp(h/p.Relief,0,1))*shade;
+                pixels[4*i]=(byte)tint.X;
+                pixels[4*i+1]=(byte)tint.Y;
+                pixels[4*i+2]=(byte)tint.Z;
+                pixels[4*i+3]=255;
+            }
+            return pixels;
+        }
         var n = map.Resolution;
         var light = Vector3.Normalize(new Vector3(-1f, 1.6f, -1f));
         float[][]? weights = view == SimulationView.Result ? materials.Evaluate(map, size, Math.Max(4, materials.Layers.Count)) : null;
@@ -335,6 +461,11 @@ public static class TerrainSimulationInspector
                     {
                         var (field, low, high) = view switch
                         {
+                            SimulationView.Hardness => (map.Mask(TerrainMask.Hardness),0f,1f),
+                            SimulationView.Exposure => (map.Mask(TerrainMask.RockExposure),0f,1f),
+                            SimulationView.Sun => (map.Mask(TerrainMask.SolarExposure),0f,1f),
+                            SimulationView.Canopy => (map.Mask(TerrainMask.Canopy),0f,1f),
+                            SimulationView.Habitat => (map.Mask(TerrainMask.Habitat),0f,1f),
                             SimulationView.Wetness => (map.Wetness, 0f, 1f),
                             SimulationView.Sediment => (map.Sediment, 0f, 1f),
                             SimulationView.Slope => (map.Slope, 0f, 60f),

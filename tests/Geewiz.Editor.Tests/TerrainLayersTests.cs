@@ -35,6 +35,57 @@ public class TerrainLayersTests : IDisposable
         return (scene, entity, terrain);
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void DistantRockUsesFirstTexturedCliffForBothTerrainShaders(int count)
+    {
+        var (_,_,terrain)=Make(count);
+        terrain.Landscape=new TerrainLandscape();
+        var shader=TerrainRenderer.ShaderFor(terrain)!;
+        int slot=shader.Properties.ToList().FindIndex(p=>p.Name=="RangeRock");
+        Assert.True(slot>=0);
+        foreach(var layer in terrain.Layers) layer.Texture=null;
+        terrain.Layers[0].Name="Meadow";
+        terrain.Layers[0].Texture="Assets/Grass.jpg";
+        Assert.Null(TerrainRenderer.Settings(shader,terrain).Textures[slot]);
+        terrain.Layers[^1].Name="Limestone";
+        terrain.Layers[^1].Texture="Assets/Rock.jpg";
+        Assert.Equal("Assets/Rock.jpg",TerrainRenderer.Settings(shader,terrain).Textures[slot]);
+    }
+
+    [Fact]
+    public void SurfaceNormalsSurviveUndoAndBindToTheirPaintLayer()
+    {
+        var (_,_,terrain)=Make();
+        terrain.Layers[1].NormalMap="Assets/StoneNormal.jpg";
+        var state=terrain.Capture();
+        terrain.Layers[1].NormalMap=null;
+        terrain.Restore(state);
+        var shader=TerrainRenderer.ShaderFor(terrain)!;
+        var (values,textures)=TerrainRenderer.Settings(shader,terrain);
+        int Slot(string name)=>shader.Properties.ToList().FindIndex(p=>p.Name==name);
+        Assert.Equal("Assets/StoneNormal.jpg",textures[Slot("Relief2")]);
+        Assert.Null(textures[Slot("Relief1")]);
+        Assert.Equal(1,values[Slot("HasRelief")].X);
+    }
+
+    [Fact]
+    public void MeadowColourIncludesTheUnderlyingPhotograph()
+    {
+        var (_,_,terrain)=Make();
+        const string key="test:hillside-leaf-colour";
+        Textures.AddEmbedded(key,new Texture(key,1,1,[56,105,41,255]));
+        try
+        {
+            terrain.Layers[0].Texture=key;
+            terrain.Layers[0].Color=Vector4.One;
+            var tint=Grass.GroundColour(terrain,[1],Grass.GroundTints(terrain));
+            Assert.True(Vector3.Distance(tint,new Vector3(56,105,41)/255)<.001f);
+        }
+        finally { Textures.RemoveEmbedded(key); }
+    }
+
     static (byte R, byte G, byte B) Pixel(byte[] atlas, int x, int y)
     {
         var o = (y * TerrainLayerAtlas.Size + x) * 4;

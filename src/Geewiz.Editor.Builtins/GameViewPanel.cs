@@ -48,6 +48,8 @@ public sealed class GameViewPanel : EditorPanel
         return (0.21f * MathF.Sin(2 * MathF.PI * t) + (i >= 120 ? .58f : 0), 2 * MathF.Sin(MathF.PI * t));
     }
 
+    // A lighting comparison needs constant sampling and continuous temporal history.
+    static readonly bool LandscapePreview = Environment.GetEnvironmentVariable("GEEWIZ_LANDSCAPE_PREVIEW") == "1";
     static readonly bool LogScale = Environment.GetEnvironmentVariable("GEEWIZ_LOG_FPS") is { Length: > 0 };
     float _loggedScale = 1;
     ResolutionScaler? _scaler;
@@ -61,7 +63,7 @@ public sealed class GameViewPanel : EditorPanel
     {
         var settings = GraphicsSettings.Current;
         var scale = Math.Clamp(settings.RenderScale, 0.25f, 1f);
-        if (!Editor.IsPlayer || !settings.AdaptiveResolution || Benchmark != null) return scale;
+        if (!Editor.IsPlayer || !settings.AdaptiveResolution || Benchmark != null || LandscapePreview) return scale;
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_scaler is null || MathF.Abs(_scaler.Maximum - scale) > 1e-4f) _scaler = new ResolutionScaler(MathF.Min(ResolutionScaler.DefaultMinimum, scale), scale);
         // The first seconds are loading and building shaders, not what the picture costs. Counted, they drop the resolution at the start, and it then climbs back a

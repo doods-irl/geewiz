@@ -7,7 +7,7 @@ namespace Geewiz.Vulkan;
 /// Ambient occlusion for this frame, as the OpenGL renderer works it out (GlGraphics.Post.cs, step 3): its occlusion and blur shaders (passed in: they live with it),
 /// the camera (absolute view × projection, its inverse, position and forward), the radius and how strongly it darkens.
 /// </summary>
-public sealed record VkOcclusion(string OcclusionShader, string BlurShader, Matrix4x4 ViewProjection, Matrix4x4 Inverse, Vector3 Camera, Vector3 Forward, float Radius, float Intensity);
+public sealed record VkOcclusion(string OcclusionShader, string BlurShader, Matrix4x4 ViewProjection, Matrix4x4 Inverse, Vector3 Camera, Vector3 Forward, float Radius, float Intensity, bool Horizon = false);
 
 public sealed unsafe partial class VkSceneRenderer
 {
@@ -41,7 +41,7 @@ public sealed unsafe partial class VkSceneRenderer
         """;
 
     /// <summary>Works out the occlusion at half size, blurred, for the grade to darken the scene's light with; returns the blurred picture (bottom row first).</summary>
-    VkTarget RenderOcclusion(CommandBuffer cmd, VkTarget depth, VkOcclusion occlusion, VkTarget? sharedSurfaces)
+    VkTarget RenderOcclusion(CommandBuffer cmd, VkTarget depth, VkOcclusion occlusion, VkTarget? sharedSurfaces, bool depthAware = false)
     {
         var lit = Shaders.Find("Lit")!;
         _occlusionMaterial ??= new VkMaterial(_gpu, _screenPass, lit, BottomUpVertex, occlusion.OcclusionShader);
@@ -60,11 +60,13 @@ public sealed unsafe partial class VkSceneRenderer
         o.Set("uInverseViewProjection", M(occlusion.Inverse));
         o.Set("uCameraPosition", [occlusion.Camera.X, occlusion.Camera.Y, occlusion.Camera.Z]);
         o.Set("uCameraForward", [occlusion.Forward.X, occlusion.Forward.Y, occlusion.Forward.Z]);
+        if (occlusion.Horizon) o.Set("uHorizon", [1]);
         o.Set("uRadius", [occlusion.Radius]);
         ScreenPass(cmd, _occlusionMaterial, surfaces, raw, _screenPass, o);
 
         _inputs["uSource"] = (raw.ColorView, _textures.Clamp);
         var b = _occlusionBlur.FragmentWriter();
+        if (depthAware || occlusion.Horizon) b.Set("uDepthAware", [occlusion.Horizon ? 2 : 1]);
         b.Set("uTexel", [1f / w, 1f / h]);
         ScreenPass(cmd, _occlusionBlur, raw, blurred, _screenPass, b);
         return blurred;

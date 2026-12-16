@@ -43,14 +43,8 @@ internal sealed unsafe partial class VkTextures
         var bytes = (ulong)values.Length * (ulong)sizeof(Half);
         var staging = _gpu.HostBuffer(bytes, BufferUsageFlags.TransferSrcBit);
         _staging.Add(staging);
-        void* mapped;
-        VkGpu.Check(_gpu.Vk.MapMemory(_gpu.Device, staging.Memory, 0, bytes, 0, &mapped), "mapping probe coefficients");
-        try
-        {
-            var output = new Span<Half>(mapped, values.Length);
-            for (int i = 0; i < values.Length; i++) output[i] = (Half)values[i];
-        }
-        finally { _gpu.Vk.UnmapMemory(_gpu.Device, staging.Memory); }
+        var output = new Span<Half>((void*)_gpu.Map(staging.Buffer), values.Length);
+        for (int i = 0; i < values.Length; i++) output[i] = (Half)values[i];
 
         return CopyProbeVolume(cmd, revision, staging.Buffer, 0, w, h, d, distances);
     }

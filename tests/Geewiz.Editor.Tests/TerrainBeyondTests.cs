@@ -6,6 +6,45 @@ namespace Geewiz.Editor.Tests;
 /// <summary>The land carried on past a terrain's edges, the shadows the ground casts at any distance, and the view reaching far enough to show it all.</summary>
 public class TerrainBeyondTests
 {
+    [Fact]
+    public void RidgeIncisionCutsContinentalRangesButLeavesIslandsAndBasinAlone()
+    {
+        var p=new TerrainProvince();
+        var original=new TerrainGeology(p);
+        var carved=new TerrainGeology(p with { RidgeIncision=1 });
+        var island=new TerrainGeology(p with { Island=true });
+        var other=new TerrainGeology(p with { Island=true, RidgeIncision=1 });
+        float deepest=0;
+        for(int x=-3000;x<=3000;x+=100)
+        {
+            float depth=original.Height(x,6400)-carved.Height(x,6400);
+            Assert.InRange(depth,0,292.01f);
+            deepest=Math.Max(depth,deepest);
+            Assert.Equal(island.Height(x,100),other.Height(x,100));
+        }
+        Assert.True(deepest>25);
+        // The low basin between the shoulders retains its original elevation.
+        Assert.Contains(Enumerable.Range(-10,21),i=>original.Height(i*50,0)==carved.Height(i*50,0));
+    }
+
+    [Fact]
+    public void IncisionRefinesTheHorizonWithoutAddingDrawTiles()
+    {
+        var t=Hills();
+        List<TerrainBeyond.Node> Select(float amount)
+        {
+            t.Landscape=new TerrainLandscape { Province=new TerrainProvince { RidgeIncision=amount } };
+            var nodes=new List<TerrainBeyond.Node>();
+            t.Beyond.Select(Vector3.Zero,nodes);
+            return nodes;
+        }
+        var plain=Select(0);
+        var ridges=Select(.8f);
+        Assert.Equal(plain.Count,ridges.Count);
+        Assert.Contains(ridges,n=>TerrainBeyond.CellsIn(n)==48);
+        Assert.All(ridges,n=>Assert.InRange(TerrainBeyond.CellsIn(n),8,48));
+    }
+
     static Terrain Hills(bool carriesOn = true)
     {
         var terrain = new Terrain { Size = new Vector3(1000, 200, 1000), ContinueBeyondEdges = carriesOn, BeyondDistance = 20000 };

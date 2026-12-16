@@ -4,7 +4,7 @@ namespace Geewiz.Vulkan;
 
 /// <summary>Frame-local view settings. Sampling history belongs to the destination, never the renderer.</summary>
 public sealed record VkSky(int Width, int Height, bool Temporal, bool Reuse, bool Cached,
-    Action<SpirvBlockWriter> Atmosphere, Action<SpirvBlockWriter> Composite, Action<SpirvBlockWriter> Resolve);
+    Action<SpirvBlockWriter> Atmosphere, Action<SpirvBlockWriter> Composite, Action<SpirvBlockWriter> Resolve, Texture? Radiance = null);
 
 public sealed unsafe partial class VkSceneRenderer
 {
@@ -63,10 +63,13 @@ public sealed unsafe partial class VkSceneRenderer
             Frames.Add(fb);
         }
 
+        bool _retiring;
+
         public void Dispose()
         {
-            owner.Wait();
-            ReleaseCompleted();
+            if (_retiring) return;
+            _retiring = true;
+            owner._gpu.Retire(ReleaseCompleted);
         }
 
         internal void ReleaseCompleted()
@@ -164,7 +167,9 @@ public sealed unsafe partial class VkSceneRenderer
         }
 
         if (sky.Cached && buffers.Valid) Bind("uCloudCache",4+prev);
+        if (sky.Radiance != null) _inputs["uSkyTable"] = _textures.Sample(sky.Radiance,cmd);
         Pass(_atmosphere,sky.Atmosphere,next);
+        _inputs.Remove("uSkyTable");
         if (sky.Temporal && !(sky.Cached && buffers.Valid))
         {
             _cloudFilter ??= new VkMaterial(_gpu, _skyPass, lit, SkyVertex(), SkyShaderCode.CloudResolveShader, dualOutput: true);

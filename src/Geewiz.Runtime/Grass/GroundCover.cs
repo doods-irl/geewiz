@@ -18,6 +18,8 @@ public enum CoverKind
     Pebbles,
     /// <summary>Fallen branches with twigs.</summary>
     Branches,
+    /// <summary>Upright grass fans sharing one root, with a cutout texture.</summary>
+    Tussocks,
 }
 
 /// <summary>One kind of ground cover in a <see cref="GroundCover"/>: how much, how big, how far, where it likes to grow, and what it is drawn with.</summary>
@@ -34,6 +36,9 @@ public sealed class CoverLayer
     /// <summary>How far from the camera it is drawn, in metres: it thins out and shrinks away towards this.</summary>
     public float Distance { get; set; } = 40;
 
+    /// <summary>Fraction of the draw distance over which this layer fades into the terrain.</summary>
+    public float FadeFraction { get; set; } = .28f;
+
     /// <summary>How big the patches it grows in are, in metres, and how much they matter (0 even, 1 only in the middle of patches).</summary>
     public float PatchScale { get; set; } = 8;
     public float PatchStrength { get; set; } = 0.6f;
@@ -45,7 +50,7 @@ public sealed class CoverLayer
     public ShaderLayer Material { get; set; } = new() { Shader = "Cover" };
 
     /// <summary>Whether this kind is cut out of a picture (ferns, leaves, clover) rather than solid.</summary>
-    [JsonIgnore] public bool IsCutOut => Kind is CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover;
+    [JsonIgnore] public bool IsCutOut => Kind is CoverKind.Tussocks or CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover;
 
     /// <summary>Whether this kind lies on the ground (turned to its slope) rather than standing up.</summary>
     [JsonIgnore] public bool LiesFlat => Kind is CoverKind.Litter or CoverKind.Clover or CoverKind.Branches or CoverKind.Pebbles;
@@ -53,6 +58,11 @@ public sealed class CoverLayer
     /// <summary>A layer of a kind with settings that suit it.</summary>
     public static CoverLayer Preset(CoverKind kind) => kind switch
     {
+        CoverKind.Tussocks => new CoverLayer
+        {
+            Kind=kind, Density=6, Size=.52f, Distance=34, PatchScale=4, PatchStrength=.45f, UnderTrees=0,
+            Material=new ShaderLayer { Shader="Cover", Properties=new() { ["Color"]=[.52f,.58f,.31f,1], ["Sway"]=[.26f], ["Dark"]=[.48f], ["Softness"]=[.48f], ["GroundLight"]=[.86f] } }
+        },
         CoverKind.Clover => new CoverLayer
         {
             Kind = kind, Density = 5, Size = 0.5f, Distance = 22, PatchScale = 5, PatchStrength = 0.55f, UnderTrees = 0.1f,
@@ -103,6 +113,10 @@ public sealed class GroundCover : Component, IInstanceLayers
     /// <summary>Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height.</summary>
     public bool OnTerrain { get; set; } = true;
 
+    /// <summary>Use the regional terrain on the same entity, with its exact tree and rock footprints.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Regional { get; set; }
+
     /// <summary>Only where this terrain paint layer is; −1 anywhere.</summary>
     public int Layer { get; set; } = -1;
 
@@ -152,7 +166,7 @@ public sealed class GroundCover : Component, IInstanceLayers
     int Sign()
     {
         var h = new HashCode();
-        h.Add(Area); h.Add(OnTerrain); h.Add(Layer); h.Add(MinSlope); h.Add(MaxSlope); h.Add(MinHeight); h.Add(MaxHeight); h.Add(Seed);
+        h.Add(Regional); h.Add(Area); h.Add(OnTerrain); h.Add(Layer); h.Add(MinSlope); h.Add(MaxSlope); h.Add(MinHeight); h.Add(MaxHeight); h.Add(Seed);
         h.Add(Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity);
         foreach (var l in Layers) { h.Add(l.Kind); h.Add(l.Density); h.Add(l.Size); h.Add(l.PatchScale); h.Add(l.PatchStrength); h.Add(l.UnderTrees); }
         h.Add(TreeSignature());
@@ -165,7 +179,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         var h = new HashCode();
         if (Entity?.Scene is not { } scene) return 0;
         foreach (var tree in scene.Active<Tree>()) h.Add(tree.Entity!.Transform.WorldPosition());
-        foreach (var painted in scene.Active<PaintedInstances>()) { h.Add(painted.Items.Revision); h.Add(painted.Items.Count); foreach (var b in painted.Palette) h.Add(b.Tree); }
+        foreach (var painted in scene.Active<PaintedInstances>()) { h.Add(painted.Enabled); h.Add(painted.Items); h.Add(painted.Items.Revision); h.Add(painted.Items.Count); foreach (var b in painted.Palette) h.Add(b.Tree); }
         return h.ToHashCode();
     }
 
@@ -193,6 +207,7 @@ public sealed class GroundCover : Component, IInstanceLayers
             var field = new GrassField((x, z) => MakeChunk(index, x, z), () => ReachOf(layer));
             var meshes = layer.Kind switch
             {
+                CoverKind.Tussocks => CoverMesh.Tussocks(layer.Size),
                 CoverKind.Litter => CoverMesh.Litter(layer.Size, Seed + i),
                 CoverKind.Clover => CoverMesh.Clover(layer.Size, Seed + i),
                 CoverKind.Mushrooms => CoverMesh.Mushrooms(layer.Size, Seed + i),
@@ -208,7 +223,7 @@ public sealed class GroundCover : Component, IInstanceLayers
     /// <summary>How high a layer's things stand above the ground, in metres (for the boxes round chunks).</summary>
     static float ReachOf(CoverLayer layer) => layer.Kind switch
     {
-        CoverKind.Ferns => layer.Size * 0.5f,
+        CoverKind.Ferns or CoverKind.Tussocks => layer.Size * 0.5f,
         CoverKind.Mushrooms => 0.15f * layer.Size + 0.05f,
         CoverKind.Pebbles => 0.1f * layer.Size + 0.05f,
         CoverKind.Branches => 0.3f * layer.Size + 0.1f,
@@ -225,10 +240,18 @@ public sealed class GroundCover : Component, IInstanceLayers
             var layer = Layers[i];
             if (layer.Density <= 0) continue;
             var settings = new ShaderLayer { Shader = layer.Material.Shader, Properties = new(layer.Material.Properties), Textures = new(layer.Material.Textures) };
-            settings.Properties["Height"] = [layer.Kind == CoverKind.Ferns ? layer.Size * 0.5f : ReachOf(layer)];
-            settings.Properties["FadeStart"] = [layer.Distance * 0.72f];
+            if (layer.Kind==CoverKind.Tussocks) settings.Properties["Turf"]=[1];
+            settings.Properties["Height"] = [layer.Kind is CoverKind.Ferns or CoverKind.Tussocks ? layer.Size * 0.5f : ReachOf(layer)];
+            settings.Properties["FadeStart"] = [layer.Distance * (1f - Math.Clamp(layer.FadeFraction, .01f, 1f))];
             settings.Properties["FadeEnd"] = [layer.Distance];
-            if (layer.IsCutOut) settings.Textures["Cutout"] = layer.Kind switch { CoverKind.Litter => LeafTextures.EnsureLitter(), CoverKind.Clover => LeafTextures.EnsureClover(), _ => LeafTextures.EnsureFern() };
+            if (layer.IsCutOut && string.IsNullOrWhiteSpace(settings.Textures.GetValueOrDefault("Cutout")))
+                settings.Textures["Cutout"] = layer.Kind switch
+                {
+                    CoverKind.Tussocks => LeafTextures.EnsureGrass(),
+                    CoverKind.Litter => LeafTextures.EnsureLitter(),
+                    CoverKind.Clover => LeafTextures.EnsureClover(),
+                    _ => LeafTextures.EnsureFern()
+                };
             _fields[i].Thresholds(MathF.Max(layer.Distance * 0.3f, 1), MathF.Max(layer.Distance * 0.65f, 2));
             layers.Add(new InstanceLayer(settings, CastShadows && layer.Kind is CoverKind.Ferns or CoverKind.Mushrooms or CoverKind.Pebbles or CoverKind.Branches, ReceiveShadows, _fields[i], layer.Distance * Math.Clamp(GraphicsSettings.Current.VegetationDistance, 0.25f, 3f), ShadowDistance));
         }
@@ -265,6 +288,7 @@ public sealed class GroundCover : Component, IInstanceLayers
             foreach (var i in data.Near(centre, reach + 8))
             {
                 var thing = data.Items[i];
+                if (thing.CrownRadius > 0) continue;
                 if (thing.Brush < 0 || thing.Brush >= painted.Palette.Count || string.IsNullOrEmpty(painted.Palette[thing.Brush].Tree)) continue;
                 var radius = CrownRadius(HeightOf(painted.Palette[thing.Brush].Tree!), thing.Scale);
                 if (Distance2(thing.Position, centre) < (reach + radius) * (reach + radius)) found.Add((thing.Position, radius));
@@ -320,14 +344,20 @@ public sealed class GroundCover : Component, IInstanceLayers
         var scene = Entity?.Scene;
         var world = Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity;
         Matrix4x4.Invert(world, out var inverse);
-        var terrains = OnTerrain && scene is not null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
+        var owner = Regional ? Entity?.Get<Terrain>() : null;
+        var region = TerrainUnderstory.For(owner);
+        if (Regional && (region == null || owner is not { Enabled:true })) return ([],0,0);
+        Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
+            : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
+        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var terrainInverses = terrains.Select(t => t.Entity is { } e && Matrix4x4.Invert(e.Transform.WorldMatrix(), out var ti) ? ti : Matrix4x4.Identity).ToArray();
-        var half = new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
+        var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(Grass.ChunkSize * MathF.Sqrt(MathF.Max(layer.Density, 0.01f))), 1, 64);
         var step = Grass.ChunkSize / cells;
         var random = new RandomStream(Hashing.Hash(cx, cz, 41 + layerIndex, (uint)Seed));
         var trees = layer.UnderTrees > 0 ? TreesNear(cx, cz) : [];
+        var stand = StandCanopy.ForChunk(scene, cx, cz);
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
         float low = float.MaxValue, high = float.MinValue;
@@ -344,6 +374,7 @@ public sealed class GroundCover : Component, IInstanceLayers
                 var local = Vector3.Transform(new Vector3(x, 0, z), inverse);
                 if (MathF.Abs(local.X) > half.X || MathF.Abs(local.Z) > half.Y) continue;
 
+                float canopy = 0;
                 var keep = 1f;
                 var y = flat;
                 var slope = 0f;
@@ -357,12 +388,29 @@ public sealed class GroundCover : Component, IInstanceLayers
                 {
                     if (under.TryGround(probe, out y, out up)) slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
                     else y = under.HeightAt(probe);
-                    var terrainLocal = Vector3.Transform(probe, terrainInverses[underIndex]);
+                    var terrainLocal = Vector3.Transform(new Vector3(x,y,z), terrainInverses[underIndex]);
+                    if (region != null && under.Landscape?.Recipe is { SeaLevel:>0 } recipe && terrainLocal.Y <= recipe.SeaLevel*under.Size.Y) continue;
+                    keep *= under.HabitatAtLocal(terrainLocal.X, terrainLocal.Z);
+                    if (region != null)
+                    {
+                        var (crown,stone) = region.At(terrainLocal.X,terrainLocal.Z);
+                        crown = Math.Max(crown, stand?.At(x,z) ?? 0);
+                        canopy = crown;
+                        float habitat = MathF.Sqrt(keep);
+                        keep = layer.Kind switch
+                        {
+                            CoverKind.Pebbles => Math.Clamp(.035f + .76f*stone + .36f*Maths.SmoothStep(14,39,slope),0,1),
+                            CoverKind.Litter or CoverKind.Branches => Math.Max(habitat,crown)*(1-stone),
+                            CoverKind.Ferns => Math.Max(habitat,crown*.56f)*(1-stone),
+                            _ => habitat*(1-stone)*(1-.68f*crown)
+                        };
+                        if (slope>36 && layer.Kind!=CoverKind.Pebbles) continue;
+                    }
                     var count = under.WeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
                     if (Layer >= 0) keep *= Layer < count ? Math.Clamp(weights[Layer] * 1.4f, 0, 1) : 0;
-                    ground = Grass.GroundColour(under, weights[..count]);
+                    ground = Grass.GroundColour(under, weights[..count], tints[underIndex]);
                 }
-                else if (Layer >= 0 && OnTerrain && terrains.Length > 0) continue;
+                else if (Regional || Layer >= 0 && OnTerrain && terrains.Length > 0) continue;
                 if (slope < MinSlope || slope > MaxSlope || y < MinHeight || y > MaxHeight) continue;
 
                 if (layer.PatchStrength > 0)
@@ -371,8 +419,12 @@ public sealed class GroundCover : Component, IInstanceLayers
                     var patch = 0.5f + 0.5f * _noise.Perlin(x / scale + offset.X, z / scale + offset.Y);
                     keep *= 1 - layer.PatchStrength * (1 - Smooth(0.3f, 0.6f, patch));
                 }
-                if (layer.UnderTrees > 0 && trees.Count > 0) keep *= 1 + layer.UnderTrees * (UnderCrowns(trees, x, z) - 1);
-                else if (layer.UnderTrees > 0) keep *= 1 - layer.UnderTrees;                          // no trees near: only the share that doesn't care
+                if (layer.UnderTrees > 0)
+                {
+                    if (stand != null) canopy = Math.Max(canopy, stand.At(x,z));
+                    if (trees.Count>0) canopy = Math.Max(canopy,UnderCrowns(trees,x,z));
+                    keep *= 1 + layer.UnderTrees*(canopy-1);
+                }
                 if (rank >= keep) continue;
 
                 var placed = layer.LiesFlat

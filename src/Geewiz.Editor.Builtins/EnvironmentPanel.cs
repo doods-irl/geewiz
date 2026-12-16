@@ -107,7 +107,15 @@ public sealed class EnvironmentPanel : EditorPanel
             Field(nameof(EnvironmentSettings.Ambient));
             if (environment.Ambient == AmbientMode.Color) Field(nameof(EnvironmentSettings.AmbientColor));
             Field(nameof(EnvironmentSettings.AmbientIntensity), 0, 2);
+            Field(nameof(EnvironmentSettings.LandscapeBounce), 0, 2);
+            gui.Tooltip("Regional terrain and crown bounce. Requires terrain shadows. Zero disables the field.");
             if (environment.Ambient == AmbientMode.Sky) Field(nameof(EnvironmentSettings.DirectionalAmbient), 0, 1);
+            if (environment.Ambient == AmbientMode.Sky && environment.Sky == SkyMode.Physical)
+            {
+                Field(nameof(EnvironmentSettings.PhysicalSkyLight));
+                if (environment.PhysicalSkyLight)
+                    gui.Paragraph("The sky lights shadowed sides as much as the atmosphere says, against the sun: intensity 1 is physical. Haze brightens the sky's light and dims the sun's.", TextTone.Muted);
+            }
             gui.Paragraph(environment.Ambient == AmbientMode.Sky
                 ? environment.DirectionalAmbient > 0 && environment.Sky != SkyMode.Color
                     ? "Shadowed sides take the sky's light from the way they face: warm towards a sunset, cool away from it, the ground's bounce below."
@@ -131,6 +139,8 @@ public sealed class EnvironmentPanel : EditorPanel
                 else if (environment.Fog == FogMode.Atmosphere)
                 {
                     Field(nameof(EnvironmentSettings.AtmosphereFogScale), 1, 1000);
+                    if (environment.Sky == SkyMode.Physical)
+                        Field(nameof(EnvironmentSettings.AerialPerspectiveLut));
                     if (environment.Sky != SkyMode.Physical)
                         gui.Text("Atmosphere fog takes its colours from the Physical sky; with this sky it's plain exponential fog.", TextTone.Warning);
                 }
@@ -150,6 +160,7 @@ public sealed class EnvironmentPanel : EditorPanel
     {
         void Field(string name, float? min = null, float? max = null) => field(name, min, max);
         Field(nameof(EnvironmentSettings.Exposure), -4, 4);
+        Field(nameof(EnvironmentSettings.SkyViewLut));
         Field(nameof(EnvironmentSettings.AtmosphericRefraction));
         gui.Text("Air (blue sky, red sunsets)", TextTone.Muted);
         Field(nameof(EnvironmentSettings.AirDensity), 0, 5);

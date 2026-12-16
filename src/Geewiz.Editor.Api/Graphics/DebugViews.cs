@@ -32,6 +32,35 @@ public enum DebugView
     Overdraw = 11,
     /// <summary>How many point, spot, area and mesh lights reach each pixel: blue one, green two, yellow three, red four or more.</summary>
     LightCount = 12,
+    GeometricNormals = 13,
+    VertexNormals = 14,
+    Roughness = 15,
+    LinearDepth = 16,
+    Solar = 17,
+    Irradiance = 18,
+    DirectSpecular = 19,
+    IndirectSpecular = 20,
+    TerrainVisibility = 21,
+    CloudTransmission = 22,
+    Cascades = 23,
+    AirTransmission = 24,
+    AirScattering = 25,
+    SurfaceLuminance = 26,
+    HighlightRange = 27,
+    FoliageTransmission = 28,
+    MaterialOcclusion = 29,
+    Wetness = 30,
+    /// <summary>A colour for each surface shader: which material draws where.</summary>
+    MaterialId = 31,
+    /// <summary>The mip level a 1024-pixel texture would be read at (blue: magnified; green 0 to red 10): where detail is finer than the screen can show.</summary>
+    MipLevel = 32,
+    /// <summary>How much of the sky's light reaches the surface (after occlusion, canopy and screen-space bounce) against an open surface facing the same way.</summary>
+    SkyVisibility = 33,
+    GeometryLod = 34,
+    Exposure = 35,
+    ScreenOcclusion = 36,
+    LandscapeBounce = 37,
+    BentNormals = 38,
 }
 
 public static class DebugViews
@@ -40,11 +69,12 @@ public static class DebugViews
     [ThreadStatic] public static DebugView Current;
 
     /// <summary>Shows a property as it is: no fog, post-processing or sky colour in the way.</summary>
-    public static bool ShowsData(DebugView view) => view is not (DebugView.Lit or DebugView.LightingOnly or DebugView.DiffuseLight or DebugView.Specular);
+    public static bool ShowsData(DebugView view) => view is not (DebugView.Lit or DebugView.LightingOnly or DebugView.DiffuseLight or DebugView.Specular or DebugView.Exposure or DebugView.ScreenOcclusion or DebugView.BentNormals);
 
     public static readonly string[] Names =
     [
         "Lit", "Albedo", "Lighting Only", "Diffuse Light", "Specular", "Normals", "Smoothness", "Metallic", "Shadows", "Ambient", "UV Checker", "Overdraw", "Light Count",
+        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals",
     ];
 
     /// <summary>Draws with a view for the length of a using block.</summary>

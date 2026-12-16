@@ -5,6 +5,7 @@ namespace Geewiz.Editor.Host.Graphics;
 /// <summary>A view's cloud history: what the last frames were drawn from, and whether this frame can build on them (the same view, near enough).</summary>
 internal class CloudFrameState
 {
+    internal SkyRadianceTable? SkyTable;
     internal int Width, Height, Phase, StableSamples, StormVersion;
     internal float Radius;
 

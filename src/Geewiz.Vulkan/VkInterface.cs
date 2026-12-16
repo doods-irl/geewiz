@@ -166,13 +166,13 @@ public sealed unsafe class VkInterface : IDisposable
     }
 
     /// <summary>
-    /// Draws into <paramref name="pass"/> from now on: the pipeline is made again when the window's pass was (its format changed). Call while nothing in flight
-    /// uses the old one (the window remakes its pass only after the device has gone idle).
+    /// Draws into <paramref name="pass"/> from now on: the pipeline is made again when the window's pass was (its format changed); the old one is retired.
     /// </summary>
     public void UsePass(RenderPass pass)
     {
         if (pass.Handle == _pass.Handle) return;
-        _gpu.Vk.DestroyPipeline(_gpu.Device, _pipeline, null);
+        var old = _pipeline;
+        _gpu.Retire(() => _gpu.Vk.DestroyPipeline(_gpu.Device, old, null));
         (_pipeline, _pass) = (MakePipeline(pass), pass);
     }
 
@@ -268,7 +268,7 @@ public sealed unsafe class VkInterface : IDisposable
         if (_frame == 0 && _uploading)
         {
             FlushUploads();
-            _gpu.Vk.QueueWaitIdle(_gpu.Queue);
+            _gpu.WaitQueue();
         }
         return id;
     }
@@ -281,23 +281,17 @@ public sealed unsafe class VkInterface : IDisposable
         var vk = _gpu.Vk;
         VkGpu.Check(vk.EndCommandBuffer(commands), "ending an interface upload");
         var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &commands };
-        VkGpu.Check(vk.QueueSubmit(_gpu.Queue, 1, &submit, default), "uploading interface textures");
+        VkGpu.Check(_gpu.Submit(&submit, default), "uploading interface textures");
         _uploading = false;
     }
 
     static void Grow(VkGpu gpu, ref (VkBuffer Buffer, DeviceMemory Memory, nint Mapped, ulong Size) buffer, ulong bytes, BufferUsageFlags usage, List<(VkBuffer, DeviceMemory)> old)
     {
         if (buffer.Size >= bytes) return;
-        if (buffer.Buffer.Handle != 0)
-        {
-            gpu.Vk.UnmapMemory(gpu.Device, buffer.Memory);
-            old.Add((buffer.Buffer, buffer.Memory));
-        }
+        if (buffer.Buffer.Handle != 0) old.Add((buffer.Buffer, buffer.Memory));
         var size = Math.Max(bytes, Math.Max(buffer.Size * 2, 1 << 16));
         var (b, m) = gpu.HostBuffer(size, usage, onCard: true);
-        void* mapped;
-        gpu.Vk.MapMemory(gpu.Device, m, 0, size, 0, &mapped);
-        buffer = (b, m, (nint)mapped, size);
+        buffer = (b, m, gpu.Map(b), size);
     }
 
     /// <summary>
@@ -358,11 +352,7 @@ public sealed unsafe class VkInterface : IDisposable
             if (commands.Handle != 0) vk.FreeCommandBuffers(_gpu.Device, _gpu.Pool, 1, &commands);
         }
         foreach (var buffer in _vertices.Concat(_indices))
-            if (buffer.Buffer.Handle != 0)
-            {
-                vk.UnmapMemory(_gpu.Device, buffer.Memory);
-                _gpu.Free(buffer.Buffer, buffer.Memory);
-            }
+            if (buffer.Buffer.Handle != 0) _gpu.Free(buffer.Buffer, buffer.Memory);
         foreach (var list in _oldBuffers) foreach (var (b, m) in list) _gpu.Free(b, m);
         _textures.Dispose();
         vk.DestroyPipeline(_gpu.Device, _pipeline, null);

@@ -66,6 +66,7 @@ public sealed class TerrainDesign
     public float Rain = 0.6f;
     public int MostLakes = 6;
     public int ForestYears = 30;
+    public bool ReplacePaintedPlants;
     public float ForestFounders = 60, GrassClustering = 0.85f;
 
     /// <summary>What the last simulated river or route did, or why it couldn't.</summary>
@@ -639,10 +640,21 @@ public sealed class TerrainDesign
         // Nor inside buildings, wrecks and other solid things standing about.
         var solid = _editor.Scenes.Active.All().Where(e => e.IsActiveInHierarchy() && e.Get<MeshRenderer>() is { Enabled: true, Model: not null })
             .Select(SceneRenderer.WorldBounds).Where(b => b.Size.X * b.Size.Z > 4).ToList();
+        var retained = new ScatterData();
+        if (!ReplacePaintedPlants)
+            retained.AddRange(layer.Items.Items.Where(t => !t.ForestGenerated && (uint)t.Brush < layer.Palette.Count && IsPlant(layer.Palette[t.Brush])));
+        var clearance = layer.Palette.Select(b => Math.Clamp(b.Spacing, .5f, 12)).ToArray();
         bool Open(Vector2 p)
         {
             if (ground.At(p) is not { } g) return false;
             var at = new Vector3(p.X, g.Height, p.Y);
+            if (retained.Count > 0)
+                foreach (int index in retained.Near(at, 12))
+                {
+                    var tree = retained.Items[index];
+                    float gap = clearance[tree.Brush];
+                    if (Vector2.DistanceSquared(p, new(tree.Position.X, tree.Position.Z)) < gap * gap) return false;
+                }
             return !waters.Any(w => w is WaterBody body && g.Height < body.Level + 0.2f && body.Contains(at with { Y = body.Level - 0.05f }))
                 && !rivers.Any(r => r.Contains(at)) && !roads.Any(r => r.Contains(at, includeShoulder: true))
                 && !solid.Any(b => p.X > b.Center.X - b.Size.X / 2 - 1 && p.X < b.Center.X + b.Size.X / 2 + 1 && p.Y > b.Center.Z - b.Size.Z / 2 - 1 && p.Y < b.Center.Z + b.Size.Z / 2 + 1);
@@ -659,7 +671,12 @@ public sealed class TerrainDesign
             var y = terrain.HeightAt(new Vector3(plant.At.X, 0, plant.At.Y)) - layer.Palette[brush].Sink * placed.Scale;
             added.Add(placed with { Position = placed.Position with { Y = y }, Scale = placed.Scale * (0.35f + 0.65f * plant.Grown) });
         }
-        var removed = layer.Items.Items.Where(i => i.Brush >= 0 && i.Brush < layer.Palette.Count && IsPlant(layer.Palette[i.Brush])).ToList();
+        var stand = new ScatterData();
+        stand.AddRange(added);
+        stand.AddRange(retained.Items);
+        added = StandCanopy.Bake(stand, layer.Palette).Items.Take(added.Count)
+            .Select(t => t with { ForestGenerated = true }).ToList();
+        var removed = layer.Items.Items.Where(i => (ReplacePaintedPlants || i.ForestGenerated) && i.Brush >= 0 && i.Brush < layer.Palette.Count && IsPlant(layer.Palette[i.Brush])).ToList();
         NatureTools.EnsureFile(_editor, layer);
         var target = layer;
         void Swap(List<ScatterInstance> add, List<ScatterInstance> remove)
@@ -670,7 +687,8 @@ public sealed class TerrainDesign
         }
         _editor.Undo.Execute("Grow Forest", () => Swap(added, removed), () => Swap(removed, added));
         Seed++;
-        Report = $"{added.Count:N0} plants after {ForestYears} years.";
+        Report = $"{added.Count:N0} plants after {ForestYears} years. Kept {retained.Count:N0} painted plants.";
+        ReplacePaintedPlants = false;
         return added.Count;
     }
 

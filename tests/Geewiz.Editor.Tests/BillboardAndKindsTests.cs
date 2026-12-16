@@ -288,26 +288,41 @@ public class BillboardAndKindsTests
     }
 
     [Fact]
+    public void FoliageUsesCanopyNormalsAndKeepsTheArtistCutout()
+    {
+        foreach(var shader in new[]{"Grass","Cover","Flower","Leaves"})
+            Assert.True(Shaders.Find(shader)!.FixedNormals);
+        var bush=Trees.BuiltIn("Bush")!;
+        bush.Leaf.Textures["Cutout"]="Assets/Scrub.tga";
+        bush.BillboardDistance=0;
+        Assert.Equal("Assets/Scrub.tga",Trees.Grow(bush,22).LeafMaterial.Textures["Cutout"]);
+    }
+
+    [Fact]
     public void EveryKindsPreset_UsesAShaderThatHasItsSettings_AndOnlyPicturedKindsGetAPicture()
     {
         var scene = new Scene { Name = "Kinds" };
         var cover = new GroundCover { Area = new Vector2(40, 40), Layers = [.. Enum.GetValues<CoverKind>().Select(CoverLayer.Preset)] };
         Add(scene, "Cover", Vector3.Zero, cover);
-        Assert.Equal(6, cover.Layers.Count);
+        Assert.Equal(7, cover.Layers.Count);
         foreach (var layer in cover.Layers)
         {
             var shader = Shaders.Find(layer.Material.Shader)!;
             Assert.Null(shader.Error);
             Assert.All(layer.Material.Properties.Keys, key => Assert.NotNull(shader.Find(key)));
-            Assert.Equal(layer.Kind is CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover, layer.IsCutOut);
+            Assert.Equal(layer.Kind is CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover or CoverKind.Tussocks, layer.IsCutOut);
             Assert.Equal(layer.Kind is CoverKind.Litter or CoverKind.Clover or CoverKind.Pebbles or CoverKind.Branches, layer.LiesFlat);
         }
-        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail"], cover.Layers.Select(l => l.Material.Shader));
+        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail", "Cover"], cover.Layers.Select(l => l.Material.Shader));
         Assert.Equal(1f, cover.Layers[3].Material.Properties["Stem"][0]);                   // a mushroom's stem has its own colour
         var layers = cover.InstanceLayers();
-        Assert.Equal(6, layers.Count);
+        Assert.Equal(7, layers.Count);
         Assert.Equal(LeafTextures.CloverKey, layers[2].Settings.Textures["Cutout"]);
-        Assert.All(layers.Skip(3), l => Assert.False(l.Settings.Textures.ContainsKey("Cutout")));
+        Assert.All(layers.Skip(3).Take(3), l => Assert.False(l.Settings.Textures.ContainsKey("Cutout")));
+        Assert.Equal(LeafTextures.EnsureGrass(), layers[6].Settings.Textures["Cutout"]);
+        Assert.Equal([12,4,2],cover.MeshesOf(6).Select(m=>m.TriangleCount));
+        cover.Layers[6].Material.Textures["Cutout"]="Assets/Fan.tga";
+        Assert.Equal("Assets/Fan.tga",cover.InstanceLayers()[6].Settings.Textures["Cutout"]);
         Assert.All(layers, l => Assert.True(l.Settings.Properties["Height"][0] > 0));
     }
 
@@ -346,7 +361,7 @@ public class BillboardAndKindsTests
         var context = new RecordingContext();
         var view = Matrix4x4.CreateLookAt(eye, eye + new Vector3(5, -4, 5), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(1.2f, 1.6f, 0.1f, 300);
         SceneRenderer.Render(context, scene, new SceneView(view, Vector4.One));
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < cover.Layers.Count; i++)
         {
             var sizes = cover.MeshesOf(i).Select(m => m.TriangleCount).ToHashSet();
             Assert.Contains(context.Instanced, d => d.Count > 0 && sizes.Contains(d.Mesh.TriangleCount) && cover.MeshesOf(i).Any(m => ReferenceEquals(m, d.Mesh)));

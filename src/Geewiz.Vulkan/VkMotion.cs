@@ -1,0 +1,205 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Silk.NET.Core.Native;
+using Silk.NET.Vulkan;
+
+namespace Geewiz.Vulkan;
+
+/// <summary>
+/// An object that moved since the last frame: its mesh and place (relative to the render origin), and <paramref name="Moved"/>, its last frame's world matrix
+/// less this frame's (both relative to this frame's origin): a point of the mesh times it is how far that point moved, backwards.
+/// </summary>
+public readonly record struct VkMotionDraw(Mesh Mesh, Matrix4x4 World, Matrix4x4 Moved);
+
+/// <summary>The objects that moved this frame, with the (jittered) view they were drawn with.</summary>
+public sealed record VkMotion(IReadOnlyList<VkMotionDraw> Draws, Matrix4x4 ViewProjection);
+
+public sealed unsafe partial class VkSceneRenderer
+{
+    RenderPass _motionPass;
+    PipelineLayout _motionLayout;
+    Pipeline _motionPipeline;
+    VkTarget? _motionVectors;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MotionConstants { public Matrix4x4 Mvp, Moved; }
+
+    const string MotionVertex = """
+        #version 450
+        layout(location = 0) in vec3 aPosition;
+        layout(push_constant) uniform Place { mat4 mvp; mat4 moved; } place;
+        layout(location = 0) out vec3 vMoved;
+        void main()
+        {
+            vMoved = (place.moved * vec4(aPosition, 1.0)).xyz;
+            gl_Position = place.mvp * vec4(aPosition, 1.0);
+        }
+        """;
+
+    // Where the surface at each pixel was last frame, relative to where it is (world units): alpha 1 marks a moving object.
+    const string MotionFragment = """
+        #version 450
+        layout(location = 0) in vec3 vMoved;
+        layout(location = 0) out vec4 outMoved;
+        void main() { outMoved = vec4(vMoved, 1.0); }
+        """;
+
+    void MakeMotionPipeline()
+    {
+        var vk = _gpu.Vk;
+        var device = _gpu.Device;
+        var attachments = stackalloc AttachmentDescription[2];
+        attachments[0] = new AttachmentDescription
+        {
+            Format = HdrFormat, Samples = SampleCountFlags.Count1Bit, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
+            StencilLoadOp = AttachmentLoadOp.DontCare, StencilStoreOp = AttachmentStoreOp.DontCare, InitialLayout = ImageLayout.Undefined, FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
+        };
+        // The scene's depth, tested against (not written): only where a moving object is the nearest surface does its motion count.
+        attachments[1] = new AttachmentDescription
+        {
+            Format = DepthFormat, Samples = SampleCountFlags.Count1Bit, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store,
+            StencilLoadOp = AttachmentLoadOp.DontCare, StencilStoreOp = AttachmentStoreOp.DontCare,
+            InitialLayout = ImageLayout.DepthStencilAttachmentOptimal, FinalLayout = ImageLayout.DepthStencilAttachmentOptimal,
+        };
+        var colorRef = new AttachmentReference(0, ImageLayout.ColorAttachmentOptimal);
+        var depthRef = new AttachmentReference(1, ImageLayout.DepthStencilAttachmentOptimal);
+        var subpass = new SubpassDescription { PipelineBindPoint = PipelineBindPoint.Graphics, ColorAttachmentCount = 1, PColorAttachments = &colorRef, PDepthStencilAttachment = &depthRef };
+        var dependencies = stackalloc SubpassDependency[2];
+        dependencies[0] = new SubpassDependency
+        {
+            SrcSubpass = Vk.SubpassExternal, DstSubpass = 0,
+            SrcStageMask = PipelineStageFlags.LateFragmentTestsBit | PipelineStageFlags.FragmentShaderBit, DstStageMask = PipelineStageFlags.EarlyFragmentTestsBit | PipelineStageFlags.ColorAttachmentOutputBit,
+            SrcAccessMask = AccessFlags.DepthStencilAttachmentWriteBit, DstAccessMask = AccessFlags.DepthStencilAttachmentReadBit | AccessFlags.ColorAttachmentWriteBit,
+        };
+        dependencies[1] = new SubpassDependency
+        {
+            SrcSubpass = 0, DstSubpass = Vk.SubpassExternal, SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.LateFragmentTestsBit,
+            DstStageMask = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.EarlyFragmentTestsBit,
+            SrcAccessMask = AccessFlags.ColorAttachmentWriteBit, DstAccessMask = AccessFlags.ShaderReadBit | AccessFlags.DepthStencilAttachmentReadBit,
+        };
+        var passInfo = new RenderPassCreateInfo
+        {
+            SType = StructureType.RenderPassCreateInfo, AttachmentCount = 2, PAttachments = attachments, SubpassCount = 1, PSubpasses = &subpass, DependencyCount = 2, PDependencies = dependencies,
+        };
+        RenderPass pass;
+        VkGpu.Check(vk.CreateRenderPass(device, &passInfo, null, &pass), "creating the motion pass");
+        _motionPass = pass;
+
+        var push = new PushConstantRange(ShaderStageFlags.VertexBit, 0, (uint)sizeof(MotionConstants));
+        var layoutInfo = new PipelineLayoutCreateInfo { SType = StructureType.PipelineLayoutCreateInfo, PushConstantRangeCount = 1, PPushConstantRanges = &push };
+        PipelineLayout layout;
+        VkGpu.Check(vk.CreatePipelineLayout(device, &layoutInfo, null, &layout), "creating the motion layout");
+        _motionLayout = layout;
+
+        ShaderModule Module(byte[] code)
+        {
+            fixed (byte* c = code)
+            {
+                var info = new ShaderModuleCreateInfo { SType = StructureType.ShaderModuleCreateInfo, CodeSize = (nuint)code.Length, PCode = (uint*)c };
+                ShaderModule module;
+                VkGpu.Check(vk.CreateShaderModule(device, &info, null, &module), "creating a motion shader");
+                return module;
+            }
+        }
+        var vertex = Module(VkShaderCompiler.Compile(MotionVertex, "vert"));
+        var fragment = Module(VkShaderCompiler.Compile(MotionFragment, "frag"));
+        var entry = (byte*)SilkMarshal.StringToPtr("main");
+        try
+        {
+            var stages = stackalloc PipelineShaderStageCreateInfo[2];
+            stages[0] = new PipelineShaderStageCreateInfo { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.VertexBit, Module = vertex, PName = entry };
+            stages[1] = new PipelineShaderStageCreateInfo { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.FragmentBit, Module = fragment, PName = entry };
+            var binding = new VertexInputBindingDescription(0, VertexStride, VertexInputRate.Vertex);
+            var attribute = new VertexInputAttributeDescription(0, 0, Format.R32G32B32Sfloat, 0);
+            var input = new PipelineVertexInputStateCreateInfo
+            {
+                SType = StructureType.PipelineVertexInputStateCreateInfo, VertexBindingDescriptionCount = 1, PVertexBindingDescriptions = &binding,
+                VertexAttributeDescriptionCount = 1, PVertexAttributeDescriptions = &attribute,
+            };
+            var assembly = new PipelineInputAssemblyStateCreateInfo { SType = StructureType.PipelineInputAssemblyStateCreateInfo, Topology = PrimitiveTopology.TriangleList };
+            var viewport = new PipelineViewportStateCreateInfo { SType = StructureType.PipelineViewportStateCreateInfo, ViewportCount = 1, ScissorCount = 1 };
+            var dynamic = stackalloc DynamicState[2] { DynamicState.Viewport, DynamicState.Scissor };
+            var dynamicState = new PipelineDynamicStateCreateInfo { SType = StructureType.PipelineDynamicStateCreateInfo, DynamicStateCount = 2, PDynamicStates = dynamic };
+            // Pulled a little towards the camera, so the surface the scene drew (with its own shader's arithmetic) passes the test against itself.
+            var raster = new PipelineRasterizationStateCreateInfo
+            {
+                SType = StructureType.PipelineRasterizationStateCreateInfo, PolygonMode = PolygonMode.Fill, CullMode = CullModeFlags.None, FrontFace = FrontFace.CounterClockwise, LineWidth = 1,
+                DepthBiasEnable = true, DepthBiasConstantFactor = -8, DepthBiasSlopeFactor = -2,
+            };
+            var multisample = new PipelineMultisampleStateCreateInfo { SType = StructureType.PipelineMultisampleStateCreateInfo, RasterizationSamples = SampleCountFlags.Count1Bit };
+            var depth = new PipelineDepthStencilStateCreateInfo
+            {
+                SType = StructureType.PipelineDepthStencilStateCreateInfo, DepthTestEnable = true, DepthWriteEnable = false, DepthCompareOp = CompareOp.LessOrEqual,
+            };
+            var attachment = new PipelineColorBlendAttachmentState { ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit | ColorComponentFlags.ABit };
+            var blend = new PipelineColorBlendStateCreateInfo { SType = StructureType.PipelineColorBlendStateCreateInfo, AttachmentCount = 1, PAttachments = &attachment };
+            var info = new GraphicsPipelineCreateInfo
+            {
+                SType = StructureType.GraphicsPipelineCreateInfo, StageCount = 2, PStages = stages, PVertexInputState = &input, PInputAssemblyState = &assembly,
+                PViewportState = &viewport, PRasterizationState = &raster, PMultisampleState = &multisample, PDepthStencilState = &depth, PColorBlendState = &blend,
+                PDynamicState = &dynamicState, Layout = _motionLayout, RenderPass = _motionPass, Subpass = 0,
+            };
+            Pipeline pipeline;
+            VkGpu.Check(vk.CreateGraphicsPipelines(device, default, 1, &info, null, &pipeline), "creating the motion pipeline");
+            _motionPipeline = pipeline;
+        }
+        finally
+        {
+            vk.DestroyShaderModule(device, vertex, null);
+            vk.DestroyShaderModule(device, fragment, null);
+            SilkMarshal.Free((nint)entry);
+        }
+    }
+
+    /// <summary>
+    /// Draws how far each moving object's surface moved since last frame (backwards, in world units) where it is the nearest surface, right after the scene
+    /// (its depth still an attachment). Null when nothing moved.
+    /// </summary>
+    VkTarget? DrawMotionVectors(CommandBuffer cmd, VkTarget scene, VkMotion? motion)
+    {
+        if (motion is not { Draws.Count: > 0 }) return null;
+        var vk = _gpu.Vk;
+        if (_motionPass.Handle == 0) MakeMotionPipeline();
+        var output = Scratch(ref _motionVectors, scene.Width, scene.Height);
+        var views = stackalloc ImageView[2] { output.ColorView, scene.DepthView };
+        var fbInfo = new FramebufferCreateInfo
+        {
+            SType = StructureType.FramebufferCreateInfo, RenderPass = _motionPass, AttachmentCount = 2, PAttachments = views, Width = (uint)scene.Width, Height = (uint)scene.Height, Layers = 1,
+        };
+        Framebuffer framebuffer;
+        VkGpu.Check(vk.CreateFramebuffer(_gpu.Device, &fbInfo, null, &framebuffer), "creating the motion framebuffer");
+        var made = framebuffer;
+        _gpu.Retire(() => _gpu.Vk.DestroyFramebuffer(_gpu.Device, made, null));
+        var clear = new ClearValue(new ClearColorValue(0, 0, 0, 0));
+        var area = new Rect2D(new Offset2D(0, 0), new Extent2D((uint)scene.Width, (uint)scene.Height));
+        var begin = new RenderPassBeginInfo { SType = StructureType.RenderPassBeginInfo, RenderPass = _motionPass, Framebuffer = framebuffer, RenderArea = area, ClearValueCount = 1, PClearValues = &clear };
+        vk.CmdBeginRenderPass(cmd, &begin, SubpassContents.Inline);
+        var viewport = new Viewport(0, 0, scene.Width, scene.Height, 0, 1);
+        vk.CmdSetViewport(cmd, 0, 1, &viewport);
+        vk.CmdSetScissor(cmd, 0, 1, &area);
+        vk.CmdBindPipeline(cmd, PipelineBindPoint.Graphics, _motionPipeline);
+        var toVulkan = motion.ViewProjection * FromOpenGLClip;
+        foreach (var draw in motion.Draws)
+        {
+            if (MeshOf(draw.Mesh) is not { } mesh) continue;
+            var constants = new MotionConstants { Mvp = draw.World * toVulkan, Moved = draw.Moved };
+            vk.CmdPushConstants(cmd, _motionLayout, ShaderStageFlags.VertexBit, 0, (uint)sizeof(MotionConstants), &constants);
+            var vertices = mesh.Vertices;
+            ulong offset = 0;
+            vk.CmdBindVertexBuffers(cmd, 0, 1, &vertices, &offset);
+            vk.CmdBindIndexBuffer(cmd, mesh.Indices, 0, IndexType.Uint32);
+            vk.CmdDrawIndexed(cmd, mesh.Count, 1, 0, 0, 0);
+        }
+        vk.CmdEndRenderPass(cmd);
+        return output;
+    }
+
+    void DestroyMotion()
+    {
+        if (_motionPass.Handle == 0) return;
+        var vk = _gpu.Vk;
+        vk.DestroyPipeline(_gpu.Device, _motionPipeline, null);
+        vk.DestroyPipelineLayout(_gpu.Device, _motionLayout, null);
+        vk.DestroyRenderPass(_gpu.Device, _motionPass, null);
+    }
+}

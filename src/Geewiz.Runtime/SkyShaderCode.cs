@@ -92,9 +92,19 @@ public static class SkyShaderCode
             for (int i = 0; i < 6; i++) depth += Density(length(p + s * (ds * (float(i) + 0.5))) - uPlanetRadius) * ds;
             return exp(-Extinction(depth));
         }
+        uniform sampler2D uSkyTable;
+        uniform float uUseSkyTable;
         vec3 PhysicalSky(vec3 dir)
         {
             vec3 sun = normalize(uSunDirection);
+            if (uUseSkyTable > 0.5 && dir.y >= 0.0)
+            {
+                float az = dot(dir.xz,sun.xz)/max(1e-8,length(dir.xz)*length(sun.xz));
+                vec2 grid = sqrt(vec2(acos(clamp(az,-1.0,1.0)),2.0*asin(clamp(dir.y,0.0,1.0)))/PI);
+                vec2 size = vec2(textureSize(uSkyTable,0));
+                vec2 uv = (grid*(size-1.0)+0.5)/size;
+                return textureLod(uSkyTable,uv,0.0).rgb*uSunIlluminance+uNightLight;
+            }
             vec3 origin = vec3(0.0, uPlanetRadius + max(uCameraAltitude, 0.001), 0.0);
             float end = RaySphere(origin, dir, uAtmosphereRadius).y;
             float ground = RaySphere(origin, dir, uPlanetRadius).x;
@@ -276,6 +286,10 @@ public static class SkyShaderCode
                 }
                 vec3 scattered = (sunColor * sunlight * phase + skyFill * mix(0.55, 1.1, f)) * mottle; // darker undersides
                 // Dense rain cores receive less sky fill. Keep upper towers sunlit.
+                // Bright, broken fair-weather clouds collect light from adjacent
+                // towers. Fade this fill under a continuous deck and at night.
+                float broken = (1.0-smoothstep(.45,.85,uCloudCoverage)) * smoothstep(.0,.28,uCloudSunDirection.y);
+                scattered += broken * (.07+.12*f) * sunColor * sunlight;
                 scattered *= mix(vec3(1.0), vec3(0.19, 0.22, 0.27), rainCore);
                 float through = exp(-d * CloudExtinction * ds * 1000.0);
                 light += transmittance * scattered * (1.0 - through);

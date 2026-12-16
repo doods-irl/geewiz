@@ -89,6 +89,14 @@ public static class SceneRenderer
         // A material debug view shows values as they are: no post-processing to change them.
         var showsData = DebugViews.ShowsData(DebugViews.Current);
         using (Profiler.Scope("Render: Post settings")) post = view.PostProcessing && !showsData ? PostSettings.Blend(scene, cameraPosition, view.Antialiasing) : new PostSettings();
+        if (DebugViews.Current is DebugView.ScreenOcclusion or DebugView.BentNormals)
+        {
+            post.ShowOcclusion = true;
+            post.ShowBentNormals = DebugViews.Current == DebugView.BentNormals;
+            if (post.ShowBentNormals) post.HorizonSampling = true;
+            post.Antialiasing = Antialiasing.None;
+        }
+        post.ShowExposure = DebugViews.Current == DebugView.Exposure;
         if (view.PostProcessing && view.EditingExposure is { } stops) post.ForEditing(stops);
         // Water mirrors what is around it from the frame on screen, which needs last frame's picture kept: ask for it (too faint to change anything else) where there is water that reflects
         // and the frame is already being drawn as light (a scene with no volume or physical camera keeps its plain pipeline, and its water reflects the sky).
@@ -101,7 +109,7 @@ public static class SceneRenderer
         if (under is { } below) background = below.Colour;
         context.Clear(new Vector4(hdr ? Atmosphere.Linear(background) : background, view.Background.W));
         _skyDrawn = false;
-        if (DebugViews.Current == DebugView.Overdraw) context.Clear(new Vector4(0, 0, 0, 1));
+        if (showsData) context.Clear(new Vector4(0, 0, 0, 1));
         else if (view.Sky && under is null)
             using (Profiler.Scope("Render: Sky"))
             {
@@ -198,6 +206,30 @@ public static class SceneRenderer
             Origin: origin, RelativeViewProjection: relative,
             Wind: new WindView(scene.Environment.WindVector(), scene.Environment.WindStrength, scene.Environment.WindSpeed, scene.Environment.WindGustiness),
             Underwater: under?.View, Benders: items.BendersNear(cameraPosition, origin)) { Wetness = Weather.Of(scene)?.Wetness ?? 0 };
+        if (under == null && view.Fog is { Mode: FogMode.Atmosphere } airFog &&
+            scene.Environment is { Sky: SkyMode.Physical, AerialPerspectiveLut: true } environment &&
+            (rawSky || DebugViews.Current is DebugView.AirTransmission or DebugView.AirScattering) && !_mirroring)
+        {
+            var atmosphere = Atmosphere.From(environment);
+            var table = AirPaths.GetValue(scene, _ => new AerialPerspective());
+            float exposure = MathF.Pow(2, Math.Clamp(environment.Exposure,-10,10));
+            float shade = clouds?.SkyShadeAt(cameraPosition) ?? 0;
+            float beam = clouds?.ShadowAt(cameraPosition) ?? 1;
+            view = view with
+            {
+                AirPaths = table.Update(atmosphere,cameraPosition.Y,airFog.SunDirection,environment.AtmosphereFogScale),
+                AirSun = lighting.SunLight * (exposure * Atmosphere.SkyBrightness),
+                AirNight = atmosphere.NightLight * exposure,
+                AirPhase = new(atmosphere.MieAnisotropy,atmosphere.MultipleScattering,shade,beam)
+            };
+        }
+        if (scene.Environment.LandscapeBounce > 0 && sunShadow?.Terrain is { Length: > 0 } levels)
+        {
+            var field = BounceFields.GetValue(scene, _ => new LandscapeBounce());
+            var landGrid = levels[Math.Min(1, levels.Length-1)];
+            view = view with { LandLight = field.Update(landGrid, scene), LandBounds = field.Bounds,
+                LandStrength = Math.Clamp(scene.Environment.LandscapeBounce, 0, 2) };
+        }
         // The baked light probes, for everything drawn below to take its ambient light from (they were once only handed on after the drawing, so nothing used them).
         if (LightProbeGrid.In(scene) is { Baked: { } baked } grid && grid.Strength > 0)
         {
@@ -397,8 +429,9 @@ public static class SceneRenderer
         if (culled > 0) Profiler.Add("Objects culled", culled);
         foreach (var (renderer, instances, shader) in copies.Where(c => c.Shader.Blend == ShaderBlend.Opaque))
             DrawCopies(context, renderer, instances, view, frustum, probes, skyCaptured, solids);
-        foreach (var (owner, source) in painted) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
-        TerrainRenderer.Draw(context, scene, view);
+        using (Profiler.Scope("Objects: Vegetation"))
+            foreach (var (owner, source) in painted) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
+        using (Profiler.Scope("Objects: Terrain")) TerrainRenderer.Draw(context, scene, view, probes, skyCaptured);
         foreach (var (owner, source) in painted) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: false);
         // See-through copies are drawn after the opaque things, but not sorted among themselves (there are too many to sort each frame).
         foreach (var (renderer, instances, shader) in copies.Where(c => c.Shader.Blend != ShaderBlend.Opaque))
@@ -434,7 +467,7 @@ public static class SceneRenderer
             layer.Field.LodScale = _mirroring ? MirrorLodScale : 1;
             foreach (var draw in layer.Field.Visible(frustum, view.CameraPosition, layer.DrawDistance, view.Origin))
             {
-                DrawPass(context, draw.Mesh, layer.Settings, shader, default, view with { LevelFade = draw.Fade }, layer.ReceiveShadows, draw.Worlds.AsSpan(0, draw.Count));
+                DrawPass(context, draw.Mesh, layer.Settings, shader, default, view.AtLevel(draw.Level) with { LevelFade = draw.Fade }, layer.ReceiveShadows, draw.Worlds.AsSpan(0, draw.Count));
                 if (solid) solids!.Add(new InstancedSolid(draw.Mesh, draw.Worlds, draw.Count, mask));
             }
             layer.Field.LodScale = 1;
@@ -452,15 +485,15 @@ public static class SceneRenderer
         foreach (var draw in instances.Visible(frustum, view.CameraPosition, view.Origin))
         {
             var visible = draw.Worlds.AsSpan(0, draw.Count);
-            DrawPass(context, draw.Mesh, renderer, shader, default, view, renderer.ReceiveShadows, visible);
+            DrawPass(context, draw.Mesh, renderer, shader, default, view.AtLevel(draw.Level), renderer.ReceiveShadows, visible);
             if (solids is not null && renderer.CastShadows && shader.Blend == ShaderBlend.Opaque) solids.Add(new InstancedSolid(draw.Mesh, draw.Worlds, draw.Count));
             foreach (var layer in renderer.Layers)
-                if (layer.Enabled) DrawPass(context, draw.Mesh, layer, ShaderOf(layer), default, view, renderer.ReceiveShadows, visible);
+                if (layer.Enabled) DrawPass(context, draw.Mesh, layer, ShaderOf(layer), default, view.AtLevel(draw.Level), renderer.ReceiveShadows, visible);
         }
     }
 
     /// <summary>The reflections for something at <paramref name="position"/>: the probe it's most inside (if any) over the sky's.</summary>
-    static ProbeUse ProbeFor(IReadOnlyList<ReflectionProbe>? probes, Vector3 position, bool skyCaptured)
+    internal static ProbeUse ProbeFor(IReadOnlyList<ReflectionProbe>? probes, Vector3 position, bool skyCaptured)
     {
         if (probes is null || probes.Count == 0) return new ProbeUse(skyCaptured);
         var (probe, weight) = ReflectionProbe.Strongest(probes, position);
@@ -611,6 +644,8 @@ public static class SceneRenderer
         context.DrawSky(SkyView.From(scene, Lighting.From(scene), Seconds, output), viewProjection);
     }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, AerialPerspective> AirPaths = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, LandscapeBounce> BounceFields = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, TerrainShadows> GroundShadows = new();
 
     /// <summary>
@@ -812,6 +847,7 @@ public static class SceneRenderer
             {
                 if (component is Outline { Enabled: true }) MayInk = true;
                 if (component is GrassBender bender) { if (bender.Enabled) Benders.Add(bender); continue; }
+                if (component is Terrain { Enabled:true, Landscape:not null }) Reflective = true;
                 if (component is IInstanceLayers source && source.Enabled) Layers.Add(source);
                 if (component is not MeshRenderer renderer) continue;
                 if (!renderer.Enabled || renderer.Entity is not { } entity) continue;
@@ -854,6 +890,7 @@ public static class SceneRenderer
     static void Draw(IRenderContext context, MeshRenderer renderer, Shader shader, Matrix4x4 world, in RenderView view, Mesh? level = null)
     {
         var mesh = level ?? renderer.Mesh();
+        if (view.Hdr) context.DrawMotion(renderer, mesh, world, view);
         if (renderer.Entity?.Get<Light>() is { Enabled: true, Kind: LightType.Mesh, GlowingMesh: true } glowing && Shaders.Find("PBR") is { } pbr)
         {
             DrawPass(context, mesh, GlowOf(glowing), pbr, world, view, false);

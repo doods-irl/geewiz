@@ -293,6 +293,10 @@ public class InstanceField
     {
         buckets.Reset(_lods.Length);
         var limit = radius > 0 ? radius * radius : float.MaxValue;
+        bool fade = useFrustum && Dissolve > 0 && _lods.Length > 1;
+        float reach = fade ? _lods[0].Mesh.Bounds.Size.Length() * .5f : 0;
+        float margin = fade ? reach * 3 + _lods[^1].From * Dissolve * .5f : 0;
+        bool endsEmpty = ReferenceEquals(_lods[^1].Mesh, TreeBillboard.Nothing);
         foreach (var cell in _cells)
         {
             if (useFrustum && !frustum.Intersects(cell.Min - frustumOrigin, cell.Max - frustumOrigin)) continue;
@@ -301,15 +305,16 @@ public class InstanceField
             if (_lods.Length == 1) { buckets.AddRange(0, _sorted, cell.Start, cell.Count, origin); continue; }
             // Which levels the cell reaches: from its nearest point to its furthest. One level: the whole cell goes in at once.
             var nearest = Vector3.DistanceSquared(Vector3.Clamp(lodPoint, cell.Min, cell.Max), lodPoint);
+            // Past the billboard hand-over the trunk and leaf fields have no
+            // geometry. The empty level has no dissolve band, even for shadows.
+            if (endsEmpty && nearest * (LodScale * LodScale) >= _lodFromSquared[^1]) continue;
             var far = new Vector3(MathF.Max(MathF.Abs(lodPoint.X - cell.Min.X), MathF.Abs(lodPoint.X - cell.Max.X)),
                 MathF.Max(MathF.Abs(lodPoint.Y - cell.Min.Y), MathF.Abs(lodPoint.Y - cell.Max.Y)),
                 MathF.Max(MathF.Abs(lodPoint.Z - cell.Min.Z), MathF.Abs(lodPoint.Z - cell.Max.Z))).LengthSquared();
             var (first, last) = (LevelAt(nearest), LevelAt(far));
-            var reach = 0f;
-            if (useFrustum && Dissolve > 0)   // (only the main pass is given a frustum)
+            if (first == last && ReferenceEquals(_lods[first].Mesh, TreeBillboard.Nothing)) continue;
+            if (fade)
             {
-                reach = _lods[0].Mesh.Bounds.Size.Length() * 0.5f;
-                var margin = reach * 3 + _lods.Max(l => l.From) * Dissolve * 0.5f;
                 var inner = MathF.Max(MathF.Sqrt(nearest) - margin, 0);
                 var outer = MathF.Sqrt(far) + margin;
                 if (LevelAt(inner * inner) != LevelAt(outer * outer))

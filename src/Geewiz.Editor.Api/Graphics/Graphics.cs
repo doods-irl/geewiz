@@ -153,6 +153,12 @@ public interface IRenderContext
     /// <summary>Fills the background with a sky (call right after <see cref="Clear"/>, before meshes).</summary>
     void DrawSky(in SkyView sky, Matrix4x4 viewProjection);
 
+    /// <summary>
+    /// An object drawn this frame, named by <paramref name="key"/> (the same object from frame to frame, such as its renderer component), with its mesh and
+    /// place: where it has moved since the last frame, for temporal anti-aliasing to follow it instead of smearing it. Optional: a context may ignore it.
+    /// </summary>
+    void DrawMotion(object key, Mesh mesh, Matrix4x4 world, in RenderView view) { }
+
     /// <summary>Lays the scene's fog over the sky, as much as over a surface at the far edge of the view (after the sky, before meshes).</summary>
     void DrawSkyFog(in FogView fog, in RenderView view) { }
 
@@ -238,7 +244,7 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
         {
             atmosphere = Atmosphere.From(environment);
             physical = new PhysicalSkyView(atmosphere, atmosphere.Apparent(sun), lighting.SunLight * Atmosphere.SkyBrightness,
-                MathF.Pow(2, Math.Clamp(environment.Exposure, -10, 10)));
+                MathF.Pow(2, Math.Clamp(environment.Exposure, -10, 10)), environment.SkyViewLut);
         }
         var bodies = scene.Active<ILightSource>()
             .Where(l => l.Enabled && l.Kind == LightType.Directional && l.ShowInSky)
@@ -526,7 +532,7 @@ public static class UniverseDiscs
 /// <summary>A physically simulated sky to draw: the atmosphere, where the main light's sun appears, and how bright it all is.</summary>
 /// <param name="SunIlluminance">The sunlight above the atmosphere (the light's colour × intensity × <see cref="Atmosphere.SkyBrightness"/>).</param>
 /// <param name="Exposure">Multiplies the sky's light before it's turned into display colours.</param>
-public sealed record PhysicalSkyView(Atmosphere Atmosphere, Vector3 SunDirection, Vector3 SunIlluminance, float Exposure);
+public sealed record PhysicalSkyView(Atmosphere Atmosphere, Vector3 SunDirection, Vector3 SunIlluminance, float Exposure, bool UseTable = false);
 
 /// <summary>
 /// Volumetric clouds for one frame: the layer's shape (shared with surface shaders for cloud shadows) and how
@@ -591,14 +597,19 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
     public float ShadowAt(Vector3 point)
     {
         if (ShadowStrength <= 0 || SunDirection.Y <= 0.01f) return 1;
+        float bottom=Math.Max(point.Y,Base), thickness=Base+Thickness-bottom;
+        if(thickness<=0) return 1;
         var depth = 0f;
         for (var i = 0; i < 4; i++)
         {
-            var height = Base + Thickness * (i + 0.5f) / 4;
+            float a=i*.25f, b=(i+1)*.25f;
+            a*=.5f+.5f*a;
+            b*=.5f+.5f*b;
+            var height = bottom + thickness * .5f*(a+b);
             var at = point + SunDirection * ((height - point.Y) / SunDirection.Y);
-            depth += DensityAt(new Vector2(at.X, at.Z), height, withDetail: false);
+            depth += (b-a)*DensityAt(new Vector2(at.X, at.Z), height, withDetail: false);
         }
-        depth *= CloudShaderCode.ExtinctionPerMetre * Thickness / 4 / SunDirection.Y * 0.6f;
+        depth *= CloudShaderCode.ExtinctionPerMetre * thickness / SunDirection.Y * 0.6f;
         return float.Lerp(1, MathF.Exp(-depth), ShadowStrength);
     }
 
@@ -921,6 +932,18 @@ public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 Camer
     /// <summary>The distances the copies being drawn fade in across (x to y) and out across (z to w) as they change level of detail.</summary>
     public Vector4 LevelFade { get; init; }
 
+    /// <summary>Zero for unclassified geometry, otherwise one plus the selected LOD. Only set in the LOD view.</summary>
+    public int DebugLevel { get; init; }
+    public Texture? AirPaths { get; init; }
+    public Vector3 AirSun { get; init; }
+    public Vector3 AirNight { get; init; }
+    public Vector4 AirPhase { get; init; }
+    public Texture? LandLight { get; init; }
+    public Vector4 LandBounds { get; init; }
+    public float LandStrength { get; init; }
+    public RenderView AtLevel(int level) => DebugViews.Current == DebugView.GeometryLod
+        ? this with { DebugLevel = Math.Max(0, level) + 1 } : this;
+
     /// <summary>The render origin for a camera at <paramref name="eye"/>: the eye snapped to a coarse grid, so the origin holds still while the camera moves (shadow maps stay steady) and every rebasing sum is exact.</summary>
     public static Vector3 OriginFor(Vector3 eye) =>
         new(MathF.Round(eye.X / OriginStep) * OriginStep, MathF.Round(eye.Y / OriginStep) * OriginStep, MathF.Round(eye.Z / OriginStep) * OriginStep);
@@ -1216,7 +1239,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 virtualColor *= atmosphere.SunTint(-virtualDirection);
                 if (virtualEnvironment.Ambient == AmbientMode.Sky)
                 {
-                    var (sky, ground) = atmosphere.AmbientLight(-virtualDirection, sunlight);
+                    var (sky, ground) = atmosphere.AmbientLightUnderCloud(-virtualDirection, sunlight, virtualEnvironment.Clouds ? virtualEnvironment.CloudCoverage : 0);
                     (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
                 }
             }
@@ -1234,7 +1257,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
             color = sunLight * atmosphere.SunTint(-direction);
             if (environment.Ambient == AmbientMode.Sky)
             {
-                var (sky, ground) = atmosphere.AmbientLight(-direction, sunLight);
+                var (sky, ground) = atmosphere.AmbientLightUnderCloud(-direction, sunLight, environment.Clouds ? environment.CloudCoverage : 0);
                 var intensity = MathF.Max(0, environment.AmbientIntensity);
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }

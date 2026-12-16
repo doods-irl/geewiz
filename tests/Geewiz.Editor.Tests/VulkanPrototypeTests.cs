@@ -22,7 +22,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void ACube_IsDrawnLitByTheSun_AndReadBack()
     {
-        using var vulkan = VkOffscreen.TryCreate(out var why);
+        using var vulkan = TestVulkan.Offscreen(out var why);
         if (vulkan is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         var cube = Primitives.Get(PrimitiveShape.Cube);
         var view = Matrix4x4.CreateLookAt(new Vector3(2, 2, 3), Vector3.Zero, Vector3.UnitY);
@@ -75,7 +75,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void TheRenderer_KeepsDrawingFrameAfterFrame()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var cube = Primitives.Get(PrimitiveShape.Cube);
@@ -94,7 +94,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void EveryBuiltInSurfaceShader_BecomesAVulkanMaterial_WithItsUniformsAndTexturesFound()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var failures = new List<string>();
@@ -149,7 +149,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void TheSamplesShaderGraph_BecomesAVulkanMaterial()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../samples/SampleProject"));
@@ -162,7 +162,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void ALitCube_DrawnWithTheEnginesOwnShader_ShowsItsColourAndOnlyItsFrontFaces()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var lit = Shaders.Find("Lit")!;
@@ -188,7 +188,7 @@ public class VulkanPrototypeTests
     [Fact]
     public void SharedUniformTemplates_DrawTheSamePicture_AsEveryDrawFillingItsOwn()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu is null) { Console.WriteLine($"No Vulkan here: {why}"); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var lit = Shaders.Find("Lit")!;
@@ -233,7 +233,7 @@ public class VulkanPrototypeTests
     {
         // Dev: GEEWIZ_VULKAN_CAPTURE=<path.bmp> draws samples' Vulkan Test scene with Vulkan, to compare with the OpenGL renderer's capture of it.
         if (Environment.GetEnvironmentVariable("GEEWIZ_VULKAN_CAPTURE") is not { Length: > 0 } path) return;
-        using var vulkan = VkOffscreen.TryCreate(out var why) ?? throw new InvalidOperationException(why);
+        using var vulkan = TestVulkan.Offscreen(out var why) ?? throw new InvalidOperationException(why);
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../samples/SampleProject"));
         var scene = SceneFile.Load(Path.Combine(root, "Assets", "Scenes", "Vulkan Test.scene"));
         var (width, height) = (1600, 900);

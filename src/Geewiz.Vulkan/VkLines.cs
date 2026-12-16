@@ -177,16 +177,10 @@ public sealed unsafe partial class VkSceneRenderer
         if (buffer.Size < bytes)
         {
             // (Its frame has finished: the slot's fence was waited for.)
-            if (buffer.Buffer.Handle != 0)
-            {
-                vk.UnmapMemory(device, buffer.Memory);
-                _gpu.Free(buffer.Buffer, buffer.Memory);
-            }
+            if (buffer.Buffer.Handle != 0) _gpu.Free(buffer.Buffer, buffer.Memory);
             var size = Math.Max(bytes, Math.Max(buffer.Size * 2, 1 << 16));
             var (b, m) = _gpu.HostBuffer(size, BufferUsageFlags.VertexBufferBit, onCard: true);
-            void* mapped;
-            vk.MapMemory(device, m, 0, size, 0, &mapped);
-            buffer = (b, m, (nint)mapped, size);
+            buffer = (b, m, _gpu.Map(b), size);
         }
         var at = 0;
         var spans = new (int First, int Count)[lines.Count];
@@ -240,11 +234,7 @@ public sealed unsafe partial class VkSceneRenderer
         var device = _gpu.Device;
         foreach (var list in _lineFramebuffers) foreach (var f in list) vk.DestroyFramebuffer(device, f, null);
         foreach (var buffer in _lineVertices)
-            if (buffer.Buffer.Handle != 0)
-            {
-                vk.UnmapMemory(device, buffer.Memory);
-                _gpu.Free(buffer.Buffer, buffer.Memory);
-            }
+            if (buffer.Buffer.Handle != 0) _gpu.Free(buffer.Buffer, buffer.Memory);
         if (_linePass.Handle == 0) return;
         vk.DestroyPipeline(device, _lineDepthTested, null);
         vk.DestroyPipeline(device, _lineOver, null);
