@@ -424,10 +424,16 @@ and 700 m) showed as even parallel stripes once the sky filled. Now the fibres' 
 over tens of kilometres), they bend by two unrelated warps, and a mid-scale mask gathers them into tufts and bands. Dense cirrus
 (CloudHigh .9) reads as wisps instead of stripes.
 
+## TAA in a fast pan
+
+`GEEWIZ_CAMERA_BENCHMARK_PAN=6` widens the camera benchmark's swing six times in the same frames: about 1.5° (27 pixels at 1080p)
+a frame at the captured frame. The TAA history view showed 82% reused, 16% kept but distrusted (foliage edges) and 1% thrown away
+(the strip coming in at the screen's edge); leaf edges against the sky stayed crisp with no trails. Nothing needed changing.
+
 ## Still open from the brief
 
 - Terrain shadows: faint banding inside shadowed areas on the coarse distant grids (the stripes on lit slopes are fixed).
 - Physical calibration: sun (lux), grey cards, the sky and the sun's disc agree. Night light is still a display value.
 - Terrain materials: the distant ranges vary by formation, and their mesh is twice as fine; texture detail at that range is still soft.
-- TAA: moving foliage is steadier but a little softer; no ghosting was seen around shrubs, but fast pans weren't tried.
+- TAA: moving foliage is steadier but a little softer.
 - Local exposure was left out on purpose (it fights the look of a camera exposed for the sun).
