@@ -45,8 +45,11 @@ public sealed class GameViewPanel : EditorPanel
         int i = (frame - 60) % 180;
         if (i < 0 || i >= 150) return default;
         float t = i / 150f;
-        return (0.21f * MathF.Sin(2 * MathF.PI * t) + (i >= 120 ? .58f : 0), 2 * MathF.Sin(MathF.PI * t));
+        return (Pan * 0.21f * MathF.Sin(2 * MathF.PI * t) + (i >= 120 ? .58f : 0), 2 * MathF.Sin(MathF.PI * t));
     }
+
+    /// <summary>GEEWIZ_CAMERA_BENCHMARK_PAN=6: the swing that many times wider in the same frames, for a fast pan (TAA under quick turns).</summary>
+    static readonly float Pan = float.TryParse(Environment.GetEnvironmentVariable("GEEWIZ_CAMERA_BENCHMARK_PAN"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pan) && pan > 0 ? pan : 1;
 
     // A lighting comparison needs constant sampling and continuous temporal history.
     static readonly bool LandscapePreview = Environment.GetEnvironmentVariable("GEEWIZ_LANDSCAPE_PREVIEW") == "1";

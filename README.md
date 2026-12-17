@@ -2,7 +2,7 @@
 
 See [Code libraries](docs/code-libraries.md) for the script-facing maths, quaternion, time, transform, and debugging APIs.
 
-A C# game engine editor: a dockable, user-extensible workspace. Currently at **M6**: scenes of entities with primitive shapes, cameras and lights, edited in a Unity-style workspace (Scene, Game, Hierarchy, Inspector, Project, Console, Play mode). Projects are folders or single `.geewiz` files, with `.gwpkg` packages, an extension API, and C# editor scripts that hot reload as you save them. There's no game code yet: objects don't move in Play mode.
+A C# game engine and editor: a dockable, user-extensible workspace. Currently at **M9** (see the Roadmap): scenes of entities edited in a Unity-style workspace (Scene, Game, Hierarchy, Inspector, Project, Console, Play mode), game and editor scripts in C# that hot reload as you save them, physics, animation, terrain, vegetation, water and a physically based outdoor renderer on Vulkan (see [Photographic outdoor light](#photographic-outdoor-light)). Projects are folders or single `.geewiz` files, with `.gwpkg` packages and an extension API.
 
 ## Run
 
@@ -34,7 +34,7 @@ If .NET is installed in `~/.dotnet` (not system-wide), set `DOTNET_ROOT=$HOME/.d
 
 Command-line project tools (no window): `pack`, `unpack`, `list`, `export-package`, `import-package`. Run with no arguments after `--` to see usage.
 
-Settings live in `~/Library/Application Support/Geewiz/`:
+Settings live in `~/.local/share/Geewiz/` on Linux (`~/Library/Application Support/Geewiz/` on macOS):
 - `workspace.json`: open panels, their `[Persist]` state, and docking. Saved on exit.
 - `Layouts/`: named layouts.
 - `preferences.json`: preferences.
@@ -324,7 +324,9 @@ Each scene has its own environment, edited in **Window > Environment** and saved
     - **Air** scatters blue light: the blue sky, and red sunsets as the light crosses more of it. **Haze** (dust and droplets) makes the bright glow around the sun and pale horizons. **Ozone** absorbs orange light, which keeps twilight skies blue and purple. Each has a density and how quickly it thins with height.
     - The **planet** is round (its radius and the atmosphere's thickness are settings), so the sun sets behind it: the sky and light fade through golden hour into twilight, then a faint **night sky** glow.
     - **Atmospheric refraction** lifts the sun near the horizon (about half a degree, so it's still visible just after it has set) and flattens its disc.
-    - The same sums colour the **main light** (white overhead, gold then red low down) and the **ambient light**, so the whole scene changes with the sun. **Exposure** sets the sky's brightness.
+    - The same sums colour the **main light** (white overhead, gold then red low down) and the **ambient light**, so the whole scene changes with the sun. **Exposure** sets the sky's brightness (a trim on top when Physical Sky Light is on).
+    - **Physical Sky Light** (with Ambient from the sky): the sky's light on surfaces, the sky you see, its reflections, the air in front of distant land, the clouds and the sun's disc all come from the atmosphere in one set of units, so their balance with the sun follows the time of day and the haze, and the sun's disc is as bright as the sun. Under cloud the sunlight the clouds block comes back as soft grey light from above. **Multiple Scattering** brightens and pales the sky (summer air: 0.8). See [Photographic outdoor light](#photographic-outdoor-light).
+    - **High clouds:** cirrus (**Cloud High**) drawn as fibres that drift in direction and gather in tufts, and altocumulus (**Cloud Middle**).
   - Cameras show the sky, unless their **Clear** is set to Color, in which case they use their Background colour.
   - The Scene view shows it too; turn it off with **Effects** in its toolbar.
 - **Sun position:** turn on **Sun From Time Of Day** and the main directional light points from where the sun is at a **Time Of Day** (hours, 12 is noon), **Latitude**, **Day Of Year** and **North Heading**. The panel says when it's golden hour. Scripts can animate `Scene.Environment.TimeOfDay` while playing; the sample's `DayCycle` script does (hold T to fast-forward).
@@ -349,20 +351,23 @@ Frames can be drawn the way HDRP draws them: as **light** (HDR, brighter than wh
 
   | Effect | What it does |
   |---|---|
-  | **Exposure** | Brighter or darker in stops, fixed, or **Automatic**: adapting to the view over time like an eye, between a minimum and maximum. |
-  | **Tonemapping** | How bright light is squeezed into the screen: **None** (clips), **Neutral**, or **ACES** (filmic: rich contrast, highlights fade to white). |
+  | **Exposure** | Brighter or darker in stops, fixed, **Automatic** (adapting to the view over time like an eye, between a minimum and maximum) or **Histogram** (meters a region of the view between two luminance percentiles, with separate speeds for brightening and darkening). |
+  | **Tonemapping** | How bright light is squeezed into the screen: **None** (clips), **Neutral**, **ACES** (filmic: rich contrast, highlights fade to white), **AgX** (a gentler filmic curve with a long highlight roll-off) or **PBR Neutral** (Khronos: keeps material colours true). |
   | **Bloom** | A soft glow around bright things: lights, the sun, emissive surfaces, sharp highlights. Intensity, threshold, scatter, tint. |
   | **Color Adjustments** | Post exposure, contrast, saturation and a colour filter. |
+  | **Lift Gamma Gain** | The colourist's three wheels: shadows, midtones and highlights, each a colour and an amount. |
+  | **Color Lookup** | A lookup strip image or a `.cube` 3D LUT, and how much of it. |
   | **White Balance** | Temperature (cool to warm) and tint (green to magenta). |
   | **Vignette** | Darker corners: intensity, smoothness, colour. |
   | **Film Grain** | Animated noise. |
-  | **Ambient Occlusion** | Darkens creases, corners and where things meet (screen-space, from the solid surfaces the camera sees). |
+  | **Ambient Occlusion** | Darkens creases, corners and where things meet (screen-space, from the solid surfaces the camera sees). **Indirect Only** leaves sunlight alone; **Horizon Sampling** finds how much sky each point sees and the bent normal it sees it along. |
+  | **Screen Lighting** | Light bounced between nearby surfaces on screen, and contact shadows. |
   | **Screen Space Reflections** | Polished surfaces (PBR smoothness above 0.7) reflect what's on screen: a glossy floor shows the car standing on it. Intensity and maximum distance. See Reflections below. |
-- **Anti-aliasing** is on the Camera: **FXAA** smooths jagged edges.
+- **Anti-aliasing** is on the Camera: **FXAA** smooths jagged edges in one frame; **TAA** combines frames (jittered, reprojected with motion vectors, clamped to what is on screen now) for steadier distant detail. While the view moves, a depth change keeps the history but trusts it less, so moving grass doesn't sparkle.
 - **Scenes without volumes look exactly as before** and skip the extra passes. With a tonemapper on, a physical sky hands over its light itself (so the sun and bright clouds bloom) and the tonemapper shapes sky and scene together.
 - The Scene view shows volumes too (from where its camera is); its **Effects** toggle turns them off with the sky and fog. Grids, gizmos and icons are drawn after, untouched.
 - The sample's **HDRP Showcase** scene has rows of plastic and metal spheres from rough to mirror-smooth, a neon bar and a hot sphere that bloom, a chrome ball, the textured car, and a global volume with ACES, bloom, ambient occlusion and a vignette.
-- **Not yet:** depth of field, motion blur, volumetric fog and decals.
+- **Depth of field** and **volumetric fog** are below; a physical camera adds motion blur. **Not yet:** decals.
 
 ### Reflections
 
@@ -403,6 +408,40 @@ Add **Depth Of Field** to a Volume to blur what's nearer or farther than the foc
 - **Pull focus from a script:** the settings are on the Volume component, so `Find("Global Volume").Get<Volume>().DepthOfField.FocusDistance = Vector3.Distance(Camera.Main.Entity.Transform.WorldPosition(), target.Transform.WorldPosition());` follows a target.
 - It's applied before bloom and exposure (and after volumetric fog, so distant haze blurs too). The sample's **Depth Of Field Demo** has rows of coloured balls with the focus on the middle ones.
 - Not here yet: bokeh shapes, separate near and far blur settings, and motion blur.
+
+## Photographic outdoor light
+
+The renderer is calibrated so outdoor scenes behave like a photograph, and every part can be checked. The full write-up, with the
+measurements behind each choice, is [docs/environment-lighting.md](docs/environment-lighting.md); the benchmark scene is described in
+[docs/hillside-benchmark.md](docs/hillside-benchmark.md).
+
+- **Light in linear units.** Fog, air, cloud and rain mix with surfaces as light, not display colour. A directional light can be set in
+  lux; a physical camera's aperture, shutter and ISO expose it (sunny-16 is about EV 15 at ISO 100).
+- **Sky and sun from one atmosphere** (Physical Sky Light): checked against clear-sky measurements (the sky's share of the light on
+  level ground is about 12% at 60° sun, 20% at 30°, 49% at 10°). Clouds overhead turn the sun they block into soft grey light.
+- **Aerial perspective and sky lookup tables** (Window > Environment): the air's transmission and in-scattering, and the sky dome,
+  precomputed instead of integrated per pixel.
+- **Shade that reads as shade:** horizon-based ambient occlusion with bent normals on indirect light only; **landscape bounce**
+  (sunlit terrain and vegetation lighting what faces them, in their colour); a **canopy map** (`TerrainLandscape.CanopyMap`) handed to
+  every shader, so ground plants and understory under trees take their sky light through the crowns, leaf-coloured; and tree
+  billboards that cast shadows.
+- **Vegetation:** leaves and grass let the sun through from behind; leaves have a waxy sheen leaf by leaf; crowns are darker inside.
+- **Distant land:** rock beds vary in colour by formation, scree lies below the cliffs, far terrain is meshed finely enough to keep
+  its ridgelines, and the ground's shadow stays clean on lit slopes.
+- **Picture & Grade** (on any Camera): a **Picture Profile** (Standard: the tone curve; or a cinema camera's log, ARRI LogC3, Sony
+  S-Log3 or ACEScct, from the makers' published curves and gamuts), a **LUT** slot taking `.cube` 3D LUTs (with log it finishes the
+  picture, as for camera footage; with Standard it grades it), and a **grade** on the light before the LUT: temperature, tint,
+  contrast, saturation, and **Shadows** and **Highlights** in stops, each with a tint.
+- **Debug views** (the Scene and Game views' debug menu, or `GEEWIZ_DEBUG_VIEW=<Name>` for the player): besides albedo, normals,
+  lighting and the rest, geometric and vertex normals, roughness, depth, direct sun, indirect diffuse and specular, terrain visibility,
+  cloud transmission and optical depth, shadow cascades, air transmission and in-scattering, surface HDR and values above white,
+  foliage transmission, material occlusion, wetness, material ID, texture mip level, sky visibility, geometry LOD, exposure in stops,
+  screen occlusion, bent normals, landscape bounce, probe light (in stops against open sky) and **TAA history** (green reused, yellow
+  clamped, orange kept but distrusted, red thrown away).
+- **The Hillside benchmark:** `bash tools/hillside-benchmark.sh <folder>` builds a lush limestone valley (CC0 Poly Haven scans in
+  `samples/HillsideMaterials`), captures seven views and times 900 frames in the player. `GEEWIZ_CALIBRATION=1` with
+  `GEEWIZ_HILLSIDE_VIEWS=noon,broken@sun,Albedo,...` captures weathers and debug views from any of its viewpoints, and
+  `GEEWIZ_HILLSIDE_SET="Camera.GradeShadows=-0.5;Environment.Haze=2"` tries a setting without editing the scene.
 
 ## The Universe (Window > Universe)
 
@@ -491,6 +530,8 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - Cascades are fitted to what the camera sees and keep their size as it turns, so edges don't shimmer. Objects outside a cascade aren't drawn into it.
   - **Soft shadow quality:** 2×2, 4×4 or 6×6 samples. Far cascades always use 2×2, where the difference can't be seen. The same setting picks how many samples point, spot, area and mesh lights' soft shadows take.
   - **Point, spot, area and mesh lights** farther than **Lower detail beyond** get half-size shadow maps, and a quarter beyond twice that.
+  - Each cascade draws only the instances inside it (a batch of one tree kind can spread over the whole shadow distance). With soft shadows, **High** (2048) usually looks the same as **Very High** at a quarter of the cost: measure before raising it.
+- **The ground's own shadow** reaches past the cascades: the terrain is swept from the sun into three height grids (fine, regional, far), so mountains shade valleys kilometres away at a low sun.
 - **Per object:** each MeshRenderer has **Cast Shadows** and **Receive Shadows**. See-through shaders (transparent, additive, multiply) don't cast shadows.
 - **In shaders:** `Lit()` includes every light and the shadows, so all the built-in shaders get them. Custom shaders can also use:
   - `Shadow`: 1 lit, 0 shadowed.
@@ -882,9 +923,9 @@ Trees are **grown, not modelled**: a `Tree` is a recipe (a trunk, generations of
 - **Presets:** Oak, Pine, Birch, Palm, Dead Tree and Bush. The **Tree** dropdown copies a preset or a project `.tree` file into this tree (so editing it doesn't change the file); **Reload** takes the file's values again.
 - **The recipe** (all in the Inspector, each with a tooltip): the **Trunk** (height, thickness, taper, wander, lean, root flare); **Branches** (how many generations, the **Crown** outline: conical, round, columnar, umbrella or irregular; how many, where, how long, what angle, how thick, how much they sag or reach for the light, and the same for the twigs); **Leaves** (**Cluster**: cards, each a picture of a whole twig of leaves, for dense leafy crowns; **Spray**: cards of needles for pines; **Kite**: single leaves, now curved and drooping up close; **Tuft**: crossed leaves for needles; **Frond**: long arching strips for palms; their size and the number of leaves or cards on each twig); **Detail** (the two distances where it gets simpler, draw distance, shadows); and the **Bark** and **Leaf material** (any shader and its settings: the built-in **Bark** shader draws the trunk and branches and the **Leaves** shader the leaves, both swaying in the wind).
 - **Seeds:** the same seed always grows the same tree; **New Seed** grows another of the kind. Every branch draws its random numbers from a stream of its own, so a simpler level of detail keeps exactly the trunk and main branches of the full tree and drops only the finest twigs.
-- **Billboards:** from **Billboard Distance** (220 m by default; 0 never) a tree is replaced by three crossed cards (6 triangles) carrying a picture of the tree itself: the grown tree, its bark and its cut-out leaf cards, is drawn on the CPU from three sides into one picture the first time it is needed (6 to 32 ms for a preset; a tree regrows at most ten times a second while you edit it), so a distant tree keeps its real outline, leaves and colour instead of thinning to a few sticks. They use the built-in **Billboard** shader (lit softly from above and by the sun, swaying a little) and cast no shadow. Works for painted trees too (a picture for each variant). Trees without leaves (a dead tree) get a billboard of bark. The hand-over is a **cross-fade**: across **Billboard Fade** metres (40 by default), centred on the billboard distance (never reaching back past the last mesh level), the meshes fade out and the cards fade in pixel by pixel, in screen-door dither (`Dither()` in the shaders: the meshes throw away the share of their pixels that the cards keep, so there are never holes or doubled pixels, and the cost is only an extra draw of the cards for a stretch). It is done by the Bark, Leaves and Billboard shaders from the `Fade From` and `Fade To` the tree gives them, so a recipe with another shader for its bark or leaves swaps at the end of the band instead. 0 makes them swap at once.
+- **Billboards:** from **Billboard Distance** (220 m by default; 0 never) a tree is replaced by three crossed cards (6 triangles) carrying a picture of the tree itself: the grown tree, its bark and its cut-out leaf cards, is drawn on the CPU from three sides into one picture the first time it is needed (6 to 32 ms for a preset; a tree regrows at most ten times a second while you edit it), so a distant tree keeps its real outline, leaves and colour instead of thinning to a few sticks. They use the built-in **Billboard** shader (lit softly from above and by the sun, swaying a little) and cast shadows (the shadow pass switches to them at half the distance, so without them trees past about 40 m would cast none). Works for painted trees too (a picture for each variant). Trees without leaves (a dead tree) get a billboard of bark. The hand-over is a **cross-fade**: across **Billboard Fade** metres (40 by default), centred on the billboard distance (never reaching back past the last mesh level), the meshes fade out and the cards fade in pixel by pixel, in screen-door dither (`Dither()` in the shaders: the meshes throw away the share of their pixels that the cards keep, so there are never holes or doubled pixels, and the cost is only an extra draw of the cards for a stretch). It is done by the Bark, Leaves and Billboard shaders from the `Fade From` and `Fade To` the tree gives them, so a recipe with another shader for its bark or leaves swaps at the end of the band instead. 0 makes them swap at once.
 - **Levels of detail:** three meshes per tree (an oak is about 3,800 triangles near, 600 from 45 m, 340 from 130 m; a pine 6,200, 980, 640; a bush 2,000, 400, 280), picked by distance. Leaf normals lean towards the outside of the crown so foliage lights as a soft mass.
-- **Leaves that look like leaves:** the presets draw leaves with the built-in **Leaves** shader and **cards** (a flat quad each, 2 triangles) cut out of a picture the engine draws itself (a twig of broad leaves; a spray of needles): the shader throws away the see-through part, and so does the sun's shadow, so crowns are dense for few triangles and the ground under a tree is dappled with leaf-shaped light (point lights' shadows don't cut them out yet). The shader gives **each leaf its own tone** (and each tree its own), a few yellower ones, **Autumn** (0 to 1: the share of leaves that have turned to **Autumn Color**, leaf by leaf, differently on each tree), a **Canopy Shade** that darkens the inside of the crown and lightens the outside and top, **Softness** (light wraps round a leaf, so the crown reads as one soft mass instead of dark undersides), **Translucency** (the sun glows through the leaves when it is behind them: look towards a low sun), the branches' **Sway** in the wind's gusts and **Flutter** (each leaf shaking, harder in a gust). The tree tells the shader where its crown is. Trees saved before this keep the leaves they were saved with (Kite leaves and the Foliage shader still work): pick the preset again in the Tree dropdown to get the new ones.
+- **Leaves that look like leaves:** the presets draw leaves with the built-in **Leaves** shader and **cards** (a flat quad each, 2 triangles) cut out of a picture the engine draws itself (a twig of broad leaves; a spray of needles): the shader throws away the see-through part, and so does the sun's shadow, so crowns are dense for few triangles and the ground under a tree is dappled with leaf-shaped light (point lights' shadows don't cut them out yet). The shader gives **each leaf its own tone** (and each tree its own), a few yellower ones, **Autumn** (0 to 1: the share of leaves that have turned to **Autumn Color**, leaf by leaf, differently on each tree), a **Canopy Shade** that darkens the inside of the crown and lightens the outside and top, **Softness** (light wraps round a leaf, so the crown reads as one soft mass instead of dark undersides), **Translucency** (the sun glows through the leaves when it is behind them, judged against each leaf's own face; a leaf in another's shadow still glows faintly green), **Smoothness** (how waxy: a glint of sun and a sheen of sky at a glance from each leaf's own facing, 0.3 matte to 0.7 glossy), the branches' **Sway** in the wind's gusts and **Flutter** (each leaf shaking, harder in a gust). The tree tells the shader where its crown is. Trees saved before this keep the leaves they were saved with (Kite leaves and the Foliage shader still work): pick the preset again in the Tree dropdown to get the new ones.
 - **Bark:** the presets' trunks and branches use the built-in **Bark** shader, all worked out in the shader (no pictures): long **furrows** that run up the trunk and wander, with finer cracks branching off them (**Furrow** is how deep, **Ridges** about how many run round the trunk; the pattern repeats exactly round it, so there is no seam), lit as **relief** (**Bump**) and darker in the cracks; **Moss** on the shaded and up-facing sides and low down, in patches (**Moss Color**); **Marks**, the short dark horizontal marks of a birch; **Rings**, the bands of a palm; **Variation** between places and between trees; and **Shade**, a damper, darker foot. Far away the relief fades to plain colour. Trees saved before this keep their old bark (the Foliage shader): pick the preset again for the new one.
 - **Files:** **Save Tree** writes `Assets/Trees/<Name>.tree` (plain JSON, anything left out takes its default). Project trees show in the Tree dropdowns, and a change to a file shows in everything that uses it.
 - **Forests:** a brush in a nature painter's palette can be a **tree** (the **Tree** dropdown in the chosen brush's section): each painted tree is one of **Variants** (1 to 12) different trees grown from it, picked by where it stands, drawn through the same instanced path as painted rocks (a few calls for hundreds of trees, only what is in view, shadows included). **Paint a Forest** in a Tree's Inspector, or **GameObject > 3D Object > Forest Painter** (pine, oak, birch and bush brushes), starts one. In the dev Mac's editor, 700 painted trees and six individual ones with shadows ran at 134 fps (debug build).
@@ -952,7 +993,7 @@ A **`Skyline`** makes a city of towers for you: **GameObject > 3D Object > City 
 
 **Grown trees.** A `.tree` recipe has a `Method`: `Recipe` (branches laid out by numbers) or `Growth`. Under `Growth` the tree is grown from a seedling year by year (`TreeGrowth`, after Palubicki's self-organising tree models): every bud asks how much light it gets (what is above it shades it), the plant shares its growth out in proportion, the main shoot gets more or less of it by `Apical`, shaded branches are shed, thickness follows the pipe model. The skeleton is a list of nodes (`TreeSkeleton`); the mesh is built round it, and the thin branches are left out of the simpler levels of detail. The Oak, Pine, Birch and Bush presets are grown; `Palm` and `Dead Tree` are still recipes. Settings: `GrowthCycles`, `Vigour`, `Apical`, `Reach`, `Competition`, `Phototropism`, `Shedding`, `Foliage`. Sway is per branch: each vertex carries four numbers (`Mesh.Dynamics`, read in a shader's `vertex` block as `Dynamics`) saying how far its branch flexes, its own beat and the branch it grew from's, and `BranchSway(Dynamics, WorldPosition)` turns them into movement in the wind, so branches swing at their own pace with the leaves going along. Leaves tremble on their stalks rather than rippling. Scene: `Assets/Scenes/Grown Trees.scene` (a recipe oak beside grown ones).
 
-**Physical camera.** `Camera.PhysicalLens` turns the camera into a real one: `FocalLength` and `SensorHeight` give the field of view, `Aperture`, `Shutter` and `Iso` expose the frame (EV = log2(N²/t) − log2(ISO/100); about EV 15 for full sun), or `AutoExposure` meters the frame (log average, weighted to the middle, adapting over time) between `MinEv` and `MaxEv`, with `ExposureCompensation` in stops. `DepthOfField` blurs by the thin lens equation from the aperture and `FocusDistance`; a high ISO adds grain; tonemapping defaults to ACES. Engine light units are calibrated so a white wall in full sun is about 1.9 (`PhysicalCamera.NitsPerUnit`). The scene's Volume exposure is replaced by the camera's.
+**Physical camera.** (See also **Picture & Grade** in [Photographic outdoor light](#photographic-outdoor-light).) `Camera.PhysicalLens` turns the camera into a real one: `FocalLength` and `SensorHeight` give the field of view, `Aperture`, `Shutter` and `Iso` expose the frame (EV = log2(N²/t) − log2(ISO/100); about EV 15 for full sun), or `AutoExposure` meters the frame (log average, weighted to the middle, adapting over time) between `MinEv` and `MaxEv`, with `ExposureCompensation` in stops. `DepthOfField` blurs by the thin lens equation from the aperture and `FocusDistance`; a high ISO adds grain; tonemapping defaults to ACES. Engine light units are calibrated so a white wall in full sun is about 1.9 (`PhysicalCamera.NitsPerUnit`). The scene's Volume exposure is replaced by the camera's.
 
 **Water you can see through.** The water shader shows the sea floor in its real colour (the terrain's paint) with red absorbed first as it deepens (`Water.Seabed`), so sand goes cream to turquoise to blue, weed shows as dark patches, and murk hides it. `Water.Murk`/`MurkColor` make all of it murky; a `WaterZone` (Round or box, `Murk`, `Color`, `Edge`) makes a patch murky or tinted: a river mouth, an algae channel. The three pictures the shader reads (depth, ground colour, zones) are packed into one texture (`DepthMap`; the Water shader is at the 16-sampler limit).
 
@@ -1812,6 +1853,8 @@ To stay unloadable, avoid threads, timers and subscriptions to things outside th
 Rule: `Runtime` must never reference any `Editor.*` project.
 
 ## Credits
+
+The Hillside benchmark's terrain, rock, bark and foliage scans are from [Poly Haven](https://polyhaven.com), released under CC0 (authors listed in [samples/HillsideMaterials/Sources.md](samples/HillsideMaterials/Sources.md)).
 
 The UI font is [Figtree](https://fonts.google.com/specimen/Figtree) (Regular and SemiBold, from Google Fonts) by The Figtree Project Authors, used under the SIL Open Font License 1.1 ([license](src/Geewiz.Editor/Assets/Fonts/Figtree-OFL.txt)).
 
