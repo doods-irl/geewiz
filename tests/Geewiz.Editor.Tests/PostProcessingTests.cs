@@ -147,7 +147,7 @@ public class PostProcessingTests
         Assert.Equal(new Vector4(128, 128, 255, 255) / 255, pbr.Properties.First(p => p.Name == "NormalMap").Fallback!.Value); // flat when no map is set
         var glsl = Shaders.FragmentSource(pbr);
         Assert.Contains("vec3 PBR(vec3 albedo, float metallic, float smoothness, vec3 emission)", glsl);
-        Assert.Contains("if (uHdr > 0.5) color.rgb = ToLinear(color.rgb);", glsl);
+        Assert.Contains("color.rgb = uHdr > 0.5 ? seen : ToSrgb(seen);", glsl);   // light itself for HDR, fog and cloud mixed in linear first
         Assert.Contains("uniform vec3 uSkyTop;", Shaders.FragmentSource(Shaders.Find("Lit")!));
         Assert.NotNull(Shaders.Parse("properties { float PBR = 1 }\nsurface { return vec4(1); }", "X").Error); // reserved
         // Custom shaders can use it too.

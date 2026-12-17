@@ -13,6 +13,8 @@ dotnet run --project src/Geewiz.Editor
 dotnet test
 ```
 
+The renderer's tests draw with Vulkan and pass without checking anything on a machine that has no Vulkan device. On a machine that must have one (your own, or a CI runner with a GPU), set `GEEWIZ_REQUIRE_VULKAN=1` so a missing device fails them instead.
+
 With the sample project (its scripts compile inside the editor):
 
 ```bash

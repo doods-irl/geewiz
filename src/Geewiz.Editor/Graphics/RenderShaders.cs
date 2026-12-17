@@ -18,19 +18,65 @@ internal static class RenderShaders
         uniform float uRadius;
         out vec4 fragColor;
 
+        uniform float uHorizon;
         float DepthAt(vec2 uv) { float w = texture(uNormalDepth, uv).w; return w > 0.0 ? 1.0 / w : 1e9; }
 
         void main()
         {
             vec2 uv = vNdc * 0.5 + 0.5;
             vec4 g = texture(uNormalDepth, uv);
-            if (g.w <= 0.0) { fragColor = vec4(1.0); return; } // sky
+            if (g.w <= 0.0) { fragColor = vec4(1.0,0.0,0.0,1.0); return; } // sky
             float depth = 1.0 / g.w;
             vec3 n = normalize(g.xyz);
             vec4 a = uInverseViewProjection * vec4(vNdc, 0.0, 1.0);
             vec4 b = uInverseViewProjection * vec4(vNdc, 1.0, 1.0);
             vec3 ray = normalize(b.xyz / b.w - a.xyz / a.w);
             vec3 p = uCameraPosition + ray * (depth / max(dot(ray, uCameraForward), 1e-4));
+
+            if (uHorizon > .5)
+            {
+                // Opposed azimuths, three radii each. Reconstruct the surface actually hit,
+                // rejecting depth discontinuities outside the world-space search sphere.
+                vec3 axis = normalize(cross(abs(n.y)<.95 ? vec3(0,1,0) : vec3(1,0,0), n));
+                vec3 other = cross(n,axis);
+                float blocked = 0.0;
+                vec3 openMoment = vec3(0);
+                float radius = max(uRadius,.01);
+                for (int d=0; d<8; ++d)
+                {
+                    float angle = float(d)*.785398163;
+                    vec3 tangent = axis*cos(angle) + other*sin(angle);
+                    vec4 aim = uViewProjection * vec4(p + tangent*radius,1);
+                    if (aim.w <= .001) continue;
+                    vec2 span = .5*(aim.xy/aim.w-vNdc);
+                    float horizon = 0.0;
+                    for (int j=1; j<=3; ++j)
+                    {
+                        vec2 at = uv + span * (float(j*j)/9.0);
+                        if (any(lessThan(at,vec2(0))) || any(greaterThanEqual(at,vec2(1)))) continue;
+                        ivec2 size = textureSize(uNormalDepth,0);
+                        ivec2 texel = ivec2(at * vec2(size));
+                        float inv = texelFetch(uNormalDepth,texel,0).w;
+                        if (inv <= 0.0) continue;
+                        vec2 ndc = (vec2(texel)+.5)*2.0/vec2(size)-1.0;
+                        vec4 q = uInverseViewProjection * vec4(ndc,0,1);
+                        vec3 dir = q.xyz/q.w-uCameraPosition;
+                        vec3 delta = dir / max(dot(dir,uCameraForward)*inv,1e-7) - (p-uCameraPosition);
+                        float r = length(delta);
+                        if (r < .006 || r >= radius || dot(delta,tangent) <= 0.0) continue;
+                        float elevation = max(0.0,(dot(delta,n)-.005)/r-.035);
+                        horizon = max(horizon,elevation*(1.0-smoothstep(.45,1.0,r/radius)));
+                    }
+                    // Integral of cosine-weighted occlusion below the horizon is sin²(elevation).
+                    blocked += horizon*horizon;
+                    openMoment -= tangent*horizon*horizon;
+                }
+                vec3 bent = normalize(n + openMoment/max(8.0-blocked,2.0));
+                vec2 oct = bent.xy / dot(abs(bent),vec3(1));
+                if (bent.z < 0.0) oct = (1.0-abs(oct.yx))*mix(vec2(-1),vec2(1),step(vec2(0),oct));
+                fragColor = vec4(clamp(1.0-blocked/8.0,0.0,1.0), g.w, oct);
+                return;
+            }
 
             // A different spin per pixel (repeating every 4×4) turns banding into noise the blur removes.
             float spin = fract(52.9829189 * fract(dot(floor(mod(gl_FragCoord.xy, 4.0)), vec2(0.06711056, 0.00583715)) * 16.0)) * 6.2831853;
@@ -55,14 +101,15 @@ internal static class RenderShaders
                 float sceneDepth = DepthAt(suv);
                 float behind = sampleDepth - sceneDepth;
                 // Blocked if a surface is in front of the point, and near enough to be the thing blocking it.
-                if (behind > 0.01) blocked += smoothstep(uRadius * 2.5, uRadius * 0.5, behind);
+                if (behind > 0.01) blocked += 1.0 - smoothstep(uRadius * 0.5, uRadius * 2.5, behind);
             }
-            fragColor = vec4(vec3(1.0 - blocked / float(samples)), 1.0);
+            fragColor = vec4(1.0 - blocked / float(samples), g.w, 0.0, 1.0);
         }
         """;
 
     internal const string PostBlurFragment = """
         #version 330 core
+        uniform float uDepthAware;
         in vec2 vNdc;
         uniform sampler2D uSource;
         uniform vec2 uTexel;
@@ -70,6 +117,34 @@ internal static class RenderShaders
         void main()
         {
             vec2 uv = vNdc * 0.5 + 0.5;
+            if (uDepthAware > .5)
+            {
+                // Filter within a surface. Fetch exact samples so background depth cannot
+                // bleed through the thin silhouettes of branches and grass.
+                ivec2 at = ivec2(gl_FragCoord.xy);
+                ivec2 last = textureSize(uSource, 0) - 1;
+                float centre = texelFetch(uSource, at, 0).g;
+                if (centre <= 0.0) { fragColor = vec4(1,0,0,0); return; }
+                vec3 direction = vec3(0);
+                float total = 0.0, visibility = 0.0;
+                for (int y = -2; y <= 2; y++)
+                    for (int x = -2; x <= 2; x++)
+                    {
+                        vec4 sampleRG = texelFetch(uSource, clamp(at + ivec2(x,y), ivec2(0), last), 0);
+                        float delta = abs(sampleRG.g - centre) / centre;
+                        float w = (1.0 - smoothstep(.015,.09,delta)) * float((3-abs(x))*(3-abs(y)));
+                        total += w;
+                        visibility += sampleRG.r * w;
+                        if (uDepthAware > 1.5)
+                        {
+                            vec3 b = vec3(sampleRG.ba,1.0-dot(abs(sampleRG.ba),vec2(1)));
+                            b.xy -= clamp(-b.z,0.0,1.0)*sign(b.xy);
+                            direction += normalize(b)*w;
+                        }
+                    }
+                fragColor = vec4(visibility/max(total,1e-5), direction/max(length(direction),1e-5));
+                return;
+            }
             float sum = 0.0;
             for (int x = 0; x < 4; x++)
                 for (int y = 0; y < 4; y++)
@@ -487,8 +562,6 @@ internal static class RenderShaders
             vec3 n = normalize(cross(dot(r, r) < dot(l, l) ? r : l, dot(u, u) < dot(d, d) ? u : d));
             return dot(n, uCameraRelative - c) < 0.0 ? -n : n;
         }
-        // Interleaved gradient noise, moved on every frame (so samples are spread over frames as well as pixels).
-        float Noise(vec2 pixel, float salt) { return fract(52.9829189 * fract(dot(pixel + (uFrame + salt) * 5.588238, vec2(0.06711056, 0.00583715)))); }
         // Whether a point along a ray is just behind what the screen shows there: hidden by a surface no thicker than thickness.
         bool Behind(vec3 q, out vec2 uv, float thickness)
         {
@@ -503,13 +576,25 @@ internal static class RenderShaders
         """;
 
     internal const string ContactFragment = ScreenLightCommon + """
+        uniform sampler2D uLocalVisibility;
+        uniform float uLocalStrength, uBent;
         uniform vec3 uToSun;
         uniform float uLength;
         out vec4 fragColor;
         void main()
         {
             vec2 uv = vNdc * 0.5 + 0.5;
-            fragColor = vec4(1.0, 0.0, 0.0, 1.0);
+            // Blue stores indirect visibility. Depth and visibility follow the same reprojection.
+            float visibility = uLocalStrength > 0.0 ? pow(clamp(textureLod(uLocalVisibility, uv, 0.0).r, 0.0, 1.0), uLocalStrength) : 1.0;
+            fragColor = vec4(1.0, 0.0, visibility, 0.0);
+            if (uBent > .5 && visibility < .999)
+            {
+                // Half floats represent integers through 2048 exactly. Reserve zero for no direction.
+                vec3 b = textureLod(uLocalVisibility,uv,0.0).gba;
+                vec2 oct = b.xy/max(dot(abs(b),vec3(1)),1e-5);
+                if (b.z < 0.0) oct = (1.0-abs(oct.yx))*mix(vec2(-1),vec2(1),step(vec2(0),oct));
+                fragColor.a = 1.0 + dot(round((oct*.5+.5)*31.0),vec2(1,32));
+            }
             float z = RawDepth(uv);
             if (z >= 1.0) return;
             vec3 p = PositionAt(uv, z);
@@ -520,9 +605,9 @@ internal static class RenderShaders
             vec3 n = NormalAt(uv, p);
             if (dot(n, uToSun) <= 0.0) return;                         // facing away: the sun's own shading darkens it already
             vec3 start = p + n * (0.01 + distance * 0.0015);
-            float jitter = Noise(gl_FragCoord.xy, 0.0);
-            float thickness = 0.25 + distance * 0.01;
-            const int steps = 14;
+            float jitter = fract(dot(gl_FragCoord.xy, vec2(.75487766,.56984029)));
+            float thickness = min(0.18 + distance * 0.006, uLength*.7);
+            const int steps = 10;
             for (int i = 0; i < steps; i++)
             {
                 float fraction = (float(i) + jitter) / float(steps);
@@ -556,14 +641,21 @@ internal static class RenderShaders
             if (z >= 1.0) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
             vec3 p = PositionAt(uv, z);
             float distance = ViewDistance(p);
+            // Restrict the local estimator to its useful range. At long distances the
+            // depth tolerance grows as large as the bounce radius and leaks between hills.
+            float reach = clamp(uRadius * 28.0, 24.0, 120.0);
+            if (distance >= reach) { fragColor = vec4(0.0,0.0,0.0,1.0); return; }
             vec3 n = NormalAt(uv, p);
             vec3 start = p + n * (0.02 + distance * 0.002);
             // A frame round the normal, turned by the noise.
             vec3 helper = abs(n.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
             vec3 tx = normalize(cross(helper, n)), ty = cross(n, tx);
-            float turn = Noise(gl_FragCoord.xy, 0.0) * 6.2831853;
-            float far = Noise(gl_FragCoord.xy, 3.7);
-            const int rays = 6, steps = 10;
+            // Decorrelate angle and ray start. Each pixel advances evenly around
+            // the hemisphere, without a coherent 64-frame jump in illumination.
+            float seed = fract(dot(gl_FragCoord.xy, vec2(.75487766,.56984029)));
+            float turn = fract(seed + uFrame * .61803399) * 6.2831853;
+            float far = fract(seed * 11.0 + uFrame * .41421356);
+            const int rays = 4, steps = 8;
             vec3 light = vec3(0.0);
             float hits = 0.0;
             float thickness = 0.35 + distance * 0.015;
@@ -581,13 +673,17 @@ internal static class RenderShaders
                     if (Behind(start + dir * t, at, thickness))
                     {
                         // Fade the finite search radius to avoid a bright ring as emitters leave it.
-                        light += textureLod(uLight, at, 1.0).rgb * (1.0 - smoothstep(0.7, 1.0, t / uRadius));
+                        vec3 incoming = textureLod(uLight, at, 1.0).rgb;
+                        // A specular glint is a poor estimator of diffuse irradiance.
+                        float peak = max(incoming.r,max(incoming.g,incoming.b));
+                        light += incoming / (1.0 + .45*peak) * (1.0 - smoothstep(0.7, 1.0, t / uRadius));
                         hits += 1.0;
                         break;
                     }
                 }
             }
-            vec4 now = vec4(light / float(rays), 1.0 - hits / float(rays));
+            float fade = (1.0 - smoothstep(reach*.65,reach,distance)) / float(rays);
+            vec4 now = vec4(light*fade, 1.0 - hits*fade);
             // Steadied over frames: blended with what this point got before, where it was on the last frame's picture.
             if (uHistoryOn > 0.5)
             {
@@ -600,7 +696,7 @@ internal static class RenderShaders
                     float sameSurface = 1.0 - smoothstep(0.015, 0.05, error);
                     vec4 old = textureLod(uHistory, puv, 0.0);
                     float motion = length((puv - uv) / uFullTexel);
-                    float weight = mix(0.88, 0.65, smoothstep(1.0, 20.0, motion));
+                    float weight = mix(0.94, 0.65, smoothstep(1.5, 20.0, motion));
                     now = mix(now, old, weight * sameSurface);
                 }
             }

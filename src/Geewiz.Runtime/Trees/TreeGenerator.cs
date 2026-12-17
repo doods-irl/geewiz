@@ -70,8 +70,8 @@ public static class TreeGenerator
             if (fadeTo > fadeFrom && source.Shader is "Bark" or "Leaves") { copy.Properties["FadeFrom"] = [fadeFrom]; copy.Properties["FadeTo"] = [fadeTo]; }   // the meshes fade out across the hand-over
             if (crown is { } box && source.Shader == "Leaves")
             {
-                // Cards are cut out of a picture the engine draws.
-                if (definition.Leaves is LeafKind.Cluster or LeafKind.Spray) copy.Textures["Cutout"] = LeafTextures.Ensure(definition.Leaves);
+                // Keep artist-supplied cards. Generate a fallback for untextured recipes.
+                if ((definition.Leaves is LeafKind.Cluster or LeafKind.Spray) && string.IsNullOrWhiteSpace(copy.Textures.GetValueOrDefault("Cutout"))) copy.Textures["Cutout"] = LeafTextures.Ensure(definition.Leaves);
                 // Where the crown is and how far it reaches, so the leaves shader can darken the inside and lighten the outside.
                 var (centre, half) = (box.Center, box.Size * 0.5f);
                 copy.Properties["Crown"] = [centre.X, centre.Y, centre.Z, 0f];

@@ -13,6 +13,26 @@ public static class LeafTextures
     /// <summary>The pictures for ground cover (see <see cref="GroundCover"/>): one fern frond (grey, tinted by the shader) and a scatter of fallen leaves in browns, ochres and oranges (coloured).</summary>
     public const string FernKey = "generated:fern-1", LitterKey = "generated:leaf-litter-2", CloverKey = "generated:clover-2";
 
+    public static string EnsureGrass()
+    {
+        const string key = "generated:meadow-1";
+        if (Textures.Load(key)!=null) return key;
+        var pixels=new byte[Size*Size*4];
+        var rng=new RandomStream(4892);
+        for(int i=0;i<160;i++)
+        {
+            float x=rng.Range(.19f,.81f), lean=rng.Range(-.14f,.14f)+.16f*(x-.5f);
+            float h=rng.Range(.36f,.98f), tone=rng.Range(.66f,1);
+            Vector2 Point(float t) => new(x+lean*t*t,h*t);
+            for(int j=0;j<6;j++)
+                DrawLine(pixels,Point(j/6f),Point((j+1)/6f),.013f-.0016f*j,tone*(.58f+.084f*j));
+        }
+        for(int i=0;i<pixels.Length;i+=4)
+            if(pixels[i+3]==0) pixels[i]=pixels[i+1]=pixels[i+2]=185;
+        Textures.AddEmbedded(key,new Texture("Grass fan",Size,Size,pixels));
+        return key;
+    }
+
     public static string EnsureClover()
     {
         if (Textures.Load(CloverKey) is null) Textures.AddEmbedded(CloverKey, Clover());
@@ -114,7 +134,7 @@ public static class LeafTextures
         return new Texture("leaf litter", Size, Size, pixels);
     }
 
-    public const string ClusterKey = "generated:leaf-cluster-3", SprayKey = "generated:needle-spray-2";
+    public const string ClusterKey = "generated:leaf-cluster-3", SprayKey = "generated:needle-spray-3";
     const int Size = 256;
 
     /// <summary>The key of the picture for a kind of leaf card, drawn and registered if it isn't yet (it is looked at every time a tree grows: it comes back if the textures were cleared).</summary>
@@ -150,23 +170,30 @@ public static class LeafTextures
         return new Texture("leaf cluster", Size, Size, pixels);
     }
 
-    /// <summary>A twig bristling with needles: pairs of long thin ones leaving it forwards, shorter towards the tip.</summary>
+    /// <summary>A spray of staggered shoots, each with its own fan of needles.</summary>
     public static Texture Spray()
     {
         var pixels = new byte[Size * Size * 4];
         var random = new RandomStream(4321);
-        Vector2 Stem(float s) => new(0.5f + 0.02f * MathF.Sin(s * 4f), 0.02f + s * 0.94f);
-        DrawLine(pixels, Stem(0), Stem(1), 0.03f, 0.5f);
-        for (var i = 0; i < 30; i++)
+        Vector2 Stem(float s) => new(.5f + .017f*s*MathF.Sin(s*5),.02f+s*.92f);
+        for (int i=0;i<24;i++)
         {
-            var s = 0.04f + 0.92f * i / 29f;
-            foreach (var side in new[] { -1f, 1f })
+            float s = i/24f;
+            DrawLine(pixels,Stem(s),Stem(s+1/24f),.023f-.016f*s,.48f+.36f*s);
+            float angle = (i%2==0 ? 1 : -1)*random.Range(.65f,1.25f);
+            float reach = Math.Min(.405f-.18f*s,.94f-.88f*s)*random.Range(.75f,1.02f);
+            Vector2 shoot = new(MathF.Sin(angle),MathF.Cos(angle));
+            var start = Stem(s+.014f);
+            DrawLine(pixels,start,start+shoot*reach,.012f,.61f);
+            float tone = random.Range(.76f,1.09f);
+            for (int k=0;k<48;k++)
             {
-                var at = Stem(s);
-                var length = 0.42f * (1.1f - 0.5f * s) * random.Range(0.85f, 1.15f);
-                var angle = side * random.Range(0.55f, 1.15f);
-                var direction = new Vector2(MathF.Sin(angle), MathF.Cos(angle));
-                DrawLine(pixels, at, at + direction * length, 0.024f, random.Range(0.85f, 1.2f) * (0.8f + 0.4f * s));
+                float t = (k+random.Value())/48;
+                float turn = angle + (k%2==0 ? 1 : -1)*random.Range(.32f,1.24f)*(1-.48f*t);
+                var at = start+shoot*(reach*t);
+                var length = random.Range(.045f,.097f)*(1-.43f*t);
+                var tip = at+new Vector2(MathF.Sin(turn),MathF.Cos(turn))*length;
+                DrawLine(pixels,at,tip,.005f,tone*random.Range(.75f,1.24f)*(.87f+.24f*t));
             }
         }
         return new Texture("needle spray", Size, Size, pixels);

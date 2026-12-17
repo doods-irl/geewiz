@@ -61,6 +61,9 @@ public static partial class Shaders
                 description "Bark for trees (the Tree component uses it for trunks and branches): furrows that run up the trunk and wander, lit as relief, darker in the cracks; moss on the shaded and up-facing parts and low down; the dark horizontal marks of a birch; the rings of a palm. It sways a little in the scene's wind like the leaves do."
                 properties {
                     color Color = #5c4533  tooltip "The bark's colour"
+                    texture BarkMap = white
+                    texture BarkNormal = #8080ff
+                    float BarkStrength = 0 range 0..1
                     float Furrow = 0.8  range 0..1  tooltip "How deep the cracks are (0 smooth bark)"
                     float Ridges = 8  range 1..30  tooltip "About how many ridges run round the trunk (a whole number, so there is no seam)"
                     float Bump = 1  range 0..3  tooltip "How strongly the relief shows in the light"
@@ -101,6 +104,11 @@ public static partial class Shaders
                     BumpNormal(h * 0.03, Bump * close * 90.0);
                     float up = clamp((LocalPosition.y - Pivot) / Height, 0.0, 1.0);
                     vec3 rgb = Color.rgb * mix(0.25, 1.3, h * h) * (1.0 + (tone - 0.5) * Variation + (Noise2(WorldPosition.xz * 1.7 + WorldPosition.y) - 0.5) * Variation);
+                    if (BarkStrength > 0.0) {
+                        vec2 barkUV = vec2(UV.x*2.0,UV.y*.5);
+                        rgb = mix(rgb, Sample_BarkMap(barkUV).rgb * (1.0+(tone-.5)*Variation), BarkStrength);
+                        ApplyNormalMap(Sample_BarkNormal(barkUV), BarkStrength*close);
+                    }
                     rgb *= 1.0 - Shade * (1.0 - smoothstep(0.0, 0.4, up));
                     // Moss: where it is shaded or faces up, low down, in patches.
                     float patches = Noise2(WorldPosition.xz * 2.6 + WorldPosition.y * 1.9 + tone * 20.0);
@@ -126,6 +134,7 @@ public static partial class Shaders
                     color AutumnColor = #d2761f  tooltip "What leaves turn in autumn"
                     float Autumn = 0  range 0..1  tooltip "How much of the foliage has turned (leaf by leaf, a little differently on each tree)"
                     float Variation = 0.4  range 0..1  tooltip "How much leaves and trees differ from each other in brightness and tone"
+                    float BillboardBrightness = 1.15 range 0..3  tooltip "Brightness of distant tree cards"
                     float CanopyShade = 0.55  range 0..1  tooltip "How dark the inside of the crown is (the light hardly gets in)"
                     float Softness = 0.4  range 0..1  tooltip "How far light wraps round a leaf: 0 only what faces the sun is lit, 1 almost everything is"
                     float Translucency = 0.8  range 0..2  tooltip "How much the sun glows through the leaves when it is behind them"
@@ -139,9 +148,9 @@ public static partial class Shaders
                     float FadeTo = 0  range 0..5000  tooltip "Where the fade is complete (the tree sets this)"
                     vector Crown = (0, 2, 0, 0)  tooltip "The middle of the crown, in the mesh's own units (the tree sets this)"
                     vector CrownSize = (2, 2, 2, 0)  tooltip "How far the crown reaches from its middle in each direction (the tree sets this)"
-                    float Smoothness = 0.15  range 0..1  tooltip "How tight and bright the highlight is"
+                    float Smoothness = 0.45  range 0..1  tooltip "How waxy the leaves are: a tight bright glint of sun and a sheen of sky at a glance (0.3 matte leaves; 0.7 glossy ones like laurel or avocado)"
                 }
-                options { cull off }
+                options { cull off  normals fixed }
                 vertex {
                     float bend = clamp((LocalPosition.y - Pivot) / Height, 0.0, 1.0);
                     float leaf = floor(UV.y);                                                      // (V is the leaf's number plus how far along it: see TreeGenerator)
@@ -158,10 +167,13 @@ public static partial class Shaders
                 surface {
                     float leaf = floor(UV.y);
                     float t = clamp((UV.y - leaf - 0.01) / 0.97, 0.0, 1.0);
-                    vec4 cut = Sample_Cutout(vec2(UV.x, t));                                        // (a card's picture: V is the leaf's number plus how far along the card)
+                    vec4 cut = texture(t_Cutout, vec2(UV.x,t)*p_Cutout.xy+p_Cutout.zw, -0.45);      // (a card's picture: V is the leaf's number plus how far along the card)
                     if (cut.a < 0.5) discard;
+                    ShadeAfterCutout();
+                    // A bush or young tree (under 3 m) isn't in the canopy map (StandCanopy gives crowns only to taller trees), so any cover the map shows over
+                    // it is someone else's crown: its sky light comes through that, leaf-coloured. A tall tree's own leaves are the canopy and are left alone.
+                    if (Height < 3.0) UnderCanopy();
                     if (FadeTo > FadeFrom && Dither() < smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // handing over to the billboard
-                    if (!gl_FrontFacing) Normal = -Normal;                                          // the back of a leaf is lit like the front: the crown is one soft mass
                     float rnd = fract(sin((leaf + 1.0) * 12.9898 + Phase * 78.233) * 43758.5453);   // this leaf's own number
                     float tree = fract(Phase * 7.13 + 0.3);                                         // and this tree's
                     vec3 rgb = Color.rgb * cut.rgb * mix(0.8, 1.1, t);                               // a leaf is darker where it joins the twig
@@ -170,14 +182,41 @@ public static partial class Shaders
                     rgb = mix(rgb, AutumnColor.rgb * (0.75 + 0.5 * rnd), step(fract(rnd * 3.31 + tree * 0.37), Autumn));
                     vec3 fromMiddle = (LocalPosition - Crown.xyz) / max(CrownSize.xyz, vec3(0.1));
                     float outer = clamp(length(fromMiddle), 0.0, 1.0);
-                    float ao = mix(1.0 - CanopyShade, 1.0, smoothstep(0.2, 0.95, outer)) * (0.92 + 0.08 * clamp(fromMiddle.y, -1.0, 1.0));
+                    // Sky light reaching a leaf: little deep in the crown, less under it (the leaves above block the sky) than on top.
+                    float ao = mix(1.0 - CanopyShade, 1.0, smoothstep(0.2, 0.95, outer)) * (0.8 + 0.2 * clamp(fromMiddle.y, -1.0, 1.0));
                     float wrapped = clamp((dot(Normal, LightDirection) + Softness) / (1.0 + Softness), 0.0, 1.0) * Shadow;
                     vec3 light = Ambient * ao + LightColor * wrapped * Caustics() * mix(1.0, ao, 0.6) + OtherSuns() + OtherLights();
-                    // The sun shining through the leaves towards the eye, mostly on the outside of the crown where they are thin and few.
-                    float through = pow(clamp(-dot(ViewDirection, LightDirection), 0.0, 1.0), 2.5) * Shadow * mix(0.35, 1.0, outer);
-                    vec3 transmitted = ToLinear(rgb * vec3(1.1, 1.05, 0.55)) * LightColor * through * Translucency * 0.9;
-                    vec3 linear = ToLinear(rgb) * light + transmitted;
-                    return vec4(ToSrgb(linear * (1.0 - 0.4 * Wetness()) * WaterLight(WorldPosition.y)) + SunSpecular(Smoothness) * 0.1, 1.0);
+                    // The sun shining through leaves that have it behind them, mostly on the outside of the crown where they are thin and few.
+                    // A leaf in another leaf's shadow still gets what came through that one: a faint, deeper green (the light has crossed two leaves).
+                    vec3 leafFilter = ToLinear(rgb * vec3(1.1, 1.05, 0.55));
+                    float through = ThinTransmission(0.3) * mix(0.35, 1.0, outer);
+                    vec3 transmitted = leafFilter * LightColor * through * Translucency * 0.9 * (Shadow + (1.0 - Shadow) * 0.3 * ao * leafFilter);
+                    // The leaf's waxy skin (glass-like, about 3.5% reflected head on): the sun glints off it and the sky shows in it at a glance. From each leaf's
+                    // own face, not the crown's rounded normal, so leaves catch the light one by one; far off, where a leaf is under a pixel, from the crown's.
+                    vec3 crownNormal = Normal;
+                    vec3 face = cross(dFdx(vRelativePosition), dFdy(vRelativePosition));
+                    if (dot(face, face) > 1e-24)
+                    {
+                        face = normalize(face);
+                        if (dot(face, ViewDirection) < 0.0) face = -face;
+                        // Half the card's own facing: a card is a cluster of leaves, each turned a little its own way, not one sheet of glass.
+                        vec3 tilt = vec3(fract(rnd * 13.17), fract(rnd * 7.73), fract(rnd * 3.31)) - 0.5;      // and each leaf turned its own little way
+                        Normal = normalize(mix(face + tilt * 0.7, crownNormal, mix(0.5, 1.0, smoothstep(25.0, 90.0, distance(vRelativePosition, uCameraRelative)))));
+                    }
+                    float rough = mix(0.85, 0.35, Smoothness);
+                    float facing = clamp(dot(Normal, ViewDirection), 0.0, 1.0);
+                    // Only what the skin adds at a glance: its head-on reflection is already in the leaf's colour (a photographed leaf has it). Not a mirror even
+                    // then: hairs, veins and the leaves around it keep the sky's sheen to a fraction.
+                    float glance = 0.1 * (1.0 - rough) * pow(1.0 - facing, 5.0);
+                    // The sun's glint, spread as wide as the leaves of a card are turned (a card is many leaves, not one flat one), and never brighter than the leaf's
+                    // own lit colour: leaves are dark, so a flat card glinting at full strength would turn white.
+                    vec3 gloss = LightColor * Shadow * Caustics() * min(GgxHighlight(LightDirection, vec3(0.035), max(rough, 0.5)), vec3(0.05))
+                               + min(SkyReflection(reflect(-ViewDirection, Normal), rough), Ambient * 3.0) * glance * ao * ao;   // (the glare round the sun spread over a whole card would be a white slab)
+                    Normal = crownNormal;
+                    dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = Smoothness;
+                    dbgTransmission = transmitted;
+                    vec3 linear = (ToLinear(rgb) * light + dbgTransmission) * (1.0 - 0.4 * Wetness()) + gloss;
+                    return vec4(ToSrgb(linear * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
 
@@ -201,6 +240,7 @@ public static partial class Shaders
                 surface {
                     vec4 cut = Sample_Cutout(UV);
                     if (cut.a < 0.5) discard;
+                    ShadeAfterCutout();
                     if (FadeTo > FadeFrom && Dither() >= smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // the meshes' pixels (the opposite test) are where these are not
                     vec3 rgb = cut.rgb * Color.rgb * Brightness;
                     vec3 light = Ambient + LightColor * (0.4 + 0.3 * Shadow) + OtherSuns() + OtherLights();
@@ -228,21 +268,31 @@ public static partial class Shaders
                     float FadeEnd = 70  range 0..1000  tooltip "At this far they are gone (the Grass component sets this)"
                     float Smoothness = 0.1  range 0..1  tooltip "How tight and bright the highlight is"
                 }
-                options { cull off }
+                options { cull off  normals fixed }
                 vertex {
                     float blade = floor(UV.y);                                                     // (see GrassMesh: V is the blade's number plus how far up it)
                     float t = clamp((UV.y - blade - 0.01) / 0.97, 0.0, 1.0);
                     float away = distance(Position, uCameraRelative);
                     float fade = 1.0 - smoothstep(FadeStart, FadeEnd, away);
-                    Position.y -= (1.0 - fade) * LocalPosition.y * Scale;                         // shrinks into the ground with distance
+                    Position.y -= (1.0 - fade) * LocalPosition.y * length(Model3[1]);
                     float stiff = 0.75 + 0.5 * fract(sin((blade + 1.0) * 78.233 + Phase * 91.7) * 43758.5453);   // some blades give more than others
-                    float height = max(Height * Scale, 0.05);
-                    vec3 push = Wind(WorldPosition, t) * Sway * Scale * stiff;
+                    float height = max(Height * length(Model3[1]), 0.05);
+                    if (InstanceData.x > 0.5) {
+                        // Follow the local tangent plane across each patch, even on banks.
+                        vec2 slopeXZ = InstanceData.yz;
+                        float slopeY = sqrt(max(.16,1.0-dot(slopeXZ,slopeXZ)));
+                        Position.y -= dot(WorldPosition.xz-Placed.xz,slopeXZ)/slopeY;
+                    }
+                    vec3 push = Wind(WorldPosition, t*t) * Sway * Scale * stiff;
                     push.xz /= 1.0 + length(push.xz) / (0.8 * height);                             // a blade bends over but never lies flat: the push saturates
                     Position += push;
                     Position.y -= dot(push.xz, push.xz) / (2.0 * height);                          // bending, not stretching: a blade pushed sideways comes down a little
                     Position += Trample(Position, Position.y - LocalPosition.y * Scale, height, t);           // pushed aside by whatever walks through it
-                    Position += Normal * sin(Time * 8.0 + Phase * 40.0 + dot(LocalPosition, vec3(31.0, 17.0, 23.0))) * (0.01 + 0.025 * uWind.x) * (0.4 + 0.6 * WindGust(WorldPosition.xz)) * t * Scale;
+                    // Keep both edges of a blade in phase. Independent motion at each
+                    // vertex used to change its apparent width even in still air.
+                    float ripple = sin(Time * 6.0 + Phase * 40.0 + blade * 2.39996);
+                    float flutter = .006 * uWind.x * min(Sway,1.0) * fade * (1.0-smoothstep(4.0,16.0,away));
+                    Position += vec3(-uWindDirection.z,0.0,uWindDirection.x) * ripple * flutter * t*t * Scale;
                     if (InstanceData.x > 0.5)                                                       // (the ground's slope: in InstanceData, see the Grass component)
                     {
                         vec3 up = vec3(InstanceData.y, 0.0, InstanceData.z);
@@ -252,7 +302,8 @@ public static partial class Shaders
                     Normal = normalize(Normal + vec3(push.x, 0.0, push.z) * (2.0 / height));      // leaning into the wind turns the light with it: gusts show as waves of brightness
                 }
                 surface {
-                    if (!gl_FrontFacing) Normal = -Normal;                                          // the back of a blade is lit like the front
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
+                    // Blade normals describe the canopy, so both sides receive the same sky light.
                     float blade = floor(UV.y);
                     float t = clamp((UV.y - blade - 0.01) / 0.97, 0.0, 1.0);
                     float r = fract(sin((blade + 1.0) * 78.233 + Phase * 91.7) * 43758.5453);      // this blade's own number
@@ -271,9 +322,11 @@ public static partial class Shaders
                     rgb = mix(rgb, rgb * vec3(1.2, 1.0, 0.7), clamp((fract(r * 7.31) - 0.5) * Variation * 2.0, 0.0, 1.0) * (1.0 - far));   // and some yellower ones
                     float ao = mix(mix(1.0 - RootDarkness, 1.0, smoothstep(0.0, 0.5, t)), 1.0, far);
                     vec3 light = Ambient * ao + LightColor * Diffuse() * Caustics() * mix(1.0, ao, 0.5) + OtherSuns() + OtherLights();
-                    // The sun shining through a blade towards the eye (the light is behind it), brighter towards the tip where it is thin.
-                    float through = pow(clamp(-dot(ViewDirection, LightDirection), 0.0, 1.0), 3.0) * (0.3 + 0.7 * t) * Shadow;
-                    vec3 linear = ToLinear(rgb) * (light + LightColor * through * Translucency * 1.4 * (1.0 - far));
+                    // The sun shining through a blade that has it behind, brighter towards the tip where it is thin.
+                    float through = ThinTransmission(0.25) * (0.3 + 0.7 * t) * Shadow;
+                    dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = Smoothness;
+                    dbgTransmission = ToLinear(rgb) * LightColor * through * Translucency * 1.4 * (1.0 - far);
+                    vec3 linear = ToLinear(rgb) * light + dbgTransmission;
                     return vec4(ToSrgb(linear * (1.0 - 0.4 * Wetness()) * WaterLight(WorldPosition.y)) + SunSpecular(Smoothness) * 0.08 * t, 1.0);
                 }
                 """),
@@ -290,7 +343,7 @@ public static partial class Shaders
                     float FadeStart = 32  range 0..1000  tooltip "From this far from the camera flowers start to sink (the Grass component sets this)"
                     float FadeEnd = 45  range 0..1000  tooltip "At this far they are gone (the Grass component sets this)"
                 }
-                options { cull off }
+                options { cull off  normals fixed }
                 vertex {
                     float part = floor(UV.y);                                                      // (see GrassMesh: V is the part of the flower plus how far along it)
                     float t = clamp((UV.y - part - 0.01) / 0.97, 0.0, 1.0);
@@ -307,7 +360,7 @@ public static partial class Shaders
                     Normal = normalize(Normal + vec3(push.x, 0.0, push.z) * (2.0 / height));
                 }
                 surface {
-                    if (!gl_FrontFacing) Normal = -Normal;
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
                     float part = floor(UV.y);
                     float t = clamp((UV.y - part - 0.01) / 0.97, 0.0, 1.0);
                     float r = fract(sin(Phase * 91.7 + 3.7) * 43758.5453);
@@ -325,7 +378,9 @@ public static partial class Shaders
                     else rgb = MiddleColor.rgb * mix(1.0, 0.8, t);
                     vec3 light = Ambient * ao + LightColor * Diffuse() * Caustics() + OtherSuns() + OtherLights();
                     float through = pow(clamp(-dot(ViewDirection, LightDirection), 0.0, 1.0), 3.0) * Shadow * (part > 0.5 && part < 1.5 ? 1.0 : 0.0);
-                    vec3 linear = ToLinear(rgb) * (light + LightColor * through * Translucency * 1.3);
+                    dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = 0.0;
+                    dbgTransmission = ToLinear(rgb) * LightColor * through * Translucency * 1.3;
+                    vec3 linear = ToLinear(rgb) * light + dbgTransmission;
                     return vec4(ToSrgb(linear * (1.0 - 0.4 * Wetness()) * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
@@ -334,6 +389,7 @@ public static partial class Shaders
                 shader "Cover"
                 description "Ground cover for the GroundCover component: ferns and fallen leaves cut out of a picture, each with a tone of its own, taking the colour and slope of the ground under it (the component hands them over per piece), darker at the foot, with the sun glowing through when it is behind, swaying in the wind and sinking or fading into the ground with distance."
                 properties {
+                    float Turf = 0 range 0..1
                     color Color = #ffffff  tooltip "Multiplies the picture's colours (a fern's picture is grey, so this is its green)"
                     texture Cutout = white  tooltip "The picture: what is see-through is not drawn (the GroundCover sets it)"
                     float Variation = 0.3  range 0..1  tooltip "How much pieces differ from each other in brightness"
@@ -348,7 +404,7 @@ public static partial class Shaders
                     float FadeEnd = 40  range 0..1000  tooltip "At this far it is gone (the GroundCover sets this)"
                     float Smoothness = 0.1  range 0..1  tooltip "How tight and bright the highlight is"
                 }
-                options { cull off }
+                options { cull off  normals fixed }
                 vertex {
                     float card = floor(UV.y);
                     float t = clamp((UV.y - card - 0.01) / 0.97, 0.0, 1.0);
@@ -356,6 +412,10 @@ public static partial class Shaders
                     float fade = 1.0 - smoothstep(FadeStart, FadeEnd, away);
                     Position.y -= (1.0 - fade) * (LocalPosition.y + 0.03) * Scale;
                     float height = max(Height * Scale, 0.05);
+                    if (Turf > .5 && InstanceData.x > .5) {
+                        vec2 tilt = InstanceData.yz;
+                        Position.y -= dot(WorldPosition.xz-Placed.xz,tilt)/sqrt(max(.16,1.0-dot(tilt,tilt)));
+                    }
                     float lift = t * step(0.001, Sway);                                             // things lying flat do not sway or lean away from walkers
                     vec3 push = Wind(WorldPosition, lift) * Sway * Scale;
                     push.xz /= 1.0 + length(push.xz) / (0.6 * height);
@@ -373,7 +433,9 @@ public static partial class Shaders
                     float t = clamp((UV.y - card - 0.01) / 0.97, 0.0, 1.0);
                     vec4 cut = Sample_Cutout(vec2(UV.x, t));
                     if (cut.a < 0.5) discard;
-                    if (!gl_FrontFacing) Normal = -Normal;
+                    ShadeAfterCutout();
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured (after the cutout, which sets the light up)
+                    // Cards already carry outward-facing canopy normals.
                     float r = fract(sin((card + 1.0) * 12.9898 + Phase * 78.233) * 43758.5453);
                     vec3 ground = UnpackColour(InstanceData.x);
                     float far = FarBlend * smoothstep(FadeStart * 0.4, FadeEnd, distance(vRelativePosition, uCameraRelative)) * step(0.5, InstanceData.x);
@@ -382,8 +444,10 @@ public static partial class Shaders
                     float ao = mix(mix(1.0 - Dark, 1.0, smoothstep(0.0, 0.55, t)), 1.0, far);
                     float wrapped = clamp((dot(Normal, LightDirection) + Softness) / (1.0 + Softness), 0.0, 1.0) * Shadow;
                     vec3 light = Ambient * ao + LightColor * wrapped * Caustics() * mix(1.0, ao, 0.5) + OtherSuns() + OtherLights();
-                    float through = pow(clamp(-dot(ViewDirection, LightDirection), 0.0, 1.0), 3.0) * (0.3 + 0.7 * t) * Shadow * (1.0 - far);
-                    vec3 linear = ToLinear(rgb) * light + ToLinear(rgb * vec3(1.1, 1.05, 0.6)) * LightColor * through * Translucency * 0.8;
+                    float through = ThinTransmission(0.25) * (0.3 + 0.7 * t) * Shadow * (1.0 - far);
+                    dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = Smoothness;
+                    dbgTransmission = ToLinear(rgb * vec3(1.1, 1.05, 0.6)) * LightColor * through * Translucency * 0.8;
+                    vec3 linear = ToLinear(rgb) * light + dbgTransmission;
                     return vec4(ToSrgb(linear * (1.0 - 0.4 * Wetness()) * WaterLight(WorldPosition.y)) + SunSpecular(Smoothness) * 0.05, 1.0);
                 }
                 """),
@@ -423,6 +487,7 @@ public static partial class Shaders
                     }
                 }
                 surface {
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
                     if (!gl_FrontFacing) Normal = -Normal;
                     float part = floor(UV.y);
                     float t = clamp((UV.y - part - 0.01) / 0.97, 0.0, 1.0);
@@ -1089,6 +1154,67 @@ public static partial class Shaders
                 }
                 """),
 
+            ("Bedrock", """
+                shader "Bedrock"
+                description "Projected stone with tilted beds and a weathered mineral surface. The terrain supplies the projection and geology."
+                properties {
+                    texture StoneNormal = #8080ff
+                    float StoneRelief = 0
+                    color Color = #756f66
+                    float Moss = 0 range 0..1
+                    texture Texture = white
+                    float Tile = 6 range 0.1..100
+                    vector LocalX = (1, 0, 0, 0)
+                    vector LocalY = (0, 1, 0, 0)
+                    vector LocalZ = (0, 0, 1, 0)
+                    vector RegionOffset = (0, 0, 0, 0)
+                    texture Grain = white
+                    vector Bedding = (0, 0, 28, 0)
+                }
+                surface {
+                    vec4 wp = vec4(WorldPosition,1.0);
+                    vec3 p = vec3(dot(wp,LocalX),dot(wp,LocalY),dot(wp,LocalZ));
+                    vec3 axis = abs(vec3(dot(Normal,normalize(LocalX.xyz)), dot(Normal,normalize(LocalY.xyz)), dot(Normal,normalize(LocalZ.xyz))));
+                    axis *= axis;
+                    axis *= axis;
+                    axis /= max(dot(axis,vec3(1.0)),0.0001);
+                    vec3 grain = Sample_Texture(p.zy / Tile).rgb * axis.x
+                               + Sample_Texture((p.xz + RegionOffset.zw) / Tile).rgb * axis.y
+                               + Sample_Texture(p.xy / Tile).rgb * axis.z;
+                    vec2 region = p.xz + RegionOffset.xy;
+                    float fault = Bedding.w * (smoothstep(-38.0,38.0,region.x+region.y*0.24-580.0)-0.5);
+                    float bed = (p.y + dot(region,Bedding.xy) + fault) / max(Bedding.z,0.1);
+                    float footprint = max(length(dFdx(p)),length(dFdy(p)));
+                    vec2 weather = RockWeather(p,bed,footprint);
+                    vec3 dx = dFdx(p), dy = dFdy(p);
+                    if (footprint < .16) {
+                        float grit = (GroundGrain(t_Grain,p,dx,dy,sqrt(sqrt(axis))).g-.52)*(1.0-smoothstep(.035,.16,footprint));
+                        weather += vec2(grit*1.1,grit*.009);
+                    }
+                    float ao = 0.62 + 0.38*smoothstep(-0.43,0.085,LocalPosition.y);
+                    // Lichen gathers in pits and on the damp lower shoulders. Fade
+                    // the fine mottling before it becomes subpixel.
+                    vec3 stoneColor = Color.rgb * grain;
+                    if (Moss > 0.0 && footprint < .38) {
+                        vec2 patchUV = p.xz + p.y*vec2(.43,-.74);
+                        float patches = GroundNoise(patchUV*.94)*.65 + GroundNoise(patchUV*4.1)*.35;
+                        float wet = .18*max(0.0,Normal.y) + .24*(1.0-smoothstep(-.06,.16,LocalPosition.y));
+                        float cover = smoothstep(.73,.92,patches+wet+.25*(1.0-weather.x));
+                        stoneColor = mix(stoneColor,vec3(.275,.306,.134),Moss*cover*(1.0-smoothstep(.08,.38,footprint)));
+                    }
+                    if (StoneRelief > .0) {
+                        vec2 sx = Sample_StoneNormal(p.zy/Tile).rg*2.0-1.0;
+                        vec2 sy = Sample_StoneNormal((p.xz+RegionOffset.zw)/Tile).rg*2.0-1.0;
+                        vec2 sz = Sample_StoneNormal(p.xy/Tile).rg*2.0-1.0;
+                        vec3 offset = axis.x*vec3(0.0,-sx.y,sx.x)+axis.y*vec3(sy.x,0.0,-sy.y)+axis.z*vec3(sz.x,-sz.y,0.0);
+                        vec3 delta = offset.x*normalize(LocalX.xyz)+offset.y*normalize(LocalY.xyz)+offset.z*normalize(LocalZ.xyz);
+                        Normal = normalize(Normal+StoneRelief*(delta-dot(Normal,delta)*Normal));
+                    }
+                    BumpNormal(weather.y, mix(1.15,.35,StoneRelief));
+                    return vec4(PBR(stoneColor * weather.x * ao,0.0,0.15+0.13*(weather.x-1.0),vec3(0.0)),1.0);
+                }
+                """),
+
             ("Terrain", """
                 shader "Terrain"
                 description "Ground painted with up to four layers (grass, rock, sand, snow...). Used by Terrain objects: the paint map and layers come from the Terrain component."
@@ -1098,6 +1224,11 @@ public static partial class Shaders
                     texture Layer2 = white
                     texture Layer3 = white
                     texture Layer4 = white
+                    texture Relief1 = #8080ff
+                    texture Relief2 = #8080ff
+                    texture Relief3 = #8080ff
+                    texture Relief4 = #8080ff
+                    float HasRelief = 0
                     color Color1 = #5c8c38
                     color Color2 = #736e66
                     color Color3 = #c7b27a
@@ -1106,6 +1237,13 @@ public static partial class Shaders
                     float Tile2 = 6  range 0.1..100
                     float Tile3 = 4  range 0.1..100
                     float Tile4 = 4  range 0.1..100
+                    float MeadowLayers = 0  range 0..65535
+                    float CliffLayers = 0  range 0..65535
+                    texture RangeRock = white
+                    texture CanopyMap = white
+                    texture Grain = white
+                    vector Bedding = (0, 0, 0, 0)
+                    vector RegionOffset = (0, 0, 0, 0)
                     float SizeX = 100  range 1..10000  tooltip "The terrain's width (set by the Terrain)"
                     float SizeZ = 100  range 1..10000
                     float Smoothness = 0.15  range 0..1
@@ -1114,28 +1252,83 @@ public static partial class Shaders
                     vec4 w = Splat;
                     float total = max(w.r + w.g + w.b + w.a, 0.0001);
                     vec2 metres = UV * vec2(SizeX, SizeZ);
-                    vec3 c = Color1.rgb * Sample_Layer1(metres / Tile1).rgb * w.r
-                           + Color2.rgb * Sample_Layer2(metres / Tile2).rgb * w.g
-                           + Color3.rgb * Sample_Layer3(metres / Tile3).rgb * w.b
-                           + Color4.rgb * Sample_Layer4(metres / Tile4).rgb * w.a;
-                    c /= total;
+                    // Take gradients before the layer selection diverges. Keep the flat path at one fetch per layer.
+                    vec3 sideDx = dFdx(LocalPosition);
+                    vec3 sideDy = dFdy(LocalPosition);
+                    vec3 axis = abs(Normal);
+                    axis *= axis;
+                    axis *= axis;
+                    axis /= max(dot(axis, vec3(1.0)), 0.0001);
+                    vec3 terrainUp = Normal;
+                    float cliff = Bedding.z > 0.0 ? 1.0 - smoothstep(0.45, 0.85, abs(Normal.y)) : 0.0;
+                    vec3 base1 = Sample_Layer1(metres / Tile1).rgb;
+                    vec3 base2 = Sample_Layer2(metres / Tile2).rgb;
+                    vec3 base3 = Sample_Layer3(metres / Tile3).rgb;
+                    vec3 base4 = Sample_Layer4(metres / Tile4).rgb;
+                    if (cliff > 0.0 && w.r > 0.004 && (int(CliffLayers) & 1) != 0) {
+                        vec3 wallX = textureGrad(t_Layer1, LocalPosition.zy / Tile1, sideDx.zy / Tile1, sideDy.zy / Tile1).rgb;
+                        vec3 wallZ = textureGrad(t_Layer1, LocalPosition.xy / Tile1, sideDx.xy / Tile1, sideDy.xy / Tile1).rgb;
+                        base1 = mix(base1, axis.x * wallX + axis.y * base1 + axis.z * wallZ, cliff);
+                    }
+                    if (cliff > 0.0 && w.g > 0.004 && (int(CliffLayers) & 2) != 0) {
+                        vec3 wallX = textureGrad(t_Layer2, LocalPosition.zy / Tile2, sideDx.zy / Tile2, sideDy.zy / Tile2).rgb;
+                        vec3 wallZ = textureGrad(t_Layer2, LocalPosition.xy / Tile2, sideDx.xy / Tile2, sideDy.xy / Tile2).rgb;
+                        base2 = mix(base2, axis.x * wallX + axis.y * base2 + axis.z * wallZ, cliff);
+                    }
+                    if (cliff > 0.0 && w.b > 0.004 && (int(CliffLayers) & 4) != 0) {
+                        vec3 wallX = textureGrad(t_Layer3, LocalPosition.zy / Tile3, sideDx.zy / Tile3, sideDy.zy / Tile3).rgb;
+                        vec3 wallZ = textureGrad(t_Layer3, LocalPosition.xy / Tile3, sideDx.xy / Tile3, sideDy.xy / Tile3).rgb;
+                        base3 = mix(base3, axis.x * wallX + axis.y * base3 + axis.z * wallZ, cliff);
+                    }
+                    if (cliff > 0.0 && w.a > 0.004 && (int(CliffLayers) & 8) != 0) {
+                        vec3 wallX = textureGrad(t_Layer4, LocalPosition.zy / Tile4, sideDx.zy / Tile4, sideDy.zy / Tile4).rgb;
+                        vec3 wallZ = textureGrad(t_Layer4, LocalPosition.xy / Tile4, sideDx.xy / Tile4, sideDy.xy / Tile4).rgb;
+                        base4 = mix(base4, axis.x * wallX + axis.y * base4 + axis.z * wallZ, cliff);
+                    }
+                    if (HasRelief > 0.5) {
+                        vec4 bump = Sample_Relief1(metres/Tile1)*w.r + Sample_Relief2(metres/Tile2)*w.g
+                                  + Sample_Relief3(metres/Tile3)*w.b + Sample_Relief4(metres/Tile4)*w.a;
+                        ApplyNormalMap(bump/total, .72*(1.0-cliff));
+                    }
+                    int meadowMask = int(MeadowLayers);
+                    float meadow = dot(w,vec4(ivec4(meadowMask) >> ivec4(0,1,2,3) & ivec4(1))) / total;
+                    vec3 c = (Color1.rgb * base1 * w.r + Color2.rgb * base2 * w.g
+                            + Color3.rgb * base3 * w.b + Color4.rgb * base4 * w.a) / total;
                     // Ground is never smooth: tone that wanders at several scales, relief in the light up close, and on steep faces the bands and streaks of layered rock.
                     // The terrain's own pictures only repeat every few metres; this is what keeps a hillside from looking printed. It fades out with distance.
                     float away = distance(vRelativePosition, uCameraRelative);
+                    float canopyCover = 0.0;   // how much of the sky the woodland's canopy hides here (from the canopy map): its light, not its colour
                     float near = 1.0 - smoothstep(25.0, 260.0, away);
-                    float steep = 1.0 - clamp(Normal.y, 0.0, 1.0);
+                    float steep = 1.0 - clamp(terrainUp.y, 0.0, 1.0);
                     vec2 w2 = WorldPosition.xz;
-                    float macro = Noise2(w2 * 0.012) * 0.55 + Noise2(w2 * 0.047 + 9.0) * 0.45;
-                    float micro = Noise2(w2 * 0.85) * 0.5 + Noise2(w2 * 2.9 + 3.0) * 0.3 + Noise2(w2 * 8.0 + 11.0) * 0.2;
-                    c *= 0.8 + 0.4 * macro;
-                    c *= 1.0 + (micro - 0.5) * 0.7 * near;
-                    float strata = Noise2(vec2(WorldPosition.y * 0.6, (WorldPosition.x + WorldPosition.z) * 0.015)) * 0.65 + Noise2(vec2(WorldPosition.y * 2.3, w2.x * 0.05)) * 0.35;
+                    // Warp and rotate the octaves independently to break up aligned patches.
+                    vec2 grain = mat2(0.8,0.6,-0.6,0.8) * w2;
+                    float broad = GroundNoise(grain * 0.009);
+                    vec2 warped = mat2(0.923,-0.385,0.385,0.923) * w2 + (broad-0.5)*36.0;
+                    float macro = broad * 0.62 + GroundNoise(warped * 0.033) * 0.38;
+                    float footprint = max(length(sideDx),length(sideDy));
+                    float micro = 0.5;
+                    if (near > 0.0) {
+                        micro += (GroundNoise(grain * 0.85)-0.5) * 0.5 * (1.0-smoothstep(0.25,1.1,footprint));
+                        micro += (GroundNoise(warped * 2.9)-0.5) * 0.3 * (1.0-smoothstep(0.08,0.32,footprint));
+                        micro += (GroundNoise(grain * 8.0)-0.5) * 0.2 * (1.0-smoothstep(0.03,0.12,footprint));
+                    }
+                    c *= 1.0 + (macro-0.5) * 0.26 + (micro-0.5) * 0.55 * near;
+                    // Cooler lush pockets and sun-dried, straw-coloured shoulders. Leave other paint alone.
+                    float dry = smoothstep(0.24,0.76,macro + 0.13*dot(Normal,vec3(0.3,0.0,-0.7)));
+                    c *= mix(vec3(1.0), mix(vec3(0.87,0.93,1.02),vec3(1.29,1.01,1.09),dry),meadow);
+                    float strata = GroundNoise(vec2(WorldPosition.y * 0.6, (WorldPosition.x + WorldPosition.z) * 0.015)) * 0.65 + GroundNoise(vec2(WorldPosition.y * 2.3, w2.x * 0.05)) * 0.35;
                     float faces = smoothstep(0.3, 0.75, steep);
-                    c *= 1.0 - faces * (0.32 * strata + 0.14 * (micro - 0.5));
+                    c *= 1.0 - faces * ((Bedding.z > 0.0 ? 0.12 : 0.32) * strata + 0.14 * (micro - 0.5));
                     // Beds: on steep rock the layers show as thin runs a few metres thick, each its own tone, with a lit lip where one overhangs the next and
                     // dark streaks running down from them. Seen from much further off than the ground's own detail.
                     float mid = 1.0 - smoothstep(120.0, 1400.0, away);
                     float lam = WorldPosition.y + Noise2(w2 * 0.021) * 2.2 + Noise2(w2 * 0.11 + 5.0) * 0.6;
+                    if (Bedding.z > 0.0) {
+                        vec2 region = LocalPosition.xz + RegionOffset.xy;
+                        float fault = Bedding.w * (smoothstep(-38.0, 38.0, region.x + region.y * 0.24 - 580.0) - 0.5);
+                        lam = (LocalPosition.y + dot(region, Bedding.xy) + fault) * 3.1 / Bedding.z;
+                    }
                     float bedA = lam / 3.1;
                     float bedB = lam / 0.85 + 4.0;
                     float tone = Noise2(vec2(floor(bedA) * 7.31, 3.7)) * 0.6 + Noise2(vec2(floor(bedB) * 5.17, 9.1)) * 0.4;
@@ -1143,11 +1336,74 @@ public static partial class Shaders
                     // Fine lines blur away once they are narrower than a pixel or two (no shimmer), leaving the broad tone.
                     float lines = 1.0 - smoothstep(0.12, 0.4, fwidth(lam) / 0.85);
                     float beds = 1.0 - smoothstep(0.12, 0.4, fwidth(lam) / 3.1);
-                    float bedFace = faces * mid;
+                    float bedFace = faces * mid * (Bedding.z > 0.0 ? 0.38 : 1.0);
                     float lipShade = 0.5 + 0.5 * sin(6.2832 * bedA);
                     c *= 1.0 + bedFace * ((tone - 0.5) * 0.85 - lipShade * 0.2 * beds - (streak - 0.5) * 0.4 * lines);
-                    vec3 groundNormal = Normal;
-                    BumpNormal(micro * 0.07 + faces * strata * 0.12 + bedFace * (lipShade * 0.45 * beds + sin(6.2832 * bedB) * 0.05 * lines + (streak - 0.5) * 0.1), 14.0 * near + 10.0 * mid * faces);
+                    vec3 groundNormal = terrainUp;
+                    if (Bedding.z > 0.0) {
+                        float stone = smoothstep(0.12,0.48,steep) * (1.0-meadow);
+                        vec2 weather = vec2(1.0,0.0);
+                        if (stone > 0.0 && footprint < 1.3)
+                            weather = RockWeather(LocalPosition,bedA,footprint);
+                        c *= mix(1.0,weather.x,stone*(1.0-smoothstep(0.7,1.3,footprint)));
+                        float relief = mix(micro*.058,weather.y,stone);
+                        if (textureSize(t_CanopyMap,0).x>1) {
+                            vec2 forestUV = LocalPosition.xz*p_CanopyMap.xy+p_CanopyMap.zw;
+                            vec2 canopy = textureGrad(t_CanopyMap,clamp(forestUV,0.0,1.0),
+                                sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).rg;
+                            float edge = max(abs(forestUV.x-.5),abs(forestUV.y-.5));
+                            float fade = 1.0-smoothstep(.475,.5,edge);
+                            // Red is the ground's visibility (137/255 under a full crown), green the woodland's cover past where crowns are drawn.
+                            canopyCover = clamp(max((1.0-canopy.r)/.46,(1.0-canopy.g)/.67),0.0,1.0)*fade;
+                            float stand = smoothstep(.03,.69,canopy.r-canopy.g)*fade
+                                        * smoothstep(460.0,1050.0,away)*(1.0-smoothstep(.08,.33,steep))
+                                        * (1.0-smoothstep(.72*RegionOffset.z,max(1.0,RegionOffset.z),LocalPosition.y));
+                            if (stand>0.0) {
+                                float crown = GroundNoise(w2*.145);
+                                float tuft = (crown-.5)*(1.0-smoothstep(2.0,7.0,footprint));
+                                vec3 foliage = vec3(.165,.21,.139)*(.87+.5*macro+tuft*1.15);
+                                c = mix(c,foliage,stand*.86);
+                            }
+                        }
+                        float rangeWeight = smoothstep(115.0,385.0,away)*smoothstep(.004,.085,steep);
+                        if (away>100.0) {
+                            vec2 erosion = RangeWeather(LocalPosition,bedA*Bedding.z,footprint,macro);
+                            // Exposed faces lose the warm grass tint on the long slopes.
+                            float rockFace = rangeWeight*smoothstep(.09,.32,steep);
+                            vec3 ash = vec3(.97,.945,.91)*dot(c,vec3(.28,.58,.14));
+                            c = mix(c,ash,rockFace*.66)*mix(1.0,erosion.x,rangeWeight);
+                            // Formations: beds differ in colour, not only in tone (buff sandstone, blue-grey limestone, darker shale), and whole hillsides lean
+                            // one way or another by a slow field across the range. Below the faces, pale scree spreads over the gentler slopes.
+                            float formation = GroundNoise(w2*.0011+17.0);
+                            float pick = fract(tone*2.7+formation*1.3);
+                            vec3 bedHue = mix(mix(vec3(1.2,1.02,.78),vec3(.9,.97,1.1),smoothstep(.25,.55,pick)),vec3(.64,.62,.6),smoothstep(.72,.9,pick));
+                            bedHue *= mix(.82,1.16,formation);
+                            c *= mix(vec3(1.0),bedHue,rockFace*mix(.7,1.0,formation));
+                            float scree = smoothstep(.05,.09,steep)*(1.0-smoothstep(.14,.2,steep))*smoothstep(.45,.7,GroundNoise(w2*.006+3.0)+.25*formation);
+                            c = mix(c,ash*1.12,scree*rangeWeight*.42);
+                            relief += rangeWeight*erosion.y;
+                            if (rangeWeight>0.0 && footprint<39.0 && textureSize(t_RangeRock,0).x>1) {
+                                vec3 p = LocalPosition + vec3(RegionOffset.x,0.0,RegionOffset.y);
+                                float chips = RangeChips(t_RangeRock,p,sideDx,sideDy,terrainUp,footprint)*rangeWeight;
+                                c *= 1.0+chips*2.25;
+                                relief += chips*13.0;
+                            }
+                        }
+                        if (footprint < .16) {
+                            float closeWeight = 1.0-smoothstep(.035,.16,footprint);
+                            vec3 g = GroundGrain(t_Grain,LocalPosition,sideDx,sideDy,groundNormal);
+                            float grit = mix(g.r-.49,g.g-.52,stone);
+                            float straw = g.b * meadow * (1.0-stone);
+                            float soil = (1.0-stone) * (1.0-smoothstep(.23,.54,g.r+.36*meadow));
+                            c = mix(c,vec3(.31,.235,.16),soil*.55*closeWeight);
+                            c *= 1.0 + closeWeight*grit*.97;
+                            c = mix(c,vec3(.68,.55,.29),straw*.68*closeWeight);
+                            relief += closeWeight*(grit*.005 + straw*.002);
+                        }
+                        BumpNormal(relief,1.15);
+                    } else {
+                        BumpNormal(micro * 0.07 + faces * strata * 0.12 + bedFace * (lipShade * 0.45 * beds + sin(6.2832 * bedB) * 0.05 * lines + (streak - 0.5) * 0.1), 14.0 * near + 10.0 * mid * faces);
+                    }
                     float above = WorldPosition.y - uCoastLevel;
                     if (above > -0.15 && above < 2.0)
                         shoreFilm = CoastSample().g * (1.0 - smoothstep(0.1, 2.0, above)) * smoothstep(0.25, 0.9, groundNormal.y);
@@ -1161,6 +1417,19 @@ public static partial class Shaders
                     }
                     // A shallow film fills the small grooves but leaves the broad surface slope.
                     Normal = normalize(mix(Normal, groundNormal, Wetness() * 0.72));
+                    if (canopyCover > 0.0)
+                    {
+                        // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
+                        // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
+                        const float Gaps = 0.22;
+                        // What the leaves pass and bounce down is leaf-coloured, not sky-coloured: under a canopy the shade is green-gold, not blue.
+                        vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
+                        Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
+                        float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
+                        Shadow *= mix(1.0, Gaps, canopyCover * beyond);
+                    }
+                    if (Bedding.z > 0.0)
+                        return vec4(PBR(c,0.0,clamp(Smoothness + 0.09*faces - 0.055*meadow + 0.06*(macro-0.5),0.0,1.0),vec3(0.0)),1.0);
                     return vec4(Lit(c) + SunSpecular(Smoothness) * 0.05, 1.0);
                 }
                 """),
@@ -1178,6 +1447,13 @@ public static partial class Shaders
                     vector Tiles2 = (4, 4, 4, 4)
                     vector Tiles3 = (4, 4, 4, 4)
                     vector Tiles4 = (4, 4, 4, 4)
+                    float MeadowLayers = 0  range 0..65535
+                    float CliffLayers = 0  range 0..65535
+                    texture RangeRock = white
+                    texture CanopyMap = white
+                    texture Grain = white
+                    vector Bedding = (0, 0, 0, 0)
+                    vector RegionOffset = (0, 0, 0, 0)
                     float SizeX = 100  range 1..10000  tooltip "The terrain's width (set by the Terrain)"
                     float SizeZ = 100  range 1..10000
                     float Smoothness = 0.15  range 0..1
@@ -1186,10 +1462,20 @@ public static partial class Shaders
                     float w[16] = float[16](Paint1.r, Paint1.g, Paint1.b, Paint1.a, Paint2.r, Paint2.g, Paint2.b, Paint2.a,
                                             Paint3.r, Paint3.g, Paint3.b, Paint3.a, Paint4.r, Paint4.g, Paint4.b, Paint4.a);
                     vec2 metres = UV * vec2(SizeX, SizeZ);
+                    // Take gradients before the layer selection diverges. Keep the flat path at one fetch per layer.
+                    vec3 sideDx = dFdx(LocalPosition);
+                    vec3 sideDy = dFdy(LocalPosition);
+                    vec3 axis = abs(Normal);
+                    axis *= axis;
+                    axis *= axis;
+                    axis /= max(dot(axis, vec3(1.0)), 0.0001);
+                    vec3 terrainUp = Normal;
+                    float cliff = Bedding.z > 0.0 ? 1.0 - smoothstep(0.45, 0.85, abs(Normal.y)) : 0.0;
                     vec2 ddx = dFdx(metres);
                     vec2 ddy = dFdy(metres);
                     vec3 c = vec3(0.0);
                     float total = 0.0;
+                    float meadow = 0.0;
                     // The four strongest layers at this pixel (the rest are dropped); each is read from its cell of the atlas,
                     // repeating by hand so the picture's detail level follows the distance, but never reaches the cells' borders.
                     for (int k = 0; k < 4; k++)
@@ -1206,27 +1492,60 @@ public static partial class Shaders
                         if (reach > 0.285) { dx *= 0.285 / reach; dy *= 0.285 / reach; }
                         vec2 cell = vec2(float(best & 3), float(best >> 2)) * 256.0;
                         vec2 at = (cell + 16.0 + fract(metres / tile) * 224.0) / 1024.0;
-                        c += textureGrad(t_Atlas, at, dx * (224.0 / 1024.0), dy * (224.0 / 1024.0)).rgb * bw;
+                        vec3 painted = textureGrad(t_Atlas, at, dx * (224.0 / 1024.0), dy * (224.0 / 1024.0)).rgb;
+                        if (cliff > 0.0 && (int(CliffLayers) & (1 << best)) != 0) {
+                            vec3 wall = painted * axis.y;
+                            for (int face = 0; face < 2; ++face) {
+                                vec2 plane = face == 0 ? LocalPosition.zy : LocalPosition.xy;
+                                vec2 sx = (face == 0 ? sideDx.zy : sideDx.xy) / tile;
+                                vec2 sy = (face == 0 ? sideDy.zy : sideDy.xy) / tile;
+                                float limit = (224.0 / 1024.0) * 0.285 / max(0.285, max(length(sx), length(sy)));
+                                vec2 coord = (cell + 16.0 + fract(plane / tile) * 224.0) / 1024.0;
+                                wall += textureGrad(t_Atlas, coord, sx * limit, sy * limit).rgb * (face == 0 ? axis.x : axis.z);
+                            }
+                            painted = mix(painted, wall, cliff);
+                        }
+                        if ((int(MeadowLayers) & (1 << best)) != 0) meadow += bw;
+                        c += painted * bw;
                         total += bw;
                     }
+                    meadow /= max(total,0.0001);
                     c = total > 0.0001 ? c / total : vec3(0.5);
                     // Ground is never smooth: tone that wanders at several scales, relief in the light up close, and on steep faces the bands and streaks of layered rock.
                     // The terrain's own pictures only repeat every few metres; this is what keeps a hillside from looking printed. It fades out with distance.
                     float away = distance(vRelativePosition, uCameraRelative);
+                    float canopyCover = 0.0;   // how much of the sky the woodland's canopy hides here (from the canopy map): its light, not its colour
                     float near = 1.0 - smoothstep(25.0, 260.0, away);
-                    float steep = 1.0 - clamp(Normal.y, 0.0, 1.0);
+                    float steep = 1.0 - clamp(terrainUp.y, 0.0, 1.0);
                     vec2 w2 = WorldPosition.xz;
-                    float macro = Noise2(w2 * 0.012) * 0.55 + Noise2(w2 * 0.047 + 9.0) * 0.45;
-                    float micro = Noise2(w2 * 0.85) * 0.5 + Noise2(w2 * 2.9 + 3.0) * 0.3 + Noise2(w2 * 8.0 + 11.0) * 0.2;
-                    c *= 0.8 + 0.4 * macro;
-                    c *= 1.0 + (micro - 0.5) * 0.7 * near;
-                    float strata = Noise2(vec2(WorldPosition.y * 0.6, (WorldPosition.x + WorldPosition.z) * 0.015)) * 0.65 + Noise2(vec2(WorldPosition.y * 2.3, w2.x * 0.05)) * 0.35;
+                    // Warp and rotate the octaves independently to break up aligned patches.
+                    vec2 grain = mat2(0.8,0.6,-0.6,0.8) * w2;
+                    float broad = GroundNoise(grain * 0.009);
+                    vec2 warped = mat2(0.923,-0.385,0.385,0.923) * w2 + (broad-0.5)*36.0;
+                    float macro = broad * 0.62 + GroundNoise(warped * 0.033) * 0.38;
+                    float footprint = max(length(sideDx),length(sideDy));
+                    float micro = 0.5;
+                    if (near > 0.0) {
+                        micro += (GroundNoise(grain * 0.85)-0.5) * 0.5 * (1.0-smoothstep(0.25,1.1,footprint));
+                        micro += (GroundNoise(warped * 2.9)-0.5) * 0.3 * (1.0-smoothstep(0.08,0.32,footprint));
+                        micro += (GroundNoise(grain * 8.0)-0.5) * 0.2 * (1.0-smoothstep(0.03,0.12,footprint));
+                    }
+                    c *= 1.0 + (macro-0.5) * 0.26 + (micro-0.5) * 0.55 * near;
+                    // Cooler lush pockets and sun-dried, straw-coloured shoulders. Leave other paint alone.
+                    float dry = smoothstep(0.24,0.76,macro + 0.13*dot(Normal,vec3(0.3,0.0,-0.7)));
+                    c *= mix(vec3(1.0), mix(vec3(0.87,0.93,1.02),vec3(1.29,1.01,1.09),dry),meadow);
+                    float strata = GroundNoise(vec2(WorldPosition.y * 0.6, (WorldPosition.x + WorldPosition.z) * 0.015)) * 0.65 + GroundNoise(vec2(WorldPosition.y * 2.3, w2.x * 0.05)) * 0.35;
                     float faces = smoothstep(0.3, 0.75, steep);
-                    c *= 1.0 - faces * (0.32 * strata + 0.14 * (micro - 0.5));
+                    c *= 1.0 - faces * ((Bedding.z > 0.0 ? 0.12 : 0.32) * strata + 0.14 * (micro - 0.5));
                     // Beds: on steep rock the layers show as thin runs a few metres thick, each its own tone, with a lit lip where one overhangs the next and
                     // dark streaks running down from them. Seen from much further off than the ground's own detail.
                     float mid = 1.0 - smoothstep(120.0, 1400.0, away);
                     float lam = WorldPosition.y + Noise2(w2 * 0.021) * 2.2 + Noise2(w2 * 0.11 + 5.0) * 0.6;
+                    if (Bedding.z > 0.0) {
+                        vec2 region = LocalPosition.xz + RegionOffset.xy;
+                        float fault = Bedding.w * (smoothstep(-38.0, 38.0, region.x + region.y * 0.24 - 580.0) - 0.5);
+                        lam = (LocalPosition.y + dot(region, Bedding.xy) + fault) * 3.1 / Bedding.z;
+                    }
                     float bedA = lam / 3.1;
                     float bedB = lam / 0.85 + 4.0;
                     float tone = Noise2(vec2(floor(bedA) * 7.31, 3.7)) * 0.6 + Noise2(vec2(floor(bedB) * 5.17, 9.1)) * 0.4;
@@ -1234,11 +1553,74 @@ public static partial class Shaders
                     // Fine lines blur away once they are narrower than a pixel or two (no shimmer), leaving the broad tone.
                     float lines = 1.0 - smoothstep(0.12, 0.4, fwidth(lam) / 0.85);
                     float beds = 1.0 - smoothstep(0.12, 0.4, fwidth(lam) / 3.1);
-                    float bedFace = faces * mid;
+                    float bedFace = faces * mid * (Bedding.z > 0.0 ? 0.38 : 1.0);
                     float lipShade = 0.5 + 0.5 * sin(6.2832 * bedA);
                     c *= 1.0 + bedFace * ((tone - 0.5) * 0.85 - lipShade * 0.2 * beds - (streak - 0.5) * 0.4 * lines);
-                    vec3 groundNormal = Normal;
-                    BumpNormal(micro * 0.07 + faces * strata * 0.12 + bedFace * (lipShade * 0.45 * beds + sin(6.2832 * bedB) * 0.05 * lines + (streak - 0.5) * 0.1), 14.0 * near + 10.0 * mid * faces);
+                    vec3 groundNormal = terrainUp;
+                    if (Bedding.z > 0.0) {
+                        float stone = smoothstep(0.12,0.48,steep) * (1.0-meadow);
+                        vec2 weather = vec2(1.0,0.0);
+                        if (stone > 0.0 && footprint < 1.3)
+                            weather = RockWeather(LocalPosition,bedA,footprint);
+                        c *= mix(1.0,weather.x,stone*(1.0-smoothstep(0.7,1.3,footprint)));
+                        float relief = mix(micro*.058,weather.y,stone);
+                        if (textureSize(t_CanopyMap,0).x>1) {
+                            vec2 forestUV = LocalPosition.xz*p_CanopyMap.xy+p_CanopyMap.zw;
+                            vec2 canopy = textureGrad(t_CanopyMap,clamp(forestUV,0.0,1.0),
+                                sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).rg;
+                            float edge = max(abs(forestUV.x-.5),abs(forestUV.y-.5));
+                            float fade = 1.0-smoothstep(.475,.5,edge);
+                            // Red is the ground's visibility (137/255 under a full crown), green the woodland's cover past where crowns are drawn.
+                            canopyCover = clamp(max((1.0-canopy.r)/.46,(1.0-canopy.g)/.67),0.0,1.0)*fade;
+                            float stand = smoothstep(.03,.69,canopy.r-canopy.g)*fade
+                                        * smoothstep(460.0,1050.0,away)*(1.0-smoothstep(.08,.33,steep))
+                                        * (1.0-smoothstep(.72*RegionOffset.z,max(1.0,RegionOffset.z),LocalPosition.y));
+                            if (stand>0.0) {
+                                float crown = GroundNoise(w2*.145);
+                                float tuft = (crown-.5)*(1.0-smoothstep(2.0,7.0,footprint));
+                                vec3 foliage = vec3(.165,.21,.139)*(.87+.5*macro+tuft*1.15);
+                                c = mix(c,foliage,stand*.86);
+                            }
+                        }
+                        float rangeWeight = smoothstep(115.0,385.0,away)*smoothstep(.004,.085,steep);
+                        if (away>100.0) {
+                            vec2 erosion = RangeWeather(LocalPosition,bedA*Bedding.z,footprint,macro);
+                            // Exposed faces lose the warm grass tint on the long slopes.
+                            float rockFace = rangeWeight*smoothstep(.09,.32,steep);
+                            vec3 ash = vec3(.97,.945,.91)*dot(c,vec3(.28,.58,.14));
+                            c = mix(c,ash,rockFace*.66)*mix(1.0,erosion.x,rangeWeight);
+                            // Formations: beds differ in colour, not only in tone (buff sandstone, blue-grey limestone, darker shale), and whole hillsides lean
+                            // one way or another by a slow field across the range. Below the faces, pale scree spreads over the gentler slopes.
+                            float formation = GroundNoise(w2*.0011+17.0);
+                            float pick = fract(tone*2.7+formation*1.3);
+                            vec3 bedHue = mix(mix(vec3(1.2,1.02,.78),vec3(.9,.97,1.1),smoothstep(.25,.55,pick)),vec3(.64,.62,.6),smoothstep(.72,.9,pick));
+                            bedHue *= mix(.82,1.16,formation);
+                            c *= mix(vec3(1.0),bedHue,rockFace*mix(.7,1.0,formation));
+                            float scree = smoothstep(.05,.09,steep)*(1.0-smoothstep(.14,.2,steep))*smoothstep(.45,.7,GroundNoise(w2*.006+3.0)+.25*formation);
+                            c = mix(c,ash*1.12,scree*rangeWeight*.42);
+                            relief += rangeWeight*erosion.y;
+                            if (rangeWeight>0.0 && footprint<39.0 && textureSize(t_RangeRock,0).x>1) {
+                                vec3 p = LocalPosition + vec3(RegionOffset.x,0.0,RegionOffset.y);
+                                float chips = RangeChips(t_RangeRock,p,sideDx,sideDy,terrainUp,footprint)*rangeWeight;
+                                c *= 1.0+chips*2.25;
+                                relief += chips*13.0;
+                            }
+                        }
+                        if (footprint < .16) {
+                            float closeWeight = 1.0-smoothstep(.035,.16,footprint);
+                            vec3 g = GroundGrain(t_Grain,LocalPosition,sideDx,sideDy,groundNormal);
+                            float grit = mix(g.r-.49,g.g-.52,stone);
+                            float straw = g.b * meadow * (1.0-stone);
+                            float soil = (1.0-stone) * (1.0-smoothstep(.23,.54,g.r+.36*meadow));
+                            c = mix(c,vec3(.31,.235,.16),soil*.55*closeWeight);
+                            c *= 1.0 + closeWeight*grit*.97;
+                            c = mix(c,vec3(.68,.55,.29),straw*.68*closeWeight);
+                            relief += closeWeight*(grit*.005 + straw*.002);
+                        }
+                        BumpNormal(relief,1.15);
+                    } else {
+                        BumpNormal(micro * 0.07 + faces * strata * 0.12 + bedFace * (lipShade * 0.45 * beds + sin(6.2832 * bedB) * 0.05 * lines + (streak - 0.5) * 0.1), 14.0 * near + 10.0 * mid * faces);
+                    }
                     float above = WorldPosition.y - uCoastLevel;
                     if (above > -0.15 && above < 2.0)
                         shoreFilm = CoastSample().g * (1.0 - smoothstep(0.1, 2.0, above)) * smoothstep(0.25, 0.9, groundNormal.y);
@@ -1252,6 +1634,19 @@ public static partial class Shaders
                     }
                     // A shallow film fills the small grooves but leaves the broad surface slope.
                     Normal = normalize(mix(Normal, groundNormal, Wetness() * 0.72));
+                    if (canopyCover > 0.0)
+                    {
+                        // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
+                        // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
+                        const float Gaps = 0.22;
+                        // What the leaves pass and bounce down is leaf-coloured, not sky-coloured: under a canopy the shade is green-gold, not blue.
+                        vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
+                        Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
+                        float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
+                        Shadow *= mix(1.0, Gaps, canopyCover * beyond);
+                    }
+                    if (Bedding.z > 0.0)
+                        return vec4(PBR(c,0.0,clamp(Smoothness + 0.09*faces - 0.055*meadow + 0.06*(macro-0.5),0.0,1.0),vec3(0.0)),1.0);
                     return vec4(Lit(c) + SunSpecular(Smoothness) * 0.05, 1.0);
                 }
                 """),

@@ -17,6 +17,9 @@ public sealed class Grass : Component, IInstanceLayers
     /// <summary>How far from the camera grass is drawn, in metres: it thins out and shrinks to nothing towards this.</summary>
     public float Distance { get; set; } = 70;
 
+    /// <summary>Fraction of the draw distance over which this layer fades into the terrain.</summary>
+    public float FadeFraction { get; set; } = .28f;
+
     /// <summary>How many clumps grow on each square metre, before the rules and patches thin them.</summary>
     public float Density { get; set; } = 8;
 
@@ -44,6 +47,10 @@ public sealed class Grass : Component, IInstanceLayers
 
     /// <summary>Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height.</summary>
     public bool OnTerrain { get; set; } = true;
+
+    /// <summary>Use the regional terrain on the same entity, with its exact tree and rock footprints.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Regional { get; set; }
 
     /// <summary>Only where this terrain paint layer is (grass thins where the paint fades out); −1 anywhere.</summary>
     public int Layer { get; set; } = -1;
@@ -118,6 +125,7 @@ public sealed class Grass : Component, IInstanceLayers
             foreach (var item in layer.Items.Items)
             {
                 if (item.Brush < 0 || item.Brush >= layer.Palette.Count || layer.Palette[item.Brush].Tree is null) continue;
+                if (item.CrownRadius > 0) continue; // sampled in metres below, independent of meadow resolution
                 var radius = MathF.Max(layer.Palette[item.Brush].Spacing, 1) * item.Scale * 0.6f;
                 var cellSize = size / side;
                 int cx = (int)((item.Position.X - low.X) / cellSize.X), cz = (int)((item.Position.Z - low.Y) / cellSize.Y);
@@ -263,13 +271,16 @@ public sealed class Grass : Component, IInstanceLayers
     {
         var h = new HashCode();
         h.Add(AvoidRoads);
+        if (Entity?.Scene is { } world)
+            foreach (var layer in world.Active<PaintedInstances>())
+                if (layer.Enabled && layer.Items.HasCanopy) { h.Add(layer.Items); h.Add(layer.Items.Revision); }
         if (AvoidRoads && Entity?.Scene is { } scene)
             foreach (var road in scene.Active<Road>())
             {
                 if (road.Enabled) h.Add(road.PreparedSignature);
             }
         h.Add(LengthVariation); h.Add(LengthPatchScale); h.Add(Tufts); h.Add(FarWidth); h.Add(GraphicsSettings.Current.VegetationDensity);
-        h.Add(Area); h.Add(Density); h.Add(Blades); h.Add(Height); h.Add(HeightVariation); h.Add(Width); h.Add(ClumpRadius); h.Add(OnTerrain); h.Add(Layer);
+        h.Add(Regional); h.Add(Area); h.Add(Density); h.Add(Blades); h.Add(Height); h.Add(HeightVariation); h.Add(Width); h.Add(ClumpRadius); h.Add(OnTerrain); h.Add(Layer);
         h.Add(MinSlope); h.Add(MaxSlope); h.Add(MinHeight); h.Add(MaxHeight); h.Add(PatchScale); h.Add(PatchStrength); h.Add(Seed); h.Add(Clustering);
         h.Add(FlowerDensity); h.Add(FlowerHeight); h.Add(FlowerSize); h.Add(FlowerPatchScale); h.Add(FlowerPatchStrength);
         foreach (var c in FlowerColors) h.Add(c);
@@ -282,7 +293,7 @@ public sealed class Grass : Component, IInstanceLayers
         var now = Environment.TickCount64;
         if (_layer is not null && _signature != 0 && now - _checkedAt < 100) return; // settings are looked at again ten times a second
         _checkedAt = now;
-        var land = OnTerrain && Entity?.Scene is { } scene ? GroundFollow.Of(scene).Look : 0;
+        var land = (Regional || OnTerrain) && Entity?.Scene is { } scene ? GroundFollow.Of(scene).Look : 0;
         if (land != _landSeen)
         {
             _landSeen = land;
@@ -310,7 +321,7 @@ public sealed class Grass : Component, IInstanceLayers
         var settings = new ShaderLayer { Shader = Material.Shader, Properties = new(Material.Properties), Textures = new(Material.Textures) };
         settings.Properties["Height"] = [Height];
         var reach = Distance * VegetationReach;
-        settings.Properties["FadeStart"] = [reach * 0.72f];
+        settings.Properties["FadeStart"] = [reach * (1f - Math.Clamp(FadeFraction, .01f, 1f))];
         settings.Properties["FadeEnd"] = [reach];
         _field.Thresholds(MathF.Max(NearDistance, 1), MathF.Max(MidDistance, NearDistance + 1));
         _field.FarShare = Math.Clamp(FarDensity, 0.05f, 1f);
@@ -350,14 +361,37 @@ public sealed class Grass : Component, IInstanceLayers
         return colour == Vector3.Zero ? 0 : Channel(colour.X) * 65536 + Channel(colour.Y) * 256 + Channel(colour.Z);
     }
 
+    // Cache a small stratified estimate of the texture colour. A white material
+    // multiplier on a photograph should not make the grass turn white at its LOD.
+    sealed class Swatch(Texture tex)
+    {
+        public readonly Vector3 Color = Sample(tex);
+        static Vector3 Sample(Texture t)
+        {
+            if (t.Pixels.Length==0) return Vector3.One;
+            Vector3 sum=default;
+            for(int y=0;y<16;y++)
+                for(int x=0;x<16;x++)
+                {
+                    int i=4*((2*x+1)*t.Width/32 + ((2*y+1)*t.Height/32)*t.Width);
+                    sum+=new Vector3(t.Pixels[i],t.Pixels[i+1],t.Pixels[i+2]);
+                }
+            return sum/(256*255);
+        }
+    }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture,Swatch> Swatches=new();
+    internal static Vector3[] GroundTints(Terrain terrain) => terrain.Layers.Select(l=>
+        l.Texture is { Length:>0 } path && Textures.Load(path) is { } tex
+            ? Swatches.GetValue(tex,static t=>new Swatch(t)).Color : Vector3.One).ToArray();
+
     /// <summary>The colour of the terrain's paint, from the weights of its layers at a point (zero when there is none). Never exactly zero otherwise, as zero means "no colour given".</summary>
-    internal static Vector3 GroundColour(Terrain terrain, ReadOnlySpan<float> weights)
+    internal static Vector3 GroundColour(Terrain terrain, ReadOnlySpan<float> weights, Vector3[]? tints=null)
     {
         var (sum, colour) = (0f, Vector3.Zero);
         for (var i = 0; i < weights.Length && i < terrain.Layers.Count; i++)
         {
             var c = terrain.Layers[i].Color;
-            colour += new Vector3(c.X, c.Y, c.Z) * weights[i];
+            colour += new Vector3(c.X, c.Y, c.Z) * (tints?[i] ?? Vector3.One) * weights[i];
             sum += weights[i];
         }
         return sum < 1e-4f ? Vector3.Zero : Vector3.Max(colour / sum, new Vector3(0.004f));
@@ -375,15 +409,19 @@ public sealed class Grass : Component, IInstanceLayers
         var scene = Entity?.Scene;
         var world = Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity;
         Matrix4x4.Invert(world, out var inverse);
-        var terrains = OnTerrain && scene is not null
-            ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray()
-            : [];
+        var owner = Regional ? Entity?.Get<Terrain>() : null;
+        var region = TerrainUnderstory.For(owner);
+        if (Regional && (region == null || owner is not { Enabled:true })) return ([],0,0);
+        Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
+            : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
+        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var terrainInverses = terrains.Select(t => t.Entity is { } e && Matrix4x4.Invert(e.Transform.WorldMatrix(), out var ti) ? ti : Matrix4x4.Identity).ToArray();
-        var half = new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
+        var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(ChunkSize * MathF.Sqrt(MathF.Max((flowers ? FlowerDensity : Density) * Math.Clamp(GraphicsSettings.Current.VegetationDensity, 0.1f, 2f), 0.01f))), 1, 64);
         var step = ChunkSize / cells;
         var random = new RandomStream(Hashing.Hash(cx, cz, flowers ? 29 : 17, (uint)Seed));
+        var stand = StandCanopy.ForChunk(scene, cx, cz);
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
         _roads.TryGetValue((cx, cz), out var roads);
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
@@ -414,12 +452,25 @@ public sealed class Grass : Component, IInstanceLayers
                 {
                     if (under.TryGround(probe, out y, out up)) slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
                     else y = under.HeightAt(probe);
-                    var terrainLocal = Vector3.Transform(probe, terrainInverses[underIndex]);
+                    var terrainLocal = Vector3.Transform(new Vector3(x,y,z), terrainInverses[underIndex]);
+                    if (region != null && under.Landscape?.Recipe is { SeaLevel:>0 } recipe && terrainLocal.Y <= recipe.SeaLevel*under.Size.Y) continue;
+                    keep *= under.HabitatAtLocal(terrainLocal.X, terrainLocal.Z);
                     var count = under.WeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
                     if (Layer >= 0) keep *= Layer < count ? Math.Clamp(weights[Layer] * 1.4f, 0, 1) : 0; // grass thins out where the paint does
-                    ground = GroundColour(under, weights[..count]);
+                    if (region != null)
+                    {
+                        var (crown,stone) = region.At(terrainLocal.X,terrainLocal.Z);
+                        float meadow = 0;
+                        bool paintedMeadow = false;
+                        for (int l=0; l<Math.Min(count,under.Layers.Count); l++)
+                            if (under.Layers[l].IsMeadow) { paintedMeadow = true; meadow += weights[l]; }
+                        keep = MathF.Sqrt(keep) * (1-stone) * (1-.68f*crown);
+                        if (paintedMeadow) keep *= Math.Clamp(.08f+meadow*1.9f,0,1);
+                        size *= .65f+.55f*keep;
+                    }
+                    ground = GroundColour(under, weights[..count], tints[underIndex]);
                 }
-                else if (Layer >= 0 && OnTerrain && terrains.Length > 0) continue;       // asked for a paint layer and there's no terrain here
+                else if (Regional || Layer >= 0 && OnTerrain && terrains.Length > 0) continue;       // asked for a paint layer and there's no terrain here
                 if (slope < MinSlope || slope > MaxSlope || y < MinHeight || y > MaxHeight) continue;
 
                 var flowerColour = Vector3.Zero;
@@ -440,6 +491,7 @@ public sealed class Grass : Component, IInstanceLayers
                     keep *= 1 - PatchStrength * (1 - Smooth(0.28f, 0.62f, patch));                    // 1 where the patch is lush, towards 1 - strength where it is bare
                 }
                 keep *= CoverAt(x, z);
+                if (stand != null) keep *= 1 - (flowers ? .94f : .78f) * stand.At(x, z);
                 if (roads is not null && rank < keep)
                     foreach (var p in roads)
                         if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) <= p.Y) { keep = 0; break; }

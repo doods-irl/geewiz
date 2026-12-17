@@ -41,6 +41,7 @@ internal sealed class VulkanRenderTexture(VulkanGraphics graphics) : RenderTextu
     readonly ScreenLightState _screenLight = new();
     readonly ReflectionState _reflections = new();
     readonly MotionState _motion = new();
+    readonly ObjectMotion _objects = new();
     int _width, _height;
 
     public override int Width => _width;
@@ -61,7 +62,9 @@ internal sealed class VulkanRenderTexture(VulkanGraphics graphics) : RenderTextu
         height = Math.Max(1, height);
         if (width != _width || height != _height) Allocate(width, height);
         _temporal.Begin();
-        var context = new VulkanContext(width, height, graphics.Renderer, _history, _temporal, _screenLight, _reflections, _motion);
+        // Draw copies the used prefixes into Vulkan frame storage before returning.
+        using var scratch = new VulkanContext.InstanceScratch();
+        var context = new VulkanContext(width, height, graphics.Renderer, _history, _temporal, _screenLight, _reflections, _motion, _objects) { Scratch = scratch };
         using (Profiler.Scope("Vulkan: Record the scene")) draw(context);
         Profiler.Counter("Vulkan: uniform templates made", context.TemplatesMade);
         Profiler.Counter("Vulkan: uniform templates reused", context.TemplatesReused);

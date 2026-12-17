@@ -230,3 +230,21 @@ Close-range lighting stores clip W in the contact image's green channel even whe
 - Exercise resize, minimisation and multi-monitor presentation on other drivers. A native window needs a queue that supports both graphics and presentation to its surface.
 - Check clean machines for `glslc` and `glslangValidator` availability. The current shader compilation paths invoke these commands at runtime.
 - Run performance benchmarks without validation enabled. A successful sample capture verifies startup and rendering of the captured view, not interactive behaviour over time.
+
+## Audit follow-up (December 2026)
+
+An outside audit of the renderer listed its lower-level weaknesses. What was done about each:
+
+| Finding | Done |
+|---|---|
+| Swapchain format and colour space taken apart; composite alpha assumed | `VkPresenter.PickSurfaceFormat` takes one of the pairs the surface reports (keeping the one in use while it is offered), `PickCompositeAlpha` one it supports; a format change remakes the window's pass and the interface's pipeline. Tested with made-up surface reports, and on a real swapchain in a virtual KWin (`kwin_wayland --virtual`), resized 30 times. |
+| Vulkan tests pass silently without a device | `GEEWIZ_REQUIRE_VULKAN=1` makes a missing device fail them (`tests/Geewiz.Editor.Tests/TestVulkan.cs`). |
+| Device-idle waits when things are let go | `VkGpu.Retire`: every submission is numbered, and what is let go is destroyed once a later fence shows the card has finished with it. Pictures, shadow maps, view histories, ink surfaces, screen shaders and the window's old swapchain (a few frames later, for what the presentation engine holds) go this way; only shutdown and read-backs wait. |
+| One driver allocation per buffer and image | `VkMemory.cs`: 64 MiB blocks (16 MiB in the small window of card memory the processor sees), per memory type, buffers apart from images, first fit with merged free ranges; anything over half a block gets its own. Processor-visible memory is mapped once. Island holds about 560 MB in 10 driver allocations. Counters: `Vulkan: memory allocations`, `memory in use (MB)`, `memory in blocks (MB)`. |
+| TAA has no motion vectors | `IRenderContext.DrawMotion` reports each object drawn; a view remembers where each was last frame (`ObjectMotion`). Objects that moved are drawn into a motion picture (how far each surface moved, in world units) after the scene, tested against its depth; the resolve follows it before projecting with last frame's camera. A box sliding under TAA comes out about half as far from a still one as without. Not covered: instanced copies, and skinned or wind-bent vertices. |
+| One full barrier between frames | Measured, not changed: with no barrier at all, Island and Cloud Presets took the same time to within noise. Each frame keeps the card busy on its own, so a render graph for overlap would buy nothing on these scenes now. |
+
+Not done (the audit's own order puts them after measurement shows the need): occlusion culling (Hi-Z), wider indirect drawing, extra compute and transfer queues, and SSR that follows motion.
+
+Benchmarks after (2560 × 1440, Release, hidden window): Island 11.7 ms (GPU 11.7), Cloud Presets 4.1 ms (GPU 4.0), Fog Demo 1.9 ms.
+

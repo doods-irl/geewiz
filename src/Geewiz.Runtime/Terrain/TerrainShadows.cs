@@ -8,6 +8,9 @@ namespace Geewiz;
 /// </summary>
 public sealed record TerrainShadowLevel(Vector2 Min, Vector2 Extent, int Size, float[] Stored, float Low, float Range, float Bias, float Soft, int Version)
 {
+    internal float[] Ground { get; init; } = [];
+    internal Vector3 Sun { get; init; }
+
     /// <summary>The height below which a point of the grid is in shadow, in world metres.</summary>
     public float ShadowHeight(int x, int z) => Low + (1 - Stored[z * Size + x]) * Range;
 
@@ -107,9 +110,9 @@ public sealed class TerrainShadows
                 var p = Vector3.Transform(corner, world);
                 (low, high) = (Vector2.Min(low, new Vector2(p.X, p.Z)), Vector2.Max(high, new Vector2(p.X, p.Z)));
             }
-            var reach = t.ContinueBeyondEdges ? Math.Clamp(t.BeyondDistance, 0, 30000) : 0;
+            var reach = t.ContinueBeyondEdges ? Math.Min(t.Beyond.Reach, 30000) : 0;
             // Only as far as the carried-on land keeps relief enough to shade anything: past that the grid would be stretched for nothing.
-            var shaped = t.BeyondFarRelief > 0.4f ? reach : MathF.Min(reach, MathF.Max(t.BeyondDetail, 0) * 2 + 2000);
+            var shaped = t.Landscape != null || t.BeyondFarRelief > 0.4f ? reach : MathF.Min(reach, MathF.Max(t.BeyondDetail, 0) * 2 + 2000);
             return (Terrain: t, World: world, Inverse: inverse, Half: half, Low: low, High: high, Reach: reach, Shaped: shaped);
         }).ToList();
 
@@ -205,11 +208,34 @@ public sealed class TerrainShadows
             bottom -= 10;
             var range = top - bottom + 10;
             var stored = buffers.Stored[level] ??= new float[size * size];
-            for (var i = 0; i < stored.Length; i++) stored[i] = 1 - Math.Clamp((shadows[level][i] - bottom) / range, 0, 1);
+            var shadow = shadows[level];
+            for (var i = 0; i < stored.Length; i++) stored[i] = 1 - Math.Clamp((LitBelow(heights, shadow, size, i) - bottom) / range, 0, 1);
             var cell = MathF.Max(extent.X, extent.Y) / size;
-            levels[level] = new TerrainShadowLevel(low, extent, size, stored, bottom, range, 0.5f + 0.5f * cell, 0.4f + 0.5f * cell, Interlocked.Increment(ref _versions));
+            levels[level] = new TerrainShadowLevel(low, extent, size, stored, bottom, range, 0.5f + 0.5f * cell, 0.4f + 0.5f * cell, Interlocked.Increment(ref _versions)) { Ground = heights, Sun = toSun };
         }
         return levels;
+    }
+
+    /// <summary>
+    /// The shadow height kept for point <paramref name="i"/>. A point in sun keeps it just under the lowest ground around it: the shader blends the grid between its
+    /// points, and ground between two lit points can sit lower than the blend of their shadow heights (on any convex slope), which shadowed it in stripes along the
+    /// grid. Points in shadow keep theirs, so shadow edges stay where they are.
+    /// </summary>
+    static float LitBelow(float[] heights, float[] shadow, int size, int i)
+    {
+        var h = heights[i];
+        if (h <= Nothing / 2 || shadow[i] > h) return shadow[i];
+        int x = i % size, z = i / size;
+        var lowest = h;
+        for (var dz = -1; dz <= 1; dz++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                int nx = x + dx, nz = z + dz;
+                if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+                var n = heights[nz * size + nx];
+                if (n > Nothing / 2) lowest = MathF.Min(lowest, n);
+            }
+        return MathF.Min(shadow[i], lowest - 0.25f);
     }
 
     /// <summary>

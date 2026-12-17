@@ -41,8 +41,8 @@ public sealed unsafe partial class VkSceneRenderer
         if (_screenMaterials.TryGetValue(shader.Reference, out var cached))
         {
             if (ReferenceEquals(cached.Shader, shader)) return cached.Material;
-            Wait();
-            cached.Material?.Dispose();
+            var old = cached.Material;
+            _gpu.Retire(() => old?.Dispose());
             _screenMaterials.Remove(shader.Reference);
         }
         var source = Shaders.ScreenFragmentSource(shader)

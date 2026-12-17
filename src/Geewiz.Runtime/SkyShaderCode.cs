@@ -92,9 +92,19 @@ public static class SkyShaderCode
             for (int i = 0; i < 6; i++) depth += Density(length(p + s * (ds * (float(i) + 0.5))) - uPlanetRadius) * ds;
             return exp(-Extinction(depth));
         }
+        uniform sampler2D uSkyTable;
+        uniform float uUseSkyTable;
         vec3 PhysicalSky(vec3 dir)
         {
             vec3 sun = normalize(uSunDirection);
+            if (uUseSkyTable > 0.5 && dir.y >= 0.0)
+            {
+                float az = dot(dir.xz,sun.xz)/max(1e-8,length(dir.xz)*length(sun.xz));
+                vec2 grid = sqrt(vec2(acos(clamp(az,-1.0,1.0)),2.0*asin(clamp(dir.y,0.0,1.0)))/PI);
+                vec2 size = vec2(textureSize(uSkyTable,0));
+                vec2 uv = (grid*(size-1.0)+0.5)/size;
+                return textureLod(uSkyTable,uv,0.0).rgb*uSunIlluminance+uNightLight;
+            }
             vec3 origin = vec3(0.0, uPlanetRadius + max(uCameraAltitude, 0.001), 0.0);
             float end = RaySphere(origin, dir, uAtmosphereRadius).y;
             float ground = RaySphere(origin, dir, uPlanetRadius).x;
@@ -174,10 +184,16 @@ public static class SkyShaderCode
                 // Cirrus: long fibres of falling ice, drawn out one way and bent.
                 float t = SheetCover(origin, dir, 8000.0, xz);
                 float where = texture(uCloudNoise, vec3(xz / 30000.0, 0.63)).g;
-                float bend = texture(uCloudNoise, vec3(xz / 9000.0, 0.41)).g - 0.5;
-                vec2 along = vec2(xz.x * 0.87 + xz.y * 0.5, xz.y * 0.87 - xz.x * 0.5);
-                float fibres = texture(uCloudNoise, vec3(along.x / 16000.0, along.y / 2100.0 + bend * 0.5, 0.07)).g * 0.6
-                    + texture(uCloudNoise, vec3(along.x / 5200.0, along.y / 700.0 + bend * 1.3, 0.33)).r * 0.4;
+                // The noise tiles, and stretched along one fixed way its repeats across the fibres (every 2.1 km, and 700 m) showed as even parallel stripes
+                // once the sky filled. So the fibres' direction drifts across the sky, they bend by two unrelated warps, and they gather in tufts and bands.
+                float turn = 0.52 + (texture(uCloudNoise, vec3(xz / 47000.0, 0.85)).r - 0.5) * 1.3;
+                vec2 way = vec2(cos(turn), sin(turn));
+                vec2 along = vec2(dot(xz, way), dot(xz, vec2(-way.y, way.x)));
+                float bend = (texture(uCloudNoise, vec3(xz / 9000.0, 0.41)).g - 0.5) + (texture(uCloudNoise, vec3(xz / 3700.0 + 7.3, 0.77)).b - 0.5) * 0.45;
+                float fibres = texture(uCloudNoise, vec3(along.x / 16000.0, along.y / 2300.0 + bend * 0.9, 0.07)).g * 0.6
+                    + texture(uCloudNoise, vec3(along.x / 5900.0, along.y / 830.0 + bend * 2.1, 0.33)).r * 0.4;
+                float tufts = smoothstep(0.28, 0.72, texture(uCloudNoise, vec3(xz / 6300.0 + 3.1, 0.58)).g * 0.7 + texture(uCloudNoise, vec3(xz / 2400.0, 0.91)).r * 0.3);
+                fibres *= mix(0.55, 1.08, tufts);
                 float cover = smoothstep(0.0, 0.55, fibres - mix(0.78, 0.25, clamp(uCloudHigh + (where - 0.5) * 1.2, 0.0, 1.0)));
                 float a = cover * 0.38 * exp(-t / 90.0);
                 light += transmittance * lit * a;
@@ -276,6 +292,10 @@ public static class SkyShaderCode
                 }
                 vec3 scattered = (sunColor * sunlight * phase + skyFill * mix(0.55, 1.1, f)) * mottle; // darker undersides
                 // Dense rain cores receive less sky fill. Keep upper towers sunlit.
+                // Bright, broken fair-weather clouds collect light from adjacent
+                // towers. Fade this fill under a continuous deck and at night.
+                float broken = (1.0-smoothstep(.45,.85,uCloudCoverage)) * smoothstep(.0,.28,uCloudSunDirection.y);
+                scattered += broken * (.07+.12*f) * sunColor * sunlight;
                 scattered *= mix(vec3(1.0), vec3(0.19, 0.22, 0.27), rainCore);
                 float through = exp(-d * CloudExtinction * ds * 1000.0);
                 light += transmittance * scattered * (1.0 - through);

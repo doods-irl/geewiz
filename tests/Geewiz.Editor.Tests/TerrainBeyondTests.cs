@@ -6,6 +6,45 @@ namespace Geewiz.Editor.Tests;
 /// <summary>The land carried on past a terrain's edges, the shadows the ground casts at any distance, and the view reaching far enough to show it all.</summary>
 public class TerrainBeyondTests
 {
+    [Fact]
+    public void RidgeIncisionCutsContinentalRangesButLeavesIslandsAndBasinAlone()
+    {
+        var p=new TerrainProvince();
+        var original=new TerrainGeology(p);
+        var carved=new TerrainGeology(p with { RidgeIncision=1 });
+        var island=new TerrainGeology(p with { Island=true });
+        var other=new TerrainGeology(p with { Island=true, RidgeIncision=1 });
+        float deepest=0;
+        for(int x=-3000;x<=3000;x+=100)
+        {
+            float depth=original.Height(x,6400)-carved.Height(x,6400);
+            Assert.InRange(depth,0,292.01f);
+            deepest=Math.Max(depth,deepest);
+            Assert.Equal(island.Height(x,100),other.Height(x,100));
+        }
+        Assert.True(deepest>25);
+        // The low basin between the shoulders retains its original elevation.
+        Assert.Contains(Enumerable.Range(-10,21),i=>original.Height(i*50,0)==carved.Height(i*50,0));
+    }
+
+    [Fact]
+    public void IncisionRefinesTheHorizonWithoutAddingDrawTiles()
+    {
+        var t=Hills();
+        List<TerrainBeyond.Node> Select(float amount)
+        {
+            t.Landscape=new TerrainLandscape { Province=new TerrainProvince { RidgeIncision=amount } };
+            var nodes=new List<TerrainBeyond.Node>();
+            t.Beyond.Select(Vector3.Zero,nodes);
+            return nodes;
+        }
+        var plain=Select(0);
+        var ridges=Select(.8f);
+        Assert.Equal(plain.Count,ridges.Count);
+        Assert.Contains(ridges,n=>TerrainBeyond.CellsIn(n)==96);   // the widest squares, kilometres off: ridges to about 40 m
+        Assert.All(ridges,n=>Assert.InRange(TerrainBeyond.CellsIn(n),8,96));
+    }
+
     static Terrain Hills(bool carriesOn = true)
     {
         var terrain = new Terrain { Size = new Vector3(1000, 200, 1000), ContinueBeyondEdges = carriesOn, BeyondDistance = 20000 };
@@ -130,6 +169,31 @@ public class TerrainBeyondTests
         Assert.Equal(20, shadow[100 * n + 120], 2f);
         Assert.True(shadow[100 * n + 90] < 0, "600 m behind, the sun clears it");
         Assert.True(shadow[100 * n + 170] <= 0, "the sunward side is lit");
+    }
+
+    [Fact]
+    public void LitGridPoints_KeepTheirShadowUnderTheGroundAroundThem_SoSlopesDoNotStripe()
+    {
+        var levels = new TerrainShadows().Update([Hills()], Vector3.Normalize(new Vector3(1, 0.25f, 0.3f)), 256);
+        int lit = 0;
+        foreach (var level in levels)
+        {
+            var (n, ground) = (level.Size, level.Ground);
+            for (var z = 1; z < n - 1; z++)
+                for (var x = 1; x < n - 1; x++)
+                {
+                    var h = ground[z * n + x];
+                    if (h < -1e4f || level.ShadowHeight(x, z) > h) continue;
+                    lit++;
+                    var lowest = h;
+                    for (var dz = -1; dz <= 1; dz++)
+                        for (var dx = -1; dx <= 1; dx++)
+                            if (ground[(z + dz) * n + x + dx] is var g && g > -1e4f) lowest = MathF.Min(lowest, g);
+                    // (the stored value is a 32-bit fraction of the grid's height range: allow its rounding)
+                    Assert.True(level.ShadowHeight(x, z) <= lowest + level.Range * 1e-5f, $"lit point {x},{z}: shadow {level.ShadowHeight(x, z)} above the ground around it ({lowest})");
+                }
+        }
+        Assert.True(lit > 1000);
     }
 
     [Fact]

@@ -21,6 +21,7 @@ public sealed class TerrainDetailSettings
 /// <summary>A finished fine terrain, built apart from any terrain object: its ground and paint, size and layers, to put on one as a single step.</summary>
 public sealed class TerrainDetailResult
 {
+    public TerrainLandscape? Landscape { get; init; }
     public required TerrainData Data { get; init; }
     public required Vector3 Size { get; init; }
     public required int Resolution { get; init; }
@@ -62,6 +63,8 @@ public static class TerrainDetailer
         var cellZ = size.Z / (total - 1);
         var height = map.Height.Data;
         var river = map.River.Data;
+        var beds = map.Landscape?.Province;
+        var (sin, cos) = MathF.SinCos(float.DegreesToRadians(beds?.Strike ?? 0));
         var bands = map.StrataBands > 0 ? map.StrataBands : 1;
 
         // The ground at fine grid point (gx, gz), 0..1 of the height range. A pure function of where the point is.
@@ -86,6 +89,13 @@ public static class TerrainDetailer
                         var crag = Maths.SmoothStep(25, 50, slope);
                         var soft = noise.Fbm(u * frequency, v * frequency, 0, octaves);
                         var value = crag > 0 ? soft * (1 - crag) + (noise.Ridged(u * frequency, v * frequency, 9, octaves) * 2 - 1) * crag : soft;
+                        if (beds != null && crag > 0)
+                        {
+                            float east = (u-.5f)*size.X+beds.East, north = (v-.5f)*size.Z+beds.North;
+                            float along = east*cos+north*sin, across = north*cos-east*sin;
+                            float joints = noise.Ridged(along/36, across/7, 31, octaves);
+                            value = Maths.Lerp(value, joints * 2 - 1, crag*.58f);
+                        }
                         rough *= value * detailMetres;
                     }
                 }
@@ -137,6 +147,9 @@ public static class TerrainDetailer
                         }
                         case TerrainMask.Strata:
                         {
+                            if (beds != null)
+                                return map.Landscape!.Sampler.Phase(beds.East+(fx/(n-1)-.5f)*size.X,
+                                    (h00+h10+h01+h11)*.25f*size.Y, beds.North+(fz/(n-1)-.5f)*size.Z);
                             // Interpolate the coarse strata around the circle (so the wrap from 1 back to 0 doesn't blend through the middle), then shift by how much the fine ground differs from the coarse.
                             var (c, sn) = (0f, 0f);
                             int ix = Math.Min((int)fx, n - 2), iz = Math.Min((int)fz, n - 2);
@@ -171,7 +184,7 @@ public static class TerrainDetailer
 
         return new TerrainDetailResult
         {
-            Data = data, Size = size, Resolution = total,
+            Landscape = map.Landscape, Data = data, Size = size, Resolution = total,
             Layers = materials is { Layers.Count: > 0 } ? materials.Layers.Take(Terrain.MaxLayers).ToList() : null,
         };
     }

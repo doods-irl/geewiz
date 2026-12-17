@@ -6,7 +6,7 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 namespace Geewiz.Vulkan;
 
 public sealed record VkBlocker(Mesh Mesh, Matrix4x4[] Worlds, Texture? Mask);
-public sealed record VkShadowMap(int Slot, int Size, Matrix4x4[] Matrices, VkBlocker[] Casters, Vector4 Lamp);
+public sealed record VkShadowMap(int Slot, int Size, Matrix4x4[] Matrices, VkBlocker[] Casters, Vector4 Lamp, TerrainShadowLevel[]? Terrain = null);
 
 public sealed unsafe partial class VkSceneRenderer
 {
@@ -20,16 +20,17 @@ public sealed unsafe partial class VkSceneRenderer
 
     sealed record DepthLayers(int Size, VkTextures.GpuImage Image, ImageView[] Views, Framebuffer[] Frames);
 
-    void FreeLayers(DepthLayers layers)
+    /// <summary>Lets shadow maps go (a new size or count): destroyed once the frames in flight that may read them have finished.</summary>
+    void FreeLayers(DepthLayers layers) => _gpu.Retire(() =>
     {
-        Wait();   // the frames in flight may still read these maps
         foreach (var f in layers.Frames) _gpu.Vk.DestroyFramebuffer(_gpu.Device, f, null);
         foreach (var v in layers.Views) _gpu.Vk.DestroyImageView(_gpu.Device, v, null);
         _textures.Destroy(layers.Image);
-    }
+    });
 
     void DisposePasses()
     {
+        ReleaseTerrain();
         foreach (var layers in _maps.Values) FreeLayers(layers);
         _depth?.Dispose();
         _grade?.Dispose();
@@ -150,6 +151,56 @@ public sealed unsafe partial class VkSceneRenderer
         }
         """;
 
+    // World-space grids are independent of cascade resolution and camera movement.
+    // Store them in successive rows of one depth atlas, clamping PCF to each grid.
+    VkTextures.GpuImage? _terrainAtlas;
+    TerrainShadowLevel[]? _terrainLevels;
+    int _atlasWidth, _atlasHeight;
+
+    void ReleaseTerrain()
+    {
+        if (_terrainAtlas is { } old) _gpu.Retire(() => _textures.Destroy(old));
+        _terrainAtlas = null;
+        _terrainLevels = null;
+    }
+
+    void RecordTerrain(CommandBuffer cmd, TerrainShadowLevel[]? levels)
+    {
+        if (levels == null || levels.Length == 0) { ReleaseTerrain(); return; }
+        // TerrainShadows publishes a fresh immutable set of level records per completed sweep.
+        if (!ReferenceEquals(_terrainLevels, levels))
+        {
+            int width = levels[0].Size, height = 0;
+            foreach (var t in levels) height += t.Size;
+            if (_atlasWidth != width || _atlasHeight != height) ReleaseTerrain();
+            bool reuse = _terrainAtlas != null;
+            _terrainAtlas ??= _textures.NewImage(ImageType.Type2D, DepthFormat, (uint)width, (uint)height, 1, 1, 1,
+                ImageUsageFlags.TransferDstBit | ImageUsageFlags.SampledBit, ImageViewType.Type2D, ImageAspectFlags.DepthBit);
+            var image = _terrainAtlas.Image;
+            _textures.Barrier(cmd, image, ImageAspectFlags.DepthBit, 0, 1, 1,
+                reuse ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+                reuse ? AccessFlags.ShaderReadBit : 0, AccessFlags.TransferWriteBit,
+                reuse ? PipelineStageFlags.FragmentShaderBit : PipelineStageFlags.TopOfPipeBit, PipelineStageFlags.TransferBit);
+            int row = 0;
+            foreach (var t in levels)
+            {
+                var (buffer, offset) = _ring.Put<float>(t.Stored, 16);
+                var region = new BufferImageCopy
+                {
+                    BufferOffset = offset, ImageSubresource = new ImageSubresourceLayers(ImageAspectFlags.DepthBit, 0, 0, 1),
+                    ImageOffset = new Offset3D(0, row, 0), ImageExtent = new Extent3D((uint)t.Size, (uint)t.Size, 1)
+                };
+                _gpu.Vk.CmdCopyBufferToImage(cmd, buffer, image, ImageLayout.TransferDstOptimal, 1, &region);
+                row += t.Size;
+            }
+            _textures.Barrier(cmd, image, ImageAspectFlags.DepthBit, 0, 1, 1, ImageLayout.TransferDstOptimal,
+                ImageLayout.ShaderReadOnlyOptimal, AccessFlags.TransferWriteBit, AccessFlags.ShaderReadBit,
+                PipelineStageFlags.TransferBit, PipelineStageFlags.FragmentShaderBit);
+            (_terrainLevels, _atlasWidth, _atlasHeight) = (levels, width, height);
+        }
+        _inputs["uTerrainDepth"] = (_terrainAtlas!.View, _textures.Compare);
+    }
+
     void RecordShadows(CommandBuffer cmd, IReadOnlyList<VkShadowMap> maps)
     {
         _inputs.Clear();
@@ -158,6 +209,7 @@ public sealed unsafe partial class VkSceneRenderer
             FreeLayers(_maps[key]);
             _maps.Remove(key);
         }
+        RecordTerrain(cmd, maps.FirstOrDefault(m => m.Slot < 0)?.Terrain);
         if (maps.Count == 0) return;
         if (_shadowPass.Handle == 0) _shadowPass = ShadowPass();
         _depth ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, DepthFragment, true);
@@ -170,18 +222,53 @@ public sealed unsafe partial class VkSceneRenderer
             var layers = Layers(map);
             var frusta = map.Matrices.Select(matrix => new Frustum(matrix)).ToArray();
             var batches = new List<(GpuMesh Mesh, VkBuffer Buffer, ulong Offset, uint Count, Texture? Mask, int Visible)>();
+            // Each face draws only the copies in its own light view. A batch (one mesh's copies, which can spread over the whole shadow distance) is
+            // otherwise drawn whole into every cascade that any one of its copies touches: the outer cascades would draw nearly every tree.
+            var faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(1);
+            var picked = new List<Matrix4x4>();
+            var counts = new int[frusta.Length];
             foreach (var caster in map.Casters)
             {
                 if (caster.Worlds.Length == 0 || MeshOf(caster.Mesh) is not { } mesh) continue;
-                // Share transforms across all faces but skip batches outside each light view.
-                int visible = 0;
+                var worlds = caster.Worlds;
+                if (faceOf.Length < worlds.Length) { System.Buffers.ArrayPool<byte>.Shared.Return(faceOf); faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(worlds.Length); }
+                var bounds = caster.Mesh.Bounds;
+                var half = (bounds.Size * 0.5f).Length();
+                int all = 0;
+                Array.Clear(counts);
+                for (int w = 0; w < worlds.Length; w++)
+                {
+                    // A sphere round each copy: one transform, then a few plane tests per face.
+                    ref readonly var world = ref worlds[w];
+                    var centre = Vector3.Transform(bounds.Center, world);
+                    var scale = MathF.Sqrt(MathF.Max(new Vector3(world.M11, world.M12, world.M13).LengthSquared(),
+                        MathF.Max(new Vector3(world.M21, world.M22, world.M23).LengthSquared(), new Vector3(world.M31, world.M32, world.M33).LengthSquared())));
+                    int faces = 0;
+                    for (int i = 0; i < frusta.Length; i++)
+                        if (frusta[i].Intersects(centre, half * scale)) { faces |= 1 << i; counts[i]++; }
+                    faceOf[w] = (byte)faces;
+                    all |= faces;
+                }
+                if (all == 0) continue;
+                // Faces that see every copy share one upload; the others get just their own copies.
+                (VkBuffer Buffer, ulong Offset)? whole = null;
                 for (int i = 0; i < frusta.Length; i++)
-                    foreach (var world in caster.Worlds)
-                        if (frusta[i].Intersects(caster.Mesh.Bounds, world)) { visible |= 1 << i; break; }
-                if (visible == 0) continue;
-                var (buffer, offset) = _ring.Put<Matrix4x4>(caster.Worlds, 16);
-                batches.Add((mesh, buffer, offset, (uint)caster.Worlds.Length, caster.Mask, visible));
+                {
+                    if (counts[i] == 0) continue;
+                    if (counts[i] == worlds.Length)
+                    {
+                        whole ??= _ring.Put<Matrix4x4>(worlds, 16);
+                        batches.Add((mesh, whole.Value.Buffer, whole.Value.Offset, (uint)worlds.Length, caster.Mask, 1 << i));
+                        continue;
+                    }
+                    picked.Clear();
+                    for (int w = 0; w < worlds.Length; w++)
+                        if ((faceOf[w] & (1 << i)) != 0) picked.Add(worlds[w]);
+                    var (buffer, offset) = _ring.Put<Matrix4x4>(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(picked), 16);
+                    batches.Add((mesh, buffer, offset, (uint)picked.Count, caster.Mask, 1 << i));
+                }
             }
+            System.Buffers.ArrayPool<byte>.Shared.Return(faceOf);
             for (int face = 0; face < layers.Frames.Length; face++)
             {
                 var vertex = _depth.VertexWriter();
@@ -278,6 +365,7 @@ public sealed unsafe partial class VkSceneRenderer
         uniform sampler2D glow;
         uniform sampler2D occlusion;   // kept bottom row first (as OpenGL keeps it): read with y turned
         uniform float occlusionIntensity;
+        uniform float showExposure;
         uniform sampler2D flare;       // sunbeams (bottom row first, as OpenGL keeps them)
         uniform float flareOn;
         uniform sampler2D lookupA, lookupB;
@@ -405,13 +493,92 @@ public sealed unsafe partial class VkSceneRenderer
             float x = (c.r * (n - 1.0) + 0.5) / (n * n), y = 1.0 - (c.g * (n - 1.0) + 0.5) / n;
             return mix(textureLod(table, vec2(x + b0 / n, y), 0.0).rgb, textureLod(table, vec2(x + b1 / n, y), 0.0).rgb, b - b0);
         }
+        // Filmic in the manner of AgX (see Tonemapping.AgX and PostSettings.Tonemap, which has the same constants): each colour bent a little towards grey, log2 of the
+        // light over 16.5 stops through a logistic S-curve that keeps middle grey, back to linear, and the colour given back a little of what the bend took.
+        vec3 AgxStyle(vec3 c)
+        {
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            c = max(mix(c, vec3(dot(c, luma)), 0.06), vec3(1e-10));
+            vec3 t = clamp((log2(c) + 12.47) / 16.5, 0.0, 1.0);
+            const float k = 9.0, middle = 0.63055;
+            float a = 1.0 / (1.0 + exp(k * middle)), b = 1.0 / (1.0 + exp(-k * (1.0 - middle)));
+            vec3 y = pow(clamp((1.0 / (1.0 + exp(-k * (t - middle))) - a) / (b - a), 0.0, 1.0), vec3(2.2));
+            return max(mix(vec3(dot(y, luma)), y, 1.06), 0.0);
+        }
+        // Khronos PBR Neutral, by its specification: a small toe offset, highlights from 0.76 compressed towards 1 and desaturated as they are.
+        vec3 PbrNeutral(vec3 c)
+        {
+            const float start = 0.8 - 0.04, desaturation = 0.15;
+            float x = min(c.r, min(c.g, c.b));
+            c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+            float peak = max(c.r, max(c.g, c.b));
+            if (peak < start) return c;
+            float d = 1.0 - start;
+            float newPeak = 1.0 - d * d / (peak + d - start);
+            c *= newPeak / peak;
+            float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+            return mix(c, vec3(newPeak), g);
+        }
         uniform vec3 tint, bloomTint, vignetteColor, lift, gammaPower, gain;
         uniform vec4 controls;
+        // The camera's picture profile and grade (CameraGrade): the grade on the scene's light, then a log encoding and its LUT in place of the tone curve.
+        uniform float gradeOn;
+        uniform vec3 gradeBalance, shadowHue, highlightHue;
+        uniform vec4 gradeTone;                // contrast, saturation, shadows and highlights (stops)
+        uniform vec4 profile;                  // log profile (0: the tone curve), the LUT's size and how much of it
+        uniform vec4 gamut0, gamut1, gamut2;   // Rec. 709 to the profile's gamut, by rows
+        uniform sampler2D cameraLut;
+        // Linear light to a cinema camera's log signal, from the makers' published curves (LogProfiles.Encode has the same).
+        float LogEncode(int p, float x)
+        {
+            if (p == 1) return x > 0.010591 ? 0.247190 * log(5.555556 * x + 0.052272) / log(10.0) + 0.385537 : 5.367655 * x + 0.092809;
+            if (p == 2) return x >= 0.01125 ? (420.0 + log((x + 0.01) / 0.19) / log(10.0) * 261.5) / 1023.0 : (x * (171.2102946929 - 95.0) / 0.01125 + 95.0) / 1023.0;
+            return x <= 0.0078125 ? 10.5402377416545 * x + 0.0729055341958355 : (log2(max(x, 1e-10)) + 9.72) / 17.52;
+        }
+        // As CameraGrade.Apply: white balance; shadows and highlights moved in stops and tinted, weighted by how far below or above middle grey; contrast about grey; saturation.
+        vec3 CameraGradeOf(vec3 c)
+        {
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            c *= gradeBalance;
+            float ev = log2(max(dot(c, luma), 1e-6) / 0.18);
+            float shadow = 1.0 - smoothstep(-4.0, 0.0, ev), highlight = smoothstep(0.0, 3.0, ev);
+            c *= exp2(gradeTone.z * shadow + gradeTone.w * highlight);
+            c *= mix(vec3(1.0), shadowHue, shadow) * mix(vec3(1.0), highlightHue, highlight);
+            float y = max(dot(c, luma), 1e-6);
+            c *= pow(y / 0.18, gradeTone.x);
+            y = dot(c, luma);
+            return max(mix(vec3(y), c, 1.0 + gradeTone.y), 0.0);
+        }
         uniform vec2 vignette;
         out vec4 result;
         void main() {
             vec3 c = texture(picture,uv).rgb;
             if (controls.w < 0) { result = vec4(c,1); return; }
+            if (showExposure > 1.5)
+            {
+                float visible = occlusionIntensity > 0.0 ? pow(clamp(texture(occlusion,vec2(uv.x,1.0-uv.y)).r,0.0,1.0),occlusionIntensity) : 1.0;
+                vec3 bent = texture(occlusion,vec2(uv.x,1.0-uv.y)).gba;
+                result = vec4(showExposure > 2.5 && occlusionIntensity > 0.0 ? bent*.5+.5 : vec3(visible),1);
+                return;
+            }
+            if (showExposure > 0.5)
+            {
+                // Scene-referred stops around exposed 18% grey, before bloom, tone curve or display encoding.
+                float y = dot(c,vec3(.2126,.7152,.0722)) * controls.x;
+                float ev = log2(max(y,1e-7) / .18);
+                vec3 ramp = ev < 0.0 ? mix(vec3(.12,.8,.32),vec3(.06,.16,.86),clamp(-ev/5.0,0.0,1.0))
+                                    : mix(vec3(.12,.8,.32),vec3(1,.18,.04),clamp(ev/3.0,0.0,1.0));
+                if (abs(ev) < .15) ramp = vec3(.95);
+                // Bottom ruler shows the actual multiplier in stops, including metering and compensation.
+                if (uv.y > .96)
+                {
+                    float tick = (uv.x-.5)*16.0;
+                    ramp = vec3(abs(tick-round(tick)) < .025 ? .6 : .12);
+                    if (abs(tick-clamp(log2(controls.x),-8.0,8.0)) < .055) ramp = vec3(1,.8,.1);
+                }
+                result = vec4(ramp,1);
+                return;
+            }
             // What is on the lens bends the picture seen through it: drops like little lenses, frost scattering it (worked out y up, as OpenGL's are).
             vec2 up = vec2(uv.x, 1.0 - uv.y);
             vec2 p = vec2(up.x * lens.y, up.y);
@@ -468,13 +635,26 @@ public sealed unsafe partial class VkSceneRenderer
                 vec2 d = (uv-0.5)*vignette.x*3;
                 c *= mix(vignetteColor,vec3(1),pow(clamp(1-dot(d,d),0,1),max(0.001,vignette.y*5)));
             }
+            if (gradeOn > 0.5) c = CameraGradeOf(c);
             c = pow(max(c*tint,0.0)/0.18,vec3(controls.y))*0.18;
             c = max(mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,controls.z),0.0);
-            if (controls.w == 2) c = c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14);
+            if (profile.x > 0.5)
+            {
+                // Log: the light written flat in the camera's gamut and curve, then its LUT makes the picture (taken as display light, so the volume's wheels still apply).
+                vec3 g = max(vec3(dot(gamut0.xyz, c), dot(gamut1.xyz, c), dot(gamut2.xyz, c)), 0.0);
+                int p = int(profile.x + 0.5);
+                vec3 signal = vec3(LogEncode(p, g.r), LogEncode(p, g.g), LogEncode(p, g.b));
+                if (profile.z > 0.0) signal = mix(signal, Lookup(cameraLut, profile.y, signal), profile.z);
+                c = pow(clamp(signal, 0.0, 1.0), vec3(2.2));
+            }
+            else if (controls.w == 2) c = c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14);
             else if (controls.w == 1) c = min(c,0.6)+0.4*(1.0-exp(-max(c-0.6,0.0)/0.4));
+            else if (controls.w == 3) c = AgxStyle(c);
+            else if (controls.w == 4) c = PbrNeutral(c);
             c = clamp(c,0,1);
             c = pow(max(c*gain + lift*(1-c),0.0),gammaPower);
             c = pow(clamp(c,0,1),vec3(1.0/2.2));
+            if (profile.x < 0.5 && profile.z > 0.0) c = mix(c, Lookup(cameraLut, profile.y, c), profile.z);   // with the tone curve, a LUT grades the finished picture
             if (lookup.z > 0) c = mix(c, Lookup(lookupA, lookup.x, c), lookup.z);
             if (lookup.w > 0) c = mix(c, Lookup(lookupB, lookup.y, c), lookup.w);
             if (grain.x > 0)
@@ -543,11 +723,13 @@ public sealed unsafe partial class VkSceneRenderer
                             : _directGrade ??= new VkMaterial(_gpu, _outputPass, lit, Screen, Grade);
         var output = further ? Scratch(ref _graded, scene.Width, scene.Height) : target;
         var f = grade.FragmentWriter();
-        if (post == null) f.Set("controls", [1,1,1,-1]);
+        if (post == null || post.ShowHistory) f.Set("controls", [1,1,1,-1]);   // (the TAA history view's colours go to the screen as they are)
         else
         {
             // Exposure as GlGraphics.PostProcess step 2 (see ExposureStops).
             var stops = ExposureStops(post, _viewHistory);
+            if (post.ShowOcclusion) f.Set("showExposure", [post.ShowBentNormals ? 3 : 2]);
+            else if (post.ShowExposure) f.Set("showExposure", [1]);
             if (_viewHistory is not null) _viewHistory.LastExposure = MathF.Pow(2, Math.Clamp(stops, -16, 16));
             // Lens flares, from the frame's light (as it comes out at this exposure) and depth; and what is on the lens, lit by the frame's light spread wide.
             if (_flaresFor is { } flares)
@@ -614,6 +796,23 @@ public sealed unsafe partial class VkSceneRenderer
             var a = Table(post.LookupA, post.LookupAWeight, "lookupA");
             var b = Table(post.LookupB, post.LookupBWeight, "lookupB");
             f.Set("lookup", [a.Size, b.Size, a.Weight, b.Weight]);
+            // The camera's profile, LUT and grade.
+            var graded = post.CameraGrade;
+            var lut = Table(graded?.Lut, graded?.LutAmount ?? 0, "cameraLut");
+            f.Set("profile", [graded is null ? 0 : LogProfiles.Code(graded.Profile), lut.Size, lut.Weight, 0]);
+            f.Set("gradeOn", [graded is null ? 0 : 1]);
+            if (graded is not null)
+            {
+                var (balance, shadowHue, highlightHue) = (graded.Balance, CameraGrade.Hue(graded.ShadowColor), CameraGrade.Hue(graded.HighlightColor));
+                f.Set("gradeBalance", [balance.X, balance.Y, balance.Z]);
+                f.Set("shadowHue", [shadowHue.X, shadowHue.Y, shadowHue.Z]);
+                f.Set("highlightHue", [highlightHue.X, highlightHue.Y, highlightHue.Z]);
+                f.Set("gradeTone", [graded.Contrast, graded.Saturation, graded.Shadows, graded.Highlights]);
+                var m = LogProfiles.FromRec709(graded.Profile);
+                f.Set("gamut0", [m.M11, m.M12, m.M13, 0]);
+                f.Set("gamut1", [m.M21, m.M22, m.M23, 0]);
+                f.Set("gamut2", [m.M31, m.M32, m.M33, 0]);
+            }
             f.Set("grain", [post.GrainIntensity, _frame / 60f]);
         }
         ScreenPass(cmd, grade, scene, output, further ? _screenPass : _outputPass, f);

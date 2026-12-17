@@ -333,7 +333,7 @@ public sealed class TerrainToolsPanel : EditorPanel
         if (changed && design.Kit is { } path) SettlementBuilder.Save(Editor, path, kit);
     }
 
-    static void Plants(Gui gui, TerrainDesign design, Terrain terrain)
+    void Plants(Gui gui, TerrainDesign design, Terrain terrain)
     {
         gui.Text("Forest", TextTone.Muted);
         gui.Paragraph("Founders take root where the ground suits them, then spread by seed: groves by kind, gaps and clearings, not a sprinkle.", TextTone.Muted);
@@ -341,9 +341,26 @@ public sealed class TerrainToolsPanel : EditorPanel
         gui.Tooltip("How long it spreads: longer closes the stands up");
         gui.Slider("Founders per km²", ref design.ForestFounders, 5, 300);
         gui.IntField("Seed", ref design.Seed);
+        gui.Toggle("Replace painted plants on next growth", ref design.ReplacePaintedPlants);
+        gui.Tooltip("Older forests have no origin tags and count as painted. Leave this off to preserve them.");
         if (gui.Button("Grow Forest")) design.GrowForest(terrain);
-        gui.Tooltip(design.TreeLayer is { Entity: { } e } ? $"Replaces the trees of {e.Name}" : "Makes a Forest of pine, oak, birch and bush");
+        gui.Tooltip(design.TreeLayer is { Entity: { } e } ? $"Regrow the simulated forest on {e.Name}" : "Makes a Forest of pine, oak, birch and bush");
         gui.Separator();
+        if (terrain.Landscape != null && terrain.Entity is { } owner)
+        {
+            bool grass = owner.Get<Grass>() == null, cover = owner.Get<GroundCover>() == null;
+            if (grass || cover)
+            {
+                if (gui.Button("Add regional ground cover"))
+                {
+                    using var group = Editor.Undo.BeginGroup("Add regional ground cover");
+                    if (grass) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Meadow(terrain));
+                    if (cover) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Floor(terrain));
+                }
+                gui.Tooltip("Adds missing Grass and Ground Cover components here. Streams flowers, grass, ferns, stones and litter around the camera.");
+            }
+            else gui.Paragraph("Edit Grass and Ground Cover on this terrain to adjust density and draw distance.",TextTone.Muted);
+        }
         gui.Text("Grass", TextTone.Muted);
         gui.Slider("Clustering", ref design.GrassClustering, 0, 1);
         if (gui.Button("Grow Meadows")) design.GrowMeadows(terrain);
@@ -392,6 +409,11 @@ public sealed class TerrainToolsPanel : EditorPanel
 
         Field(nameof(Terrain.ContinueBeyondEdges));
         if (!terrain.ContinueBeyondEdges) gui.Paragraph("Carry the land on to the horizon, joined to this terrain.", TextTone.Muted);
+        else if (terrain.Landscape is { } landscape)
+        {
+            gui.Paragraph("The horizon follows the baked region. Change its relief and location in Generate under Regional controls.", TextTone.Muted);
+            Field(nameof(Terrain.BeyondDistance), 100, landscape.Province.Span * .5f);
+        }
         else
         {
             var kind = (int)terrain.BeyondGeography;

@@ -86,6 +86,46 @@ public class PhysicalCameraTests
 public class ExposureAdaptationTests
 {
     [Fact]
+    public void HistogramHandlesOutliersAndPartialBins()
+    {
+        var settings = new PostSettings();
+        var pixels = Enumerable.Repeat(.18f, 400).ToArray();
+        Array.Fill(pixels, 63000, 0, 40);
+        Array.Fill(pixels, 0, 380, 20);
+        pixels[120] = float.NaN;
+        Assert.Equal(.18f, PhysicalCamera.HistogramLuminance(pixels, 10, 10, settings), 4);
+        Array.Fill(pixels, .36f);
+        Assert.Equal(.36f, PhysicalCamera.HistogramLuminance(pixels, 10, 10, settings), 4);
+        Array.Fill(pixels, float.NaN);
+        Assert.Equal(.18f, PhysicalCamera.HistogramLuminance(pixels, 10, 10, settings));
+    }
+
+    [Fact]
+    public void HistogramMeterRegionAndRatesSurviveVolumeBlend()
+    {
+        var volume = new Volume { Exposure = new ExposureOverride
+        {
+            Active = true, Mode = ExposureMode.Histogram, MeterCenterY = .75f, MeterRadius = .1f,
+            DarkeningSpeed = 6, Speed = 1
+        }};
+        var post = PostSettings.FromVolume(volume);
+        Assert.Equal(ExposureMode.Histogram, post.ExposureMode);
+        Assert.Equal(6, post.ExposureDarkeningSpeed);
+        var pixels = Enumerable.Repeat(2f, 400).ToArray();
+        Array.Fill(pixels, .02f, 200, 200);
+        Assert.Equal(.02f, PhysicalCamera.HistogramLuminance(pixels, 10, 10, post), 4);
+        post.MeterCenterY = .25f;
+        Assert.Equal(2, PhysicalCamera.HistogramLuminance(pixels, 10, 10, post), 4);
+        float Response(float target)
+        {
+            var meter = new ExposureAdaptation();
+            for (int i = 0; i < ExposureAdaptation.SettlingFrames; i++) meter.Step(.18f, 0, false, 0, .1f, 1);
+            return meter.Step(.18f, target, false, 0, .1f, post.ExposureSpeed, post.ExposureDarkeningSpeed);
+        }
+        Assert.True(-Response(-1) > Response(1) * 3);
+    }
+
+    [Fact]
     public void WhileStarting_ItNeverBrightens_AndIgnoresFramesWithNothingInThem()
     {
         var adaptation = new ExposureAdaptation();

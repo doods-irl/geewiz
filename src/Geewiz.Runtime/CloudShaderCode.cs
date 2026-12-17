@@ -107,11 +107,16 @@ public static class CloudShaderCode
             float depth = 0.0;
             for (int i = 0; i < taps; ++i)
             {
-                float h = bottom + thickness * (float(i) + 0.5) / float(taps);
+                // Spend more of the fixed tap budget near the condensation layer.
+                // Weight by interval width so a uniform slab keeps its optical depth.
+                float a = float(i)/float(taps), b = float(i+1)/float(taps);
+                a *= .5+.5*a;
+                b *= .5+.5*b;
+                float h = bottom + thickness * .5 * (a+b);
                 vec3 at = receiver + sun * ((h - receiver.y) / sun.y);
-                depth += CloudDensityAt(at.xz, h, false);
+                depth += (b-a)*CloudDensityAt(at.xz, h, false);
             }
-            depth *= CloudExtinction * thickness / float(taps) / sun.y * 0.6;
+            depth *= CloudExtinction * thickness / sun.y * 0.6;
             return mix(1.0, exp(-depth), strength);
         }
         """;

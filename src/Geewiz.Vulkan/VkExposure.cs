@@ -7,6 +7,7 @@ namespace Geewiz.Vulkan;
 internal sealed class VkMetering
 {
     internal readonly ExposureAdaptation Adaptation = new();
+    internal ExposureMode? Mode;
     internal long AdaptedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     internal float[]? Pixels;
     internal int Width, Height;
@@ -25,12 +26,9 @@ public sealed unsafe partial class VkSceneRenderer
     {
         foreach (var (metering, buffer, memory, w, h) in _meterReads[slot])
         {
-            void* mapped;
-            _gpu.Vk.MapMemory(_gpu.Device, memory, 0, (ulong)(w * h * 8), 0, &mapped);
-            var halves = new ReadOnlySpan<Half>(mapped, w * h * 4);
+            var halves = new ReadOnlySpan<Half>((void*)_gpu.Map(buffer), w * h * 4);
             var pixels = new float[w * h * 4];
             for (var i = 0; i < pixels.Length; i++) pixels[i] = (float)halves[i];
-            _gpu.Vk.UnmapMemory(_gpu.Device, memory);
             (metering.Pixels, metering.Width, metering.Height) = (pixels, w, h);
             _gpu.Free(buffer, memory);
         }
@@ -52,18 +50,26 @@ public sealed unsafe partial class VkSceneRenderer
             metering.AdaptedAt = now;
             return seconds;
         }
-        if (post.ExposureMode == ExposureMode.Automatic)
+        if (metering != null && metering.Mode != post.ExposureMode)
+        {
+            metering.Mode = post.ExposureMode;
+            metering.Adaptation.Reset();
+        }
+        if (post.ExposureMode is ExposureMode.Automatic or ExposureMode.Histogram)
         {
             if (metering is null) return stops;
             var luminance = 0f;
-            if (metering.Pixels is { } p)
+            if (post.ExposureMode == ExposureMode.Histogram && metering.Pixels is { } data)
+                luminance = PhysicalCamera.HistogramLuminance(data, metering.Width, metering.Height, post);
+            else if (metering.Pixels is { } p)
             {
                 for (var i = 0; i < p.Length; i += 4) luminance += 0.2126f * p[i] + 0.7152f * p[i + 1] + 0.0722f * p[i + 2];
                 luminance /= Math.Max(1, p.Length / 4);
             }
             var wanted = metering.Pixels is null || !float.IsFinite(luminance) ? 0 : MathF.Log2(0.18f / MathF.Max(luminance, 1e-4f));
             wanted = Math.Clamp(wanted, MathF.Min(post.ExposureMinimum, post.ExposureMaximum), MathF.Max(post.ExposureMinimum, post.ExposureMaximum));
-            return stops + metering.Adaptation.Step(luminance, wanted, higherIsDarker: false, fallback: 0, Seconds(), post.ExposureSpeed);
+            return stops + metering.Adaptation.Step(luminance, wanted, higherIsDarker: false, fallback: 0, Seconds(), post.ExposureSpeed,
+                post.ExposureMode == ExposureMode.Histogram ? post.ExposureDarkeningSpeed : null);
         }
         if (post.Lens is { } lens)
         {
@@ -85,7 +91,7 @@ public sealed unsafe partial class VkSceneRenderer
     }
 
     /// <summary>Whether a frame's exposure needs its light metered.</summary>
-    static bool Meters(PostSettings? post) => post is not null && (post.ExposureMode == ExposureMode.Automatic || post.Lens is { Auto: true });
+    static bool Meters(PostSettings? post) => post is not null && (post.ExposureMode is ExposureMode.Automatic or ExposureMode.Histogram || post.Lens is { Auto: true });
 
     /// <summary>Whether something is on the lens (dirt, rain, frost): the grade reads the frame's light blurred, from its mip levels.</summary>
     static bool HasOverlay(PostSettings? post) => post?.Overlay is { } o && o.Dirt + o.Rain + o.Frost > 0;

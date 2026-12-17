@@ -27,6 +27,9 @@ public sealed class ScatterBrush : IShaderSettings
     /// <summary>How many different trees are grown from <see cref="Tree"/> (each painted thing is one of them, chosen by where it stands).</summary>
     public int TreeVariants { get; set; } = 4;
 
+    [Hide, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ForestProfile? Ecology { get; set; }
+
     public PrimitiveShape Shape { get; set; } = PrimitiveShape.Sphere;
 
     /// <summary>A model file in the project (FBX, OBJ, glTF, GLB), drawn instead of <see cref="Shape"/>.</summary>
@@ -171,7 +174,11 @@ public sealed class PaintedInstances : Component, IInstanceLayers
     }
 
     /// <summary>Takes the things from somewhere else (a test, or a script that built them).</summary>
-    public void SetItems(ScatterData items) => _items = items;
+    public void SetItems(ScatterData items)
+    {
+        _items = items;
+        _brushes = [];
+    }
 
     protected internal override void CopiedFrom(Component source)
     {
@@ -421,11 +428,19 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         draw.Fields.Clear();
 
         var perVariant = Enumerable.Range(0, variants).Select(_ => new List<Matrix4x4>()).ToArray();
-        foreach (var item in data.Items) if (item.Brush == index) perVariant[VariantOf(item.Position, variants)].Add(item.World);
+        bool shaped = false;
+        foreach (var item in data.Items)
+        {
+            if (item.Brush != index) continue;
+            shaped |= item.Form != CrownForm.Default;
+            int seed = VariantOf(item.Position, variants);
+            perVariant[StandCanopy.Slot(item.Form, seed, variants)].Add(item.World);
+        }
         for (var v = 0; v < variants; v++)
         {
             if (perVariant[v].Count == 0) continue;
-            var tree = Trees.Grow(definition, definition.Signature(), 1000 + v);
+            var model = shaped && variants > 1 ? StandCanopy.Shape(definition, v) : definition;
+            var tree = Trees.Grow(model, model.Signature(), 1000 + v);
             var lods = tree.Lods;
             var billboard = tree.Billboard;
             var bark = new InstanceField();
@@ -470,7 +485,7 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var layers = new List<InstanceLayer>();
         for (var i = 0; i < Palette.Count; i++)
             foreach (var (settings, field, _) in brushes[i].Fields)
-                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows && settings.Shader != "Billboard", Palette[i].ReceiveShadows, field, DrawDistance));
+                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows, Palette[i].ReceiveShadows, field, DrawDistance));
         return layers;
     }
 

@@ -23,6 +23,10 @@ public enum TerrainTool
 /// <summary>One kind of ground a terrain can be painted with.</summary>
 public sealed class TerrainLayer
 {
+    [JsonIgnore, Hide] public bool IsMeadow => Name.Contains("grass",StringComparison.OrdinalIgnoreCase) ||
+        Name.Contains("meadow",StringComparison.OrdinalIgnoreCase) || Name.Contains("floor",StringComparison.OrdinalIgnoreCase);
+    [JsonIgnore, Hide] public bool IsRock => Name.Contains("rock",StringComparison.OrdinalIgnoreCase) ||
+        Name.Contains("cliff",StringComparison.OrdinalIgnoreCase) || Name.Contains("stone",StringComparison.OrdinalIgnoreCase);
     public string Name { get; set; } = "Layer";
 
     /// <summary>Multiplies the texture (or is the whole look, with no texture).</summary>
@@ -31,12 +35,20 @@ public sealed class TerrainLayer
     /// <summary>An image in the project (e.g. "Assets/Textures/Grass.png") that repeats across the ground.</summary>
     public string? Texture { get; set; }
 
+    /// <summary>Optional OpenGL tangent-space normal map for direct four-layer terrain and outcrops.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NormalMap { get; set; }
+
     /// <summary>How many metres one repeat of the texture covers.</summary>
     public float Tiling { get; set; } = 4f;
 }
 
 /// <summary>A terrain's heights and paint, to put back (undo).</summary>
-public sealed record TerrainState(TerrainData Data, Vector3 Size, List<TerrainLayer> Layers);
+public sealed record TerrainState(TerrainData Data, Vector3 Size, List<TerrainLayer> Layers)
+{
+    public TerrainLandscape? Landscape { get; init; }
+    public bool ContinueBeyondEdges { get; init; }
+}
 
 /// <summary>
 /// Hills and valleys: a square of ground made from a grid of heights, painted with up to 16 layers of ground texture.
@@ -131,7 +143,7 @@ public sealed partial class Terrain : Component
     [JsonIgnore, Hide] public TerrainBeyond Beyond => _beyond ??= new TerrainBeyond(this);
 
     /// <summary>How far chunks are drawn, in metres, or 0 for no limit.</summary>
-    [JsonIgnore, Hide] public float EffectiveDrawDistance => DrawDistance > 0 ? DrawDistance : _resolution > 1025 ? 1500 : 0;
+    [JsonIgnore, Hide] public float EffectiveDrawDistance => DrawDistance > 0 ? DrawDistance : _resolution > 1025 && !(ContinueBeyondEdges && Landscape != null) ? 1500 : 0;
 
     static List<TerrainLayer> DefaultLayers() =>
     [
@@ -513,21 +525,24 @@ public sealed partial class Terrain : Component
     // ---------------------------------------------------------------- editing
 
     /// <summary>The ground and its paint now, to restore later.</summary>
-    public TerrainState Capture() => new(Data.Fork(), Size, Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, Tiling = l.Tiling }).ToList());
+    public TerrainState Capture() => new(Data.Fork(), Size, Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, NormalMap = l.NormalMap, Tiling = l.Tiling }).ToList())
+        { Landscape = Landscape, ContinueBeyondEdges = ContinueBeyondEdges };
 
     /// <summary>Puts back what <see cref="Capture"/> took.</summary>
     public void Restore(TerrainState state)
     {
         _data = state.Data.Fork(); // a fork, so restoring twice (undo, redo, undo) never writes into the saved state
         Size = state.Size;
+        Landscape = state.Landscape;
+        ContinueBeyondEdges = state.ContinueBeyondEdges;
         // Layers are only swapped if they differ, so edits that hold on to a layer (a texture change to undo) keep working.
         if (!LayersMatch(state.Layers, Layers))
-            Layers = state.Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, Tiling = l.Tiling }).ToList();
+            Layers = state.Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, NormalMap = l.NormalMap, Tiling = l.Tiling }).ToList();
         Touch(heights: true);
     }
 
     static bool LayersMatch(List<TerrainLayer> a, List<TerrainLayer> b) =>
-        a.Count == b.Count && a.Zip(b).All(p => p.First.Name == p.Second.Name && p.First.Color == p.Second.Color && p.First.Texture == p.Second.Texture && p.First.Tiling == p.Second.Tiling);
+        a.Count == b.Count && a.Zip(b).All(p => p.First.Name == p.Second.Name && p.First.Color == p.Second.Color && p.First.Texture == p.Second.Texture && p.First.NormalMap == p.Second.NormalMap && p.First.Tiling == p.Second.Tiling);
 
     /// <summary>Changes how many grid points there are, keeping the shape and the paint.</summary>
     void Resample(int resolution)
@@ -561,6 +576,7 @@ public sealed partial class Terrain : Component
     /// <summary>Every grid point to one height (metres above the base).</summary>
     public void Flatten(float height)
     {
+        Landscape = null;
         Data.FillHeights((ushort)Math.Clamp(height / MathF.Max(Size.Y, 1e-4f) * 65535f, 0, 65535));
         Touch(heights: true);
     }
@@ -568,6 +584,7 @@ public sealed partial class Terrain : Component
     /// <summary>Hills made of fractal noise: <paramref name="scale"/> is how many bumps fit across, <paramref name="amplitude"/> how much of the height range they use (0..1).</summary>
     public void Generate(int seed, float scale = 3f, int octaves = 5, float amplitude = 0.6f, float baseLevel = 0.15f)
     {
+        Landscape = null;
         var noise = new NoiseSource(seed); // every seed is its own world, not a shifted copy of one
         var size = _resolution;
         var heights = new ushort[size * size];
@@ -609,6 +626,7 @@ public sealed partial class Terrain : Component
     /// <summary>Sets the ground from an image's brightness (black low, white high), stretched over the whole terrain.</summary>
     public void ImportHeightmap(Texture image)
     {
+        Landscape = null;
         var n = _resolution;
         var heights = new ushort[n * n];
         for (var z = 0; z < _resolution; z++)
@@ -643,6 +661,8 @@ public sealed partial class Terrain : Component
             }
         });
         Size = map.Size;
+        Landscape = map.Landscape;
+        if (Landscape != null) ContinueBeyondEdges = true;
         Data.SetAllHeights(n, heights);
 
         var splatResolution = Math.Clamp(Math.Max(16, n - 1), 1, TerrainData.MaxPaintResolution);
@@ -656,7 +676,7 @@ public sealed partial class Terrain : Component
             if (applyLayers && set.Layers.Count > 0)
             {
                 var old = Layers;
-                Layers = set.Layers.Take(MaxLayers).Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
+                Layers = set.Layers.Take(MaxLayers).Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, NormalMap = i < old.Count ? old[i].NormalMap : l.NormalMap, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
             }
         }
         else Data.ClearPaint(splatResolution);
@@ -678,10 +698,12 @@ public sealed partial class Terrain : Component
             for (var g = 0; g < (old.LayerCount + 3) / 4; g++) data.SetAllPaint(g, data.PaintResolution, old.ReadPaintScaled(g, data.PaintResolution));
         }
         Size = detailed.Size;
+        Landscape = detailed.Landscape;
+        if (Landscape != null) ContinueBeyondEdges = true;
         if (detailed.Layers is { } layers)
         {
             var old = Layers;
-            Layers = layers.Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
+            Layers = layers.Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, NormalMap = i < old.Count ? old[i].NormalMap : l.NormalMap, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
         }
         Data = data;
     }

@@ -34,10 +34,22 @@ public static class VolumeInspector
         Effect(gui, editor, members, "Exposure", volume.Exposure, o =>
         [
             new(nameof(ExposureOverride.Mode), Style: FieldStyle.Segmented), new(nameof(ExposureOverride.Compensation), -8f, 8f),
-            .. o.Mode == ExposureMode.Automatic ? new F[] { new(nameof(ExposureOverride.Speed), 0.1f, 10f) } : [],
+            .. o.Mode != ExposureMode.Fixed ? new F[] { new(nameof(ExposureOverride.Speed), 0.1f, 10f) } : [],
+            .. o.Mode == ExposureMode.Histogram ? new F[]
+            {
+                new(nameof(ExposureOverride.DarkeningSpeed), .1f, 10f),
+                new(nameof(ExposureOverride.MeterCenterX), 0, 1), new(nameof(ExposureOverride.MeterCenterY), 0, 1),
+                new(nameof(ExposureOverride.MeterRadius), .05f, 1),
+            } : [],
         ], after: o =>
         {
-            if (o.Mode != ExposureMode.Automatic) return;
+            if (o.Mode == ExposureMode.Fixed) return;
+            if (o.Mode == ExposureMode.Histogram)
+            {
+                members.DrawRange(gui, editor, o, ReflectionInspector.Members(typeof(ExposureOverride)).First(m => m.Name == nameof(ExposureOverride.LowPercentile)),
+                    ReflectionInspector.Members(typeof(ExposureOverride)).First(m => m.Name == nameof(ExposureOverride.HighPercentile)), "Meter percentiles", 0, 100);
+                gui.Paragraph("Speed brightens the image. Darkening Speed handles bright surroundings. Meter centre is measured from the upper left.", TextTone.Muted);
+            }
             members.DrawRange(gui, editor, o, ReflectionInspector.Members(typeof(ExposureOverride)).First(m => m.Name == nameof(ExposureOverride.Minimum)),
                 ReflectionInspector.Members(typeof(ExposureOverride)).First(m => m.Name == nameof(ExposureOverride.Maximum)), "Adapts between (stops)", -10, 10);
         });
@@ -68,7 +80,7 @@ public static class VolumeInspector
             [new(nameof(VignetteOverride.Intensity), 0f, 1f), new(nameof(VignetteOverride.Smoothness), 0.01f, 1f), new(nameof(VignetteOverride.Color))]);
         Effect(gui, editor, members, "Film Grain", volume.FilmGrain, _ => [new(nameof(FilmGrainOverride.Intensity), 0f, 1f)]);
         Effect(gui, editor, members, "Ambient Occlusion", volume.AmbientOcclusion, _ =>
-            [new(nameof(AmbientOcclusionOverride.Intensity), 0f, 4f), new(nameof(AmbientOcclusionOverride.Radius), 0.05f, 5f)]);
+            [new(nameof(AmbientOcclusionOverride.Intensity), 0f, 4f), new(nameof(AmbientOcclusionOverride.Radius), 0.05f, 5f), new(nameof(AmbientOcclusionOverride.IndirectOnly)), new(nameof(AmbientOcclusionOverride.HorizonSampling))]);
         Effect(gui, editor, members, "Screen Space Reflections", volume.ScreenSpaceReflections, _ =>
             [new(nameof(ScreenSpaceReflectionsOverride.Intensity), 0f, 1f), new(nameof(ScreenSpaceReflectionsOverride.MaxDistance), 1f, 200f)]);
         Effect(gui, editor, members, "Depth Of Field", volume.DepthOfField, _ =>

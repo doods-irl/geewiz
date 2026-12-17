@@ -73,6 +73,9 @@ public sealed class TreeDefinition
     /// <summary>How much wider the trunk is at its foot (root flare): 0 none, 1 about double.</summary>
     public float Flare { get; set; } = 0.5f;
 
+    /// <summary>Displacement towards local +X in units of crown reach, applied above the clear trunk.</summary>
+    public float CrownLean { get; set; }
+
     /// <summary>How many sides the trunk's cross-section has (branches get fewer).</summary>
     public int Sides { get; set; } = 8;
 

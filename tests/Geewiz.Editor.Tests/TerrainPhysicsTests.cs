@@ -29,6 +29,34 @@ public class TerrainPhysicsTests
         t.Refresh();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CliffCapsCrossChunkBoundariesAndFollowEdits(bool solid)
+    {
+        var (scene, entity, terrain) = Make(257,new Vector3(256,60,256),setup:t=>t.Flatten(10));
+        terrain.Landscape = new TerrainLandscape
+        {
+            Province = new TerrainProvince { Dip=0, SolidOutcrops=solid },
+            Blocks = [new Vector4(-1,5,20,0),new Vector4(45,5,-8,0)]
+        };
+        using var runner = new ScriptRunner(scene);
+        runner.Tick(1/60f);
+        float Hit(float x)
+        {
+            Assert.True(Physics.Raycast(new(x,80,5),-Vector3.UnitY,out var hit,100));
+            Assert.Same(entity,hit.Entity);
+            return hit.Point.Y;
+        }
+        var cap = Hit(2);
+        Assert.InRange(cap,solid ? 11 : 9.9f, solid ? 17 : 10.1f);
+        Assert.InRange(Hit(45),9.9f,10.1f);
+        Assert.InRange(Hit(-18),9.9f,10.1f);
+        terrain.SetHeightAtGrid(127,133,15);
+        terrain.Refresh();
+        Assert.InRange(Hit(2)-cap,solid ? 4.9f : -.1f,solid ? 5.1f : .1f);
+    }
+
     static Entity Ball(Scene scene, Vector3 at, float radius = 0.5f)
     {
         var ball = new Entity { Name = "Ball" };

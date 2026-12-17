@@ -517,6 +517,26 @@ public class ForestSimulationTests
     }
 
     [Fact]
+    public void RegrowthProtectsPaintedTreesAndUndoRestoresGeneratedCrowns()
+    {
+        var (editor, terrain) = Land();
+        var design = TerrainDesign.Of(editor);
+        design.ForestYears = 8;
+        design.GrowForest(terrain);
+        var layer = design.TreeLayer!;
+        var manual = new ScatterInstance(0, Vector3.Zero, Quaternion.Identity, 1);
+        layer.Items.Add(manual);
+        var before = layer.Items.Items.Where(i => i.ForestGenerated).ToArray();
+        Assert.NotEmpty(before);
+        var count = design.GrowForest(terrain);
+        Assert.Equal(count + 1, layer.Items.Count);
+        Assert.Contains(manual, layer.Items.Items);
+        editor.Undo.Undo();
+        Assert.Equal(before, layer.Items.Items.Where(i => i.ForestGenerated));
+        Assert.Contains(manual, layer.Items.Items);
+    }
+
+    [Fact]
     public void FromTheTab_AForestReplacesTheTreesWithUndo_AndMeadowsSetTheGrass()
     {
         var (editor, terrain) = Land();

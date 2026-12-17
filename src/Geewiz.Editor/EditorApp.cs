@@ -112,6 +112,10 @@ public sealed class EditorApp : IDisposable
         body();
         using (Profiler.Scope("ImGui: Render")) _imgui!.Render(_presenter.Commands, _presenter.Width, _presenter.Height);
         _ui.FlushUploads();
+        var memory = _gpu!.MemoryStats;
+        Profiler.Counter("Vulkan: memory allocations", memory.Allocations);
+        Profiler.Counter("Vulkan: memory in use (MB)", Math.Round(memory.UsedBytes / 1048576.0, 1));
+        Profiler.Counter("Vulkan: memory in blocks (MB)", Math.Round(memory.BlockBytes / 1048576.0, 1));
         var capture = CaptureDue();
         var pixels = _presenter.End(capture is not null);
         if (capture is { } file && pixels is not null) SaveCapture(pixels, file);
@@ -195,7 +199,7 @@ public sealed class EditorApp : IDisposable
         var cpuStart = System.Diagnostics.Stopwatch.GetTimestamp();
         var wall = deltaSeconds;
         if (Benchmarking.Active) deltaSeconds = Benchmarking.Step; // the same game time every frame, however fast they come, so every run sees the same thing
-        Profiler.BeginFrame(deltaSeconds);
+        Profiler.BeginFrame(wall);
         try { OnRenderFrame(deltaSeconds); }
         finally { Profiler.EndFrame(); }
         if (Benchmarking.Active) FinishBenchmarkFrame(wall, System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds);

@@ -17,6 +17,36 @@ public static class CoverMesh
         Fern("Fern (far)", size * 1.1f, seed, fronds: 3, segments: 1),
     ];
 
+    public static Mesh[] Tussocks(float size)
+    {
+        Mesh Fans(int count,int rows)
+        {
+            var builder=new MeshBuilder();
+            for(int k=0;k<count;k++)
+            {
+                float a=k*MathF.PI/count;
+                Vector3 side=new(MathF.Cos(a),0,MathF.Sin(a)), lean=new(-side.Z,0,side.X);
+                var last=(0,0);
+                for(int i=0;i<=rows;i++)
+                {
+                    float t=(float)i/rows;
+                    var centre=size*(Vector3.UnitY*(t*.48f-.044f)+lean*(.18f*t*t));
+                    var normal=Vector3.Normalize(Vector3.UnitY+lean*.42f);
+                    int Edge(float u) => builder.AddVertex(centre+side*(size*(u-.5f)),normal,new(u,k+.01f+.97f*t));
+                    var pair=(Edge(0),Edge(1));
+                    if (i>0)
+                    {
+                        builder.AddTriangle(last.Item1,last.Item2,pair.Item2);
+                        builder.AddTriangle(last.Item1,pair.Item2,pair.Item1);
+                    }
+                    last=pair;
+                }
+            }
+            return builder.ToMesh("Tussocks");
+        }
+        return [Fans(3,2),Fans(2,1),Fans(1,1)];
+    }
+
     /// <summary>Fallen leaves on a patch <paramref name="size"/> metres square: two cards laid over each other up close, then one.</summary>
     public static Mesh[] Litter(float size, int seed = 1) =>
     [

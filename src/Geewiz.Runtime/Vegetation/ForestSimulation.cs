@@ -2,6 +2,22 @@ using System.Numerics;
 
 namespace Geewiz;
 
+/// <summary>Optional artist overrides for a brush. Distances are metres and ages are growing seasons.</summary>
+public sealed class ForestProfile
+{
+    public float Moisture { get; set; } = .55f;
+    public float ShadeTolerance { get; set; } = .55f;
+    public float SeedRange { get; set; } = 12;
+    public float MatureRadius { get; set; }
+    public int Maturity { get; set; } = 5;
+    public int Lifespan { get; set; } = 55;
+
+    public static ForestProfile From(PlantSpecies s) => new()
+    {
+        Moisture = s.Moisture, ShadeTolerance = s.Shade, SeedRange = s.Spread, Maturity = s.Matures, Lifespan = s.Lives
+    };
+}
+
 /// <summary>
 /// How a kind of plant lives: how much room a grown one takes, how far its seed usually falls, the years (rounds) until it seeds and until it dies, where it can stand, how
 /// wet it likes the ground (0 dry ridges to 1 water's edge) and how well its seedlings do in others' shade (0 to 1).
@@ -23,7 +39,16 @@ public sealed record PlantSpecies(string Name, float Spacing, float Spread, int 
             : Is("palm", "reed") ? (0.85f, 0.2f, 3, 30)
             : (0.55f, 0.55f, 5, 55);
         var spacing = MathF.Max(brush.Spacing, 0.5f);
-        return new PlantSpecies(brush.Name, spacing, spacing * 3 + 4, matures, lives, brush.MinHeight, brush.MaxHeight, brush.MaxSlope, moisture, shade) { Share = MathF.Max(brush.Weight, 0.1f) };
+        float spread = spacing * 3 + 4;
+        if (brush.Ecology is { } profile)
+        {
+            moisture = Math.Clamp(profile.Moisture, 0, 1);
+            shade = Math.Clamp(profile.ShadeTolerance, 0, 1);
+            spread = Math.Clamp(profile.SeedRange, .5f, 200);
+            matures = Math.Clamp(profile.Maturity, 1, 100);
+            lives = Math.Clamp(profile.Lifespan, matures + 1, 1000);
+        }
+        return new PlantSpecies(brush.Name, spacing, spread, matures, lives, brush.MinHeight, brush.MaxHeight, brush.MaxSlope, moisture, shade) { Share = MathF.Max(brush.Weight, 0.1f) };
     }
 }
 
@@ -36,11 +61,19 @@ public readonly record struct GrownPlant(int Species, Vector2 At, float Grown);
 /// </summary>
 public sealed class GrowingGround
 {
+    readonly Terrain _terrain;
+    internal float Habitat(Vector2 world)
+    {
+        if (_terrain.Landscape == null) return 1;
+        var local = Vector3.Transform(new Vector3(world.X, _water.Up, world.Y), _water.Inverse);
+        return _terrain.HabitatAtLocal(local.X, local.Z);
+    }
     readonly Hydrology _water;
     readonly float[] _slope, _wet;
 
     public GrowingGround(Terrain terrain, float? sea = null)
     {
+        _terrain = terrain;
         _water = new Hydrology(terrain, sea);
         var n = _water.N;
         _slope = new float[n * n];
@@ -114,7 +147,7 @@ public static class ForestSimulation
             if (ground.At(at) is not { } g || g.Height < s.MinHeight || g.Height > s.MaxHeight || g.Slope > s.MaxSlope) return 0;
             if (open is not null && !open(at)) return 0;
             var thirst = (g.Wet - s.Moisture) / 0.32f;
-            return MathF.Exp(-thirst * thirst) * (1 - 0.6f * Maths.SmoothStep(s.MaxSlope * 0.5f, s.MaxSlope, g.Slope));
+            return ground.Habitat(at) * MathF.Exp(-thirst * thirst) * (1 - 0.6f * Maths.SmoothStep(s.MaxSlope * 0.5f, s.MaxSlope, g.Slope));
         }
 
         (int, int) Key(Vector2 p) => ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Y / cell));

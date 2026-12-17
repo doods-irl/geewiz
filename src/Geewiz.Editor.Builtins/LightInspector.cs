@@ -12,6 +12,18 @@ public static class LightInspector
         Field(nameof(Light.Kind), style: FieldStyle.Segmented);
         Field(nameof(Light.Color));
         Field(nameof(Light.Intensity), 0, light.Kind == LightType.Mesh ? 100 : 8);
+        if (light.Kind == LightType.Directional)
+        {
+            float lux = PhysicalCamera.SunLux(light.Intensity,light.Color);
+            if (gui.FloatField("Overhead illuminance (lux)", ref lux) && float.IsFinite(lux))
+            {
+                float before = light.Intensity;
+                float after = PhysicalCamera.SunIntensity(Math.Clamp(lux,0,1000000),light.Color);
+                editor.Undo.Execute("Set directional illuminance", () => light.Intensity = after, () => light.Intensity = before);
+            }
+            gui.Tooltip("Reference sun on a perpendicular surface, before atmospheric tint and cloud cover. Changes Intensity.");
+            if (lux > 0) gui.Text($"18% grey card · EV100 {PhysicalCamera.GreyCardEv100(lux):F1}");
+        }
         if (light.Kind == LightType.Mesh)
         {
             gui.Tooltip("Surface brightness. A larger emitting surface sends more light at the same intensity.");

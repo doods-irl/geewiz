@@ -133,6 +133,35 @@ public static class PaintedInstancesInspector
         if (layer.Palette.Count > 0)
         {
             var brush = layer.Palette[Math.Min(NatureTools.Brush, layer.Palette.Count - 1)];
+            if ((brush.Grows || !string.IsNullOrEmpty(brush.Tree)) && gui.Section("Forest ecology", defaultOpen: false))
+            {
+                using var group = gui.Indent();
+                var previous = brush.Ecology;
+                var custom = previous != null;
+                if (gui.Toggle("Custom species profile", ref custom))
+                {
+                    var next = custom ? ForestProfile.From(PlantSpecies.For(brush)) : null;
+                    void Set(ForestProfile? value) { brush.Ecology = value; editor.Scenes.MarkDirty(); }
+                    editor.Undo.Execute("Change species profile", () => Set(next), () => Set(previous));
+                }
+                if (brush.Ecology is { } profile)
+                {
+                    void Field(string name, int min, int max) => members.Draw(gui, editor, profile,
+                        ReflectionInspector.Members(typeof(ForestProfile)).First(m => m.Name == name), min: min, max: max);
+                    Field(nameof(ForestProfile.Moisture), 0, 1);
+                    Field(nameof(ForestProfile.ShadeTolerance), 0, 1);
+                    Field(nameof(ForestProfile.SeedRange), 1, 200);
+                    if (!string.IsNullOrEmpty(brush.Tree))
+                    {
+                        Field(nameof(ForestProfile.MatureRadius), 0, 12);
+                        gui.Tooltip("Crown footprint in metres at unit scale. Zero estimates it from the tree recipe.");
+                    }
+                    Field(nameof(ForestProfile.Maturity), 1, 100);
+                    Field(nameof(ForestProfile.Lifespan), 2, 1000);
+                    gui.Paragraph("Grow Forest applies these settings. Ages are in years and distances in metres.", TextTone.Muted);
+                }
+                else gui.Paragraph("Using defaults inferred from the brush and tree names.", TextTone.Muted);
+            }
             if (gui.Section($"{brush.Name}: tree and shader", defaultOpen: true))
             {
                 using var indent = gui.Indent();

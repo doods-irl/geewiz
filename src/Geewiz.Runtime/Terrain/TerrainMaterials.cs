@@ -45,7 +45,7 @@ public sealed class TerrainMaterialSet
     /// <summary>A copy that shares nothing with this one.</summary>
     public TerrainMaterialSet Clone() => new()
     {
-        Layers = Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, Tiling = l.Tiling }).ToList(),
+        Layers = Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, NormalMap = l.NormalMap, Tiling = l.Tiling }).ToList(),
         Rules = Rules.Select(r => new TerrainMaterialRule { Name = r.Name, Layer = r.Layer, Weight = r.Weight, Conditions = [.. r.Conditions] }).ToList(),
     };
 
@@ -217,7 +217,7 @@ public static class TerrainPresets
                 new("High rock", 1, .8f, R(TerrainMask.Height, .75f, 1, .1f), R(TerrainMask.Slope, 20, 90, 8)),
                 new("Scree", 2, 1, R(TerrainMask.Slope, 22, 38, 6), R(TerrainMask.Height, 0, .85f, .1f)),
                 new("River gravel", 2, 1.4f, R(TerrainMask.River, .25f, 1, .2f)),
-                new("Snow", 3, 1.5f, R(TerrainMask.Temperature, -60, 0, 4), R(TerrainMask.Slope, 0, 34, 8)),
+                new("Snow", 3, 1.5f, R(TerrainMask.Temperature, -60, -.4f, 1.2f), R(TerrainMask.Slope, 0, 34, 8)),
                 new("Plain", 0, .2f, R(TerrainMask.Slope, 0, 90)),
             ],
         },

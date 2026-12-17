@@ -48,7 +48,7 @@ public sealed unsafe partial class VkSceneRenderer
         .Replace("textureLod(uLight, at, 1.0)", "textureLod(uLight, vec2(at.x, 1.0 - at.y), 1.0)");
 
     /// <summary>Runs this frame's close-range light from the scene's light and depth, into the view's images for the next frame's surfaces.</summary>
-    void RenderScreenLight(CommandBuffer cmd, VkTarget scene, VkScreenLight light, VkViewHistory history)
+    void RenderScreenLight(CommandBuffer cmd, VkTarget scene, VkScreenLight light, VkViewHistory history, VkOcclusion? indirect)
     {
         var lit = Shaders.Find("Lit")!;
         var images = history.ScreenLight ??= new VkScreenLightImages();
@@ -87,6 +87,14 @@ public sealed unsafe partial class VkSceneRenderer
             var f = _contactMaterial.FragmentWriter();
             light.Common(f);
             light.Contact(f);
+            if (indirect != null)
+            {
+                var visibility = RenderOcclusion(cmd, scene, indirect, null, depthAware: true);
+                _inputs["uLocalVisibility"] = (visibility.ColorView, _textures.Clamp);
+                f.Set("uLocalStrength", [indirect.Intensity]);
+                if (indirect.Horizon) f.Set("uBent", [1]);
+            }
+            else _inputs.Remove("uLocalVisibility");
             ScreenPass(cmd, _contactMaterial, scene, images.Contact, _screenPass, f);
         }
     }

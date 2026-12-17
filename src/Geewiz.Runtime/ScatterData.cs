@@ -5,12 +5,17 @@ namespace Geewiz;
 /// <summary>One painted thing: which palette brush it is, where it stands (in the world), how it is turned, and how big.</summary>
 public readonly record struct ScatterInstance(int Brush, Vector3 Position, Quaternion Rotation, float Scale)
 {
+    /// <summary>Only instances created by Grow Forest may be replaced on the next growth pass by default.</summary>
+    public bool ForestGenerated { get; init; }
+    public CrownForm Form { get; init; }
+    public float CrownRadius { get; init; }
+
     /// <summary>Where it stands in the world, as a matrix for drawing.</summary>
     public Matrix4x4 World => Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateFromQuaternion(Rotation) * Matrix4x4.CreateTranslation(Position);
 }
 
 /// <summary>
-/// The things painted into a <see cref="PaintedInstances"/> layer, and the file they live in (<c>.scatter</c>): a small binary format (a header, then 36 bytes
+/// The things painted into a <see cref="PaintedInstances"/> layer, and the file they live in (<c>.scatter</c>): a small binary format (a header, then 36 bytes or 41 with baked crowns
 /// a thing) so a hundred thousand rocks are a few megabytes, not a scene file full of numbers. Lookups by place use a grid that is kept as things are added and
 /// rebuilt when some are removed.
 /// </summary>
@@ -18,7 +23,22 @@ public sealed class ScatterData
 {
     public const string Extension = ".scatter";
     const int Magic = 0x43535747; // "GWSC"
-    const int Version = 1;
+    const int Version = 2;
+
+    int _canopyRevision = -1;
+    bool _canopy;
+    internal bool HasCanopy
+    {
+        get
+        {
+            if (_canopyRevision != Revision)
+            {
+                _canopy = _items.Any(t => t.CrownRadius > 0);
+                _canopyRevision = Revision;
+            }
+            return _canopy;
+        }
+    }
     const float GridCell = 4;
 
     readonly List<ScatterInstance> _items = [];
@@ -146,7 +166,8 @@ public sealed class ScatterData
         using var stream = new MemoryStream(16 + _items.Count * 36);
         using var writer = new BinaryWriter(stream);
         writer.Write(Magic);
-        writer.Write(Version);
+        var version = HasCanopy || _items.Any(t => t.ForestGenerated) ? Version : 1;
+        writer.Write(version);
         writer.Write(_items.Count);
         foreach (var item in _items)
         {
@@ -154,6 +175,7 @@ public sealed class ScatterData
             writer.Write(item.Position.X); writer.Write(item.Position.Y); writer.Write(item.Position.Z);
             writer.Write(item.Rotation.X); writer.Write(item.Rotation.Y); writer.Write(item.Rotation.Z); writer.Write(item.Rotation.W);
             writer.Write(item.Scale);
+            if (version == 2) { writer.Write((byte)((int)item.Form | (item.ForestGenerated ? 0x80 : 0))); writer.Write(item.CrownRadius); }
         }
         writer.Flush();
         return stream.ToArray();
@@ -168,9 +190,10 @@ public sealed class ScatterData
         {
             using var reader = new BinaryReader(new MemoryStream(bytes));
             if (reader.ReadInt32() != Magic) { problem = "Not a scatter file."; return data; }
-            if (reader.ReadInt32() > Version) { problem = "This scatter file is from a newer Geewiz."; return data; }
+            var version = reader.ReadInt32();
+            if (version > Version) { problem = "This scatter file is from a newer Geewiz."; return data; }
             var count = reader.ReadInt32();
-            if (count < 0 || count > (bytes.Length - 12) / 36) { problem = "The scatter file is cut short."; return data; }
+            if (count < 0 || count > (bytes.Length - 12) / (version == 2 ? 41 : 36)) { problem = "The scatter file is cut short."; return data; }
             data._items.EnsureCapacity(count);
             data.Revision = 1;
             for (var i = 0; i < count; i++)
@@ -178,7 +201,18 @@ public sealed class ScatterData
                 var brush = reader.ReadInt32();
                 var position = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
                 var rotation = new Quaternion(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                data._items.Add(new ScatterInstance(brush, position, rotation, reader.ReadSingle()));
+                var item = new ScatterInstance(brush, position, rotation, reader.ReadSingle());
+                if (version == 2)
+                {
+                    var flags = reader.ReadByte();
+                    item = item with { ForestGenerated = (flags & 0x80) != 0, Form = (CrownForm)(flags & 0x7f), CrownRadius = reader.ReadSingle() };
+                    if (item.Form > CrownForm.Interior || !(item.CrownRadius is >= 0 and <= 12))
+                    {
+                        problem = "Invalid canopy data.";
+                        return new ScatterData();
+                    }
+                }
+                data._items.Add(item);
             }
         }
         catch (Exception e) when (e is EndOfStreamException or IOException)

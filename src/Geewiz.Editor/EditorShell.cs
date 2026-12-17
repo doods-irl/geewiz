@@ -134,6 +134,8 @@ public sealed class EditorShell
 
     /// <summary>True while scripts are waiting to compile or compiling (used to time --exec and --capture).</summary>
     public bool IsSettling => WaitingForPlayer || _scripts.IsBusy;
+    readonly LandscapePreview? _landscapePreview =
+        Environment.GetEnvironmentVariable("GEEWIZ_LANDSCAPE_PREVIEW") == "1" ? new() : null;
     internal bool WaitingForPlayer => _options.Player && !_playerStarted;
 
     /// <summary>
@@ -501,6 +503,8 @@ public sealed class EditorShell
             ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
             _editor.Panels.Draw(_layout, _gui);
             ImGui.PopStyleVar(2);
+            if (_playerStarted && _editor.PlayMode.State == PlayState.Playing)
+                _landscapePreview?.Draw(_editor.Scenes.Active);
             return;
         }
         _editor.Panels.Draw(_layout, _gui);

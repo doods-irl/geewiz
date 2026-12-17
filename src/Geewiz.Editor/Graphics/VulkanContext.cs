@@ -13,6 +13,13 @@ internal sealed class MotionState
     public long At;
 }
 
+/// <summary>A view's objects as last drawn (by the key the scene gives each, such as its renderer): their world matrices and the frame they were drawn in.</summary>
+internal sealed class ObjectMotion
+{
+    public readonly Dictionary<object, (Matrix4x4 World, long Frame)> Last = new(ReferenceEqualityComparer.Instance);
+    public long Frame;
+}
+
 internal sealed class ReflectionState
 {
     public Matrix4x4 ViewProjection;
@@ -32,11 +39,40 @@ internal sealed class ScreenLightState
 }
 
 internal sealed partial class VulkanContext(int width, int height, VkSceneRenderer? renderer = null, Host.Graphics.CloudFrameState? history = null,
-    Host.Graphics.TemporalHistory? temporal = null, ScreenLightState? screenLight = null, ReflectionState? reflections = null, MotionState? motion = null) : IRenderContext
+    Host.Graphics.TemporalHistory? temporal = null, ScreenLightState? screenLight = null, ReflectionState? reflections = null, MotionState? motion = null,
+    ObjectMotion? objects = null) : IRenderContext
 {
+    // Only the synchronous render target opts in. Standalone frame recorders retain their copies.
+    public sealed class InstanceScratch : IDisposable
+    {
+        readonly List<Matrix4x4[]> _rented = [];
+        public Matrix4x4[] Snapshot(ReadOnlySpan<Matrix4x4> source)
+        {
+            var data = System.Buffers.ArrayPool<Matrix4x4>.Shared.Rent(source.Length);
+            _rented.Add(data);
+            source.CopyTo(data);
+            return data;
+        }
+        public void Dispose()
+        {
+            foreach (var data in _rented) System.Buffers.ArrayPool<Matrix4x4>.Shared.Return(data);
+            _rented.Clear();
+        }
+    }
+    internal InstanceScratch? Scratch { get; init; }
     public bool UsesSceneDepth => renderer != null;
     readonly List<VkDraw> _draws = [];
     readonly List<VkMaterialDraw> _materials = [];
+    // A context records one view. Resolve file timestamps once per view, even when
+    // hundreds of terrain tiles share the same paint, rock and canopy maps.
+    readonly Dictionary<string, Texture?> _materialImages = new(StringComparer.Ordinal);
+    Texture? MaterialImage(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        if (!_materialImages.TryGetValue(path, out var image))
+            _materialImages[path] = image = Textures.Load(path);
+        return image;
+    }
     static readonly HashSet<string> _reported = [];
     Matrix4x4? _viewProjection;
     Lighting _lighting = Lighting.Default;
@@ -102,7 +138,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Temporal = _temporal, HistoryKey = history, Particles = _particles, ScreenPasses = _screens, DepthSheets = _sheets,
             ScreenLight = _closeLight, ReadsScreenLight = _readsCloseLight, Occlusion = _occlusion, Shafts = _shafts,
             ReflectionCapture = _reflectionCapture, ReadsReflections = _readsReflections, DepthOfField = _focus, Ink = _ink,
-            Flares = _flares, MotionBlur = _motionBlur }.WithLines(_lines);
+            Flares = _flares, MotionBlur = _motionBlur, Motion = MotionFor() }.WithLines(_lines);
     }
 
     public void Clear(Vector4 color) => (_capture ?? this)._clear = color;
@@ -186,22 +222,28 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         for (var i = 0; i < slots.Count; i++)
         {
             var property = slots[i].Property;
-            if (property < 0) continue;
+            if (property < 0)
+            {
+                if (slots[i].Sampler.Name == "uAirPaths" && view.AirPaths != null)
+                    pictures[i] = new VkTextureSource(view.AirPaths, Vector4.Zero);
+                if (slots[i].Sampler.Name == "uLandLight" && view.LandLight != null)
+                    pictures[i] = new VkTextureSource(view.LandLight, Vector4.Zero);
+                if (slots[i].Sampler.Name == "uCanopyMap" && view.Canopy != null)
+                    pictures[i] = new VkTextureSource(view.Canopy, Vector4.One);
+                continue;
+            }
             var path = property < textures.Length ? textures[property] : null;
-            var texture = string.IsNullOrEmpty(path) ? null : Textures.Load(path);
+            var texture = MaterialImage(path);
             pictures[i] = new VkTextureSource(texture, properties[property].Fallback ?? Vector4.One);
         }
 
-        Matrix4x4[]? copies = null;
-        if (instanced)
-        {
-            copies = worlds.ToArray();
-            for (var i = 0; i < copies.Length; i++) (copies[i].M41, copies[i].M42, copies[i].M43) = (copies[i].M41 - origin.X, copies[i].M42 - origin.Y, copies[i].M43 - origin.Z);
-        }
+        // Snapshot the field's scratch data. The upload or compute pass rebases it once.
+        var copies = instanced ? Scratch?.Snapshot(worlds) ?? worlds.ToArray() : null;
         _materials.Add(new VkMaterialDraw(material, mesh, template.Vertex, template.Fragment, copies, pictures)
         {
+            InstanceOrigin = origin, InstanceCount = instanced ? worlds.Length : 0,
             CullProjection = shader.Blend == ShaderBlend.Opaque &&
-                (instanced ? shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves"
+                (instanced ? shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
                            : shader.Reference is "Terrain" or "TerrainLayers")
                 && ReferenceEquals(shader, Shaders.Find(shader.Reference)) ? view.RelativeVP : null,
             ReflectionSlot = template.ReflectionSlot,
@@ -295,12 +337,26 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uCascadeCount", [count]);
             Set("uCascadeBlend", [sun.Blend]);
             Set("uShadowFade", [Math.Min(sun.FadeStart,ends[count-1]), ends[count-1]]);
-            Set("uCameraForward", V3(RenderView.ForwardOf(view.ViewProjection)));
             Set("uShadowOn", [1]);
             Set("uShadowStrength", [sun.Strength]);
             Set("uShadowSoft", [sun.Soft ? 1 : 0]);
             Set("uShadowTexel", [1f / Math.Max(1,sun.Resolution)]);
             Set("uShadowTaps", [sun.Taps]);
+            if (sun.Terrain is { Length: > 0 } terrain)
+            {
+                int height = 0;
+                foreach (var level in terrain) height += level.Size;
+                Set("uTerrainShadows", [terrain.Length]);
+                int row = 0;
+                for (int i = 0; i < terrain.Length; i++)
+                {
+                    var t = terrain[i];
+                    Set("uTerrainShadowRect", [t.Min.X, t.Min.Y, 1f/t.Extent.X, 1f/t.Extent.Y], i);
+                    Set("uTerrainShadowRange", [t.Low, 1f/t.Range, t.Bias, t.Soft], i);
+                    Set("uTerrainShadowGrid", [t.Size, row, 1f/terrain[0].Size, 1f/height], i);
+                    row += t.Size;
+                }
+            }
         }
         Set("uInstanced", [instanced ? 1 : 0]);
         Set("uLevelFade", V4(view.LevelFade));
@@ -317,6 +373,20 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         Set("uNormalMatrix", [normal.M11, normal.M12, normal.M13, normal.M21, normal.M22, normal.M23, normal.M31, normal.M32, normal.M33]);
         Set("uLightDirection", V3(lighting.Direction));
         Set("uLightColor", V3(lighting.Color));
+        if (view.AirPaths != null)
+        {
+            Set("uAirOn", [1]);
+            Set("uAirSun", V3(view.AirSun));
+            Set("uAirNight", V3(view.AirNight));
+            Set("uAirPhase", V4(view.AirPhase));
+        }
+        Set("uCanopyOn", [view.Canopy != null ? 1 : 0]);
+        if (view.Canopy != null) Set("uCanopyRect", V4(view.CanopyRect));
+        if (view.LandLight != null)
+        {
+            Set("uLandBounds", V4(view.LandBounds));
+            Set("uLandStrength", [view.LandStrength]);
+        }
         Set("uAmbient", V3(lighting.Ambient));
         Set("uAmbientBelow", V3(lighting.AmbientBelow ?? lighting.Ambient * 0.4f));
         if (lighting.AmbientSh is { Length: SkyIrradiance.Count } sh)
@@ -390,6 +460,8 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uLightExtents", V3(l.Extents), i);
             Set("uLightShadow", [receiveShadows && l.ShadowIndex >= 0 && _maps.Any(m => m.Slot == l.ShadowIndex) ? l.ShadowIndex : -1, l.ShadowStrength, l.ShadowSoftness, l.ShadowBias], i);
         }
+        if (receiveShadows || DebugViews.Current == DebugView.LinearDepth) Set("uCameraForward", V3(RenderView.ForwardOf(view.ViewProjection)));
+        if (DebugViews.Current == DebugView.GeometryLod) Set("uGeometryLevel", [view.DebugLevel]);
         Set("uDebugView", [(float)DebugViews.Current]);
         Set("uSkyTop", V3(lighting.SkyTop));
         Set("uSkyHorizon", V3(lighting.SkyHorizon));
@@ -438,13 +510,13 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
 
     // Near() returns reusable instance arrays. Snapshot only the live prefix
     // before the next light or the main camera repopulates them.
-    static VkBlocker[] Snapshot(ReadOnlySpan<ShadowCaster> casters)
+    VkBlocker[] Snapshot(ReadOnlySpan<ShadowCaster> casters)
     {
         var result = new List<VkBlocker>(casters.Length);
         foreach (var c in casters)
         {
             Matrix4x4[] worlds = c.Instances is { } copies ? copies.AsSpan(0, c.InstanceCount).ToArray() : [c.World];
-            if (worlds.Length > 0) result.Add(new(c.Mesh, worlds, c.Mask == null ? null : Textures.Load(c.Mask)));
+            if (worlds.Length > 0) result.Add(new(c.Mesh, worlds, MaterialImage(c.Mask)));
         }
         return result.ToArray();
     }
@@ -453,7 +525,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     {
         _maps.RemoveAll(m => m.Slot == -1);
         if (shadow.Cascades.Length == 0) return;
-        _maps.Add(new(-1, Math.Max(1, shadow.Resolution), shadow.Cascades.Take(4).Select(c => c.LightViewProjection).ToArray(), Snapshot(casters), default));
+        _maps.Add(new(-1, Math.Max(1, shadow.Resolution), shadow.Cascades.Take(4).Select(c => c.LightViewProjection).ToArray(), Snapshot(casters), default, shadow.Terrain));
     }
 
     public void RenderLocalShadows(Vector3[] positions, float[] ranges, int[] resolutions, ShadowCaster[][] casters)
@@ -508,7 +580,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         // Ambient occlusion (GlGraphics.PostProcess, step 3): on the main view, where there are solid surfaces to darken.
         _occlusion = _capture == null && renderer is not null && settings.AmbientOcclusion > 0 && (_materials.Any(d => d.Material.Shader.Blend == ShaderBlend.Opaque) || _sheets.Count > 0 || solids.Length > 0) && Matrix4x4.Invert(view.ViewProjection, out var inverse)
             ? new VkOcclusion(Host.Graphics.RenderShaders.PostOcclusionFragment, Host.Graphics.RenderShaders.PostBlurFragment, view.ViewProjection, inverse, view.CameraPosition,
-                RenderView.ForwardOf(view.ViewProjection), settings.AmbientOcclusionRadius, settings.AmbientOcclusion)
+                RenderView.ForwardOf(view.ViewProjection), settings.AmbientOcclusionRadius, settings.AmbientOcclusion, settings.HorizonSampling)
             : null;
         _shafts = ShaftsFor(settings, view);
         _reflectionCapture = ReflectionCaptureFor(settings, view);
@@ -526,6 +598,36 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
 
     VkFlares? _flares;
     VkMotionBlur? _motionBlur;
+
+    // This frame's number for the view's object motion (one context a frame), and the objects that moved, with the view each was drawn with.
+    readonly long _motionFrame = objects is null ? 0 : ++objects.Frame;
+    readonly List<(VkMotionDraw Draw, Matrix4x4 ViewProjection)> _moved = [];
+    Matrix4x4? _temporalView;
+
+    /// <summary>
+    /// An object drawn this frame: when it was also drawn last frame, somewhere else, its motion is kept for the temporal resolve (only draws with the main
+    /// view's camera count: a probe's or a mirror's are passed over in <see cref="Frame"/>).
+    /// </summary>
+    public void DrawMotion(object key, Mesh mesh, Matrix4x4 world, in RenderView view)
+    {
+        if (objects is null || _capture != null) return;
+        var had = objects.Last.TryGetValue(key, out var last);
+        objects.Last[key] = (world, _motionFrame);
+        if (!had || last.Frame != _motionFrame - 1 || last.World == world) return;
+        var now = view.Rebase(world);
+        _moved.Add((new VkMotionDraw(mesh, now, view.Rebase(last.World) - now), view.RelativeVP));
+    }
+
+    VkMotion? MotionFor()
+    {
+        if (objects is null) return null;
+        // Objects not drawn for a while are forgotten (one coming back has no last frame to move from).
+        if (_motionFrame % 120 == 0)
+            foreach (var key in objects.Last.Where(o => o.Value.Frame < _motionFrame - 2).Select(o => o.Key).ToList()) objects.Last.Remove(key);
+        if (_temporalView is not { } vp || _moved.Count == 0) return null;
+        var draws = _moved.Where(m => m.ViewProjection == vp).Select(m => m.Draw).ToList();
+        return draws.Count > 0 ? new VkMotion(draws, vp) : null;
+    }
 
     /// <summary>
     /// The flaring lights in view (GlGraphics.RenderFlares): a sun's disc and how big it is on the picture, or a lamp's place, the light it sends into the lens over its
@@ -657,13 +759,13 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     VkScreenLight? CloseLightFor(PostSettings settings, in RenderView view)
     {
         if (screenLight is not { } s || _capture != null || renderer is null) return null;
-        if (settings.ScreenBounce <= 0 && settings.ContactShadows <= 0) { s.Valid = false; return null; }
+        if (settings.ScreenBounce <= 0 && settings.ContactShadows <= 0 && !(settings.IndirectOcclusion && settings.AmbientOcclusion > 0)) { s.Valid = false; return null; }
         s.Frame++;
         var viewProjection = view.RelativeVP;
         Matrix4x4.Invert(viewProjection, out var inverse);
         var eye = view.CameraPosition - view.Origin;
         var forward = RenderView.ForwardOf(view.ViewProjection);
-        var frame = (float)(s.Frame % 64);
+        var frame = (float)(s.Frame % 4096);
         var usable = s.Valid && s.Bounce > 0 && s.Width == width && s.Height == height
             && Environment.TickCount64 - s.MadeAt <= 250 && Vector3.Dot(s.Forward, forward) >= 0.9f
             && Vector3.Distance(s.Eye + s.Origin, view.CameraPosition) < 2;
@@ -781,6 +883,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         Profiler.Counter("Vulkan: TAA history kept", reuse ? 1 : 0);
         var previous = Matrix4x4.CreateTranslation(view.Origin - h.Origin) * h.VP;
         var delta = h.Jitter - h.LastJitter;
+        _temporalView = view.RelativeVP;
         var result = new VkTemporal(inverse, previous, new Vector2(delta.X / width, delta.Y / height), new Vector2(h.Jitter.X / width, h.Jitter.Y / height), reuse);
         h.LastJitter = h.Jitter;
         h.VP = view.RelativeVP;

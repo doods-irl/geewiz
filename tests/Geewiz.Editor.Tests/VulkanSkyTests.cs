@@ -12,7 +12,7 @@ public class VulkanSkyTests
     [Fact]
     public void SkyFogUsesFarDistanceAndDrawsBehindGeometry()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 48);
@@ -36,7 +36,7 @@ public class VulkanSkyTests
     [Fact]
     public void SkyCompositeKeepsGroundBelowHorizon()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 48);
@@ -52,7 +52,7 @@ public class VulkanSkyTests
     [Fact]
     public void CloudsAccumulateThenInvalidateAfterSkippedSky()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(64, 48);

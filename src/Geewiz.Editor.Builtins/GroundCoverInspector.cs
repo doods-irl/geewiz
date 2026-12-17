@@ -15,11 +15,14 @@ public static class GroundCoverInspector
             gui.Tooltip(tip);
         }
 
-        Field(nameof(GroundCover.Area), "Width and depth of the area, centred on this object, that cover may grow in, in metres", 1, 10_000);
+        if (cover.Regional || cover.Entity?.Get<Terrain>()?.Landscape != null)
+            Field(nameof(GroundCover.Regional), "Use this object's baked terrain, habitat, rock and tree cover");
+        if (!cover.Regional) Field(nameof(GroundCover.Area), "Width and depth of the area, centred on this object, that cover may grow in, in metres", 1, 10_000);
 
         gui.Text("Add:", TextTone.Muted);
         foreach (var (kind, label, tip) in new[]
         {
+            (CoverKind.Tussocks, "Tussocks", "Upright grass fans with a cutout texture"),
             (CoverKind.Ferns, "Ferns", "Ferns: fronds arching out from one place, mostly under trees and in patches"),
             (CoverKind.Litter, "Fallen Leaves", "Fallen leaves lying flat on the ground, thickest under trees"),
             (CoverKind.Clover, "Clover", "Low weeds: flat patches of three-lobed leaves, mostly in the open"),
@@ -55,8 +58,8 @@ public static class GroundCoverInspector
         if (gui.Section("Where it grows", defaultOpen: false))
         {
             using var indent = gui.Indent();
-            Field(nameof(GroundCover.OnTerrain), "Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height");
-            if (cover.OnTerrain)
+            if (!cover.Regional) Field(nameof(GroundCover.OnTerrain), "Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height");
+            if (cover.Regional || cover.OnTerrain)
             {
                 var layers = TerrainLayerNames(cover);
                 if (layers.Count > 0)
@@ -93,7 +96,7 @@ public static class GroundCoverInspector
     }
 
     static List<string> TerrainLayerNames(GroundCover cover) =>
-        cover.Entity?.Scene?.All().Select(e => e.Get<Terrain>()).OfType<Terrain>().FirstOrDefault(t => t.Enabled) is { } terrain
+        (cover.Regional ? cover.Entity?.Get<Terrain>() : cover.Entity?.Scene?.All().Select(e => e.Get<Terrain>()).OfType<Terrain>().FirstOrDefault(t => t.Enabled)) is { } terrain
             ? [.. terrain.Layers.Select((l, i) => string.IsNullOrWhiteSpace(l.Name) ? $"Layer {i + 1}" : l.Name)]
             : [];
 }

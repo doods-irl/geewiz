@@ -43,6 +43,25 @@ public class TerrainSimulationInspectorTests
     }
 
     [Fact]
+    public void RegionalAirIsOptInAndUndoesTogether()
+    {
+        var (terrain, editor) = Make();
+        var env = editor.Scenes.Active.Environment;
+        env.Sky = SkyMode.Gradient;
+        env.Fog = FogMode.Exponential;
+        env.AtmosphereFogScale = 17;
+        TerrainSimulationInspector.StateOf(terrain).Settings.Province = new TerrainProvince();
+        Frame(editor);
+        Assert.Equal(FogMode.Exponential,env.Fog);
+        Frame(editor,g => g.Click.Add("Use atmospheric distance"));
+        Assert.Equal((SkyMode.Physical,FogMode.Atmosphere),(env.Sky,env.Fog));
+        Assert.InRange(env.AtmosphereFogScale,1,6);
+        editor.Undo.Undo();
+        Assert.Equal((SkyMode.Gradient,FogMode.Exponential),(env.Sky,env.Fog));
+        Assert.Equal(17,env.AtmosphereFogScale);
+    }
+
+    [Fact]
     public void Section_OffersStyles_AndTheControlsThatShapeTheRun()
     {
         var (terrain, editor) = Make();

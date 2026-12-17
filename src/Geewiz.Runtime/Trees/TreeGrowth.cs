@@ -160,6 +160,12 @@ public static class TreeGrowth
             var fit = height / tallest;   // exactly the asked height, whatever the last year's shoot reached
             foreach (var n in nodes) n.Position *= fit;
         }
+        if (def.CrownLean != 0)
+            foreach (var n in nodes)
+            {
+                float weight = Maths.SmoothStep(def.BranchStart * .7f, .85f, n.Position.Y / height);
+                n.Position += Vector3.UnitX * (height * def.Reach * def.CrownLean * weight);
+            }
         Thicken(skeleton, def);
         Axes(skeleton, def);
         return skeleton;
@@ -209,7 +215,11 @@ public static class TreeGrowth
         var h = (uint)(index * 2654435761u) ^ 0x85EBCA6Bu;
         var jitter = ((h >> 8) & 0xFFFF) / 65535f * 2 - 1;
         var jitter2 = ((h >> 4) & 0xFFFF) / 65535f * 2 - 1;
-        var angle = (def.BranchAngle + jitter * def.BranchAngleVariance) * MathF.PI / 180;
+        // Scaffold branches spread out. Secondary forks use the recipe's child
+        // angle and progressively less scatter as their twigs approach the tips.
+        var spread = n.Order==0 ? def.BranchAngle : def.ChildAngle;
+        var variance = def.BranchAngleVariance / (1 + .25f*n.Order);
+        var angle = Math.Clamp(spread + jitter*variance, 1, 175) * MathF.PI / 180;
         var azimuth = index * 2.399963f + jitter2 * def.Twist * MathF.PI / 180;
         return Leave(n.Direction, angle, azimuth);
     }

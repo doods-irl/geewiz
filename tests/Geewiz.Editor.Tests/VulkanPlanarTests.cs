@@ -8,7 +8,7 @@ public class VulkanPlanarTests
     [Fact]
     public void MirrorFlipsAboveWaterGeometryAndClipsSubmergedHalf()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var cube = Primitives.Get(PrimitiveShape.Cube);

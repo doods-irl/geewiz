@@ -272,16 +272,17 @@ public sealed unsafe partial class VkSceneRenderer
     void DestroyInkSurfaces()
     {
         if (_inkSurfaces is not { } kept) return;
-        Wait();
-        var vk = _gpu.Vk;
-        vk.DestroyFramebuffer(_gpu.Device, kept.Framebuffer, null);
-        foreach (var (image, memory, view) in kept.Images)
-        {
-            vk.DestroyImageView(_gpu.Device, view, null);
-            vk.DestroyImage(_gpu.Device, image, null);
-            vk.FreeMemory(_gpu.Device, memory, null);
-        }
         _inkSurfaces = null;
+        _gpu.Retire(() =>
+        {
+            var vk = _gpu.Vk;
+            vk.DestroyFramebuffer(_gpu.Device, kept.Framebuffer, null);
+            foreach (var (image, memory, view) in kept.Images)
+            {
+                vk.DestroyImageView(_gpu.Device, view, null);
+                _gpu.FreeImage(image);
+            }
+        });
     }
 
     /// <summary>Draws the surfaces pass and inks the edges it finds over <paramref name="scene"/>; the inked picture goes on.</summary>

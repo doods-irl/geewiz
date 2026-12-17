@@ -31,7 +31,10 @@ public sealed class TerrainBeyond(Terrain terrain)
     /// A square of the continuation. Ring 0 is the eight tiles the size of the footprint round the terrain; each ring after is eight tiles three times as wide round that.
     /// (<see cref="CopyX"/>, <see cref="CopyZ"/>) says which of the eight (never 0, 0, which is what the rings inside cover); the tile is halved <see cref="Level"/> times.
     /// </summary>
-    public readonly record struct Node(int Ring, int CopyX, int CopyZ, int Level, int X, int Z);
+    public readonly record struct Node(int Ring, int CopyX, int CopyZ, int Level, int X, int Z)
+    {
+        internal int RidgeCells { get; init; }
+    }
 
     const int MaxRings = 6;
 
@@ -42,7 +45,16 @@ public sealed class TerrainBeyond(Terrain terrain)
     Vector2 Size => new(terrain.Size.X, terrain.Size.Z);
 
     /// <summary>How far out the join takes to turn from "the edge carried on" into land of its own, in metres (longer into other country than into more of the same).</summary>
-    public float Blend => (terrain.BeyondGeography == LandGeography.LikeTheTerrain ? 0.18f : 0.5f) * MathF.Min(terrain.Size.X, terrain.Size.Z);
+    public float Blend
+    {
+        get
+        {
+            float span = (terrain.BeyondGeography == LandGeography.LikeTheTerrain ? .18f : .5f) * MathF.Min(terrain.Size.X,terrain.Size.Z);
+            // Small authored sites can sit many metres above the regional surface.
+            // Avoid forcing that elevation difference into a narrow wall around the site.
+            return terrain.Landscape == null ? span : MathF.Max(220,span);
+        }
+    }
 
     // ---------------------------------------------------------------- the ground
 
@@ -61,10 +73,15 @@ public sealed class TerrainBeyond(Terrain terrain)
         var edge = Vector2.Clamp(point, -half, half);
         var inside = Vector2.Clamp(edge * 2 - point, -half, half);
         var carried = 2 * terrain.HeightAtLocal(edge.X, edge.Y) - terrain.HeightAtLocal(inside.X, inside.Y);
+        if (terrain.Landscape is { } land)
+        {
+            var p = land.Province;
+            return Maths.Lerp(carried, land.Sampler.Height(x+p.East, z+p.North), Join(distance));
+        }
 
         var datum = Datum;
         float own;
-        if (terrain.BeyondGeography == LandGeography.LikeTheTerrain)
+        if (terrain.Landscape == null && terrain.BeyondGeography == LandGeography.LikeTheTerrain)
         {
             Span<Patch> patches = stackalloc Patch[3];
             Patches(x, z, patches);
@@ -382,15 +399,26 @@ public sealed class TerrainBeyond(Terrain terrain)
         var join = Join(distance);
         Read(source.Groups, source.Size, Vector2.Clamp(Vector2.Clamp(point, -half, half) * 2 - point, -half, half), 1 - join, into);
         if (join <= 0) return;
-        if (terrain.BeyondGeography == LandGeography.LikeTheTerrain)
+        if (terrain.Landscape == null && terrain.BeyondGeography == LandGeography.LikeTheTerrain)
         {
             Span<Patch> patches = stackalloc Patch[3];
             Patches(x, z, patches);
             foreach (var patch in patches) Read(source.Groups, source.Size, patch.From, join * patch.Weight, into);
             return;
         }
-        var bin = Bin(height, slope, source.Low, source.High) * WeightCount;
-        for (var c = 0; c < WeightCount; c++) into[c] += source.ByShape[bin + c] * join;
+        // Sample between the centres of the learned height and slope bins. Nearest-bin
+        // lookup paints horizontal stripes when a small site's elevation range is narrow.
+        float h = Math.Clamp((height-source.Low)/MathF.Max(source.High-source.Low,.01f)*Heights-.5f,0,Heights-1);
+        float s = Math.Clamp(MathF.Atan(slope)/(MathF.PI/2.4f)*Slopes-.5f,0,Slopes-1);
+        int i = Math.Min((int)h,Heights-2), j = Math.Min((int)s,Slopes-2);
+        int count = WeightCount, lo = (i*Slopes+j)*count, hi = lo+Slopes*count;
+        var table = source.ByShape;
+        for (int c=0;c<count;c++)
+        {
+            float a = Maths.Lerp(table[lo+c],table[lo+count+c],s-j);
+            float b = Maths.Lerp(table[hi+c],table[hi+count+c],s-j);
+            into[c] += Maths.Lerp(a,b,h-i)*join;
+        }
     }
 
     void BuildPaint(Ring ring, PaintBand band)
@@ -402,7 +430,7 @@ public sealed class TerrainBeyond(Terrain terrain)
         var to = Enumerable.Range(0, count / 4).Select(_ => new byte[side * side * 4]).ToArray();
         var (low, extent) = PaintArea(band);
         var cell = extent / side;
-        var shaped = terrain.BeyondGeography != LandGeography.LikeTheTerrain;
+        var shaped = terrain.Landscape != null || terrain.BeyondGeography != LandGeography.LikeTheTerrain;
         var heights = new float[shaped ? side * side : 0];
         if (shaped) Parallel.For(0, side, row => { for (var column = 0; column < side; column++) heights[row * side + column] = HeightAt(low.X + (column + 0.5f) * cell.X, low.Y + (row + 0.5f) * cell.Y); });
         Parallel.For(0, side, row =>
@@ -443,10 +471,24 @@ public sealed class TerrainBeyond(Terrain terrain)
     // ---------------------------------------------------------------- the squares
 
     /// <summary>How far past the edges the land goes, as set.</summary>
-    float Reach => Math.Clamp(terrain.BeyondDistance, 0, 150000);
+    internal float Reach
+    {
+        get
+        {
+            var province = terrain.Landscape?.Province;
+            var reach = Math.Clamp(terrain.BeyondDistance, 0, province?.Span * .5f ?? 150000);
+            if (province is not { Island: true } || terrain.Landscape?.Recipe?.SeaLevel is not > 0) return reach;
+            // Beyond the last possible headland the sampler is pure seabed. Drawing it out to the
+            // mountain horizon wastes rings and can expose a rim of sand behind the ocean surface.
+            float edge = province.IslandExtent;
+            var corner = new Vector2(Math.Abs(province.East)+edge, Math.Abs(province.North)+edge);
+            float coast = Vector2.Max(corner-Size*.5f,Vector2.Zero).Length();
+            return Math.Min(reach, coast+Blend);
+        }
+    }
 
     /// <summary>Changes whenever any setting that shapes the land past the edges does.</summary>
-    public int Signature => System.HashCode.Combine(System.HashCode.Combine(terrain.Size, terrain.BeyondDistance, terrain.BeyondVariation, terrain.BeyondGeography),
+    public int Signature => System.HashCode.Combine(System.HashCode.Combine(terrain.Size, terrain.BeyondDistance, terrain.BeyondVariation, terrain.BeyondGeography, terrain.Landscape?.Province),
         System.HashCode.Combine(terrain.BeyondRelief, terrain.BeyondFeature, terrain.BeyondDirection, terrain.BeyondDetail, terrain.BeyondFarRelief, terrain.BeyondSeed));
 
     /// <summary>How many rings of tiles it takes to get there.</summary>
@@ -463,7 +505,7 @@ public sealed class TerrainBeyond(Terrain terrain)
         var tile = TileSize(Size, node.Ring);
         var step = tile / (1 << node.Level);
         var low = new Vector2(node.CopyX * tile.X - tile.X / 2 + node.X * step.X, node.CopyZ * tile.Y - tile.Y / 2 + node.Z * step.Y);
-        return (new Vector3(low.X, -terrain.Size.Y * 0.3f, low.Y), new Vector3(low.X + step.X, terrain.Size.Y * 1.4f, low.Y + step.Y));
+        return (new Vector3(low.X, -terrain.Size.Y * 0.3f, low.Y), new Vector3(low.X + step.X, Math.Max(terrain.Size.Y * 1.4f, (terrain.Landscape?.Province.Relief ?? 0) * 3), low.Y + step.Y));
     }
 
     /// <summary>
@@ -495,6 +537,10 @@ public sealed class TerrainBeyond(Terrain terrain)
                     for (var i = 0; i < 2; i++) Visit(node with { Level = node.Level + 1, X = node.X * 2 + i, Z = node.Z * 2 + j });
                 return;
             }
+            // Resolve incised slopes independently of the size of the editable window.
+            // Keep the tile count fixed and cap the extra vertices on the far horizon.
+            if (terrain.Landscape?.Province is { Island:false, RidgeIncision:>0 } && width>320)
+                node=node with { RidgeCells=width<=960 ? 32 : width<=2000 ? 64 : 96 };   // a far square is as wide as it is far: 96 cells keep ridges to about 40 m at 4 km
             nodes.Add(node);
         }
 
@@ -524,7 +570,7 @@ public sealed class TerrainBeyond(Terrain terrain)
     }
 
     /// <summary>Grid cells along a square's side: the outer rings, only ever seen from far off, get a quarter of the triangles.</summary>
-    public static int CellsIn(Node node) => node.Ring == 0 ? 32 : node.Ring <= 2 ? 16 : 8;
+    public static int CellsIn(Node node) => Math.Max(node.RidgeCells, node.Ring == 0 ? 32 : node.Ring <= 2 ? 16 : 8);
 
     Mesh Build(Node node)
     {

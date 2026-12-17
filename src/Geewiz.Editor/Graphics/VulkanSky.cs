@@ -93,8 +93,13 @@ internal sealed partial class VulkanContext
         int stable = state.StableSamples;
         float phase = temporal ? (state.Phase * 7 % 16) / 16f : 0;
         var snapshot = sky;
+        Texture? table = history != null && !Reference && sky.Physical is { UseTable:true } physical
+            ? (state.SkyTable ??= new()).Update(physical.Atmosphere,physical.SunDirection,camera.Y) : null;
         _sky = new VkSky(w,h,temporal,reuse,cached,
-            f => AtmospherePass(f,snapshot,inverse,camera,temporal,cached,phase),
+            f => {
+                AtmospherePass(f,snapshot,inverse,camera,temporal,cached,phase);
+                f.Set("uUseSkyTable",[table == null ? 0 : 1]);
+            },
             f => Composite(f,snapshot,inverse),
             f =>
             {
@@ -103,7 +108,7 @@ internal sealed partial class VulkanContext
                 f.Set("uDelta",[delta.X,delta.Y,delta.Z]);
                 f.Set("uStable",[stable]);
                 f.Set("uReuse",[reuse ? 1 : 0]);
-            });
+            },table);
         state.Width = w;
         state.Height = h;
         state.VP = viewProjection;

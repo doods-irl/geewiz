@@ -29,13 +29,18 @@ public sealed partial class Terrain
         if (n != Resolution) throw new ArgumentException("The land was eroded from a terrain of another resolution.", nameof(land));
         Data.SetAllHeights(n, heights);
 
-        if (materials is { } set && set.Layers.Count > 0)
+        if (Landscape != null || materials is { Layers.Count: > 0 })
         {
             var m = Math.Min(n, 1025);
             var shares = LandscapeEvolution.Resample(land.Heights, n, m);
             for (var i = 0; i < shares.Length; i++) shares[i] = Math.Clamp(shares[i] / top, 0, 1);
             var loose = LandscapeEvolution.Resample(land.Deposit, n, m);
-            var map = TerrainSimulator.Describe(shares, m, Size, climate ?? TerrainSimulationSettings.For(TerrainStyle.Hills), loose);
+            var recipe = (climate ?? Landscape?.Recipe ?? TerrainSimulationSettings.For(TerrainStyle.Hills)).Clone();
+            recipe.Province = Landscape?.Province;
+            recipe.Size = Size;
+            var map = TerrainSimulator.Describe(shares, m, Size, recipe, loose);
+            if (map.Landscape != null) Landscape = map.Landscape;
+            if (materials is not { Layers.Count: > 0 } set) { Touch(heights: true); return; }
             for (var i = 0; i < loose.Length; i++) map.Sediment.Data[i] = Math.Clamp(loose[i] / 2, 0, 1);
             var splat = Math.Clamp(Math.Max(16, n - 1), 1, TerrainData.MaxPaintResolution);
             var count = Math.Clamp(set.Layers.Count, Layer, MaxLayers);
@@ -44,7 +49,7 @@ public sealed partial class Terrain
             var groups = set.ToPaint(map, splat, count);
             for (var g = 0; g < groups.Length; g++) Data.SetAllPaint(g, splat, groups[g]);
             var old = Layers;
-            Layers = set.Layers.Take(MaxLayers).Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
+            Layers = set.Layers.Take(MaxLayers).Select((l, i) => new TerrainLayer { Name = l.Name, Color = l.Color, Tiling = l.Tiling, NormalMap = i < old.Count ? old[i].NormalMap : l.NormalMap, Texture = i < old.Count ? old[i].Texture : l.Texture }).ToList();
         }
         Touch(heights: true);
     }

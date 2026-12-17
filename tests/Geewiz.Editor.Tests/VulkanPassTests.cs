@@ -10,7 +10,7 @@ public class VulkanPassTests
     [InlineData(true)]
     public void OccluderDarkensReceiverOnlyWhenShadowsAreEnabled(bool lamp)
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         using var target = renderer.CreateTarget(48, 48);
@@ -43,7 +43,7 @@ public class VulkanPassTests
     [Fact]
     public void HdrSurvivesUntilGradeAndTargetsResize()
     {
-        using var gpu = VkGpu.TryCreate(out var why);
+        using var gpu = TestVulkan.Device(out var why);
         if (gpu == null) { Console.WriteLine(why); return; }
         using var renderer = new VkSceneRenderer(gpu);
         var post = new PostSettings { PostExposure = -2 };

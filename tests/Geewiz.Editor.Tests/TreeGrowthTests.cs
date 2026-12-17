@@ -36,6 +36,18 @@ public class TreeGrowthTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void SecondaryForkAngleChangesTheGrownCrown()
+    {
+        var d=Grown("Oak");
+        d.ChildAngle=28;
+        var upright=TreeGrowth.Grow(d,5);
+        d.ChildAngle=74;
+        var wide=TreeGrowth.Grow(d,5);
+        Assert.NotEqual(upright.Nodes.Where(n=>n.Order==2).Select(n=>n.Direction).ToArray(),
+            wide.Nodes.Where(n=>n.Order==2).Select(n=>n.Direction).ToArray());
+    }
+
+    [Fact]
     public void TheSameSeed_GrowsTheSameTree_AndAnotherSeedAnotherOne()
     {
         var a = TreeGrowth.Grow(Grown("Oak"), 5);

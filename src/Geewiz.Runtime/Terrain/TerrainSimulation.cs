@@ -45,6 +45,7 @@ public enum TerrainMask
     Moisture,
     /// <summary>Where in a rock band the ground is: a repeating 0..1 along height, for banded cliffs.</summary>
     Strata,
+    Hardness, RockExposure, SolarExposure, Habitat, Canopy,
 }
 
 /// <summary>What a mask measures, for editing rules: its natural range and unit.</summary>
@@ -82,6 +83,11 @@ public static class TerrainMaskInfo
         TerrainMask.Sediment => "Where eroded soil settled: fans, flood plains, river banks",
         TerrainMask.SoilDepth => "How deep the soil is: thick in hollows, none on cliffs",
         TerrainMask.Temperature => "Air temperature, falling with height",
+        TerrainMask.Hardness => "Resistance of the exposed beds to erosion",
+        TerrainMask.RockExposure => "Steep ground with little soil",
+        TerrainMask.SolarExposure => "Sun-facing slopes under a reference sky",
+        TerrainMask.Habitat => "Ground cover after climate, drainage, rocks and canopy shade",
+        TerrainMask.Canopy => "Tree crown cover for woodland floor and understory paint",
         TerrainMask.Moisture => "Rainfall: wet on the windward side of ranges, dry behind them",
         _ => "Where in a rock band the ground is, repeating along height, for banded cliffs",
     };
@@ -90,6 +96,7 @@ public static class TerrainMaskInfo
 /// <summary>Everything that shapes a simulated map. <see cref="For"/> gives the settings that suit a style.</summary>
 public sealed class TerrainSimulationSettings
 {
+    public TerrainProvince? Province { get; set; }
     public int Seed { get; set; }
     public TerrainStyle Style { get; set; } = TerrainStyle.Hills;
 
@@ -176,7 +183,7 @@ public sealed class TerrainSimulationSettings
     /// <summary>A copy that can be changed without changing this one.</summary>
     public TerrainSimulationSettings Clone() => new()
     {
-        Seed = Seed, Style = Style, Resolution = Resolution, Size = Size, Margin = Margin, Scale = Scale, Octaves = Octaves, Iterations = Iterations, Uplift = Uplift,
+        Province = Province, Seed = Seed, Style = Style, Resolution = Resolution, Size = Size, Margin = Margin, Scale = Scale, Octaves = Octaves, Iterations = Iterations, Uplift = Uplift,
         Erodibility = Erodibility, AreaExponent = AreaExponent, Diffusion = Diffusion, Talus = Talus, ThermalPasses = ThermalPasses, SeaLevel = SeaLevel,
         Rain = Rain, WindDegrees = WindDegrees, BaseElevation = BaseElevation, SeaTemperature = SeaTemperature, LapseRate = LapseRate,
         StrataBands = StrataBands, StrataContrast = StrataContrast, Terracing = Terracing, RockDetail = RockDetail, Roughness = Roughness, RiverArea = RiverArea, ChannelHead = ChannelHead,
@@ -223,6 +230,10 @@ public sealed class TerrainSimulationResult(int resolution, Vector3 size, float 
     public Field2D SoilDepth { get; init; } = new(resolution, resolution);
     public Field2D Temperature { get; init; } = new(resolution, resolution);
     public Field2D Moisture { get; init; } = new(resolution, resolution);
+    public TerrainLandscape? Landscape { get; internal set; }
+    public TerrainBoundary? Boundary { get; internal set; }
+    internal Field2D[]? Geology;
+    Field2D? _empty;
     public Field2D Strata { get; init; } = new(resolution, resolution);
 
     public float SeaLevel { get; } = seaLevel;
@@ -242,7 +253,10 @@ public sealed class TerrainSimulationResult(int resolution, Vector3 size, float 
         TerrainMask.SoilDepth => SoilDepth,
         TerrainMask.Temperature => Temperature,
         TerrainMask.Moisture => Moisture,
-        _ => Strata,
+        TerrainMask.Strata => Strata,
+        TerrainMask.Hardness or TerrainMask.RockExposure or TerrainMask.SolarExposure or TerrainMask.Habitat or TerrainMask.Canopy =>
+            Geology?[(int)mask - (int)TerrainMask.Hardness] ?? (_empty ??= new(Resolution, Resolution)),
+        _ => throw new ArgumentOutOfRangeException(nameof(mask)),
     };
 }
 
@@ -252,7 +266,7 @@ public sealed class TerrainSimulationResult(int resolution, Vector3 size, float 
 /// creep and crumble to their steepest stable angle, and rock bands of different hardness stand out as cliffs. Afterwards the flow, wetness, soil, climate and
 /// sediment maps are worked out from the finished land, which is what materials are painted from. Plain data throughout: run it on a background job.
 /// </summary>
-public static class TerrainSimulator
+public static partial class TerrainSimulator
 {
     static readonly (int X, int Y, float Distance)[] Neighbours =
         [(1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1), (1, 1, 1.4142135f), (-1, 1, 1.4142135f), (1, -1, 1.4142135f), (-1, -1, 1.4142135f)];
@@ -270,20 +284,47 @@ public static class TerrainSimulator
         progress?.Invoke(0, "Shaping the land");
         var given = s.Start is { } supplied && supplied.Length == kept * kept ? supplied : null;
         // The grid worked on is wider than the one kept (except when reworking given land, whose edges mean something).
-        var margin = given is null ? (int)MathF.Round(Math.Clamp(s.Margin, 0, .5f) * (kept - 1)) : 0;
+        var province = s.Province?.Checked();
+        var geology = province == null ? null : new TerrainGeology(province);
+        var boundary = province == null ? null : Catchment(province, geology!, s.Size, kept, s.SeaLevel * s.Size.Y, cancel);
+        var margin = given is null && province == null ? (int)MathF.Round(Math.Clamp(s.Margin, 0, .5f) * (kept - 1)) : 0;
         var n = kept + 2 * margin;
-        var h = given is null ? BaseHeights(s, n, kept, margin, noise) : (float[])given.Clone();
+        var h = given != null ? (float[])given.Clone() : province == null ? BaseHeights(s, n, kept, margin, noise) : new float[n*n];
+        if (province != null)
+        {
+            var lowest = 0;
+            bool hasExit = false;
+            for (int i = 0; i < h.Length; ++i)
+            {
+                if (i % n == 0) cancel.ThrowIfCancellationRequested();
+                int x = i % n, z = i / n;
+                float u = x / (n - 1f) - .5f, v = z / (n - 1f) - .5f;
+                if (given == null)
+                {
+                    float regional = geology!.Height(province.East + u * s.Size.X, province.North + v * s.Size.Z);
+                    float local = noise.Fbm(u * 13, v * 13, 32, 5) * .055f * Maths.SmoothStep(0, .08f, .5f - Math.Max(Math.Abs(u), Math.Abs(v)));
+                    h[i] = Math.Clamp(regional / Math.Max(s.Size.Y, 1) + local * Maths.SmoothStep(0, 45, regional), 0, 1);
+                }
+                if (x != 0 && z != 0 && x != n-1 && z != n-1) continue;
+                if (s.SeaLevel > 0 && h[i] <= s.SeaLevel) boundary!.Outlet[i] = true;
+                hasExit |= boundary!.Outlet[i];
+                if (h[i] < h[lowest]) lowest = i;
+            }
+            if (!hasExit) boundary!.Outlet[lowest] = true;
+        }
         var start = (float[])h.Clone();
         var strataTilt = new float[n * n];
         Jobs.ParallelFor(0, n, y =>
         {
-            for (var x = 0; x < n; x++) strataTilt[y * n + x] = noise.Fbm((x - margin) / (float)(kept - 1) * 1.5f + 40, (y - margin) / (float)(kept - 1) * 1.5f + 40, 7, 3) * .6f
+            for (var x = 0; x < n; x++) strataTilt[y * n + x] = province != null
+                ? geology!.Offset(province.East + (x / (n-1f) - .5f) * s.Size.X, province.North + (y / (n-1f) - .5f) * s.Size.Z) / province.BedThickness
+                : noise.Fbm((x - margin) / (float)(kept - 1) * 1.5f + 40, (y - margin) / (float)(kept - 1) * 1.5f + 40, 7, 3) * .6f
                 + noise.Fbm((x - margin) * .018f, (y - margin) * .018f, 91, 3) * .12f; // the layers dip and wander, so ledges are not perfect lines round a hill
         });
 
         var edge = EdgeDistance(n);
         var uplift = new float[n * n];
-        for (var i = 0; i < uplift.Length; i++) uplift[i] = s.Uplift * (.25f + .75f * start[i]) * Maths.SmoothStep(0, .01f, edge[i]);
+        for (var i = 0; i < uplift.Length; i++) uplift[i] = s.Uplift * (province == null ? 1 : .12f) * (.25f + .75f * start[i]) * Maths.SmoothStep(0, .01f, edge[i]);
 
         var receiver = new int[n * n];
         var order = new int[n * n];
@@ -298,14 +339,15 @@ public static class TerrainSimulator
         var rainWeight = new float[n * n];
         for (var i = 0; i < rainWeight.Length; i++) rainWeight[i] = rain.Data[i] * s.Rain;
 
-        var strataBands = s.StrataBands;
+        boundary?.Feed(rainWeight, s.Size, s.Rain);
+        var strataBands = province == null ? s.StrataBands : s.Size.Y / province.BedThickness;
         for (var iteration = 0; iteration < iterations; iteration++)
         {
             cancel.ThrowIfCancellationRequested();
             progress?.Invoke(.05f + .8f * iteration / Math.Max(1, iterations), $"Eroding ({iteration + 1}/{iterations})");
 
-            if (!s.PinEdges) DrainEdges(h, n);
-            Route(h, n, receiver, order, filled);
+            if (!s.PinEdges && boundary == null) DrainEdges(h, n);
+            Route(h, n, receiver, order, filled, boundary: boundary);
             Accumulate(rainWeight, receiver, order, area);
 
             // Implicit stream power: each cell's new height is a blend of its own (plus uplift) and its receiver's new height, so cells are
@@ -365,11 +407,11 @@ public static class TerrainSimulator
             n = kept;
         }
 
-        if (given is not null)
+        if (given is not null || province != null)
         {
             // Reworking part of a map: heights are already on the map's scale, and a pinned edge is exactly as it was.
             for (var i = 0; i < h.Length; i++) h[i] = Math.Clamp(h[i], 0, 1);
-            if (s.PinEdges)
+            if (s.PinEdges && given != null)
                 for (var k = 0; k < n; k++)
                     foreach (var i in new[] { k, (n - 1) * n + k, k * n, k * n + n - 1 }) h[i] = given[i];
         }
@@ -382,17 +424,22 @@ public static class TerrainSimulator
             for (var i = 0; i < h.Length; i++) h[i] = Math.Clamp((h[i] - (s.SeaLevel > 0 ? 0 : min)) * scale, 0, 1);
         }
 
-        if (given is null && s.StrataBands > 0 && s.Terracing > 0)
+        if (given is null && strataBands > 0 && s.Terracing > 0)
         {
             progress?.Invoke(.88f, "Laying the strata");
-            Terrace(h, n, s, noise, strataTilt, cellMetres);
+            Terrace(h, n, s, noise, strataTilt, cellMetres, strataBands);
             Thermal(h, n, talusPerCell, 4);
         }
 
         progress?.Invoke(.9f, "Reading the land");
-        var result = new TerrainSimulationResult(n, s.Size, s.SeaLevel, strataBands);
+        var result = new TerrainSimulationResult(n, s.Size, s.SeaLevel, strataBands) { Boundary = boundary };
         Array.Copy(h, result.Height.Data, h.Length);
         Measure(result, s, noise, strataTilt, eroded, cellX);
+        if (province != null)
+        {
+            progress?.Invoke(.96f, "Mapping habitat and jointed outcrops");
+            result.Landscape = TerrainLandscape.Bake(result, province, s, cancel);
+        }
         progress?.Invoke(1, "Done");
         return result;
     }
@@ -501,9 +548,8 @@ public static class TerrainSimulator
     /// Reshapes the land by its rock bands: height inside a band is moved so the soft layer takes a small part of it (a gentle ledge) and the hard layer
     /// the rest (a cliff), then steep rock gets cracks and blocks. The strata mask is read from the new heights, so the colours stay on the layers.
     /// </summary>
-    static void Terrace(float[] h, int n, TerrainSimulationSettings s, NoiseSource noise, float[] tilt, float cellMetres)
+    static void Terrace(float[] h, int n, TerrainSimulationSettings s, NoiseSource noise, float[] tilt, float cellMetres, float bands)
     {
-        var bands = s.StrataBands;
         var source = (float[])h.Clone();
         var strength = Math.Clamp(s.Terracing, 0, 1);
         var metresPerHeight = MathF.Max(s.Size.Y, 1e-3f);
@@ -517,7 +563,8 @@ public static class TerrainSimulator
                 var f = t - band;
                 var share = .22f + .58f * BandShare(band, s.Seed);
                 var split = StrataSplit(band, s);
-                var eased = f < share ? f / share * split : split + (f - share) / (1 - share) * (1 - split);
+                var eased = s.Province != null ? (f < .45f ? f * .55f : .2475f + (f - .45f) * (.7525f/.55f))
+                    : f < share ? f / share * split : split + (f - share) / (1 - share) * (1 - split);
                 h[i] = Math.Clamp(Maths.Lerp(source[i], (band + eased - tilt[i]) / bands, strength), 0, 1);
             }
         });
@@ -555,7 +602,7 @@ public static class TerrainSimulator
     /// Works out where water goes from every cell: its receiver (the neighbour it drains to) and an order with receivers first, filling pits on the way
     /// (Barnes' priority flood), so every cell drains to the map's edge. Cheaper than a sort of the heights and it handles flat ground and basins.
     /// </summary>
-    static void Route(float[] h, int n, int[] receiver, int[] order, float[] filled, float epsilon = 1e-4f)
+    static void Route(float[] h, int n, int[] receiver, int[] order, float[] filled, float epsilon = 1e-4f, TerrainBoundary? boundary = null)
     {
         Array.Copy(h, filled, h.Length);
         var closed = new bool[h.Length];
@@ -563,7 +610,7 @@ public static class TerrainSimulator
         var pits = new Queue<int>();
         for (var x = 0; x < n; x++)
             foreach (var i in new[] { x, (n - 1) * n + x, x * n, x * n + n - 1 })
-                if (!closed[i]) { closed[i] = true; receiver[i] = -1; open.Enqueue(i, filled[i]); }
+                if (!closed[i] && (boundary == null || boundary.Outlet[i])) { closed[i] = true; receiver[i] = -1; open.Enqueue(i, filled[i]); }
 
         var count = 0;
         while (open.Count > 0 || pits.Count > 0)
@@ -652,6 +699,15 @@ public static class TerrainSimulator
     {
         var settings = s.Clone();
         settings.Size = size;
+        if (settings.Province != null && n >= 33)
+        {
+            settings.Resolution = n;
+            settings.Start = heights;
+            settings.ThermalPasses = settings.Iterations = 0;
+            var measured = Run(settings);
+            measured.Landscape = measured.Landscape! with { Recipe = s.Clone() };
+            return measured;
+        }
         var result = new TerrainSimulationResult(n, size, settings.SeaLevel, settings.StrataBands);
         Array.Copy(heights, result.Height.Data, heights.Length);
         Measure(result, settings, new NoiseSource(settings.Seed), new float[n * n], settled, size.X / (n - 1));
@@ -670,17 +726,18 @@ public static class TerrainSimulator
         var order = new int[n * n];
         var filled = new float[n * n];
         var drained = (float[])h.Data.Clone();
-        DrainEdges(drained, n);
-        Route(drained, n, receiver, order, filled);
+        if (r.Boundary == null) DrainEdges(drained, n);
+        Route(drained, n, receiver, order, filled, boundary: r.Boundary);
         var exact = new float[n * n];
-        Route(drained, n, new int[n * n], new int[n * n], exact, 0); // the same fill without the slope, so a lake's depth is its real depth
+        Route(drained, n, new int[n * n], new int[n * n], exact, 0, r.Boundary); // the same fill without the slope, so a lake's depth is its real depth
         var rain = Precipitation(h.Data, n, s);
         var rainWeight = new float[n * n];
         for (var i = 0; i < rainWeight.Length; i++) rainWeight[i] = rain.Data[i] * s.Rain;
+        r.Boundary?.Feed(rainWeight, s.Size, s.Rain);
         var area = new float[n * n];
         Accumulate(rainWeight, receiver, order, area);
 
-        var maxArea = area.Max();
+        var maxArea = Math.Max(1e-6f, area.Max());
         var riverStart = Math.Max(1, s.RiverArea * n * n * s.Rain);
         Jobs.ParallelFor(0, n, y =>
         {
@@ -696,16 +753,18 @@ public static class TerrainSimulator
                 r.Flow.Data[i] = MathF.Log(1 + area[i]) / MathF.Log(1 + maxArea);
                 r.Moisture.Data[i] = Math.Clamp(rain.Data[i] / 2, 0, 1);
                 var rise = s.BaseElevation + h.Data[i] * s.Size.Y;
-                r.Temperature.Data[i] = s.SeaTemperature - s.LapseRate * rise / 1000 + (y / (float)(n - 1) - .5f) * 3;
+                r.Temperature.Data[i] = s.SeaTemperature - s.LapseRate * rise / 1000 + (s.Province is { } climate
+                    ? (climate.North + (y / (n-1f)-.5f)*s.Size.Z) / climate.Span * 3
+                    : (y / (float)(n - 1) - .5f) * 3);
                 r.Water.Data[i] = Math.Max(Math.Max(0, (exact[i] - drained[i]) * metresPerHeight - .25f), Math.Max(0, (s.SeaLevel - h.Data[i]) * metresPerHeight));
-                var bands = s.StrataBands > 0 ? s.StrataBands : 1;
+                var bands = r.StrataBands > 0 ? r.StrataBands : 1;
                 var t = h.Data[i] * bands + strataTilt[i];
                 // Each band has a thickness of its own (the first part of it, up to a changing share, is the soft layer's, the rest the hard cap's) so the stripes aren't evenly spaced
                 // like a flag: the mask still runs 0 to 1 over a band, with the .45 mark moved to where that band's layers meet.
                 var band = MathF.Floor(t);
                 var f = t - band;
                 var share = StrataSplit(band, s);
-                r.Strata.Data[i] = f < share ? f / share * .45f : .45f + (f - share) / (1 - share) * .55f;
+                r.Strata.Data[i] = r.Boundary != null ? f : f < share ? f / share * .45f : .45f + (f - share) / (1 - share) * .55f;
             }
         });
 
@@ -736,7 +795,7 @@ public static class TerrainSimulator
         for (var i = 0; i < wet.Data.Length; i++)
         {
             var tan = MathF.Tan(Math.Max(r.Slope.Data[i], .5f) * MathF.PI / 180);
-            wet.Data[i] = MathF.Log(area[i] * cell / tan);
+            wet.Data[i] = MathF.Log(MathF.Max(area[i] * cell / tan, 1e-12f));
         }
         var (low, high) = Percentiles(wet.Data, .02f, .985f);
         for (var i = 0; i < wet.Data.Length; i++)

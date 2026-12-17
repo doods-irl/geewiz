@@ -13,7 +13,9 @@ public static class GrassInspector
             gui.Tooltip(tip);
         }
 
-        Field(nameof(Grass.Area), "Width and depth of the area, centred on this object, that grass may grow in, in metres", 1, 10_000);
+        if (grass.Regional || grass.Entity?.Get<Terrain>()?.Landscape != null)
+            Field(nameof(Grass.Regional), "Use this object's baked terrain, habitat, rock and tree cover");
+        if (!grass.Regional) Field(nameof(Grass.Area), "Width and depth of the area, centred on this object, that grass may grow in, in metres", 1, 10_000);
         Field(nameof(Grass.Distance), "How far from the camera grass is drawn: it thins and shrinks to nothing towards this", 5, 500);
         Field(nameof(Grass.Density), "Clumps on each square metre, before the rules and patches thin them", 0.1f, 20);
         Field(nameof(Grass.Blades), "Blades in a clump (up close)", 2, 16);
@@ -26,8 +28,8 @@ public static class GrassInspector
         {
             using var indent = gui.Indent();
             Field(nameof(Grass.AvoidRoads), "Leave road surfaces and shoulders clear of grass and flowers");
-            Field(nameof(Grass.OnTerrain), "Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height");
-            if (grass.OnTerrain)
+            if (!grass.Regional) Field(nameof(Grass.OnTerrain), "Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height");
+            if (grass.Regional || grass.OnTerrain)
             {
                 var layers = TerrainLayerNames(grass);
                 if (layers.Count > 0)
@@ -92,7 +94,7 @@ public static class GrassInspector
 
     /// <summary>The paint layers' names of the first terrain in the scene.</summary>
     static List<string> TerrainLayerNames(Grass grass) =>
-        grass.Entity?.Scene?.All().Select(e => e.Get<Terrain>()).OfType<Terrain>().FirstOrDefault(t => t.Enabled) is { } terrain
+        (grass.Regional ? grass.Entity?.Get<Terrain>() : grass.Entity?.Scene?.All().Select(e => e.Get<Terrain>()).OfType<Terrain>().FirstOrDefault(t => t.Enabled)) is { } terrain
             ? [.. terrain.Layers.Select((l, i) => string.IsNullOrWhiteSpace(l.Name) ? $"Layer {i + 1}" : l.Name)]
             : [];
 }

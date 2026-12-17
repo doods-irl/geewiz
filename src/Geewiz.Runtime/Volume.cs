@@ -11,6 +11,13 @@ public enum Tonemapping
     Neutral,
     /// <summary>The filmic curve films and most games use: rich contrast, highlights fade towards white.</summary>
     ACES,
+    /// <summary>
+    /// Filmic in the manner of AgX: about 16.5 stops of light (middle grey kept where it is) through a gentle S-curve, each colour first bent a little towards
+    /// grey, so bright saturated light (a sunset, a lamp) runs smoothly to white instead of turning another hue. Natural outdoor light, long highlight roll-off.
+    /// </summary>
+    AgX,
+    /// <summary>Khronos PBR Neutral: colours as authored up to the highlights, which are compressed and desaturated towards white. For true material colours.</summary>
+    PbrNeutral,
 }
 
 public enum ExposureMode
@@ -19,6 +26,8 @@ public enum ExposureMode
     Fixed,
     /// <summary>Like an eye or a camera: adapts to how bright the view is, over time.</summary>
     Automatic,
+    /// <summary>Expose a percentile range of log luminance in a weighted region of the HDR frame.</summary>
+    Histogram,
 }
 
 public enum Antialiasing
@@ -49,6 +58,12 @@ public sealed class ExposureOverride : VolumeOverride
 
     /// <summary>Automatic: how quickly it adapts (higher is faster).</summary>
     public float Speed { get; set; } = 2f;
+    public float DarkeningSpeed { get; set; } = 4f;
+    public float LowPercentile { get; set; } = 10;
+    public float HighPercentile { get; set; } = 80;
+    public float MeterCenterX { get; set; } = .5f;
+    public float MeterCenterY { get; set; } = .6f;
+    public float MeterRadius { get; set; } = .32f;
 }
 
 public sealed class TonemappingOverride : VolumeOverride
@@ -145,6 +160,9 @@ public sealed class FilmGrainOverride : VolumeOverride
 /// <summary>Darkens creases, corners and where things meet, as real ambient light does.</summary>
 public sealed class AmbientOcclusionOverride : VolumeOverride
 {
+    /// <summary>Apply visibility inside surface shading using the previous frame's depth-tested contact history.</summary>
+    public bool IndirectOnly { get; set; }
+    public bool HorizonSampling { get; set; }
     public float Intensity { get; set; } = 1f;
 
     /// <summary>How far away things can darken a spot, in metres.</summary>
@@ -334,6 +352,8 @@ public sealed record ScreenPass(Shader Shader, Vector4[] Values, string?[] Textu
 public sealed class PostSettings
 {
     public ExposureMode ExposureMode = ExposureMode.Fixed;
+    public float ExposureDarkeningSpeed = 4, LowPercentile = 10, HighPercentile = 80;
+    public float MeterCenterX = .5f, MeterCenterY = .6f, MeterRadius = .32f;
     public float ExposureCompensation, ExposureMinimum = -3, ExposureMaximum = 3, ExposureSpeed = 2;
     public Tonemapping Tonemapping = Tonemapping.None;
     public float BloomIntensity, BloomThreshold = 1, BloomScatter = 0.7f;
@@ -344,6 +364,7 @@ public sealed class PostSettings
     public float VignetteIntensity, VignetteSmoothness = 0.4f;
     public Vector4 VignetteColor = new(0, 0, 0, 1);
     public float GrainIntensity;
+    public bool IndirectOcclusion, HorizonSampling, ShowBentNormals;
     public float AmbientOcclusion, AmbientOcclusionRadius = 0.6f;
     public float Reflections, ReflectionDistance = 25f;
     /// <summary>The fog volumes near the camera (<see cref="FogVolume"/>), drawn by the volumetric fog pass (even when the scene's own fog is off).</summary>
@@ -382,15 +403,23 @@ public sealed class PostSettings
     /// <summary>The camera's lens, when it is a physical one: it then sets the exposure (the volume's exposure compensation still counts) and, if asked, the depth of field.</summary>
     public LensSettings? Lens;
 
+    /// <summary>The camera's picture profile, LUT and grade (null: none).</summary>
+    public CameraGrade? CameraGrade;
+
     /// <summary>The camera's screen shaders (<see cref="Camera.ScreenShaders"/>), run in order over the finished picture: each with its values for the shader's properties.</summary>
     public ScreenPass[] ScreenShaders = [];
 
+    public bool ShowExposure, ShowOcclusion;
+
+    /// <summary>Show what temporal anti-aliasing kept of last frame (the TAA history debug view) instead of the picture.</summary>
+    public bool ShowHistory;
+
     /// <summary>Nothing to do: the frame can be drawn straight to the screen, as without post-processing.</summary>
-    public bool IsNeutral =>
+    public bool IsNeutral => !ShowExposure && !ShowOcclusion &&
         Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0
         && PostExposure == 0 && Contrast == 0 && Saturation == 0 && ColorFilter == Vector4.One && Temperature == 0 && Tint == 0
         && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None
-        && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
+        && CameraGrade is null && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
 
     /// <summary>Lift, gamma or gain changes something.</summary>
     public bool HasLiftGammaGain => Lift != 0 || Gamma != 0 || Gain != 0 || LiftColor != Vector4.One || GammaColor != Vector4.One || GainColor != Vector4.One;
@@ -440,6 +469,7 @@ public sealed class PostSettings
         var result = new PostSettings
         {
             Antialiasing = antialiasing, Lens = scene.Active<Camera>().FirstOrDefault(c => c.Enabled && c.PhysicalLens)?.Lens, Overlay = Camera.MainIn(scene)?.Overlay,
+            CameraGrade = Camera.MainIn(scene)?.Grade,
             Flares = LensEffects.Flares(scene),
             ScreenShaders = ScreenPass.For(Camera.MainIn(scene)),
             FogVolumes = FogVolume.Near(scene, cameraPosition),
@@ -483,6 +513,12 @@ public sealed class PostSettings
                 result.ExposureMinimum = Mix(result.ExposureMinimum, exposure.Minimum, k);
                 result.ExposureMaximum = Mix(result.ExposureMaximum, exposure.Maximum, k);
                 result.ExposureSpeed = Mix(result.ExposureSpeed, exposure.Speed, k);
+                result.ExposureDarkeningSpeed = Mix(result.ExposureDarkeningSpeed, exposure.DarkeningSpeed, k);
+                result.LowPercentile = Mix(result.LowPercentile, exposure.LowPercentile, k);
+                result.HighPercentile = Mix(result.HighPercentile, exposure.HighPercentile, k);
+                result.MeterCenterX = Mix(result.MeterCenterX, exposure.MeterCenterX, k);
+                result.MeterCenterY = Mix(result.MeterCenterY, exposure.MeterCenterY, k);
+                result.MeterRadius = Mix(result.MeterRadius, exposure.MeterRadius, k);
             }
             if (volume.Tonemapping is { Active: true } tonemapping) result.Tonemapping = tonemapping.Mode;
             if (volume.Bloom is { Active: true } bloom)
@@ -523,6 +559,8 @@ public sealed class PostSettings
             if (volume.FilmGrain is { Active: true } grain) result.GrainIntensity = Mix(result.GrainIntensity, Math.Clamp(grain.Intensity, 0, 1), k);
             if (volume.AmbientOcclusion is { Active: true } occlusion)
             {
+                result.IndirectOcclusion = occlusion.IndirectOnly;
+                result.HorizonSampling = occlusion.HorizonSampling;
                 result.AmbientOcclusion = Mix(result.AmbientOcclusion, Math.Clamp(occlusion.Intensity, 0, 4), k);
                 result.AmbientOcclusionRadius = Mix(result.AmbientOcclusionRadius, Math.Clamp(occlusion.Radius, 0.05f, 5), k);
             }
@@ -646,6 +684,29 @@ public sealed class PostSettings
     {
         Tonemapping.ACES => Math.Clamp(x * (2.51f * x + 0.03f) / (x * (2.43f * x + 0.59f) + 0.14f), 0, 1),
         Tonemapping.Neutral => x <= 0.6f ? MathF.Max(x, 0) : 0.6f + 0.4f * (1 - MathF.Exp(-(x - 0.6f) / 0.4f)),
+        Tonemapping.AgX => AgxCurve(x),
+        Tonemapping.PbrNeutral => PbrNeutralGrey(x),
         _ => Math.Clamp(x, 0, 1),
     };
+
+    // The AgX-style curve (the shader's, for grey light): log2 of the light over [-12.47, 4.03] stops, a logistic S-curve of steepness 9 centred so that
+    // middle grey (0.18) comes out as 0.18, then back to linear.
+    const float AgxLow = -12.47f, AgxRange = 16.5f, AgxSteepness = 9f, AgxMiddle = 0.63055f;
+
+    static float AgxCurve(float x)
+    {
+        var t = Math.Clamp((MathF.Log2(MathF.Max(x, 1e-10f)) - AgxLow) / AgxRange, 0, 1);
+        float Logistic(float v) => 1 / (1 + MathF.Exp(-AgxSteepness * (v - AgxMiddle)));
+        var (a, b) = (Logistic(0), Logistic(1));
+        return MathF.Pow(Math.Clamp((Logistic(t) - a) / (b - a), 0, 1), 2.2f);
+    }
+
+    // Khronos PBR Neutral (its specification's sums) for grey light: shadows' toe offset, then highlights compressed from 0.76 up.
+    static float PbrNeutralGrey(float x)
+    {
+        x = MathF.Max(x, 0);
+        x -= x < 0.08f ? x - 6.25f * x * x : 0.04f;
+        const float start = 0.8f - 0.04f, d = 1 - start;
+        return x < start ? x : 1 - d * d / (x + d - start);
+    }
 }

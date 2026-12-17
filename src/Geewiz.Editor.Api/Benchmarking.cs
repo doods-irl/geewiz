@@ -37,7 +37,8 @@ public static class Benchmarking
     static int _frame;
     static readonly List<double> Wall = [], Cpu = [];
     static readonly Dictionary<string, List<double>> Gpu = [];
-    static int _othersAtStart = -1, _othersMost;
+    static int _othersAtStart = -1;
+    static readonly List<Task<int>> EngineSamples = [];
     static string _scene = "", _renderer = "";
     static readonly Stopwatch Clock = new();
     static bool _drawn;
@@ -74,13 +75,15 @@ public static class Benchmarking
     {
         if (!Active || !_drawn) return;
         _drawn = false;
-        if (_othersAtStart < 0) _othersAtStart = OtherEngines();
+        if (_frame == 0) _othersAtStart = OtherEngines();
         if (Measuring)
         {
             if (!Clock.IsRunning) Clock.Start();
             Wall.Add(wallMs);
             Cpu.Add(cpuMs);
-            if ((_frame - WarmupFrames) % 120 == 0) _othersMost = Math.Max(_othersMost, OtherEngines());
+            // Enumerating processes can take tens of milliseconds. Collect the results
+            // after timing ends so monitoring does not stall every 120th frame.
+            if ((_frame - WarmupFrames) % 120 == 0) EngineSamples.Add(Task.Run(OtherEngines));
         }
         _frame++;
     }
@@ -133,8 +136,16 @@ public static class Benchmarking
         var gpu = Gpu.TryGetValue("Scene", out var whole) ? Summarise(whole) : Summarise([]);
         var passes = Gpu.Where(p => p.Key != "Scene").OrderByDescending(p => p.Value.Count == 0 ? 0 : p.Value.Average())
             .ToDictionary(p => p.Key, p => Summarise(p.Value));
+        var seconds = Math.Round(Clock.Elapsed.TotalSeconds, 1);
+        int most = 0;
+        foreach (var sample in EngineSamples)
+        {
+            int count = sample.GetAwaiter().GetResult();
+            if (count < 0 && most == 0) most = -1;
+            else if (count > 0) most = Math.Max(most, count);
+        }
         return new Result(_scene, DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), _renderer, (int)Size.X, (int)Size.Y, Wall.Count,
-            Math.Round(Clock.Elapsed.TotalSeconds, 1), _othersAtStart, _othersMost, frame, Summarise(Cpu), gpu,
+            seconds, _othersAtStart, most, frame, Summarise(Cpu), gpu,
             Wall.Count(w => w > 2 * frame.Median && w > 8), passes);
     }
 
