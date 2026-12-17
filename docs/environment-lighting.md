@@ -417,11 +417,17 @@ the difference was the scene's art direction:
 
 The reference sky is still paler: it is veiled by thin high cloud almost everywhere.
 
+## Cirrus without stripes
+
+The cirrus fibres sampled the tiling cloud noise stretched along one fixed direction, so its repeats across the fibres (every 2.1 km
+and 700 m) showed as even parallel stripes once the sky filled. Now the fibres' direction drifts across the sky (by up to ±37°
+over tens of kilometres), they bend by two unrelated warps, and a mid-scale mask gathers them into tufts and bands. Dense cirrus
+(CloudHigh .9) reads as wisps instead of stripes.
+
 ## Still open from the brief
 
 - Terrain shadows: faint banding inside shadowed areas on the coarse distant grids (the stripes on lit slopes are fixed).
 - Physical calibration: sun (lux), grey cards, the sky and the sun's disc agree. Night light is still a display value.
 - Terrain materials: the distant ranges vary by formation, and their mesh is twice as fine; texture detail at that range is still soft.
 - TAA: moving foliage is steadier but a little softer; no ghosting was seen around shrubs, but fast pans weren't tried.
-- The cirrus layer turns into regular stripes when dense (CloudHigh near 1).
 - Local exposure was left out on purpose (it fights the look of a camera exposed for the sun).
