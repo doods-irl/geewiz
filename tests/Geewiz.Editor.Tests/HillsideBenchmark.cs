@@ -377,9 +377,9 @@ public class HillsideBenchmark
         meadow.Material.Properties["FarBlend"]=[.88f];
         meadow.Material.Properties["Sway"]=[.47f];
         meadow.HeightVariation=.38f;
-        meadow.Material.Properties["Dryness"]=[.21f];
-        meadow.Material.Properties["TipColor"]=[.55f,.585f,.35f,1];
-        meadow.Material.Properties["BaseColor"]=[.31f,.338f,.179f,1];
+        meadow.Material.Properties["Dryness"]=[.08f];
+        meadow.Material.Properties["TipColor"]=[.36f,.47f,.17f,1];   // fresh grass: about 6%, 11%, 2% reflective (linear)
+        meadow.Material.Properties["BaseColor"]=[.17f,.25f,.08f,1];
         meadow.Material.Properties["RootDarkness"]=[.5f];
         var floor=TerrainUnderstory.Floor(t);
         floor.Layer=0;
@@ -389,7 +389,7 @@ public class HillsideBenchmark
         turf.FadeFraction=.53f;
         turf.Size=.48f;
         turf.Material.Textures["Cutout"]="Assets/Nature/Meadow.tga";
-        turf.Material.Properties["Color"]=[1.27f,1.22f,1.36f,1];
+        turf.Material.Properties["Color"]=[.87f,1.22f,1.05f,1];   // the grass photo to fresh grass: about sRGB .28/.40/.17
         turf.Material.Properties["FarBlend"]=[.78f];
         turf.Material.Properties["Dark"]=[.21f];
         floor.Layers.Add(turf);
@@ -400,7 +400,7 @@ public class HillsideBenchmark
         edgeGrass.FadeFraction=.57f;
         edgeGrass.PatchStrength=.78f;
         edgeGrass.Material.Textures["Cutout"]="Assets/Nature/Meadow.tga";
-        edgeGrass.Material.Properties["Color"]=[1.32f,1.09f,1.15f,1];
+        edgeGrass.Material.Properties["Color"]=[.98f,1.2f,.95f,1];
         floor.Layers[0].Density=.18f;
         floor.Layers[1].Density=.38f;
         Add("Limestone and meadow",t,meadow,floor);
@@ -420,7 +420,7 @@ public class HillsideBenchmark
         straw.PatchStrength=.98f;
         straw.PatchScale=4;
         straw.FlowerDensity=0;
-        straw.Material.Properties["Dryness"]=[.89f];
+        straw.Material.Properties["Dryness"]=[.35f];   // a lush meadow: seed heads here and there, not straw
         Add("Dry grass colonies",straw);
         var understory=TerrainUnderstory.Floor(t);
         understory.Regional=false;
@@ -485,7 +485,8 @@ public class HillsideBenchmark
         env.Clouds=true;
         env.CloudCoverage=.48f;
         env.CloudMiddle=.17f;
-        env.CloudHigh=.12f;
+        env.CloudHigh=.6f;   // a veil of high cirrus: a paler, brighter summer sky
+        env.MultipleScattering=.8f;   // summer air scatters more than once: a brighter, paler sky (and a little more sky light in the shade)
         env.CloudSize=4230;
         env.CloudShadows=true;
         env.CloudShadowStrength=.54f;
@@ -506,6 +507,7 @@ public class HillsideBenchmark
             AmbientOcclusion=new AmbientOcclusionOverride { Active=true,IndirectOnly=true,HorizonSampling=true,Intensity=.78f,Radius=1.6f },
             Bloom=new BloomOverride { Active=true,Intensity=.12f,Threshold=1.2f,Scatter=.65f } });
         Add("Trail",new Camera { PhysicalLens=true, Aperture=11, Shutter=210, Iso=100,
+            GradeContrast=.15f, GradeShadows=-.4f, ShadowTint=new(.86f,.93f,1,1),   // graded as a photographer would: deeper, cooler shadows
             FocalLength=12/MathF.Tan(.525f), SensorHeight=24, FieldOfView=float.RadiansToDegrees(1.05f),NearClip=.08f,FarClip=40000,Antialiasing=Antialiasing.TAA });
         return scene;
     }

@@ -392,10 +392,36 @@ crowns a little darker); on the open trail under 1%.
 On Hillside it is modest (the lower half of the floor and woods views about 0.8/255 darker, ferns and litter under crowns dimmer
 and less blue): those views are exposed for the sun's patches, and sky light is a small share of what is seen there.
 
+## A lush Hillside, against a reference frame
+
+Measured against a frame from a natural-looking UE5 landscape (same sun height, like regions compared):
+
+| | Reference | Hillside before | Hillside now |
+| --- | --- | --- | --- |
+| Cast shadow below sunlit grass (display) | 6.2 stops | 3.2–4.0 | 4.5 |
+| Hue of the greens | 93° | 68–72° | 87° |
+| Sky (display rgb) | .68 .74 .82 | .38 .49 .61 | .43 .55 .67 |
+
+The lighting was physically in range (open shade under trees at midday should sit about 3.5–4 stops below sun before the tone curve);
+the difference was the scene's art direction:
+
+- **Grass colour.** The meadow was a dry, straw-coloured grassland, its blades about 2.5× brighter than fresh grass. Now: grass tips
+  sRGB .36/.47/.17 and bases .17/.25/.08 (fresh grass, about 6%/11%/2% reflective in linear), dryness .08; tussock and turf cards
+  tinted from the grass photo's own .32/.33/.16 to about .28/.40/.17; dry-grass colonies at dryness .35 (seed heads, not straw);
+  the terrain's grass ground, seen between blades and as the meadow far off, tinted (.62, .90, .60). Pale grass stays yellow even
+  in blue sky light; fresh grass turns cyan in shade, as in the reference.
+- **Grade.** The Trail camera has contrast +0.15, shadows −0.4 stops and a faint cool tint on the shadows (−0.7 matched the
+  reference's midday meadow but crushed the woods at 17:15 nearly to black).
+- **Sky.** High cirrus at .6 (at .9 the cirrus pattern shows as regular stripes) and multiple scattering .8 (was .4): summer air
+  scatters more than once, which brightens and pales the sky; shadow depth didn't change.
+
+The reference sky is still paler: it is veiled by thin high cloud almost everywhere.
+
 ## Still open from the brief
 
 - Terrain shadows: faint banding inside shadowed areas on the coarse distant grids (the stripes on lit slopes are fixed).
 - Physical calibration: sun (lux), grey cards, the sky and the sun's disc agree. Night light is still a display value.
 - Terrain materials: the distant ranges vary by formation, and their mesh is twice as fine; texture detail at that range is still soft.
 - TAA: moving foliage is steadier but a little softer; no ghosting was seen around shrubs, but fast pans weren't tried.
+- The cirrus layer turns into regular stripes when dense (CloudHigh near 1).
 - Local exposure was left out on purpose (it fights the look of a camera exposed for the sun).

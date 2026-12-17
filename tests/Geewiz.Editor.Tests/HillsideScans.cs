@@ -115,7 +115,7 @@ internal static class HillsideScans
             l.Tiling=size;
             l.Color=tint;
         }
-        Layer(0,"grass_ground",2.51f,new(.91f,1.13f,.79f,1));
+        Layer(0,"grass_ground",2.51f,new(.62f,.9f,.6f,1));   // the ground between blades and the meadow far off: green, not soil
         Layer(1,"rock_face_03",2.7f,new(.88f,.99f,1.12f,1));
         Layer(2,"stony_dirt_path",2.17f,new(1.46f,1.45f,1.36f,1));
         Layer(3,"forest_ground_04",3.15f,new(.8f,.88f,.72f,1));   // seen from afar: litter with ferns and grass through it, about 8% reflective, olive brown
