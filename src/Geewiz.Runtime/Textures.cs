@@ -52,6 +52,12 @@ public static class Textures
 
     public static bool IsImage(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>A .cube 3D LUT: it loads as a lookup strip image (see <see cref="CubeLut"/>).</summary>
+    public static bool IsCube(string path) => Path.GetExtension(path).Equals(".cube", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What a lookup table slot takes: a .cube file or an image.</summary>
+    public static bool IsLookup(string path) => IsCube(path) || IsImage(path);
+
     /// <summary>An image by path (relative to the project, or absolute), or null if it's missing or unreadable.</summary>
     public static Texture? Load(string path) => Entry(path).Texture;
 
@@ -71,7 +77,8 @@ public static class Textures
             {
                 try
                 {
-                    entry = (written, Decode(Path.GetFileNameWithoutExtension(full), File.ReadAllBytes(full)), null);
+                    entry = (written, IsCube(full) ? CubeLut.Decode(Path.GetFileNameWithoutExtension(full), File.ReadAllText(full))
+                                                   : Decode(Path.GetFileNameWithoutExtension(full), File.ReadAllBytes(full)), null);
                 }
                 catch (Exception e) when (e is IOException or InvalidOperationException or ArgumentException or IndexOutOfRangeException or NotSupportedException)
                 {

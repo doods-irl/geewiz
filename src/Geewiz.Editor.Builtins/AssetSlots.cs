@@ -45,6 +45,24 @@ public static class AssetSlots
         };
     }
 
+    /// <summary>A slot for a colour lookup table: a .cube 3D LUT or a lookup strip image.</summary>
+    public static SlotOptions Lookup(IEditorContext editor, string? path, string empty = "None: drop a .cube LUT here")
+    {
+        var texture = path is null ? null : Textures.Load(path);
+        var size = texture is null ? 0 : LensEffects.LookupSize(texture.Width, texture.Height);
+        return new SlotOptions
+        {
+            Empty = empty,
+            Hint = path ?? "A .cube file from a colour tool or camera maker, or a lookup strip image (256 × 16 or 1024 × 32)",
+            Icon = Icons.For("x.png"),
+            Detail = path is null ? null : texture is null ? Textures.ErrorOf(path) ?? "Couldn't read it." : size > 0 ? $"A {size}×{size}×{size} table" : "Not a lookup table",
+            DetailTone = path is not null && size == 0 ? TextTone.Error : TextTone.Muted,
+            Drops = [FileDrop(Textures.IsLookup)],
+            DropHint = "Drop the LUT to use it",
+            Items = () => Files(editor, Textures.IsLookup),
+        };
+    }
+
     /// <summary>A slot that is only ever empty: what you give it (an image from the list or dropped) is acted on, not kept (importing a heightmap).</summary>
     public static SlotOptions ImageToUse(IEditorContext editor, string empty, string dropHint, string? hint = null) => new()
     {

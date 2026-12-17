@@ -104,6 +104,7 @@ public static class CameraInspector
             }
         }
 
+        DrawGrade(gui, editor, camera, (n, lo, hi) => Field(n, lo, hi));
         DrawScreenShaders(gui, editor, camera, members);
 
         if (gui.Section("On The Lens##overlay", defaultOpen: camera.Overlay is not null))
@@ -121,6 +122,49 @@ public static class CameraInspector
                 gui.Tooltip("How strongly dirt, drops and frost light up when bright light (the sun, lamps, their flares) falls on the lens");
             }
         }
+    }
+
+    /// <summary>
+    /// Picture and grade, as on a cinema camera and in a grading tool: the profile the picture is written in, the LUT that finishes it, and the grade on the light before
+    /// both (white balance, contrast, saturation, shadows and highlights).
+    /// </summary>
+    static void DrawGrade(Gui gui, IEditorContext editor, Camera camera, Action<string, float?, float?> field)
+    {
+        if (!gui.Section("Picture & Grade##grade", defaultOpen: camera.Grade is not null)) return;
+        using var indent = gui.Indent();
+        field(nameof(Camera.PictureProfile), null, null);
+        gui.Tooltip("Standard: the volume's tone curve makes the picture. A log profile writes it flat, as a cinema camera does, for a LUT made for that camera to finish");
+        if (camera.PictureProfile != PictureProfile.Standard && string.IsNullOrEmpty(camera.Lut))
+            gui.Callout("A log picture looks flat and grey on its own: add a LUT made for this log (a \"LogC3 to Rec709\" LUT for LogC3, and so on).", TextTone.Muted);
+        var slot = gui.Slot("LUT", camera.Lut is { } path ? Path.GetFileName(path) : null, AssetSlots.Lookup(editor, camera.Lut));
+        if (slot.Chosen is { } file) SetLut(editor, camera, file);
+        else if (slot.Cleared) SetLut(editor, camera, null);
+        if (slot.Reveal) AssetSlots.Reveal(editor, camera.Lut);
+        if (!string.IsNullOrEmpty(camera.Lut)) { field(nameof(Camera.LutAmount), 0, 1); gui.Tooltip("How much of the LUT's look is used"); }
+        gui.Text("Grade (on the light, before the LUT)", TextTone.Muted);
+        field(nameof(Camera.GradeTemperature), -100, 100);
+        gui.Tooltip("Cooler (blue) or warmer (orange)");
+        field(nameof(Camera.GradeTint), -100, 100);
+        gui.Tooltip("Green or magenta");
+        field(nameof(Camera.GradeContrast), -1, 1);
+        gui.Tooltip("Spreads the stops away from middle grey (+) or draws them together (−)");
+        field(nameof(Camera.GradeSaturation), -1, 1);
+        field(nameof(Camera.GradeShadows), -3, 3);
+        gui.Tooltip("Stops: sinks (−) or lifts (+) everything darker than middle grey, fully from four stops under");
+        field(nameof(Camera.ShadowTint), null, null);
+        gui.Tooltip("A hue laid over the shadows (white: none)");
+        field(nameof(Camera.GradeHighlights), -3, 3);
+        gui.Tooltip("Stops: sinks (−) or lifts (+) everything brighter than middle grey, fully from three stops over");
+        field(nameof(Camera.HighlightTint), null, null);
+        gui.Tooltip("A hue laid over the highlights (white: none)");
+    }
+
+    static void SetLut(IEditorContext editor, Camera camera, string? lut)
+    {
+        var before = camera.Lut;
+        editor.Undo.Execute(lut is null ? "Clear LUT" : "Set LUT",
+            () => { camera.Lut = lut; editor.Scenes.MarkDirty(); },
+            () => { camera.Lut = before; editor.Scenes.MarkDirty(); });
     }
 
     /// <summary>The camera's screen shaders: each a section (on/off, its shader and settings, move up or down, remove), and a slot to add another.</summary>

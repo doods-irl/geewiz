@@ -267,6 +267,27 @@ screen pixels, the first metres in front of the camera can still use it with har
 Hillside player after both: shadow pass 1.18 ms (was 3.96), GPU median 10.3–10.4 ms, frame p99 15.1–15.2 ms, within the
 16.67 ms budget again (was 18.5 ms).
 
+## Picture profile, LUT and grade (Camera → Picture & Grade)
+
+Any camera now has the controls a cinema camera and a grading tool give:
+
+- **Picture Profile.** Standard: the volume's tone curve makes the picture, as before. LogC3, S-Log3 or ACEScct: the light is
+  written flat in that camera's log curve and gamut, as the footage would be, for a LUT made for it to finish. The curves and
+  gamuts come from ARRI's, Sony's and the Academy's published formulas and primaries (`LogProfiles`); tests check middle grey
+  (0.391, 0.4106, 0.4135) and the Rec. 709 to AP1 matrix against the published values.
+- **LUT.** A `.cube` 3D LUT (or a lookup strip image), dropped on the slot from the Project panel. `.cube` files load as the
+  engine's lookup strip (`CubeLut`; tables over 64³ are resampled to 64³; 1D LUTs and non-0..1 input ranges are refused with a
+  message). With a log profile the LUT turns log into the picture; with Standard it grades the finished picture.
+- **Grade**, on the exposed light before the profile and LUT (as colourists grade log footage before its LUT): temperature,
+  tint, contrast about middle grey, saturation, and **Shadows** and **Highlights** in stops, each with a tint colour. Shadows
+  weigh fully from four stops under middle grey to none at grey; highlights from none at grey to fully three stops over.
+  Tint colours shift hue only (their brightness is divided out).
+
+A LUT's own entries (35,937 of them in a 33³ table) aren't exposed: the grade before it is where the picture is adjusted, as in
+an editor. The volume's colour adjustments, white balance, lift/gamma/gain and lookup tables still apply after the camera's.
+
+Check on Hillside: LogC3 with a LogC3-to-Rec709 LUT built with the same ACES curve matched Standard to 0.5/255 on average.
+
 ## Still open from the brief
 
 - Diagnostics still need per-pass history rejection, cloud optical depth and isolated probe contributions.

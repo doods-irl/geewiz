@@ -521,6 +521,34 @@ public sealed unsafe partial class VkSceneRenderer
         }
         uniform vec3 tint, bloomTint, vignetteColor, lift, gammaPower, gain;
         uniform vec4 controls;
+        // The camera's picture profile and grade (CameraGrade): the grade on the scene's light, then a log encoding and its LUT in place of the tone curve.
+        uniform float gradeOn;
+        uniform vec3 gradeBalance, shadowHue, highlightHue;
+        uniform vec4 gradeTone;                // contrast, saturation, shadows and highlights (stops)
+        uniform vec4 profile;                  // log profile (0: the tone curve), the LUT's size and how much of it
+        uniform vec4 gamut0, gamut1, gamut2;   // Rec. 709 to the profile's gamut, by rows
+        uniform sampler2D cameraLut;
+        // Linear light to a cinema camera's log signal, from the makers' published curves (LogProfiles.Encode has the same).
+        float LogEncode(int p, float x)
+        {
+            if (p == 1) return x > 0.010591 ? 0.247190 * log(5.555556 * x + 0.052272) / log(10.0) + 0.385537 : 5.367655 * x + 0.092809;
+            if (p == 2) return x >= 0.01125 ? (420.0 + log((x + 0.01) / 0.19) / log(10.0) * 261.5) / 1023.0 : (x * (171.2102946929 - 95.0) / 0.01125 + 95.0) / 1023.0;
+            return x <= 0.0078125 ? 10.5402377416545 * x + 0.0729055341958355 : (log2(max(x, 1e-10)) + 9.72) / 17.52;
+        }
+        // As CameraGrade.Apply: white balance; shadows and highlights moved in stops and tinted, weighted by how far below or above middle grey; contrast about grey; saturation.
+        vec3 CameraGradeOf(vec3 c)
+        {
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            c *= gradeBalance;
+            float ev = log2(max(dot(c, luma), 1e-6) / 0.18);
+            float shadow = 1.0 - smoothstep(-4.0, 0.0, ev), highlight = smoothstep(0.0, 3.0, ev);
+            c *= exp2(gradeTone.z * shadow + gradeTone.w * highlight);
+            c *= mix(vec3(1.0), shadowHue, shadow) * mix(vec3(1.0), highlightHue, highlight);
+            float y = max(dot(c, luma), 1e-6);
+            c *= pow(y / 0.18, gradeTone.x);
+            y = dot(c, luma);
+            return max(mix(vec3(y), c, 1.0 + gradeTone.y), 0.0);
+        }
         uniform vec2 vignette;
         out vec4 result;
         void main() {
@@ -607,15 +635,26 @@ public sealed unsafe partial class VkSceneRenderer
                 vec2 d = (uv-0.5)*vignette.x*3;
                 c *= mix(vignetteColor,vec3(1),pow(clamp(1-dot(d,d),0,1),max(0.001,vignette.y*5)));
             }
+            if (gradeOn > 0.5) c = CameraGradeOf(c);
             c = pow(max(c*tint,0.0)/0.18,vec3(controls.y))*0.18;
             c = max(mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,controls.z),0.0);
-            if (controls.w == 2) c = c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14);
+            if (profile.x > 0.5)
+            {
+                // Log: the light written flat in the camera's gamut and curve, then its LUT makes the picture (taken as display light, so the volume's wheels still apply).
+                vec3 g = max(vec3(dot(gamut0.xyz, c), dot(gamut1.xyz, c), dot(gamut2.xyz, c)), 0.0);
+                int p = int(profile.x + 0.5);
+                vec3 signal = vec3(LogEncode(p, g.r), LogEncode(p, g.g), LogEncode(p, g.b));
+                if (profile.z > 0.0) signal = mix(signal, Lookup(cameraLut, profile.y, signal), profile.z);
+                c = pow(clamp(signal, 0.0, 1.0), vec3(2.2));
+            }
+            else if (controls.w == 2) c = c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14);
             else if (controls.w == 1) c = min(c,0.6)+0.4*(1.0-exp(-max(c-0.6,0.0)/0.4));
             else if (controls.w == 3) c = AgxStyle(c);
             else if (controls.w == 4) c = PbrNeutral(c);
             c = clamp(c,0,1);
             c = pow(max(c*gain + lift*(1-c),0.0),gammaPower);
             c = pow(clamp(c,0,1),vec3(1.0/2.2));
+            if (profile.x < 0.5 && profile.z > 0.0) c = mix(c, Lookup(cameraLut, profile.y, c), profile.z);   // with the tone curve, a LUT grades the finished picture
             if (lookup.z > 0) c = mix(c, Lookup(lookupA, lookup.x, c), lookup.z);
             if (lookup.w > 0) c = mix(c, Lookup(lookupB, lookup.y, c), lookup.w);
             if (grain.x > 0)
@@ -757,6 +796,23 @@ public sealed unsafe partial class VkSceneRenderer
             var a = Table(post.LookupA, post.LookupAWeight, "lookupA");
             var b = Table(post.LookupB, post.LookupBWeight, "lookupB");
             f.Set("lookup", [a.Size, b.Size, a.Weight, b.Weight]);
+            // The camera's profile, LUT and grade.
+            var graded = post.CameraGrade;
+            var lut = Table(graded?.Lut, graded?.LutAmount ?? 0, "cameraLut");
+            f.Set("profile", [graded is null ? 0 : LogProfiles.Code(graded.Profile), lut.Size, lut.Weight, 0]);
+            f.Set("gradeOn", [graded is null ? 0 : 1]);
+            if (graded is not null)
+            {
+                var (balance, shadowHue, highlightHue) = (graded.Balance, CameraGrade.Hue(graded.ShadowColor), CameraGrade.Hue(graded.HighlightColor));
+                f.Set("gradeBalance", [balance.X, balance.Y, balance.Z]);
+                f.Set("shadowHue", [shadowHue.X, shadowHue.Y, shadowHue.Z]);
+                f.Set("highlightHue", [highlightHue.X, highlightHue.Y, highlightHue.Z]);
+                f.Set("gradeTone", [graded.Contrast, graded.Saturation, graded.Shadows, graded.Highlights]);
+                var m = LogProfiles.FromRec709(graded.Profile);
+                f.Set("gamut0", [m.M11, m.M12, m.M13, 0]);
+                f.Set("gamut1", [m.M21, m.M22, m.M23, 0]);
+                f.Set("gamut2", [m.M31, m.M32, m.M33, 0]);
+            }
             f.Set("grain", [post.GrainIntensity, _frame / 60f]);
         }
         ScreenPass(cmd, grade, scene, output, further ? _screenPass : _outputPass, f);

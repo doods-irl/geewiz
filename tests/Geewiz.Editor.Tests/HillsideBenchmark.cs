@@ -745,11 +745,11 @@ public class HillsideBenchmark
                     Assert.Equal(ExposureMode.Fixed,exposure.Mode);
                     Assert.Equal(0,exposure.Compensation);
                     if (name == "histogram") exposure.Mode = ExposureMode.Histogram;
-                    // GEEWIZ_HILLSIDE_SET="Environment.LandscapeBounce=0;Volume.ScreenLighting.Active=false": try a setting without editing the scene.
+                    // GEEWIZ_HILLSIDE_SET="Environment.LandscapeBounce=0;Volume.ScreenLighting.Active=false": try a setting (Environment, Volume, Sun or Camera) without editing the scene.
                     foreach (var setting in (Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_SET") ?? "").Split(';',StringSplitOptions.RemoveEmptyEntries))
                     {
                         var (path,value)=(setting.Split('=')[0].Split('.'),setting.Split('=')[1]);
-                        object owner=path[0] switch { "Environment"=>loaded.Environment, "Volume"=>loaded.Active<Volume>().Single(), "Sun"=>loaded.Active<Light>().Single(), _=>throw new ArgumentException(path[0]) };
+                        object owner=path[0] switch { "Environment"=>loaded.Environment, "Volume"=>loaded.Active<Volume>().Single(), "Sun"=>loaded.Active<Light>().Single(), "Camera"=>loaded.Active<Camera>().Single(), _=>throw new ArgumentException(path[0]) };
                         for (int i=1;i<path.Length-1;i++) owner=owner.GetType().GetProperty(path[i])!.GetValue(owner)!;
                         var property=owner.GetType().GetProperty(path[^1]) ?? throw new ArgumentException(setting);
                         property.SetValue(owner,property.PropertyType.IsEnum ? Enum.Parse(property.PropertyType,value,true)

@@ -403,6 +403,9 @@ public sealed class PostSettings
     /// <summary>The camera's lens, when it is a physical one: it then sets the exposure (the volume's exposure compensation still counts) and, if asked, the depth of field.</summary>
     public LensSettings? Lens;
 
+    /// <summary>The camera's picture profile, LUT and grade (null: none).</summary>
+    public CameraGrade? CameraGrade;
+
     /// <summary>The camera's screen shaders (<see cref="Camera.ScreenShaders"/>), run in order over the finished picture: each with its values for the shader's properties.</summary>
     public ScreenPass[] ScreenShaders = [];
 
@@ -413,7 +416,7 @@ public sealed class PostSettings
         Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0
         && PostExposure == 0 && Contrast == 0 && Saturation == 0 && ColorFilter == Vector4.One && Temperature == 0 && Tint == 0
         && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None
-        && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
+        && CameraGrade is null && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
 
     /// <summary>Lift, gamma or gain changes something.</summary>
     public bool HasLiftGammaGain => Lift != 0 || Gamma != 0 || Gain != 0 || LiftColor != Vector4.One || GammaColor != Vector4.One || GainColor != Vector4.One;
@@ -463,6 +466,7 @@ public sealed class PostSettings
         var result = new PostSettings
         {
             Antialiasing = antialiasing, Lens = scene.Active<Camera>().FirstOrDefault(c => c.Enabled && c.PhysicalLens)?.Lens, Overlay = Camera.MainIn(scene)?.Overlay,
+            CameraGrade = Camera.MainIn(scene)?.Grade,
             Flares = LensEffects.Flares(scene),
             ScreenShaders = ScreenPass.For(Camera.MainIn(scene)),
             FogVolumes = FogVolume.Near(scene, cameraPosition),

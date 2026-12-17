@@ -486,6 +486,50 @@ public sealed class Camera : Component
         ? new LensOverlay(Math.Clamp(LensDirt, 0, 1), Math.Clamp(LensRain, 0, 1), Math.Clamp(LensFrost, 0, 1), Math.Clamp(OverlayGlow, 0, 10))
         : null;
 
+    // ---------------------------------------------------------------- picture profile and grade (any camera)
+
+    /// <summary>How the picture is written: the tone curve (Standard), or flat in a cinema camera's log for a LUT made for it to finish.</summary>
+    public PictureProfile PictureProfile { get; set; }
+
+    /// <summary>A 3D LUT (.cube) or a lookup strip image, by project path. With a log profile it turns the log picture into a finished one; with Standard it grades the finished picture.</summary>
+    public string? Lut { get; set; }
+
+    /// <summary>0..1: how much of the LUT is used.</summary>
+    public float LutAmount { get; set; } = 1f;
+
+    /// <summary>−100 cooler .. 100 warmer.</summary>
+    public float GradeTemperature { get; set; }
+
+    /// <summary>−100 green .. 100 magenta.</summary>
+    public float GradeTint { get; set; }
+
+    /// <summary>−1..1: spreads the stops away from middle grey (+) or draws them in (−).</summary>
+    public float GradeContrast { get; set; }
+
+    /// <summary>−1 grey .. 1 twice as vivid.</summary>
+    public float GradeSaturation { get; set; }
+
+    /// <summary>Stops: sinks (−) or lifts (+) what is darker than middle grey; all of it from four stops under.</summary>
+    public float GradeShadows { get; set; }
+
+    /// <summary>Stops: sinks (−) or lifts (+) what is brighter than middle grey; all of it from three stops over.</summary>
+    public float GradeHighlights { get; set; }
+
+    /// <summary>A colour laid over the shadows (white: none). Only its hue counts, not its brightness.</summary>
+    public Vector4 ShadowTint { get; set; } = Vector4.One;
+
+    /// <summary>A colour laid over the highlights (white: none). Only its hue counts, not its brightness.</summary>
+    public Vector4 HighlightTint { get; set; } = Vector4.One;
+
+    /// <summary>The picture profile, LUT and grade as the renderer needs them (null when they change nothing).</summary>
+    [JsonIgnore, Hide]
+    public CameraGrade? Grade => new CameraGrade
+    {
+        Profile = PictureProfile, Lut = Lut, LutAmount = Math.Clamp(LutAmount, 0, 1), Temperature = GradeTemperature, Tint = GradeTint,
+        Contrast = Math.Clamp(GradeContrast, -1, 1), Saturation = Math.Clamp(GradeSaturation, -1, 1), Shadows = Math.Clamp(GradeShadows, -5, 5),
+        Highlights = Math.Clamp(GradeHighlights, -5, 5), ShadowColor = ShadowTint, HighlightColor = HighlightTint,
+    } is { IsNeutral: false } grade ? grade : null;
+
     /// <summary>The lens as the renderer needs it (null for an ordinary camera).</summary>
     [JsonIgnore, Hide]
     public LensSettings? Lens => PhysicalLens
