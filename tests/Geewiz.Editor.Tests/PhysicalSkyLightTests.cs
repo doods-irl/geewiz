@@ -52,6 +52,25 @@ public class PhysicalSkyLightTests
     }
 
     [Fact]
+    public void ThePhysicalSky_IsDrawnInTheSameUnitsAsTheLightItGives()
+    {
+        var env = new EnvironmentSettings { Sky = SkyMode.Physical, Haze = 1.5f, PhysicalSkyLight = true };
+        var atmosphere = Atmosphere.From(env);
+        // A white floor under the sky alone gives back the sky's cosine-weighted average radiance, so in the engine's units the ambient on level ground equals
+        // that average drawn on the sky's scale.
+        var sun = Vector3.Normalize(new Vector3(0, 0.8f, 0.6f));
+        var (ambient, _) = atmosphere.AmbientLight(sun, Vector3.One);
+        var apparent = atmosphere.Apparent(sun);
+        var mean = atmosphere.Radiance(Vector3.UnitY, apparent) * 0.25f;
+        for (var i = 0; i < 6; i++)
+            mean += atmosphere.Radiance(new Vector3(MathF.Cos(i * MathF.PI / 3) * 0.8f, 0.6f, MathF.Sin(i * MathF.PI / 3) * 0.8f), apparent) * 0.125f;
+        var drawn = mean * atmosphere.SkyScale + atmosphere.NightLight * MathF.PI * 2;   // (with the starlight the ambient adds)
+        Assert.Equal(ambient.X, drawn.X, 4); Assert.Equal(ambient.Y, drawn.Y, 4); Assert.Equal(ambient.Z, drawn.Z, 4);
+        // Without it the sky keeps its display constant.
+        Assert.Equal(new Vector3(Atmosphere.SkyBrightness), Atmosphere.From(new EnvironmentSettings { Sky = SkyMode.Physical, Haze = 1.5f }).SkyScale);
+    }
+
+    [Fact]
     public void WithoutIt_SceneLightIsUnchanged_CloudsOrNot()
     {
         Assert.Equal(Light(false).Ambient, Light(false, clouds: 0.95f).Ambient);

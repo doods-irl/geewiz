@@ -301,12 +301,101 @@ the finished picture.
 reused; yellow: clamped towards this frame (brighter where more of it was used); red: thrown away (uncovered, moved too far or
 off screen); blue: no history yet; grey: sky. The resolve runs a second time to draw it, so the real history carries on as normal.
 
+## Rock formations on the distant ranges
+
+Past 100 m, where the terrain shaders draw the ranges, rock beds varied only in tone. They now vary in colour as well: each bed
+leans towards buff sandstone, blue-grey limestone or a darker shale, and a slow field across the range (about a kilometre across)
+makes whole hillsides lighter or darker and decides how strongly. Pale scree is laid over the gentler slopes (about 18° to 35°)
+in patches. On Hillside the ranges are 4 to 5 km off, so the air mutes it to a few percent: visible as warm and dark patches
+along the ridges rather than as bands.
+
+## The sky drawn in the units of its light
+
+With **Physical sky light** on, the sky's light on surfaces came from the atmosphere model, but the sky itself was still drawn with
+the display constant `Atmosphere.SkyBrightness` (20) and the environment's exposure trim (−1.65 on Hillside): about 6.4 per unit
+of sunlight, where the light it gives works out to π over the air's transmittance straight up, about 3.3 / 3.5 / 3.9 (red, green,
+blue) with Hillside's haze. The sky was drawn about 0.9 stops brighter than the light it gave.
+
+`Atmosphere.SkyScale` is now that physical factor whenever Physical sky light is on (the constant otherwise), and everything that
+draws the sky uses it: the sky and its lookup table, reflections and probe captures of it, the horizon colours distant things
+fade into, the aerial-perspective in-scattering, the clouds' light, and the sun's disc and glow. The environment's Exposure stays
+a trim on top; Hillside's is now 0. A test checks that the ambient on level ground equals the sky's average radiance drawn on
+this scale.
+
+The model was checked against clear-sky measurements first: with Hillside's haze it gives a diffuse share of global light on
+level ground of 12% at 60° sun, 20% at 30° and 49% at 10°, inside the measured clear-sky ranges (roughly 10–15%, 15–25%, 30–50%).
+
+On Hillside: the sky about two-thirds as bright and a deeper blue, the air in front of the distant ranges dimmed with it (more
+contrast in the mountains), sunlit ground unchanged.
+
+## Two more diagnostic views
+
+- **Cloud optical depth**: red is the cloud's optical depth on the way to the sun, blue between the camera and the surface; 3
+  (95% of the light gone) reads full.
+- **Probe light**: what the light probes change against the open sky's light, in stops: warm where they add (bounce, +2 full),
+  blue where they take away (walls, roofs, −4 full), black where there are no probes (checked on the Indirect Lighting Demo, and black on Hillside,
+  which has none).
+
+## TAA with the camera moving
+
+Checked with the camera benchmark path (`GEEWIZ_CAMERA_BENCHMARK=TAA`, frames 265–266 captured, Lit and the TAA history view) on
+Hillside: two-thirds of the picture reused its history, and 12% threw it away. Some of that is real disocclusion along silhouettes;
+most was a band through the mid-ground grass and shrubs, where each jittered frame hits a different blade at a different depth, so
+the depth test rejected the history and left that frame's aliased colour alone: sparkling grass tips while moving.
+
+A depth mismatch while moving now keeps the history but distrusts it: no slack in the neighbourhood clamp and at most 60% weight,
+so a true disocclusion still settles to what is there within a few frames. Only pixels with no history at all are thrown away. The
+history view shows the distrusted pixels in orange. In the grass band, pixels of strong fine contrast (the sparkle) fell from
+15% / 10% to 5% / 3% of the band in the two frames, and the change from one frame to the next by about a fifth; some of it is
+softening. A still camera is unaffected (it applies only above 0.65 pixels of movement a frame).
+
+## The sun's disc, and detail on the far ranges
+
+**Sun disc.** With Physical sky light on, the sun's disc is now as bright as the sun is: its light spread over its own patch of
+sky, π over the disc's solid angle (about 46,000 times a white card it lights head on), on the sky's scale. Bloom caps what it
+takes from one pixel, so it reads as a white-hot disc with a soft glow instead of a pale circle; the rest of the frame doesn't
+change (mean brightness of the sun view moved by 0.1/255). Reflection captures already leave the discs out, so shiny surfaces keep
+only their own sun highlight. Without Physical sky light the disc keeps its display value.
+
+**Far ranges.** Squares of the ground past the terrain are about as wide as they are far, so at 4–5 km a 48-cell square had
+cells about 85 m across, 20 pixels at 1080p: soft, rounded ridges. Squares over 2 km now get 96 cells (64 from 1 to 2 km), and
+the skyline shows its peaks and notches. Hillside player: GPU median 11.08 ms with, 11.06 ms without (no measurable cost).
+
+Calibration captures can now be taken from any of the benchmark's views: `GEEWIZ_HILLSIDE_VIEWS=broken@sun` (saved as
+`broken_sun.rgba`).
+
+## Frame time check, and light under the near canopy
+
+**No regression.** The Hillside GPU median read 11.1 ms against 10.3–10.4 ms measured after the shadow work. Run back to back on
+the same generated project: commit 72354be 10.99 ms, commit 761f334 10.95 ms, the current tree 11.13 ms, all within run-to-run
+variation. The earlier figure was taken before the machine's hard power-off; the card's state since is the likely difference.
+
+**Under the drawn trees.** The Hillside canopy map left out every tree on the 200 m terrain (it was meant for the far woodland), so
+ground under the drawn trees got open-sky light, dimmed only by screen-space occlusion that can't reach a canopy ten metres up,
+and its shade read blue-grey. The map now includes them, and in the terrain shaders the share of light that reaches the ground
+through or off the leaves is leaf-coloured (green-gold, same brightness) instead of sky-coloured. The effect is modest on Hillside:
+most of the floor seen in the woods views is ferns, litter and grass, which don't read the canopy map.
+
+## The canopy map for every shader
+
+The scene's canopy map (the first terrain with `TerrainLandscape.CanopyMap`) is now handed to every shader as `uCanopyMap`, with
+`uCanopyRect` (where it lies) and `uCanopyOn`. `CanopyCoverHere()` reads the cover at a surface's place (as the terrain does), and
+`UnderCanopy()` does to the surface's sky light what the terrain does under crowns: the sky only through the gaps, and the share the
+leaves pass and bounce down leaf-coloured. Grass, Flower, Cover and Detail call it. In Cover it comes after `ShadeAfterCutout()`,
+which sets the light up once a card's see-through pixels are dropped (called first, its change was overwritten).
+
+Leaves call it only for plants under 3 m (their `Height`, which the tree sets to its definition's height): `StandCanopy.Bake` gives
+crowns only to trees from 3 m up, so a bush or young tree isn't in the map and any cover there is someone else's crown. A tall
+tree's own leaves are the canopy and keep only their crown shading. In the woods views 5–7% of pixels changed (understory under the
+crowns a little darker); on the open trail under 1%.
+
+On Hillside it is modest (the lower half of the floor and woods views about 0.8/255 darker, ferns and litter under crowns dimmer
+and less blue): those views are exposed for the sun's patches, and sky light is a small share of what is seen there.
+
 ## Still open from the brief
 
-- Diagnostics: cloud optical depth and isolated probe contributions (the TAA history view is in). Cloud transmission already shows
-  the clouds' effect on the ground.
 - Terrain shadows: faint banding inside shadowed areas on the coarse distant grids (the stripes on lit slopes are fixed).
-- Physical calibration covers reference directional illuminance and diffuse grey cards. Sky brightness remains artist-controlled.
-- Terrain materials: no geological variation across the distant mountains yet.
-- TAA under camera motion is unchecked on Hillside (the new history view is the tool for it).
+- Physical calibration: sun (lux), grey cards, the sky and the sun's disc agree. Night light is still a display value.
+- Terrain materials: the distant ranges vary by formation, and their mesh is twice as fine; texture detail at that range is still soft.
+- TAA: moving foliage is steadier but a little softer; no ghosting was seen around shrubs, but fast pans weren't tried.
 - Local exposure was left out on purpose (it fights the look of a camera exposed for the sun).

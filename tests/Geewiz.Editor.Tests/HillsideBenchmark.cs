@@ -467,7 +467,7 @@ public class HillsideBenchmark
         Add("Woodland edge",woods);
         var env=scene.Environment;
         env.Sky=SkyMode.Physical;
-        env.Exposure=-1.65f;
+        env.Exposure=0;   // the physical sky light also sets the sky's own brightness: no trim needed
         env.Haze=1.5f;
         env.WindSpeed=3.4f;
         env.AirColor=new(.285f,.525f,1,1);
@@ -714,7 +714,8 @@ public class HillsideBenchmark
             var diagnostic=Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_VIEWS");
             var shots=calibration
                 ? (diagnostic?.Split(',',StringSplitOptions.RemoveEmptyEntries) ?? ["morning","noon","overcast","broken"])
-                    .Select(key=>(key,Views[0].X,Views[0].Z,Views[0].Look))
+                    // "broken@sun": that weather from the named view's place (the trail's otherwise).
+                    .Select(key=>Views.FirstOrDefault(v=>v.Name==key.Split('@').ElementAtOrDefault(1)) is { Name: not null } at ? (key,at.X,at.Z,at.Look) : (key,Views[0].X,Views[0].Z,Views[0].Look))
                 : stability
                 ? new[]{"full","noGI","noAO","noTAA","noBlades","bare"}.Select(key=>(key,Views[0].X,Views[0].Z,Views[0].Look))
                 : checkWeather
@@ -722,8 +723,9 @@ public class HillsideBenchmark
                 : Views
                 .Append(("unshaded",Views[0].X,Views[0].Z,Views[0].Look))
                 .Append(("mist",Views[0].X,Views[0].Z,Views[0].Look));
-            foreach (var (name,x,z,look) in shots)
+            foreach (var (shot,x,z,look) in shots)
             {
+                var name=shot.Split('@')[0];
                 if (calibration && name is not ("morning" or "noon" or "broken" or "overcast" or "automatic" or "histogram"))
                     Assert.Contains(name, Enum.GetNames<DebugView>());
                 using var debugScope = DebugViews.Use(calibration && Enum.TryParse<DebugView>(name, true, out var mode) ? mode : DebugView.Lit);
@@ -828,7 +830,7 @@ public class HillsideBenchmark
                         if (frame!=frames-1) continue;
                         Assert.Equal(1920*1080*4,rgba.Length);
                         Assert.True(rgba.Distinct().Count()>(DebugViews.Current==DebugView.Lit ? 60 : 1));
-                        File.WriteAllBytes(Path.Combine(root,name+".rgba"),rgba);
+                        File.WriteAllBytes(Path.Combine(root,shot.Replace('@','_')+".rgba"),rgba);
                     }
                 }
             }

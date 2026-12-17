@@ -243,7 +243,7 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
         if (environment.Sky == SkyMode.Physical)
         {
             atmosphere = Atmosphere.From(environment);
-            physical = new PhysicalSkyView(atmosphere, atmosphere.Apparent(sun), lighting.SunLight * Atmosphere.SkyBrightness,
+            physical = new PhysicalSkyView(atmosphere, atmosphere.Apparent(sun), lighting.SunLight * atmosphere.SkyScale,
                 MathF.Pow(2, Math.Clamp(environment.Exposure, -10, 10)), environment.SkyViewLut);
         }
         var bodies = scene.Active<ILightSource>()
@@ -303,8 +303,17 @@ public readonly record struct SkyDisc(Vector3 Direction, Vector3 DiscColor, floa
             var air = atmosphere.SunTransmittance(atmosphere.Apparent(towards));
             if (atmosphere.Refraction) flattening = Atmosphere.SunFlattening(towards);
             towards = atmosphere.Apparent(towards);
-            disc *= air * Atmosphere.SkyBrightness * 0.6f;
-            flare *= air * Atmosphere.SkyBrightness * 0.15f;
+            // On the sky's own scale (a physical sky is dimmer than the display constant), so the disc and its glow keep their place against it.
+            var scale = Vector3.Dot(atmosphere.SkyScale, new Vector3(0.2126f, 0.7152f, 0.0722f));
+            if (atmosphere.PhysicalSkyLight)
+            {
+                // As bright as the sun is: its light spread over its own small patch of sky. Against a white card it lights head on that is π over the disc's solid
+                // angle (about 46,000 for our sun), on the sky's scale. Bloom keeps it from flooding the frame (it caps what it takes from one pixel).
+                var half = float.DegreesToRadians(Math.Clamp(light.AngularDiameter, 0.05f, 60f) / 2);
+                disc *= air * atmosphere.SkyScale / (MathF.Tau * (1 - MathF.Cos(half)));
+            }
+            else disc *= air * scale * 0.6f;
+            flare *= air * scale * 0.15f;
         }
         else disc *= 2.5f;
         var radius = float.DegreesToRadians(Math.Clamp(light.AngularDiameter, 0.05f, 60f) / 2);
@@ -574,7 +583,7 @@ public readonly record struct CloudView(float Coverage, float Density, float Bas
             // Lit by sunlight that has crossed the air down to the clouds, and by the sky around them.
             var atmosphere = Atmosphere.From(environment);
             var apparent = atmosphere.Apparent(sun);
-            var light = lighting.SunLight * Atmosphere.SkyBrightness;
+            var light = lighting.SunLight * atmosphere.SkyScale;
             sunColor = light * atmosphere.SunTransmittance(apparent, (bottom + thickness * 0.5f) / 1000f) * 1.2f;
             ambient = atmosphere.Radiance(Vector3.UnitY, apparent, bottom / 1000f) * light * 1.6f + atmosphere.NightLight;
         }
@@ -934,6 +943,9 @@ public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 Camer
 
     /// <summary>Zero for unclassified geometry, otherwise one plus the selected LOD. Only set in the LOD view.</summary>
     public int DebugLevel { get; init; }
+    /// <summary>The scene's canopy map (see <see cref="TerrainLandscape.CanopyMap"/>) and where it lies: x, z of its middle and one over its width. Plants on the ground read it to take their sky light through the crowns above.</summary>
+    public Texture? Canopy { get; init; }
+    public Vector4 CanopyRect { get; init; }
     public Texture? AirPaths { get; init; }
     public Vector3 AirSun { get; init; }
     public Vector3 AirNight { get; init; }
@@ -1083,7 +1095,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
             case SkyMode.Physical:
                 var atmosphere = Atmosphere.From(e);
                 var sun = atmosphere.Apparent(-sunTravel);
-                return d => atmosphere.Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * Atmosphere.SkyBrightness * sunLight + atmosphere.NightLight;
+                return d => atmosphere.Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * atmosphere.SkyScale * sunLight + atmosphere.NightLight;
             case SkyMode.Gradient:
                 Vector3 top = Rgb(e.SkyTop), horizon = Rgb(e.SkyHorizon), ground = Rgb(e.SkyGround);
                 var sharp = MathF.Max(e.HorizonSharpness, 0.1f);

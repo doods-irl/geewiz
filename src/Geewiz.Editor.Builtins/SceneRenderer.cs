@@ -219,7 +219,7 @@ public static class SceneRenderer
             view = view with
             {
                 AirPaths = table.Update(atmosphere,cameraPosition.Y,airFog.SunDirection,environment.AtmosphereFogScale),
-                AirSun = lighting.SunLight * (exposure * Atmosphere.SkyBrightness),
+                AirSun = lighting.SunLight * atmosphere.SkyScale * exposure,   // (the air in front of things is as bright as the sky behind them)
                 AirNight = atmosphere.NightLight * exposure,
                 AirPhase = new(atmosphere.MieAnisotropy,atmosphere.MultipleScattering,shade,beam)
             };
@@ -230,6 +230,13 @@ public static class SceneRenderer
             var landGrid = levels[Math.Min(1, levels.Length-1)];
             view = view with { LandLight = field.Update(landGrid, scene), LandBounds = field.Bounds,
                 LandStrength = Math.Clamp(scene.Environment.LandscapeBounce, 0, 2) };
+        }
+        // The canopy map, for the plants on the ground under the trees (the terrain reads its own copy through its material).
+        if (scene.Active<Terrain>().FirstOrDefault(t => t.Landscape is { CanopyWidth: > 0, CanopyMap.Length: > 0 }) is { } wooded
+            && Textures.Load(wooded.Landscape!.CanopyMap!) is { } canopy)
+        {
+            var place = wooded.Entity!.Transform.WorldMatrix();
+            view = view with { Canopy = canopy, CanopyRect = new(place.M41, place.M43, 1 / wooded.Landscape.CanopyWidth, 1 / wooded.Landscape.CanopyWidth) };
         }
         // The baked light probes, for everything drawn below to take its ambient light from (they were once only handed on after the drawing, so nothing used them).
         if (LightProbeGrid.In(scene) is { Baked: { } baked } grid && grid.Strength > 0)

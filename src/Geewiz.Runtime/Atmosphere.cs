@@ -33,8 +33,17 @@ public sealed class Atmosphere
     public const float EarthMieScattering = 3.996e-3f, EarthMieAbsorption = 4.4e-3f;
     public static readonly Vector3 EarthOzone = new(0.65e-3f, 1.881e-3f, 0.085e-3f);
 
-    /// <summary>The sky's brightness for sunlight of strength 1, before exposure (HDR to display).</summary>
+    /// <summary>The sky's brightness for sunlight of strength 1, before exposure (HDR to display), when it isn't physical (see <see cref="SkyScale"/>).</summary>
     public const float SkyBrightness = 20f;
+
+    Vector3? _skyScale;
+
+    /// <summary>
+    /// What the sky's radiance (per unit of sunlight above the air) is multiplied by to be drawn, with the sun's light. With <see cref="PhysicalSkyLight"/>: π over the air's
+    /// transmittance straight up, per colour, the same units the sky's light on surfaces is in (see <see cref="AmbientLight"/>), so the sky looks exactly as bright as the
+    /// light it gives. Otherwise the display constant <see cref="SkyBrightness"/>.
+    /// </summary>
+    public Vector3 SkyScale => _skyScale ??= PhysicalSkyLight ? new Vector3(MathF.PI) / Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f)) : new Vector3(SkyBrightness);
 
     public float PlanetRadius { get; init; } = 6360;
     public float AtmosphereRadius { get; init; } = 6460;
@@ -184,7 +193,7 @@ public sealed class Atmosphere
     public (Vector3 Top, Vector3 Horizon, Vector3 Ground) ReflectionColors(Vector3 sunDirection, Vector3 sunColor, float exposure, bool raw)
     {
         var sun = Apparent(sunDirection);
-        var zenith = Radiance(Vector3.UnitY, sun) * SkyBrightness * sunColor + NightLight;
+        var zenith = Radiance(Vector3.UnitY, sun) * SkyScale * sunColor + NightLight;
         var top = raw ? zenith * exposure : Linear(ToDisplay(zenith, exposure));
         var (away, towards) = HorizonColors(sunDirection, sunColor, exposure, raw);
         var horizon = Linear((away + towards) / 2);
@@ -357,7 +366,7 @@ public sealed class Atmosphere
     public Vector3[] AmbientSh(Vector3 sunDirection, Vector3 sunColor, Vector3 up)
     {
         var sun = Apparent(sunDirection);
-        return SkyIrradiance.Project(d => Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * SkyBrightness * sunColor + NightLight, up);
+        return SkyIrradiance.Project(d => Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * SkyScale * sunColor + NightLight, up);
     }
 
     /// <summary>
@@ -372,7 +381,7 @@ public sealed class Atmosphere
         flat = flat.LengthSquared() > 1e-8f ? Vector3.Normalize(flat) : Vector3.UnitX;
         Vector3 At(Vector3 horizontal)
         {
-            var light = Radiance(Vector3.Normalize(horizontal + Vector3.UnitY * 0.05f), sun) * SkyBrightness * sunColor + NightLight;
+            var light = Radiance(Vector3.Normalize(horizontal + Vector3.UnitY * 0.05f), sun) * SkyScale * sunColor + NightLight;
             return raw ? Gamma(light * exposure) : ToDisplay(light, exposure);
         }
         return (At(-flat), At(flat));

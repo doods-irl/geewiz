@@ -540,7 +540,7 @@ public sealed class TerrainBeyond(Terrain terrain)
             // Resolve incised slopes independently of the size of the editable window.
             // Keep the tile count fixed and cap the extra vertices on the far horizon.
             if (terrain.Landscape?.Province is { Island:false, RidgeIncision:>0 } && width>320)
-                node=node with { RidgeCells=width<=960 ? 32 : 48 };
+                node=node with { RidgeCells=width<=960 ? 32 : width<=2000 ? 64 : 96 };   // a far square is as wide as it is far: 96 cells keep ridges to about 40 m at 4 km
             nodes.Add(node);
         }
 

@@ -19,7 +19,7 @@ internal static class HillsideScans
         {
             if(tree.CrownRadius<=0) continue;
             var p=StandCanopy.Centre(tree);
-            if(Math.Max(Math.Abs(p.X),Math.Abs(p.Z))<102) continue;
+            // The drawn trees too: the ground under them sees the sky only through their crowns (screen-space occlusion can't reach a canopy overhead).
             float x=p.X*scale+side*.5f, z=p.Z*scale+side*.5f;
             // Green carries woodland coverage beyond individual crown resolution.
             // Red remains ground visibility. Grey maps from older bakes have zero difference.

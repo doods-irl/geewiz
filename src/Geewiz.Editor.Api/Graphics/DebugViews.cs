@@ -63,6 +63,10 @@ public enum DebugView
     BentNormals = 38,
     /// <summary>What temporal anti-aliasing did with last frame's picture: green reused, yellow clamped to what is here now, red thrown away (uncovered or off screen), blue none yet.</summary>
     TemporalHistory = 39,
+    /// <summary>Cloud optical depth: red along the way to the sun, blue between the camera and the surface (3 reads full: 95% of the light gone).</summary>
+    CloudDepth = 40,
+    /// <summary>The light probes' own share, in stops against the open sky's light: warm where they add (+2 full), blue where they take away (−4 full), black without probes.</summary>
+    ProbeLight = 41,
 }
 
 public static class DebugViews
@@ -76,7 +80,7 @@ public static class DebugViews
     public static readonly string[] Names =
     [
         "Lit", "Albedo", "Lighting Only", "Diffuse Light", "Specular", "Normals", "Smoothness", "Metallic", "Shadows", "Ambient", "UV Checker", "Overdraw", "Light Count",
-        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals", "TAA history",
+        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals", "TAA history", "Cloud optical depth", "Probe light",
     ];
 
     /// <summary>Draws with a view for the length of a using block.</summary>

@@ -170,6 +170,9 @@ public static partial class Shaders
                     vec4 cut = texture(t_Cutout, vec2(UV.x,t)*p_Cutout.xy+p_Cutout.zw, -0.45);      // (a card's picture: V is the leaf's number plus how far along the card)
                     if (cut.a < 0.5) discard;
                     ShadeAfterCutout();
+                    // A bush or young tree (under 3 m) isn't in the canopy map (StandCanopy gives crowns only to taller trees), so any cover the map shows over
+                    // it is someone else's crown: its sky light comes through that, leaf-coloured. A tall tree's own leaves are the canopy and are left alone.
+                    if (Height < 3.0) UnderCanopy();
                     if (FadeTo > FadeFrom && Dither() < smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // handing over to the billboard
                     float rnd = fract(sin((leaf + 1.0) * 12.9898 + Phase * 78.233) * 43758.5453);   // this leaf's own number
                     float tree = fract(Phase * 7.13 + 0.3);                                         // and this tree's
@@ -299,6 +302,7 @@ public static partial class Shaders
                     Normal = normalize(Normal + vec3(push.x, 0.0, push.z) * (2.0 / height));      // leaning into the wind turns the light with it: gusts show as waves of brightness
                 }
                 surface {
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
                     // Blade normals describe the canopy, so both sides receive the same sky light.
                     float blade = floor(UV.y);
                     float t = clamp((UV.y - blade - 0.01) / 0.97, 0.0, 1.0);
@@ -356,6 +360,7 @@ public static partial class Shaders
                     Normal = normalize(Normal + vec3(push.x, 0.0, push.z) * (2.0 / height));
                 }
                 surface {
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
                     float part = floor(UV.y);
                     float t = clamp((UV.y - part - 0.01) / 0.97, 0.0, 1.0);
                     float r = fract(sin(Phase * 91.7 + 3.7) * 43758.5453);
@@ -429,6 +434,7 @@ public static partial class Shaders
                     vec4 cut = Sample_Cutout(vec2(UV.x, t));
                     if (cut.a < 0.5) discard;
                     ShadeAfterCutout();
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured (after the cutout, which sets the light up)
                     // Cards already carry outward-facing canopy normals.
                     float r = fract(sin((card + 1.0) * 12.9898 + Phase * 78.233) * 43758.5453);
                     vec3 ground = UnpackColour(InstanceData.x);
@@ -481,6 +487,7 @@ public static partial class Shaders
                     }
                 }
                 surface {
+                    UnderCanopy();   // under trees: the sky's light through the crowns, leaf-coloured
                     if (!gl_FrontFacing) Normal = -Normal;
                     float part = floor(UV.y);
                     float t = clamp((UV.y - part - 0.01) / 0.97, 0.0, 1.0);
@@ -1365,6 +1372,15 @@ public static partial class Shaders
                             float rockFace = rangeWeight*smoothstep(.09,.32,steep);
                             vec3 ash = vec3(.97,.945,.91)*dot(c,vec3(.28,.58,.14));
                             c = mix(c,ash,rockFace*.66)*mix(1.0,erosion.x,rangeWeight);
+                            // Formations: beds differ in colour, not only in tone (buff sandstone, blue-grey limestone, darker shale), and whole hillsides lean
+                            // one way or another by a slow field across the range. Below the faces, pale scree spreads over the gentler slopes.
+                            float formation = GroundNoise(w2*.0011+17.0);
+                            float pick = fract(tone*2.7+formation*1.3);
+                            vec3 bedHue = mix(mix(vec3(1.2,1.02,.78),vec3(.9,.97,1.1),smoothstep(.25,.55,pick)),vec3(.64,.62,.6),smoothstep(.72,.9,pick));
+                            bedHue *= mix(.82,1.16,formation);
+                            c *= mix(vec3(1.0),bedHue,rockFace*mix(.7,1.0,formation));
+                            float scree = smoothstep(.05,.09,steep)*(1.0-smoothstep(.14,.2,steep))*smoothstep(.45,.7,GroundNoise(w2*.006+3.0)+.25*formation);
+                            c = mix(c,ash*1.12,scree*rangeWeight*.42);
                             relief += rangeWeight*erosion.y;
                             if (rangeWeight>0.0 && footprint<39.0 && textureSize(t_RangeRock,0).x>1) {
                                 vec3 p = LocalPosition + vec3(RegionOffset.x,0.0,RegionOffset.y);
@@ -1406,7 +1422,9 @@ public static partial class Shaders
                         // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
                         // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
                         const float Gaps = 0.22;
-                        Ambient *= mix(1.0, Gaps + 0.18, canopyCover);
+                        // What the leaves pass and bounce down is leaf-coloured, not sky-coloured: under a canopy the shade is green-gold, not blue.
+                        vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
+                        Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
                         float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
                         Shadow *= mix(1.0, Gaps, canopyCover * beyond);
                     }
@@ -1571,6 +1589,15 @@ public static partial class Shaders
                             float rockFace = rangeWeight*smoothstep(.09,.32,steep);
                             vec3 ash = vec3(.97,.945,.91)*dot(c,vec3(.28,.58,.14));
                             c = mix(c,ash,rockFace*.66)*mix(1.0,erosion.x,rangeWeight);
+                            // Formations: beds differ in colour, not only in tone (buff sandstone, blue-grey limestone, darker shale), and whole hillsides lean
+                            // one way or another by a slow field across the range. Below the faces, pale scree spreads over the gentler slopes.
+                            float formation = GroundNoise(w2*.0011+17.0);
+                            float pick = fract(tone*2.7+formation*1.3);
+                            vec3 bedHue = mix(mix(vec3(1.2,1.02,.78),vec3(.9,.97,1.1),smoothstep(.25,.55,pick)),vec3(.64,.62,.6),smoothstep(.72,.9,pick));
+                            bedHue *= mix(.82,1.16,formation);
+                            c *= mix(vec3(1.0),bedHue,rockFace*mix(.7,1.0,formation));
+                            float scree = smoothstep(.05,.09,steep)*(1.0-smoothstep(.14,.2,steep))*smoothstep(.45,.7,GroundNoise(w2*.006+3.0)+.25*formation);
+                            c = mix(c,ash*1.12,scree*rangeWeight*.42);
                             relief += rangeWeight*erosion.y;
                             if (rangeWeight>0.0 && footprint<39.0 && textureSize(t_RangeRock,0).x>1) {
                                 vec3 p = LocalPosition + vec3(RegionOffset.x,0.0,RegionOffset.y);
@@ -1612,7 +1639,9 @@ public static partial class Shaders
                         // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
                         // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
                         const float Gaps = 0.22;
-                        Ambient *= mix(1.0, Gaps + 0.18, canopyCover);
+                        // What the leaves pass and bounce down is leaf-coloured, not sky-coloured: under a canopy the shade is green-gold, not blue.
+                        vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
+                        Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
                         float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
                         Shadow *= mix(1.0, Gaps, canopyCover * beyond);
                     }

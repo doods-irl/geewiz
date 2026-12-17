@@ -41,8 +41,8 @@ public class TerrainBeyondTests
         var plain=Select(0);
         var ridges=Select(.8f);
         Assert.Equal(plain.Count,ridges.Count);
-        Assert.Contains(ridges,n=>TerrainBeyond.CellsIn(n)==48);
-        Assert.All(ridges,n=>Assert.InRange(TerrainBeyond.CellsIn(n),8,48));
+        Assert.Contains(ridges,n=>TerrainBeyond.CellsIn(n)==96);   // the widest squares, kilometres off: ridges to about 40 m
+        Assert.All(ridges,n=>Assert.InRange(TerrainBeyond.CellsIn(n),8,96));
     }
 
     static Terrain Hills(bool carriesOn = true)

@@ -181,7 +181,11 @@ public sealed unsafe partial class VkSceneRenderer
             float depthError = abs(old.a - log2(1.0 + prev.w));
             vec2 size = vec2(textureSize(uScene, 0));
             float speed = length((oldG - guv) * size);
-            if (depthError > .04 && (speed > .65 || old.a <= 0.0)) { if (uShowHistory > 0.5) fragColor.rgb = vec3(1.0, 0.1, 0.1); return; }
+            if (old.a <= 0.0) { if (uShowHistory > 0.5) fragColor.rgb = vec3(1.0, 0.1, 0.1); return; }
+            // A different depth while the view moves: something was uncovered, or (in grass and leaves) each jittered frame hits a different blade. Throwing the
+            // history away there leaves this frame's aliased colour alone, which sparkles in foliage; keep it, but distrust it: no slack in the clamp and a lower
+            // weight, so a true disocclusion is still pulled to what is here now within a few frames.
+            float distrust = depthError > .04 && speed > .65 ? 1.0 : 0.0;
 
             // Test against actual covered samples. Bilinear taps at the jittered
             // offset can erase an entire thin blade from the clipping bounds.
@@ -200,12 +204,13 @@ public sealed unsafe partial class VkSceneRenderer
             // Give a nearly stationary subpixel edge some latitude when a
             // blade falls between samples. Drop it quickly once the view moves.
             float still = 1.0 - smoothstep(.05,.65,speed);
-            vec3 slack = still * min((hi-lo)*.14, current*.18 + .012);
+            vec3 slack = still * (1.0 - distrust) * min((hi-lo)*.14, current*.18 + .012);
             vec3 clipped = clamp(old.rgb, max(lo-slack,vec3(0.0)), hi+slack);
             vec3 luma = vec3(0.2126, 0.7152, 0.0722);
             float change = dot(abs(current - clipped), luma) / (0.05 + dot(abs(current) + abs(clipped), luma));
             float moving = smoothstep(1.0, 18.0, speed);
             float weight = mix(.93, .53, moving) * (1.0 - mix(.26,.04,still)*smoothstep(.02,.12,depthError));
+            weight = mix(weight, min(weight, .6), distrust);
             // Recover detail softened by bilinear jitter removal using the existing
             // neighbourhood. Only sharpen fresh colour, never recursively boost history.
             float contrast = dot(hi-lo,luma) / (0.05 + dot(hi+lo,luma));
@@ -218,6 +223,7 @@ public sealed unsafe partial class VkSceneRenderer
                 // How much of the history the clamp changed: green kept as it was, yellow pulled to what this frame shows (dimmed by how little of it was used).
                 float clamped = clamp(dot(abs(old.rgb - clipped), luma) / (0.02 + dot(old.rgb, luma)) * 4.0, 0.0, 1.0);
                 fragColor.rgb = mix(vec3(0.1, 0.85, 0.2), vec3(1.0, 0.85, 0.1), clamped) * (0.35 + 0.65 * weight);
+                if (distrust > 0.5) fragColor.rgb = vec3(1.0, 0.5, 0.1);   // kept but distrusted (depth changed while moving)
             }
         }
         """;

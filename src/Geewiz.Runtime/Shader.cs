@@ -250,6 +250,22 @@ public static partial class Shaders
                         mix(vec3(.4,.15,.75), vec3(.92), clamp(float(level-5)/5.0,0.0,1.0));
                 }
                 else if (view == 37) shown = ToSrgb(landBounce * localVisibility * clamp(1.0-Normal.y,.12,1.0));
+                else if (view == 40)
+                {
+                    // Optical depth: red along the way to the sun, blue between the camera and here (3 is full: 95% of the light gone).
+                    float toSun = -log(max(CloudSunTransmission(WorldPosition, LightDirection, uCloudShadow, 4), 1e-4));
+                    float toEye = -log(max(1.0 - CloudInFront().a, 1e-4));
+                    shown = vec3(clamp(toSun / 3.0, 0.0, 1.0), 0.0, clamp(toEye / 3.0, 0.0, 1.0));
+                }
+                else if (view == 41)
+                {
+                    // What the light probes change against the open sky's light: warm where they add (bounce), blue where they take away (walls, roofs). Black: no probes.
+                    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+                    float sky = dot(SkyAmbientAt(Normal), luma);
+                    // In stops: +2 reads full warm, −4 full blue.
+                    float change = uProbeSize.x < 0.5 ? 0.0 : log2(max(dot(AmbientAt(Normal), luma), 1e-5) / max(sky, 1e-5));
+                    shown = change >= 0.0 ? vec3(1.0, 0.6, 0.2) * clamp(change / 2.0, 0.0, 1.0) : vec3(0.2, 0.45, 1.0) * clamp(-change / 4.0, 0.0, 1.0);
+                }
                 if (shown.x >= 0.0)
                 {
                     fragColor = vec4(uHdr > 0.5 ? ToLinear(shown) : shown, 1.0);
@@ -358,7 +374,7 @@ public static partial class Shaders
     static readonly HashSet<string> Reserved =
     [
         "Normal", "WorldPosition", "LocalPosition", "ViewDirection", "LightDirection", "LightColor", "Ambient", "Time",
-        "Lit", "Diffuse", "Specular", "SunSpecular", "Noise2", "Noise2P", "GroundNoise", "GroundGrain", "RockWeather", "BumpNormal", "WaterLight", "Caustics", "OtherSuns", "Fresnel", "ToLinear", "ToSrgb", "Dither", "UnpackColour", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudInFront", "TerrainShadow", "CloudDensityAt", "UV", "InstanceData", "Phase", "WindGust", "WindNoise", "PBR", "SkyReflection", "ApplyNormalMap", "LocalLight", "GgxHighlight", "ScreenReflection", "ScreenReflectionTo", "PlanarReflection",
+        "Lit", "Diffuse", "Specular", "SunSpecular", "Noise2", "Noise2P", "GroundNoise", "GroundGrain", "RockWeather", "BumpNormal", "WaterLight", "Caustics", "OtherSuns", "Fresnel", "ToLinear", "ToSrgb", "Dither", "UnpackColour", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudInFront", "TerrainShadow", "CloudDensityAt", "UV", "InstanceData", "Phase", "WindGust", "WindNoise", "PBR", "SkyReflection", "ApplyNormalMap", "LocalLight", "GgxHighlight", "ScreenReflection", "ScreenReflectionTo", "PlanarReflection", "UnderCanopy", "CanopyCoverHere",
         "float", "vec2", "vec3", "vec4", "int", "bool", "if", "else", "for", "while", "return", "in", "out", "uniform",
     ];
 
@@ -996,6 +1012,7 @@ public static partial class Shaders
         s.AppendLine("uniform float uHdr; uniform vec3 uSkyTop; uniform vec3 uSkyHorizon; uniform vec3 uSkyGround;");
         s.AppendLine("uniform float uDebugView; uniform float uGeometryLevel; // the editor's debug views (DebugView): 0 the finished picture");
         s.AppendLine("uniform sampler2D uLandLight; uniform vec4 uLandBounds; uniform float uLandStrength; vec3 landBounce = vec3(0);");
+        s.AppendLine("uniform sampler2D uCanopyMap; uniform vec4 uCanopyRect; uniform float uCanopyOn; // the scene's canopy map: red the ground's visibility under crowns, green woodland cover");
         s.AppendLine("vec3 skyBend = vec3(0); float localVisibility = 1.0; vec3 localBounce = vec3(0.0), skyFilter = vec3(1.0);");
         s.AppendLine("vec3 dbgDirect = vec3(0), dbgIndirect = vec3(0), dbgTransmission = vec3(0); float dbgOcclusion = 1.0;");
         s.AppendLine("vec3 dbgAlbedo = vec3(0.0); float dbgMetal = 0.0, dbgSmooth = 0.0, dbgMaterial = 0.0; // what Lit and PBR were given, for the material views");
@@ -1070,6 +1087,25 @@ public static partial class Shaders
             vec3 ToSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
             // The sky's light on a surface facing n: from the sky's spherical-harmonic coefficients (nine colours, basis constants already folded in) when the scene has them, else blended
             // from the ground's colour below to the sky's above.
+            // How much canopy is overhead here, from the scene's canopy map: 0 open sky, 1 under full crowns (as the terrain reads it).
+            float CanopyCoverHere()
+            {
+                if (uCanopyOn < 0.5) return 0.0;
+                vec2 uv = (WorldPosition.xz - uCanopyRect.xy) * uCanopyRect.zw + 0.5;
+                if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+                vec2 canopy = textureLod(uCanopyMap, uv, 0.0).rg;
+                return clamp(max((1.0 - canopy.r) / 0.46, (1.0 - canopy.g) / 0.67), 0.0, 1.0);
+            }
+            // For plants on the ground: under a canopy they see the sky only through its gaps, and what the leaves pass and bounce down is leaf-coloured
+            // (green-gold), not sky blue. The terrain does the same with its own copy of the map.
+            void UnderCanopy()
+            {
+                float cover = CanopyCoverHere();
+                if (cover <= 0.0) return;
+                const float Gaps = 0.22;
+                vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
+                Ambient = mix(Ambient, Ambient * Gaps + leafLight, cover);
+            }
             vec3 SkyAmbientAt(vec3 n)
             {
                 if (uAmbientShOn < 0.5) return mix(uAmbientBelow, uAmbient, n.y * 0.5 + 0.5);

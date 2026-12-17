@@ -228,6 +228,8 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
                     pictures[i] = new VkTextureSource(view.AirPaths, Vector4.Zero);
                 if (slots[i].Sampler.Name == "uLandLight" && view.LandLight != null)
                     pictures[i] = new VkTextureSource(view.LandLight, Vector4.Zero);
+                if (slots[i].Sampler.Name == "uCanopyMap" && view.Canopy != null)
+                    pictures[i] = new VkTextureSource(view.Canopy, Vector4.One);
                 continue;
             }
             var path = property < textures.Length ? textures[property] : null;
@@ -378,6 +380,8 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uAirNight", V3(view.AirNight));
             Set("uAirPhase", V4(view.AirPhase));
         }
+        Set("uCanopyOn", [view.Canopy != null ? 1 : 0]);
+        if (view.Canopy != null) Set("uCanopyRect", V4(view.CanopyRect));
         if (view.LandLight != null)
         {
             Set("uLandBounds", V4(view.LandBounds));
