@@ -97,6 +97,7 @@ public static class SceneRenderer
             post.Antialiasing = Antialiasing.None;
         }
         post.ShowExposure = DebugViews.Current == DebugView.Exposure;
+        post.ShowHistory = DebugViews.Current == DebugView.TemporalHistory;
         if (view.PostProcessing && view.EditingExposure is { } stops) post.ForEditing(stops);
         // Water mirrors what is around it from the frame on screen, which needs last frame's picture kept: ask for it (too faint to change anything else) where there is water that reflects
         // and the frame is already being drawn as light (a scene with no volume or physical camera keeps its plain pipeline, and its water reflects the sky).

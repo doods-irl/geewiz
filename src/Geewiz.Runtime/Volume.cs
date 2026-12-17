@@ -411,6 +411,9 @@ public sealed class PostSettings
 
     public bool ShowExposure, ShowOcclusion;
 
+    /// <summary>Show what temporal anti-aliasing kept of last frame (the TAA history debug view) instead of the picture.</summary>
+    public bool ShowHistory;
+
     /// <summary>Nothing to do: the frame can be drawn straight to the screen, as without post-processing.</summary>
     public bool IsNeutral => !ShowExposure && !ShowOcclusion &&
         Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0

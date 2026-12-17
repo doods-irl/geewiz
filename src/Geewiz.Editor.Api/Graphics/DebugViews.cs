@@ -61,6 +61,8 @@ public enum DebugView
     ScreenOcclusion = 36,
     LandscapeBounce = 37,
     BentNormals = 38,
+    /// <summary>What temporal anti-aliasing did with last frame's picture: green reused, yellow clamped to what is here now, red thrown away (uncovered or off screen), blue none yet.</summary>
+    TemporalHistory = 39,
 }
 
 public static class DebugViews
@@ -69,12 +71,12 @@ public static class DebugViews
     [ThreadStatic] public static DebugView Current;
 
     /// <summary>Shows a property as it is: no fog, post-processing or sky colour in the way.</summary>
-    public static bool ShowsData(DebugView view) => view is not (DebugView.Lit or DebugView.LightingOnly or DebugView.DiffuseLight or DebugView.Specular or DebugView.Exposure or DebugView.ScreenOcclusion or DebugView.BentNormals);
+    public static bool ShowsData(DebugView view) => view is not (DebugView.Lit or DebugView.LightingOnly or DebugView.DiffuseLight or DebugView.Specular or DebugView.Exposure or DebugView.ScreenOcclusion or DebugView.BentNormals or DebugView.TemporalHistory);
 
     public static readonly string[] Names =
     [
         "Lit", "Albedo", "Lighting Only", "Diffuse Light", "Specular", "Normals", "Smoothness", "Metallic", "Shadows", "Ambient", "UV Checker", "Overdraw", "Light Count",
-        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals",
+        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals", "TAA history",
     ];
 
     /// <summary>Draws with a view for the length of a using block.</summary>

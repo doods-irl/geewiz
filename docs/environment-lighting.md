@@ -288,11 +288,25 @@ an editor. The volume's colour adjustments, white balance, lift/gamma/gain and l
 
 Check on Hillside: LogC3 with a LogC3-to-Rec709 LUT built with the same ACES curve matched Standard to 0.5/255 on average.
 
+## Terrain shadow stripes and the TAA history view
+
+**Stripes on lit slopes.** The ground's shadow grids are blended between their points in the shader, and on any convex slope the
+ground between two lit points sits lower than the blend of their shadow heights, so it fell into its own shadow in stripes along
+the grid (most visible in the Terrain visibility view on the distant mountains at a low sun). A grid point in sun now keeps its
+shadow height just under the lowest ground around it (`TerrainShadows.LitBelow`); points in shadow keep theirs, so shadow edges
+don't move. Some faint banding is left inside shadowed areas, from the sweep blending between grid columns; it doesn't show in
+the finished picture.
+
+**TAA history view** (Debug view → "TAA history"): what temporal anti-aliasing did with last frame's picture, per pixel. Green:
+reused; yellow: clamped towards this frame (brighter where more of it was used); red: thrown away (uncovered, moved too far or
+off screen); blue: no history yet; grey: sky. The resolve runs a second time to draw it, so the real history carries on as normal.
+
 ## Still open from the brief
 
-- Diagnostics still need per-pass history rejection, cloud optical depth and isolated probe contributions.
-- Terrain shadows: the regional grids work (mountains shade each other at low sun), but the terrain visibility view shows streaks
-  along slopes where the grid is coarse.
+- Diagnostics: cloud optical depth and isolated probe contributions (the TAA history view is in). Cloud transmission already shows
+  the clouds' effect on the ground.
+- Terrain shadows: faint banding inside shadowed areas on the coarse distant grids (the stripes on lit slopes are fixed).
 - Physical calibration covers reference directional illuminance and diffuse grey cards. Sky brightness remains artist-controlled.
-- Terrain materials: the bright red-orange soil in the distant clearings is the material's own colour, not lighting.
-- Remaining work includes local exposure and reducing slow frames in dense vegetation.
+- Terrain materials: no geological variation across the distant mountains yet.
+- TAA under camera motion is unchecked on Hillside (the new history view is the tool for it).
+- Local exposure was left out on purpose (it fights the look of a camera exposed for the sun).

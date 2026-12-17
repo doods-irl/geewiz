@@ -920,7 +920,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         if (frame.Temporal is { } temporal)
         {
             _gpu.BeginLabel(commands, "Temporal anti-aliasing");
-            using (Profiler.Scope("Vulkan: Temporal AA")) scene = ApplyTemporal(commands, scene, depth, temporal, HistoryFor(target, frame), moved);
+            using (Profiler.Scope("Vulkan: Temporal AA")) scene = ApplyTemporal(commands, scene, depth, temporal, HistoryFor(target, frame), moved, frame.Post?.ShowHistory == true);
             _occlusionFor = default; // already included in the temporal result
             _gpu.EndLabel(commands);
         }

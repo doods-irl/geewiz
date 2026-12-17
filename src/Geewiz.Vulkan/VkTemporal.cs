@@ -78,11 +78,13 @@ public sealed unsafe partial class VkSceneRenderer
         _sceneDepthReadable = true;
     }
 
+    VkTarget? _historyView;   // the TAA history debug view's picture
+
     /// <summary>
     /// Blends this frame's (jittered) light into the view's history, kept on a fixed pixel grid; the result goes on to post-processing. The same reprojection, clamping
     /// and weights as the OpenGL renderer's resolve, with y turned for Vulkan's top-down pictures.
     /// </summary>
-    VkTarget ApplyTemporal(CommandBuffer cmd, VkTarget scene, VkTarget depth, VkTemporal temporal, VkViewHistory history, VkTarget? moved = null)
+    VkTarget ApplyTemporal(CommandBuffer cmd, VkTarget scene, VkTarget depth, VkTemporal temporal, VkViewHistory history, VkTarget? moved = null, bool showHistory = false)
     {
         var lit = Shaders.Find("Lit")!;
         _temporalResolve ??= new VkMaterial(_gpu, _screenPass, lit, Screen, TemporalFragment);
@@ -115,7 +117,15 @@ public sealed unsafe partial class VkSceneRenderer
         f.Set("uDelta", [temporal.Delta.X, temporal.Delta.Y]);
         f.Set("uJitter", [temporal.Jitter.X, temporal.Jitter.Y]);
         f.Set("uReuse", [reuse ? 1 : 0]);
+        f.Set("uShowHistory", [0]);
         ScreenPass(cmd, _temporalResolve, scene, output, _screenPass, f);
+        if (showHistory)
+        {
+            // The TAA history view: the same resolve again, writing what it did instead of the colour, into a picture of its own (the history goes on as normal).
+            f.Set("uShowHistory", [1]);
+            output = Scratch(ref _historyView, scene.Width, scene.Height);
+            ScreenPass(cmd, _temporalResolve, scene, output, _screenPass, f);
+        }
         history.TemporalNext = 1 - history.TemporalNext;
         history.TemporalValid = true;
         return output;
@@ -128,7 +138,7 @@ public sealed unsafe partial class VkSceneRenderer
         uniform sampler2D uScene, uDepth, uHistory, uMotion, uTemporalAo;
         uniform float uAoStrength;
         uniform mat4 uInverse, uPrevious;
-        uniform float uReuse, uHasMotion;
+        uniform float uReuse, uHasMotion, uShowHistory;
         uniform vec2 uDelta, uJitter;
         out vec4 fragColor;
 
@@ -147,12 +157,12 @@ public sealed unsafe partial class VkSceneRenderer
             current *= ao;
             float z = texture(uDepth, uv).r;
             fragColor = vec4(current, 0.0);
-            if (z >= 1.0) return;
+            if (z >= 1.0) { if (uShowHistory > 0.5) fragColor.rgb = vec3(0.12); return; }   // (the sky keeps no history: grey in the history view)
             vec4 p = uInverse * vec4(ndc, z * 2.0 - 1.0, 1.0);
             if (p.w <= 0.0) return;
             // Alpha stores logarithmic eye depth for visibility testing across the full range.
             fragColor.a = log2(1.0 + 1.0 / p.w);
-            if (uReuse < 0.5) return;
+            if (uReuse < 0.5) { if (uShowHistory > 0.5) fragColor.rgb = vec3(0.1, 0.25, 1.0); return; }
             // A moving object's surface was elsewhere last frame: follow it there (the camera's motion alone would find what was behind it).
             vec3 world = p.xyz / p.w;
             if (uHasMotion > 0.5)
@@ -161,9 +171,9 @@ public sealed unsafe partial class VkSceneRenderer
                 if (moved.a > 0.5) world += moved.xyz;
             }
             vec4 prev = uPrevious * vec4(world, 1.0);
-            if (prev.w <= 0.0 || any(greaterThan(abs(prev.xyz), vec3(prev.w)))) return;
+            if (prev.w <= 0.0 || any(greaterThan(abs(prev.xyz), vec3(prev.w)))) { if (uShowHistory > 0.5) fragColor.rgb = vec3(1.0, 0.1, 0.1); return; }
             vec2 oldG = 0.5 * (prev.xy / prev.w + 1.0) + uDelta;
-            if (any(greaterThan(abs(oldG - 0.5), vec2(0.5)))) return;
+            if (any(greaterThan(abs(oldG - 0.5), vec2(0.5)))) { if (uShowHistory > 0.5) fragColor.rgb = vec3(1.0, 0.1, 0.1); return; }
             vec4 old = textureLod(uHistory, Tex(oldG), 0.0);
             // Thin foliage can alternate between a blade and the surface behind
             // it on consecutive jitter samples. At rest retain a bounded share
@@ -171,7 +181,7 @@ public sealed unsafe partial class VkSceneRenderer
             float depthError = abs(old.a - log2(1.0 + prev.w));
             vec2 size = vec2(textureSize(uScene, 0));
             float speed = length((oldG - guv) * size);
-            if (depthError > .04 && (speed > .65 || old.a <= 0.0)) return;
+            if (depthError > .04 && (speed > .65 || old.a <= 0.0)) { if (uShowHistory > 0.5) fragColor.rgb = vec3(1.0, 0.1, 0.1); return; }
 
             // Test against actual covered samples. Bilinear taps at the jittered
             // offset can erase an entire thin blade from the clipping bounds.
@@ -203,6 +213,12 @@ public sealed unsafe partial class VkSceneRenderer
                              * (1.0 - smoothstep(3.0,16.0,speed)) * (1.0-change);
             vec3 fresh = clamp(current + gain*(current-.25*crossSum),lo,hi);
             fragColor.rgb = mix(fresh, clipped, weight * (1.0 - mix(.24-.16*still,.75,moving) * change));
+            if (uShowHistory > 0.5)
+            {
+                // How much of the history the clamp changed: green kept as it was, yellow pulled to what this frame shows (dimmed by how little of it was used).
+                float clamped = clamp(dot(abs(old.rgb - clipped), luma) / (0.02 + dot(old.rgb, luma)) * 4.0, 0.0, 1.0);
+                fragColor.rgb = mix(vec3(0.1, 0.85, 0.2), vec3(1.0, 0.85, 0.1), clamped) * (0.35 + 0.65 * weight);
+            }
         }
         """;
 }

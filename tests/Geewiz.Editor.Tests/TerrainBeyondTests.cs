@@ -172,6 +172,31 @@ public class TerrainBeyondTests
     }
 
     [Fact]
+    public void LitGridPoints_KeepTheirShadowUnderTheGroundAroundThem_SoSlopesDoNotStripe()
+    {
+        var levels = new TerrainShadows().Update([Hills()], Vector3.Normalize(new Vector3(1, 0.25f, 0.3f)), 256);
+        int lit = 0;
+        foreach (var level in levels)
+        {
+            var (n, ground) = (level.Size, level.Ground);
+            for (var z = 1; z < n - 1; z++)
+                for (var x = 1; x < n - 1; x++)
+                {
+                    var h = ground[z * n + x];
+                    if (h < -1e4f || level.ShadowHeight(x, z) > h) continue;
+                    lit++;
+                    var lowest = h;
+                    for (var dz = -1; dz <= 1; dz++)
+                        for (var dx = -1; dx <= 1; dx++)
+                            if (ground[(z + dz) * n + x + dx] is var g && g > -1e4f) lowest = MathF.Min(lowest, g);
+                    // (the stored value is a 32-bit fraction of the grid's height range: allow its rounding)
+                    Assert.True(level.ShadowHeight(x, z) <= lowest + level.Range * 1e-5f, $"lit point {x},{z}: shadow {level.ShadowHeight(x, z)} above the ground around it ({lowest})");
+                }
+        }
+        Assert.True(lit > 1000);
+    }
+
+    [Fact]
     public void TheShadowGrids_ReachWhereTheLandCarriesOn_AndNoneWhenTheSunIsDown()
     {
         var terrain = Hills();

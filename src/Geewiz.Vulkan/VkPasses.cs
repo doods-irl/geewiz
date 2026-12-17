@@ -723,7 +723,7 @@ public sealed unsafe partial class VkSceneRenderer
                             : _directGrade ??= new VkMaterial(_gpu, _outputPass, lit, Screen, Grade);
         var output = further ? Scratch(ref _graded, scene.Width, scene.Height) : target;
         var f = grade.FragmentWriter();
-        if (post == null) f.Set("controls", [1,1,1,-1]);
+        if (post == null || post.ShowHistory) f.Set("controls", [1,1,1,-1]);   // (the TAA history view's colours go to the screen as they are)
         else
         {
             // Exposure as GlGraphics.PostProcess step 2 (see ExposureStops).
