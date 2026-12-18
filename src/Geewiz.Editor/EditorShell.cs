@@ -136,6 +136,31 @@ public sealed class EditorShell
 
     /// <summary>True while scripts are waiting to compile or compiling (used to time --exec and --capture).</summary>
     public bool IsSettling => WaitingForPlayer || _scripts.IsBusy;
+
+    /// <summary>Preference: how many frames a second the editor draws once nobody has touched it for a moment (0: always full speed).</summary>
+    public const string IdleFpsPreference = "geewiz.editor.idleFps";
+    public const int DefaultIdleFps = 30;
+
+    int _idleFps = DefaultIdleFps;
+    long _idleFpsReadAt;
+
+    /// <summary>The frame rate to fall back to while idle, or 0 for none (read from the preferences at most once a second).</summary>
+    public int IdleFramesPerSecond
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now - _idleFpsReadAt > 1000)
+            {
+                _idleFpsReadAt = now;
+                _idleFps = Math.Max(0, _editor.Preferences.Get(IdleFpsPreference, DefaultIdleFps));
+            }
+            return _idleFps;
+        }
+    }
+
+    /// <summary>Whether the editor may slow down when idle: not while a game runs, scripts build or the debugger has stopped one.</summary>
+    public bool MayIdle => _editor.PlayMode.State == PlayState.Editing && !IsSettling && !ScriptDebugger.IsPaused;
     readonly LandscapePreview? _landscapePreview =
         Environment.GetEnvironmentVariable("GEEWIZ_LANDSCAPE_PREVIEW") == "1" ? new() : null;
     internal bool WaitingForPlayer => _options.Player && !_playerStarted;
@@ -722,6 +747,19 @@ public sealed class EditorShell
             Shortcut = Shortcut.Parse("Cmd+Shift+P"), ShowInPalette = false, Execute = _palette.Open,
         });
 
+        commands.Register(new EditorCommand
+        {
+            Id = "editor.savePowerWhenIdle", Label = "Editor: Save Power When Idle", MenuPath = "Window/Save Power When Idle", MenuOrder = 2,
+            IsChecked = () => IdleFramesPerSecond > 0,
+            Execute = () =>
+            {
+                _editor.Preferences.Set(IdleFpsPreference, IdleFramesPerSecond > 0 ? 0 : DefaultIdleFps);
+                _idleFpsReadAt = 0;
+                Log.Info(IdleFramesPerSecond > 0
+                    ? $"The editor draws {IdleFramesPerSecond} frames a second when you haven't touched it for a moment (outside Play mode)."
+                    : "The editor draws at full speed all the time.");
+            },
+        });
         commands.Register(new EditorCommand
         {
             Id = "layout.reset", Label = "Layout: Reset to Default", MenuPath = "Window/Layout/Reset to Default",

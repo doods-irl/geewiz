@@ -37,7 +37,7 @@ Command-line project tools (no window): `pack`, `unpack`, `list`, `export-packag
 Settings live in `~/.local/share/Geewiz/` on Linux (`~/Library/Application Support/Geewiz/` on macOS):
 - `workspace.json`: open panels, their `[Persist]` state, and docking. Saved on exit.
 - `Layouts/`: named layouts.
-- `preferences.json`: preferences.
+- `preferences.json`: preferences. One worth knowing: `geewiz.editor.idleFps` (default 30). Once you haven't touched the editor for a second, outside Play mode and while no scripts are building, it draws that many frames a second instead of the screen's rate, and goes back to full speed on the next key, click or pointer move. **Window > Save Power When Idle** turns it on and off (off sets it to 0). Bakes and simulations run on their own threads, so they aren't slowed.
 - `Extensions/<Name>/<Name>.dll`: extensions here load at startup.
 - `WorkingCopies/`: open `.geewiz` projects, unpacked. Removed when a project is closed and saved.
 
