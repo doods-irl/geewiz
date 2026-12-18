@@ -50,6 +50,9 @@ public static class TerrainRenderer
                     context.DrawMesh(terrain.Beyond.NodeMesh(node), world, shader, own, regionView, receiveShadows: true, maps);
                 }
             }
+            // The ground behind and beside the camera, built on a worker so that turning round doesn't build it all in one frame.
+            terrain.PrepareAround(camera, 0, DrawLimit(terrain, scale));
+            if (terrain.ContinueBeyondEdges) terrain.Beyond.PrepareAround(camera);
         }
     }
 

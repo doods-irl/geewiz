@@ -33,7 +33,7 @@ public static class SettingsMenuTemplate
     }
 
     static Entity Menu(IEditorContext editor, Entity canvas, string id, bool start = false) =>
-        editor.Scenes.CreateEntity(id, canvas, e => { e.Add(new UIMenu { Id = id, StartVisible = start }); e.Add(new UIPanel { Size = new Vector2(720, 620) }); });
+        editor.Scenes.CreateEntity(id, canvas, e => { e.Add(new UIMenu { Id = id, StartVisible = start, BackMenu = start ? "" : "Settings" }); e.Add(new UIPanel { Size = new Vector2(720, 620) }); });
 
     static void Button(IEditorContext editor, Entity menu, string text, string target, float y = 0) =>
         editor.Scenes.CreateEntity(text, menu, e => e.Add(new UIButton { Text = text, MenuTarget = target, Offset = new Vector2(0, y), Size = new Vector2(360, 68) }));

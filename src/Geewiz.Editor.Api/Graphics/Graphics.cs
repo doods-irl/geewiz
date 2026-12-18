@@ -158,6 +158,7 @@ public interface IRenderContext
     /// place: where it has moved since the last frame, for temporal anti-aliasing to follow it instead of smearing it. Optional: a context may ignore it.
     /// </summary>
     void DrawMotion(object key, Mesh mesh, Matrix4x4 world, in RenderView view) { }
+    void DrawCrowdMotion(AnimatedCrowd crowd, Mesh mesh, ReadOnlySpan<Matrix4x4> worlds, in RenderView view) { }
 
     /// <summary>Lays the scene's fog over the sky, as much as over a surface at the far edge of the view (after the sky, before meshes).</summary>
     void DrawSkyFog(in FogView fog, in RenderView view) { }
@@ -1418,4 +1419,7 @@ public static class Viewports
 public readonly record struct ViewportInput(
     bool Hovered, bool Active, Vector2 MousePosition, Vector2 MouseDelta,
     bool LeftDown, bool RightDown, bool MiddleDown, float Scroll, KeyModifiers Modifiers, bool Clicked,
-    Vector2 Origin = default); // the image's top-left in the editor window
+    Vector2 Origin = default) // the image's top-left in the editor window
+{
+    public float ScrollH { get; init; }
+}

@@ -154,8 +154,42 @@ public sealed class GameRuntime
         }
         if (Cursor.Locked) (frame.MousePosition, frame.MouseOverGame) = (Screen.Size / 2, true);
         else (frame.MousePosition, frame.MouseOverGame) = Screen.FromWindow(window);
+        AddMouseFingers(frame);
         Input.Update(frame);
         ApplyCursor(frame.MouseOverGame);
+    }
+
+    bool _fingerDown;
+    readonly List<(int Id, Vector2 Where)> _fingers = [];
+
+    /// <summary>
+    /// The left button as a finger (Project Settings &gt; Input: Mouse As Touch), from a press over the game until it's let go. Alt adds a second finger
+    /// mirrored about the middle of the game (pinch: move towards or away from the middle; twist: circle round it); Alt+Shift puts it beside the first
+    /// (two-finger drag).
+    /// </summary>
+    void AddMouseFingers(InputFrame frame)
+    {
+        // Real fingers (an SDL window on a touchscreen) come first; SDL also turns them into mouse clicks, so then the mouse isn't a finger too.
+        WindowBackend.ReadFingers(_fingers);
+        if (_fingers.Count > 0 && ImGui.GetCurrentContext() != 0)
+        {
+            var window = ImGui.GetIO().DisplaySize;
+            foreach (var (id, where) in _fingers)
+            {
+                var (point, inside) = Screen.FromWindow(where * window);
+                if (inside || frame.Touches.Count > 0) frame.Touches.Add(new TouchContact(id, point));
+            }
+            _fingerDown = false;
+            return;
+        }
+        var held = frame.Value(InputControls.MouseLeft) >= 0.5f;
+        _fingerDown = held && !Cursor.Locked && Input.Settings.MouseAsTouch && (_fingerDown || frame.MouseOverGame);
+        if (!_fingerDown) return;
+        var at = frame.MousePosition;
+        frame.Touches.Add(new TouchContact(0, at));
+        if (frame.Value(nameof(Geewiz.Key.Alt)) < 0.5f) return;
+        var second = frame.Value(nameof(Geewiz.Key.Shift)) >= 0.5f ? at + new Vector2(Screen.Height * 0.08f, 0) : Screen.Size - at;
+        frame.Touches.Add(new TouchContact(1, second));
     }
 
     /// <summary>The mouse in editor-window coordinates (unbounded while the cursor is locked).</summary>

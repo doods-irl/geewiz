@@ -165,6 +165,22 @@ public class SceneMergeTests
         Assert.Equal(("Level One", "Menu"), (m["name"]!.GetValue<string>(), m["kind"]!.GetValue<string>()));
     }
 
+    [Fact]
+    public void TwoShapeEditsMergeIntoTheirOwnSlots()
+    {
+        var scene = new Scene();
+        var e = scene.Create("Body");
+        e.Add<Collider>().Radius = 1;
+        e.Add<Collider>().Radius = 2;
+        var b = SceneFile.Serialize(scene);
+        var o = Edit(b, d => Find(d, "Body")["components"]![0]!["radius"] = 3);
+        var t = Edit(b, d => Find(d, "Body")["components"]![1]!["radius"] = 4);
+        var result = SceneMerge.Merge(b, o, t);
+        Assert.Empty(result.Conflicts);
+        var body = SceneFile.Deserialize(result.Json).Roots.Single();
+        Assert.Equal(new[] { 3f, 4f }, body.Components.OfType<Collider>().Select(c => c.Radius));
+    }
+
     // ---------------------------------------------------------------- components
 
     [Fact]

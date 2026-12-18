@@ -37,6 +37,12 @@ public sealed class InputSettings
     /// <summary>How far a stick has to move (0..1) before it counts; past it the value starts again from 0.</summary>
     public float StickDeadZone { get; set; } = 0.15f;
 
+    /// <summary>
+    /// The left mouse button acts as a finger, for <see cref="Input.Touches"/> and <see cref="Gestures"/> (so touch controls work and can be tried on a
+    /// desktop). In the Game view, Alt adds a second finger mirrored about the middle (pinch and twist), and Alt+Shift one beside it (two-finger drag).
+    /// </summary>
+    public bool MouseAsTouch { get; set; } = true;
+
     /// <summary>Moving, looking, jumping, firing, interacting and pausing, on keyboard, mouse and gamepad.</summary>
     public static List<InputAction> Defaults() =>
     [
@@ -134,6 +140,9 @@ public sealed class InputFrame
     public Dictionary<string, Vector2> Vectors { get; } = new(StringComparer.Ordinal);
     public Vector2 MousePosition { get; set; }
     public bool MouseOverGame { get; set; }
+
+    /// <summary>The fingers on the screen this frame (from a touchscreen, or the mouse acting as one), in game pixels.</summary>
+    public List<TouchContact> Touches { get; } = [];
     public bool GamepadConnected { get; set; }
 
     /// <summary>The plugged-in gamepads, by slot. Their controls are also merged into <see cref="Values"/> and <see cref="Vectors"/>.</summary>

@@ -62,7 +62,7 @@
       "w": 1
     },
     "atmosphericRefraction": true,
-    "atmosphereFogScale": 12,
+    "atmosphereFogScale": 2,
     "clouds": true,
     "cloudCoverage": 0.491,
     "cloudDensity": 0.984,
@@ -861,13 +861,13 @@
       "active": true,
       "transform": {
         "position": {
-          "x": 0,
-          "y": 4200,
-          "z": 0
+          "x": -425,
+          "y": 315,
+          "z": 30
         },
         "rotation": {
-          "x": -89.5,
-          "y": 0,
+          "x": -18,
+          "y": 6,
           "z": 0
         },
         "scale": {

@@ -23,6 +23,19 @@ public static class VolumeInspector
         }
         Field(nameof(Volume.Priority), -10, 10);
         Field(nameof(Volume.Weight), 0, 1);
+        if (volume.Entity is { } owner && owner.Scene is { } scene)
+        {
+            if (!volume.Enabled || !owner.IsActiveInHierarchy())
+                gui.Paragraph("This volume is inactive. Enable the component and its hierarchy to apply its effects.",TextTone.Warning);
+            else if (volume.Weight<=0)
+                gui.Paragraph("Weight is zero. Increase it to see the effects in Game view.",TextTone.Warning);
+            else if (!volume.IsGlobal && Camera.MainIn(scene)?.Entity is { } camera)
+            {
+                var influence=volume.InfluenceAt(camera.Transform.WorldPosition());
+                gui.Paragraph(influence<=0 ? $"{camera.Name} is outside the box and its blend distance." :
+                    $"Effective weight at {camera.Name} is {volume.Weight*influence:P0}.",influence<=0 ? TextTone.Warning : TextTone.Muted);
+            }
+        }
 
         // What the ticked effects do to a test picture, worked out as the renderer does: closed until asked for.
         if (gui.Section("Preview", defaultOpen: false))

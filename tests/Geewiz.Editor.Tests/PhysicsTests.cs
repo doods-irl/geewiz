@@ -20,6 +20,39 @@ public sealed class HitRecorder : Script
 /// <summary>Physics running headless through the script runner. One class: physics uses the shared Physics.World.</summary>
 public partial class PhysicsTests
 {
+    [Fact]
+    public void TriangleColliderFollowsTheSlopeAndRebuildsAfterSourceReplacement()
+    {
+        var scene=NewScene();
+        var ramp=new Mesh("ramp",[new(-1,0,-1),new(-1,0,1),new(1,2,-1)],new Vector3[3],[0,1,2]);
+        var shape=Collider.MeshShape(ramp);
+        Add(scene,"Slope",Vector3.Zero,shape);
+        using var runner=new ScriptRunner(scene);
+        runner.Tick(1/60f);
+        Assert.True(Physics.Raycast(new(-.5f,5,-.5f),-Vector3.UnitY,out var hit));
+        Assert.Equal(4.5f,hit.Distance,2);
+        Assert.Null(Physics.Raycast(new(.5f,5,.5f),-Vector3.UnitY));
+        shape.CustomMesh=null;
+        runner.Tick(1/60f);
+        Assert.Null(Physics.Raycast(new(-.5f,5,-.5f),-Vector3.UnitY));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MovingMeshUsesSolidHullAndRestsOnFloor(bool exact)
+    {
+        var scene=NewScene();
+        Floor(scene);
+        var box=new MeshRenderer().Mesh();
+        var shape=exact ? Collider.MeshShape(box) : Collider.ConvexHull(box);
+        var e=Add(scene,"Body",new(0,3,0),shape,new Rigidbody());
+        Assert.Equal(36,shape.PreviewSegments().Count());
+        using var runner=new ScriptRunner(scene);
+        Run(runner,2);
+        Assert.InRange(e.Transform.Position.Y,.35f,.65f);
+    }
+
     static Scene NewScene() => new() { Name = "Physics" };
 
     static Entity Add(Scene scene, string name, Vector3 position, params Component[] components)

@@ -9,7 +9,14 @@ namespace Geewiz.Vulkan;
 /// An object that moved since the last frame: its mesh and place (relative to the render origin), and <paramref name="Moved"/>, its last frame's world matrix
 /// less this frame's (both relative to this frame's origin): a point of the mesh times it is how far that point moved, backwards.
 /// </summary>
-public readonly record struct VkMotionDraw(Mesh Mesh, Matrix4x4 World, Matrix4x4 Moved);
+public readonly record struct VkMotionDraw(Mesh Mesh, Matrix4x4 World, Matrix4x4 Moved)
+{
+    public VkMotionInstance[]? Instances { get; init; }
+    public int PreviousPose { get; init; } = -1;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct VkMotionInstance(Matrix4x4 Now,Matrix4x4 Before);
 
 /// <summary>The objects that moved this frame, with the (jittered) view they were drawn with.</summary>
 public sealed record VkMotion(IReadOnlyList<VkMotionDraw> Draws, Matrix4x4 ViewProjection);
@@ -22,17 +29,23 @@ public sealed unsafe partial class VkSceneRenderer
     VkTarget? _motionVectors;
 
     [StructLayout(LayoutKind.Sequential)]
-    struct MotionConstants { public Matrix4x4 Mvp, Moved; }
+    struct MotionConstants { public Matrix4x4 View; public uint Deformed; }
+    public int DeformationMotionDraws { get; private set; }
 
     const string MotionVertex = """
         #version 450
         layout(location = 0) in vec3 aPosition;
-        layout(push_constant) uniform Place { mat4 mvp; mat4 moved; } place;
+        layout(location = 1) in vec3 aPrevious;
+        layout(location = 2) in mat4 aWorld;
+        layout(location = 6) in mat4 aBefore;
+        layout(push_constant) uniform Place { mat4 vp; uint deformed; } place;
         layout(location = 0) out vec3 vMoved;
         void main()
         {
-            vMoved = (place.moved * vec4(aPosition, 1.0)).xyz;
-            gl_Position = place.mvp * vec4(aPosition, 1.0);
+            vec4 now = aWorld * vec4(aPosition,1);
+            vec4 before = aBefore * vec4(place.deformed!=0u ? aPrevious : aPosition,1);
+            vMoved = before.xyz-now.xyz;
+            gl_Position = place.vp * now;
         }
         """;
 
@@ -109,12 +122,17 @@ public sealed unsafe partial class VkSceneRenderer
             var stages = stackalloc PipelineShaderStageCreateInfo[2];
             stages[0] = new PipelineShaderStageCreateInfo { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.VertexBit, Module = vertex, PName = entry };
             stages[1] = new PipelineShaderStageCreateInfo { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.FragmentBit, Module = fragment, PName = entry };
-            var binding = new VertexInputBindingDescription(0, VertexStride, VertexInputRate.Vertex);
-            var attribute = new VertexInputAttributeDescription(0, 0, Format.R32G32B32Sfloat, 0);
+            var binding = stackalloc VertexInputBindingDescription[2];
+            binding[0]=new(0, VertexStride, VertexInputRate.Vertex);
+            binding[1]=new(1,128,VertexInputRate.Instance);
+            var attribute = stackalloc VertexInputAttributeDescription[10];
+            attribute[0]=new(0,0,Format.R32G32B32Sfloat,0);
+            attribute[1]=new(1,0,Format.R32G32B32Sfloat,48);
+            for(uint i=0;i<8;i++) attribute[i+2]=new(i+2,1,Format.R32G32B32A32Sfloat,i*16);
             var input = new PipelineVertexInputStateCreateInfo
             {
-                SType = StructureType.PipelineVertexInputStateCreateInfo, VertexBindingDescriptionCount = 1, PVertexBindingDescriptions = &binding,
-                VertexAttributeDescriptionCount = 1, PVertexAttributeDescriptions = &attribute,
+                SType = StructureType.PipelineVertexInputStateCreateInfo, VertexBindingDescriptionCount = 2, PVertexBindingDescriptions = binding,
+                VertexAttributeDescriptionCount = 10, PVertexAttributeDescriptions = attribute,
             };
             var assembly = new PipelineInputAssemblyStateCreateInfo { SType = StructureType.PipelineInputAssemblyStateCreateInfo, Topology = PrimitiveTopology.TriangleList };
             var viewport = new PipelineViewportStateCreateInfo { SType = StructureType.PipelineViewportStateCreateInfo, ViewportCount = 1, ScissorCount = 1 };
@@ -173,22 +191,48 @@ public sealed unsafe partial class VkSceneRenderer
         var clear = new ClearValue(new ClearColorValue(0, 0, 0, 0));
         var area = new Rect2D(new Offset2D(0, 0), new Extent2D((uint)scene.Width, (uint)scene.Height));
         var begin = new RenderPassBeginInfo { SType = StructureType.RenderPassBeginInfo, RenderPass = _motionPass, Framebuffer = framebuffer, RenderArea = area, ClearValueCount = 1, PClearValues = &clear };
+        Indirect[]? indirect=null;
+        if (_gpu.SupportsCompute && GpuCulling)
+        {
+            for (int i=0;i<motion.Draws.Count;i++)
+            {
+                var d=motion.Draws[i];
+                if (d.Instances is not { Length: <= 500000 } pairs || pairs.Length<CrowdCullThreshold || !d.Mesh.IsSkinned) continue;
+                indirect ??= new Indirect[motion.Draws.Count];
+                indirect[i]=CullMotion(cmd,d,motion.ViewProjection,pairs);
+            }
+            if (indirect!=null) AllMemory(cmd,PipelineStageFlags.ComputeShaderBit,
+                PipelineStageFlags.DrawIndirectBit | PipelineStageFlags.VertexInputBit);
+        }
         vk.CmdBeginRenderPass(cmd, &begin, SubpassContents.Inline);
         var viewport = new Viewport(0, 0, scene.Width, scene.Height, 0, 1);
         vk.CmdSetViewport(cmd, 0, 1, &viewport);
         vk.CmdSetScissor(cmd, 0, 1, &area);
         vk.CmdBindPipeline(cmd, PipelineBindPoint.Graphics, _motionPipeline);
         var toVulkan = motion.ViewProjection * FromOpenGLClip;
-        foreach (var draw in motion.Draws)
+        var buffers=stackalloc Silk.NET.Vulkan.Buffer[2];
+        var offsets=stackalloc ulong[2];
+        offsets[0]=0;
+        Span<VkMotionInstance> single=stackalloc VkMotionInstance[1];
+        for(int i=0;i<motion.Draws.Count;i++)
         {
+            var draw=motion.Draws[i];
+            var culled=indirect?[i] ?? default;
             if (MeshOf(draw.Mesh) is not { } mesh) continue;
-            var constants = new MotionConstants { Mvp = draw.World * toVulkan, Moved = draw.Moved };
+            bool posed=mesh.Rig!=null && draw.PreviousPose>=0 && mesh.PreviousPose==draw.PreviousPose;
+            if (posed) DeformationMotionDraws++;
+            var constants = new MotionConstants { View=toVulkan, Deformed=posed ? 1u : 0u };
             vk.CmdPushConstants(cmd, _motionLayout, ShaderStageFlags.VertexBit, 0, (uint)sizeof(MotionConstants), &constants);
-            var vertices = mesh.Vertices;
-            ulong offset = 0;
-            vk.CmdBindVertexBuffers(cmd, 0, 1, &vertices, &offset);
+            buffers[0]=mesh.Vertices;
+            single[0]=new(draw.World,draw.World+draw.Moved);
+            ReadOnlySpan<VkMotionInstance> instances=draw.Instances is { } copies ? copies : single;
+            if (culled.Buffer.Handle!=0)
+                (buffers[1],offsets[1])=(culled.Buffer,culled.Offset+32+128ul*(ulong)instances.Length);
+            else (buffers[1],offsets[1])=_ring.Put<VkMotionInstance>(instances,16);
+            vk.CmdBindVertexBuffers(cmd,0,2,buffers,offsets);
             vk.CmdBindIndexBuffer(cmd, mesh.Indices, 0, IndexType.Uint32);
-            vk.CmdDrawIndexed(cmd, mesh.Count, 1, 0, 0, 0);
+            if (culled.Buffer.Handle!=0) vk.CmdDrawIndexedIndirect(cmd,culled.Buffer,culled.Offset,1,20);
+            else vk.CmdDrawIndexed(cmd, mesh.Count, (uint)instances.Length, 0, 0, 0);
         }
         vk.CmdEndRenderPass(cmd);
         return output;

@@ -1,0 +1,47 @@
+title: Start
+tags: demo
+---
+// The Dialogue Demo scene plays this with a DialogueBox. Space or a click moves on (and finishes the typing first).
+Guide: Oh! <wave>Hello there.</wave> #mood:happy
+Guide: Welcome to the <color=#ffd166>dialogue demo</color>.<pause=0.4> Lines type themselves out, <speed=0.4>slowly when they need to</speed>...
+<<hop Logo 1.2>>
+Guide: ...and <shake>commands</shake> like that hop can make the world do things.
+<<set $visits += 1>>
+<<jump Ask>>
+===
+
+title: Ask
+---
+Guide: What would you like to know? <<if $asked == 0>>
+Guide: Anything else? <<if $asked > 0>>
+-> How does this work?
+    <<set $asked += 1>>
+    Guide: A plain text file in Assets/Dialogue: "Speaker: line", with choices under arrows.
+    Guide: Commands go in double angle brackets, and scripts answer them with [DialogueCommand].
+    <<jump Ask>>
+-> Can it remember things?
+    <<set $asked += 1>>
+    <<set $remembered to true>>
+    Guide: It can. You've asked me {$asked} questions so far.
+    <<jump Ask>>
+-> Show me something <rainbow>shiny</rainbow>. <<if $remembered>>
+    <<set $asked += 1>>
+    Guide: <size=140%><rainbow>Ta-da!</rainbow></size>
+    <<hop Logo 2>>
+    <<jump Ask>>
+-> Goodbye.
+    <<jump Goodbye>>
+===
+
+title: Goodbye
+---
+<<if $asked >= 3>>
+    Guide: Curious one, aren't you? Come back any time.
+<<elseif $asked == 0>>
+    Guide: Leaving already? Fair enough.
+<<else>>
+    Guide: Bye for now!
+<<endif>>
+<<wait 0.3>>
+<<hop Logo 0.6>>
+===

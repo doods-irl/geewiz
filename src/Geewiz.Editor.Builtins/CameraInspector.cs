@@ -31,6 +31,13 @@ public static class CameraInspector
         var all = ReflectionInspector.Members(typeof(Camera)).ToDictionary(m => m.Name);
         void Field(string name, float? min = null, float? max = null, FieldStyle style = FieldStyle.Auto) => members.Draw(gui, editor, camera, all[name], min: min, max: max, style: style);
 
+        if (camera.Entity is { } owner && owner.Scene is { } scene)
+        {
+            if (!camera.Enabled || !owner.IsActiveInHierarchy())
+                gui.Paragraph("This camera is inactive. Enable the camera and its hierarchy to use it in Game view.",TextTone.Warning);
+            else if (Camera.MainIn(scene) is { } main && main!=camera)
+                gui.Paragraph($"Game view uses {main.Entity?.Name} (priority {main.Priority}). Set a higher priority to switch to this camera.",TextTone.Warning);
+        }
         Field(nameof(Camera.PhysicalLens));
         gui.Tooltip("Behave like a real camera: the view comes from the lens, the picture is exposed by aperture, shutter and ISO, and the aperture blurs what is out of focus");
         if (camera.PhysicalLens)

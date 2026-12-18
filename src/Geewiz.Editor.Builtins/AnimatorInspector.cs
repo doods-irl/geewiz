@@ -30,6 +30,7 @@ public static class AnimatorInspector
         Field(nameof(Animator.PlayOnAwake));
         gui.Tooltip("Start playing when the game starts; off, it stays in the bind pose until a script calls Play");
         Field(nameof(Animator.ApplyRootMotion));
+        Field(nameof(Animator.PoseLodDistance), 0, 5000);
         gui.Tooltip("Move the object by the motion of the skeleton's root bone, so a walk cycle travels instead of staying in place");
 
         if (problem is not null) gui.Callout(problem, TextTone.Warning);

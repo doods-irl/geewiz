@@ -137,6 +137,8 @@ public sealed class PoseMixer(ModelRig rig)
     readonly Vector3[] _position = new Vector3[rig.Count], _scale = new Vector3[rig.Count];
     readonly Vector4[] _rotation = new Vector4[rig.Count];
     readonly float[][] _morph = [.. rig.BindMorph.Select(w => new float[w.Length])];
+    // Reuse the largest track buffer across bones and frames.
+    readonly float[] _weights = new float[rig.BindMorph.Select(w => w.Length).DefaultIfEmpty().Max()];
     float _total;
 
     public void Clear()
@@ -166,7 +168,7 @@ public sealed class PoseMixer(ModelRig rig)
             _rotation[i] += new Vector4(rotation.X, rotation.Y, rotation.Z, rotation.W) * weight;
             var morph = _morph[i];
             if (morph.Length == 0) continue;
-            Span<float> at = stackalloc float[morph.Length];
+            var at = _weights.AsSpan(0, morph.Length);
             rig.BindMorph[i].CopyTo(at);
             if (track is { HasWeights: true }) track.WeightsAt(time, at);
             for (var k = 0; k < morph.Length; k++) morph[k] += at[k] * weight;
@@ -206,6 +208,11 @@ public sealed class SkinnedModel
     /// <summary>The skinning set-up for a model (built once).</summary>
     public static SkinnedModel For(Model model) => Cache.GetValue(model, static m => new SkinnedModel(m));
 
+    internal Vector3[] BindPositions => _bindPositions;
+    internal Vector3[] BindNormals => _bindNormals;
+    internal int[] JointSlots => _joints;
+    internal float[] JointWeights => _weights;
+    readonly BoundingBox[]? _jointBoxes;
     readonly Vector3[] _bindPositions, _bindNormals;
     readonly int[] _joints;
     readonly float[] _weights;
@@ -214,12 +221,100 @@ public sealed class SkinnedModel
     readonly uint[] _indices;
     readonly Vector2[]? _uvs;
     readonly string _name;
+    readonly Model _model;
+    readonly Dictionary<float,Task<SkinnedModel>> _levels = [];
+    internal SkinnedModel? ParentLevel { get; private init; }
+    internal uint[] ParentIndices { get; private init; } = [];
+
+    /// <summary>Prepare a shared bind-pose level. Never simplify a moving vertex buffer.</summary>
+    public Task<SkinnedModel> PrepareLevel(float detail)
+    {
+        detail=MathF.Round(Math.Clamp(detail,.01f,1),3);
+        lock (_levels)
+        {
+            if (!_levels.TryGetValue(detail,out var task))
+                _levels[detail]=task=Task.Run(async ()=>
+                {
+                    // Build the far crowd level from the middle one. Every retained corner
+                    // can then use the exact vertex already skinned by the next finer level.
+                    var parent=detail==.24f ? await PrepareLevel(.5f).ConfigureAwait(false) : this;
+                    var parts=parent._model.Parts.ToArray();
+                    var remapped=new List<uint>();
+                    int start=0;
+                    bool changed=false;
+                    for (int i=0;i<parts.Length;i++)
+                    {
+                        if (parts[i].Mesh is not { } mesh) continue;
+                        int target=Math.Max(24,(int)(detail*_model.Parts[i].Mesh!.TriangleCount));
+                        int[]? source=null;
+                        if (mesh.TriangleCount>32 && target<mesh.TriangleCount &&
+                            EdgeCollapse.Reduce(mesh,target,ids=>source=ids) is { TriangleCount: >= 12 } reduced)
+                        {
+                            parts[i]=parts[i] with { Mesh=reduced };
+                            foreach (uint index in reduced.Indices) remapped.Add((uint)(start+source![index]));
+                            changed=true;
+                        }
+                        else foreach (uint index in mesh.Indices) remapped.Add((uint)start+index);
+                        start+=mesh.Positions.Count;
+                    }
+                    return changed ? new SkinnedModel(new Model(_name,parts,_model.Skins,_model.Clips))
+                        { ParentLevel=parent, ParentIndices=[..remapped] } : parent;
+                });
+            return task;
+        }
+    }
     // Parts with morph targets: which part, where its vertices start in the merged mesh, its targets. Morphing works on copies of the bind pose.
     readonly (int Part, int First, IReadOnlyList<MorphTarget> Targets)[] _morphed;
-    readonly Vector3[] _shapedPositions, _shapedNormals;
+    readonly Vector3[] _morphExtent;
+    internal float[]? MorphData { get; }
+
+    // Relative record offsets per vertex followed by sparse (weight index, position, normal)
+    // deltas. Avoid allocating an unbounded GPU stream on dense facial animation assets.
+    float[]? PackMorphs()
+    {
+        if (!HasMorphs) return [];
+        const int maxRecords = 2_000_000;
+        if (VertexCount>900000 || _morphExtent.Length>65536) return null;
+        var starts=new int[VertexCount+1];
+        int count=0;
+        foreach (var (_,first,targets) in _morphed)
+            foreach (var target in targets)
+                for (int v=0;v<target.Positions.Length;v++)
+                {
+                    if (target.Positions[v]==default && (target.Normals?[v]??default)==default) continue;
+                    starts[first+v]++;
+                    if (++count>maxRecords) return null;
+                }
+        var data=new float[starts.Length+7*count];
+        int at=0;
+        for(int i=0;i<starts.Length;i++)
+        {
+            var n=starts[i];
+            data[i]=starts[i]=at;
+            at+=n;
+        }
+        int weight=0;
+        foreach (var (_,first,targets) in _morphed)
+            foreach (var target in targets)
+            {
+                for (int v=0;v<target.Positions.Length;v++)
+                {
+                    var p=target.Positions[v];
+                    var n=target.Normals?[v]??default;
+                    if (p==default && n==default) continue;
+                    int i=starts.Length+7*starts[first+v]++;
+                    data[i]=weight;
+                    data[i+1]=p.X; data[i+2]=p.Y; data[i+3]=p.Z;
+                    data[i+4]=n.X; data[i+5]=n.Y; data[i+6]=n.Z;
+                }
+                weight++;
+            }
+        return data;
+    }
 
     SkinnedModel(Model model)
     {
+        _model = model;
         _name = model.Name;
         // One matrix per joint of every skin, then one per part that has no skin (it just follows its own part).
         var slotPart = new List<int>();
@@ -290,7 +385,51 @@ public sealed class SkinnedModel
         _indices = [.. indices];
         _uvs = allUVs && positions.Count > 0 ? [.. uvs] : null;
         _morphed = [.. morphed];
-        (_shapedPositions, _shapedNormals) = ([.. _bindPositions], [.. _bindNormals]);
+        _morphExtent = _morphed.SelectMany(m=>m.Targets).Select(t=>
+            t.Positions.Aggregate(Vector3.Zero,(r,d)=>Vector3.Max(r,Vector3.Abs(d)))).ToArray();
+        MorphData=PackMorphs();
+        if (positions.Count>0 && MorphData!=null) _jointBoxes=JointBoxes();
+    }
+
+    // The union of transformed influence boxes encloses every positive weighted blend.
+    BoundingBox[]? JointBoxes()
+    {
+        var boxes=Enumerable.Repeat(new BoundingBox(new(float.MaxValue),new(float.MinValue)),_slotPart.Length).ToArray();
+        for(int i=0;i<VertexCount;i++)
+        {
+            float total=0;
+            for(int k=i*4;k<i*4+4;k++)
+            {
+                float w=_weights[k];
+                if(w<=0) continue;
+                int j=_joints[k];
+                var b=boxes[j];
+                boxes[j]=new(Vector3.Min(b.Min,_bindPositions[i]),Vector3.Max(b.Max,_bindPositions[i]));
+                total+=w;
+            }
+            if(Math.Abs(total-1)>.0001f) return null;
+        }
+        return boxes;
+    }
+
+    BoundingBox PoseBounds(Matrix4x4[] matrices, Vector3 morphExtent)
+    {
+        Vector3 low=new(float.MaxValue),high=new(float.MinValue);
+        for(int j=0;j<matrices.Length;j++)
+        {
+            var box=_jointBoxes![j];
+            if(box.Min.X>box.Max.X) continue;
+            var m=matrices[j];
+            var centre=Vector3.Transform(box.Center,m);
+            var r=box.Size*.5f+morphExtent;
+            var extent=Vector3.Abs(new Vector3(m.M11,m.M12,m.M13))*r.X+
+                Vector3.Abs(new Vector3(m.M21,m.M22,m.M23))*r.Y+
+                Vector3.Abs(new Vector3(m.M31,m.M32,m.M33))*r.Z;
+            low=Vector3.Min(low,centre-extent);
+            high=Vector3.Max(high,centre+extent);
+        }
+        var pad=Vector3.Max(Vector3.Abs(low),Vector3.Abs(high))*.00011f+new Vector3(.00001f);
+        return new(low-pad,high+pad);
     }
 
     /// <summary>Whether any part has morph targets.</summary>
@@ -305,31 +444,52 @@ public sealed class SkinnedModel
     public void Skin(ModelPose pose, Mesh mesh)
     {
         var world = pose.World();
-        var matrices = new Matrix4x4[_slotPart.Length];
+        // Every working mesh owns its palette. Vulkan copies it while recording the draw.
+        var matrices = mesh.Palette.Length == _slotPart.Length ? mesh.Palette : new Matrix4x4[_slotPart.Length];
         for (var k = 0; k < matrices.Length; k++) matrices[k] = _slotBind[k] * world[_slotPart[k]];
 
-        var (positions, normals) = mesh.Buffers;
-        var (bindPositions, bindNormals) = (_bindPositions, _bindNormals);
-        if (_morphed.Length > 0)
-        {
-            // The pose's blend shapes first, in the bind pose; then the joints carry the result.
-            foreach (var (part, first, targets) in _morphed)
+        var weights = mesh.MorphWeights.Length==_morphExtent.Length ? mesh.MorphWeights : new float[_morphExtent.Length];
+        int index=0;
+        Vector3 extent=default;
+        foreach (var (part,_,targets) in _morphed)
+            for (int k=0;k<targets.Count;k++)
             {
-                var weights = pose.Morph[part];
-                var count = targets[0].Positions.Length;
-                Array.Copy(_bindPositions, first, _shapedPositions, first, count);
-                Array.Copy(_bindNormals, first, _shapedNormals, first, count);
-                for (var k = 0; k < targets.Count && k < weights.Length; k++)
-                {
-                    var w = weights[k];
-                    if (MathF.Abs(w) < 1e-4f) continue;
-                    var target = targets[k];
-                    for (var v = 0; v < count; v++) _shapedPositions[first + v] += target.Positions[v] * w;
-                    if (target.Normals is { } n) for (var v = 0; v < count; v++) _shapedNormals[first + v] += n[v] * w;
-                }
+                float w=k<pose.Morph[part].Length ? pose.Morph[part][k] : 0;
+                weights[index]=MathF.Abs(w)<1e-4f ? 0 : w;
+                extent+=_morphExtent[index]*Math.Abs(weights[index]);
+                index++;
             }
-            (bindPositions, bindNormals) = (_shapedPositions, _shapedNormals);
+        mesh.MorphWeights=weights;
+        if (_jointBoxes!=null)
+        {
+            mesh.SetPose(this,matrices,PoseBounds(matrices,extent));
+            return;
         }
+        Evaluate(mesh,matrices);
+        mesh.VerticesChanged();
+    }
+
+    internal void Evaluate(Mesh mesh,Matrix4x4[] matrices)
+    {
+        var (bindPositions,bindNormals)=(_bindPositions,_bindNormals);
+        if (HasMorphs)
+        {
+            // Each instance owns its CPU result. Skin in place after applying the pose snapshot.
+            (bindPositions,bindNormals)=mesh.Buffers;
+            _bindPositions.CopyTo(bindPositions,0);
+            _bindNormals.CopyTo(bindNormals,0);
+            int index=0;
+            foreach (var (_,first,targets) in _morphed)
+                foreach (var target in targets)
+                {
+                    float w=mesh.MorphWeights[index++];
+                    if (w==0) continue;
+                    for(int v=0;v<target.Positions.Length;v++) bindPositions[first+v]+=target.Positions[v]*w;
+                    if (target.Normals is { } n)
+                        for(int v=0;v<n.Length;v++) bindNormals[first+v]+=n[v]*w;
+                }
+        }
+        var (positions,normals)=mesh.Buffers;
         for (var v = 0; v < positions.Length; v++)
         {
             Vector3 position = default, normal = default;
@@ -344,6 +504,5 @@ public sealed class SkinnedModel
             positions[v] = position;
             normals[v] = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;
         }
-        mesh.VerticesChanged();
     }
 }

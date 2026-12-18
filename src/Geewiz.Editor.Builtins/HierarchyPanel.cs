@@ -90,6 +90,7 @@ public static class SceneCommands
         new("Audio", "Audio Source", e => CreateAudioSource(e)),
         .. Enum.GetValues<ParticlePreset>().Select(p => new Creator("Effects", $"{p} Particles", e => CreateParticles(e, p))),
         new("UI", "Canvas", e => CreateCanvas(e)),
+        new("UI", "Layout Group", e => CreateUI<UILayoutGroup>(e, "Layout Group", new Vector2(480, 320))),
         new("UI", "Panel", e => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400))),
         new("UI", "Text", e => CreateUI<UIText>(e, "Text", new Vector2(500, 80))),
         new("UI", "Button", e => CreateUI<UIButton>(e, "Button", new Vector2(320, 80))),
@@ -118,6 +119,7 @@ public static class SceneCommands
     static void DirectionalLight(IEditorContext editor) => CreateDirectionalLight(editor);
 
     [MenuItem("GameObject/UI/Canvas", Order = 300)] static void UICanvas(IEditorContext e) => CreateCanvas(e);
+    [MenuItem("GameObject/UI/Layout Group", Order = 309)] static void LayoutGroup(IEditorContext e) => CreateUI<UILayoutGroup>(e, "Layout Group", new Vector2(480, 320));
     [MenuItem("GameObject/UI/Panel", Order = 301)] static void UIPanel(IEditorContext e) => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400));
     [MenuItem("GameObject/UI/Text", Order = 302)] static void UIText(IEditorContext e) => CreateUI<UIText>(e, "Text", new Vector2(500, 80));
     [MenuItem("GameObject/UI/Button", Order = 303)] static void UIButton(IEditorContext e) => CreateUI<UIButton>(e, "Button", new Vector2(320, 80));

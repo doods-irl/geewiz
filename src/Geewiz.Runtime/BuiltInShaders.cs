@@ -1651,6 +1651,34 @@ public static partial class Shaders
                 }
                 """),
 
+            ("Character", """
+                shader "Character"
+                description "Normal mapped clothing with optional packed masks for fabric tint, smoothness and metal."
+                properties {
+                    color Color = #ffffff
+                    texture Texture = white
+                    texture NormalMap = #8080ff
+                    float NormalStrength = 0.85 range 0..2
+                    texture MaterialMask = #ff8000 tooltip "Red selects dyeable fabric, green scales smoothness, blue marks metal"
+                    float Smoothness = 0.32 range 0..1
+                    float Sheen = 0.12 range 0..1
+                }
+                vertex {
+                    // Both representations must use the same distance even when
+                    // their geometry differs. Pass it through the flat phase slot.
+                    Phase = length(Placed - uRenderOrigin - uCameraRelative);
+                }
+                surface {
+                    vec3 masks = MaterialMask.rgb;
+                    vec3 cloth = Texture.rgb * mix(vec3(1.0), Color.rgb, masks.r);
+                    float varianceN = clamp(1.0-length(NormalMap.xyz*2.0-1.0),0.0,1.0);
+                    ApplyNormalMap(NormalMap, NormalStrength);
+                    float rim = 1.0-clamp(dot(Normal,ViewDirection),0.0,1.0);
+                    vec3 fuzz = Sheen*masks.r*(1.0-masks.b)*rim*rim*sqrt(ToLinear(cloth))*Ambient;
+                    float polish = clamp(Smoothness*2.0*masks.g-varianceN*NormalStrength,0.0,0.92);
+                    return vec4(PBR(cloth,masks.b,polish,fuzz), Texture.a*Color.a);
+                }
+                """),
             ("PBR", """
                 shader "PBR"
                 description "Physically based, like HDRP's Lit: metals and smooth surfaces reflect the sky and get sharp highlights. With a normal map for fine bumps, and emission for things that glow."

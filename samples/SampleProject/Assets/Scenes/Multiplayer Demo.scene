@@ -1,0 +1,419 @@
+{
+  "format": 1,
+  "name": "Multiplayer Demo",
+  "kind": "Menu",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.2,
+      "y": 0.25,
+      "z": 0.5,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.95,
+      "y": 0.6,
+      "z": 0.45,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.5,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "5acf80e6-cc64-50c6-9bf5-507e9ec0071b",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -8,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 500,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e2b3b62e-f770-5a0e-8b11-87d6889df398",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -45,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.97,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1.1,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.85,
+          "shadowResolution": "High",
+          "shadowDistance": 40,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a807625a-efb6-5913-b490-6c4d8f805628",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 1,
+          "z": 4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Plane",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              0.36,
+              0.42,
+              0.34,
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c64b2f8d-5a6f-5813-a04b-e020f902c01e",
+      "name": "Network",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 1,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "NetworkManager",
+          "startAs": "Host",
+          "address": "127.0.0.1",
+          "port": 7777,
+          "playerPrefab": "NetPlayer",
+          "spawnSpacing": 2.5,
+          "maxPlayers": 4,
+          "sendRate": 30
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2d55e4b3-7140-5b9a-a7fc-ddb0164bd7af",
+      "name": "Bell",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2.5,
+          "z": -3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Lit",
+          "properties": {
+            "Color": [
+              1,
+              0.82,
+              0.4,
+              1
+            ]
+          }
+        },
+        {
+          "type": "NetworkObject"
+        },
+        {
+          "type": "Script",
+          "script": "NetBell",
+          "fields": {
+            "rings": 0,
+            "status": "dda0441c-64c2-561f-98be-10c13434c75e"
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8dc0508e-092e-5736-bb40-d6cbd05afe94",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": [
+        {
+          "id": "dda0441c-64c2-561f-98be-10c13434c75e",
+          "name": "Status",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 30,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -40
+              },
+              "size": {
+                "x": 1500,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

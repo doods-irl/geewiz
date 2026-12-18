@@ -197,7 +197,7 @@ public sealed class GameViewPanel : EditorPanel
         if (Editor.PlayMode.State == PlayState.Playing)
         {
             Vector2? pointer = input.Hovered || input.LeftDown ? input.MousePosition / toScreen : null;
-            UISystem.HandlePointer(scene, pixels, pointer, input.LeftDown);
+            UISystem.HandlePointer(scene, pixels, pointer, input.LeftDown,input.Scroll,input.ScrollH);
             UINavigation.Update(scene, pixels); // gamepad and keyboard in menus
         }
         var painter = new OverlayPainter(gui, toScreen);
@@ -223,6 +223,8 @@ public sealed class GameViewPanel : EditorPanel
     /// <summary>Draws game UI with the Gui's overlay, scaling game pixels to the panel.</summary>
     sealed class OverlayPainter(Gui gui, Vector2 scale) : IUIPainter
     {
+        public void PushClip(Vector2 min,Vector2 max) => gui.PushOverlayClip(min*scale,max*scale);
+        public void PopClip() => gui.PopOverlayClip();
         public void Rect(Vector2 min, Vector2 max, Vector4 color, float cornerRadius) => gui.OverlayRect(min * scale, max * scale, color, cornerRadius * scale.Y);
         public void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness) =>
             gui.OverlayRect(min * scale, max * scale, color, cornerRadius * scale.Y, MathF.Max(1, thickness * scale.Y));

@@ -20,7 +20,11 @@ public static class JointInspector
             _ => "Kept within its length, slack inside it.",
         });
         Field(nameof(Joint.ConnectedBody));
-        if (joint.ConnectedBody is null) gui.Text("Nothing connected: joined to the world.", TextTone.Muted);
+        if (joint.ConnectedBody is null)
+        {
+            if (joint.ConnectedId is null) gui.Text("Anchored to the world.", TextTone.Muted);
+            else gui.Callout("The connected object is missing. Choose a replacement to restore the link.", TextTone.Warning);
+        }
         Field(nameof(Joint.Anchor));
         Field(nameof(Joint.AutoConnectedAnchor));
         if (!joint.AutoConnectedAnchor) Field(nameof(Joint.ConnectedAnchor));
@@ -57,8 +61,26 @@ public static class JointInspector
         Field(nameof(Joint.BreakForce), 0, 100000);
         Field(nameof(Joint.EnableCollision));
 
-        if (joint.Entity is { } entity && entity.Get<Rigidbody>() is null)
-            gui.Callout("Needs a Rigidbody (and a collider) on this object.", TextTone.Warning);
+        if (joint.Entity is { } entity)
+        {
+            if (joint.ConnectedBody == entity)
+                gui.Callout("A joint cannot connect to itself. Choose another body or clear the connection to anchor it to the world.", TextTone.Warning);
+            else if (joint.ConnectedBody is { } other && !other.Components.OfType<Collider>().Any(c => c.Enabled))
+                gui.Callout($"Add or enable a collider on {other.Name} to connect this joint.", TextTone.Warning);
+            bool body = entity.Get<Rigidbody>() is null, shape = entity.Get<Collider>() is null;
+            if (body || shape)
+            {
+                gui.Callout("Needs a Rigidbody and a collider on this object.", TextTone.Warning);
+                if (editor.PlayMode.State == PlayState.Editing && gui.Button("Add missing physics components"))
+                {
+                    using var group = editor.Undo.BeginGroup("Set up joint physics");
+                    if (body) editor.Scenes.AddComponent(entity, new Rigidbody());
+                    if (shape) editor.Scenes.AddComponent(entity, EntityInspector.NewComponent(entity, typeof(Collider)));
+                }
+            }
+            else if (!entity.Get<Rigidbody>()!.Enabled || !entity.Components.OfType<Collider>().Any(c => c.Enabled))
+                gui.Callout("Enable the Rigidbody and at least one collider for this joint.", TextTone.Warning);
+        }
         if (editor.PlayMode.State != PlayState.Editing && joint.Broken) gui.Callout("Broken: it holds nothing until play starts again.", TextTone.Warning);
         else if (editor.PlayMode.State != PlayState.Editing && joint.BreakForce > 0)
             gui.Meter("Strain", joint.CurrentForce / joint.BreakForce, $"{joint.CurrentForce:0} N of {joint.BreakForce:0}", joint.CurrentForce > joint.BreakForce * 0.8f ? TextTone.Warning : TextTone.Accent);

@@ -1,0 +1,866 @@
+{
+  "format": 1,
+  "name": "Dialogue Demo",
+  "kind": "Menu",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Gradient",
+    "skyTop": {
+      "x": 0.2,
+      "y": 0.25,
+      "z": 0.5,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.95,
+      "y": 0.6,
+      "z": 0.45,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.5,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogDensity": 0.03
+  },
+  "roots": [
+    {
+      "id": "5acf80e6-cc64-50c6-9bf5-507e9ec0071b",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -8,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 500,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e2b3b62e-f770-5a0e-8b11-87d6889df398",
+      "name": "Sun",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 0
+        },
+        "rotation": {
+          "x": -45,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.97,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1.1,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "shadows": "Soft",
+          "shadowStrength": 0.85,
+          "shadowResolution": "High",
+          "shadowDistance": 40,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6f0f4312-4190-51e7-8c08-428a8f9a0dcf",
+      "name": "Logo",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.6,
+          "z": 0
+        },
+        "rotation": {
+          "x": 20,
+          "y": 30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 1.2,
+          "z": 1.2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "shader": "Cel",
+          "properties": {
+            "Color": [
+              0.95,
+              0.65,
+              0.25,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Outline",
+          "color": {
+            "x": 0.05,
+            "y": 0.05,
+            "z": 0.07,
+            "w": 1
+          },
+          "width": 3,
+          "strength": 1,
+          "innerLines": true,
+          "creaseAngle": 40,
+          "depthSensitivity": 0.5,
+          "thinWithDistance": true
+        },
+        {
+          "type": "Script",
+          "script": "Spinner",
+          "fields": {
+            "speed": 90,
+            "spin": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "441e08eb-2e59-57cb-9699-4982d564efb5",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0
+        }
+      ],
+      "children": [
+        {
+          "id": "ecfe50e7-1a30-5e1a-a00e-7fcb5f4963a2",
+          "name": "Dialogue Panel",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.08,
+                "y": 0.09,
+                "z": 0.13,
+                "w": 0.88
+              },
+              "cornerRadius": 16,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.12
+              },
+              "borderWidth": 1.5,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -40
+              },
+              "size": {
+                "x": 1400,
+                "y": 260
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "56fa66ea-9c8f-515e-9876-e86e55dab71e",
+              "name": "Speaker",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "",
+                  "fontSize": 36,
+                  "color": {
+                    "x": 1,
+                    "y": 0.82,
+                    "z": 0.4,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Top",
+                  "wrap": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 22
+                  },
+                  "size": {
+                    "x": 700,
+                    "y": 48
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "43b1e386-5643-51e8-9021-48029ed9ae0b",
+              "name": "Line",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "",
+                  "fontSize": 32,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Top",
+                  "wrap": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 80
+                  },
+                  "size": {
+                    "x": 1320,
+                    "y": 150
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "49a030f5-3d54-59ed-ae87-b01b147ec0f4",
+              "name": "Hint",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Space or click to continue",
+                  "fontSize": 20,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 0.45
+                  },
+                  "align": "Right",
+                  "verticalAlign": "Bottom",
+                  "wrap": true,
+                  "anchor": "BottomRight",
+                  "offset": {
+                    "x": -24,
+                    "y": -14
+                  },
+                  "size": {
+                    "x": 400,
+                    "y": 30
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "7301669b-6af0-5f17-a132-3339cdcd47f4",
+          "name": "Choices",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UILayoutGroup",
+              "mode": "Vertical",
+              "padding": 0,
+              "spacing": 12,
+              "alignment": "Center",
+              "equalSize": false,
+              "anchor": "Right",
+              "offset": {
+                "x": -60,
+                "y": -60
+              },
+              "size": {
+                "x": 560,
+                "y": 320
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "c34137d3-9514-51e1-98be-408beacce834",
+              "name": "Choice 1",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Choice",
+                  "fontSize": 30,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 12,
+                  "interactable": true,
+                  "method": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 560,
+                    "y": 64
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "a5fb854c-919c-537f-a274-80cd9f60c841",
+              "name": "Choice 2",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Choice",
+                  "fontSize": 30,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 12,
+                  "interactable": true,
+                  "method": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 560,
+                    "y": 64
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "34a6f98d-20b7-5587-92f5-c3e664d1a894",
+              "name": "Choice 3",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Choice",
+                  "fontSize": 30,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 12,
+                  "interactable": true,
+                  "method": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 560,
+                    "y": 64
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "f50a5f5e-b6c2-522c-9151-7c1623c2f584",
+              "name": "Choice 4",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Choice",
+                  "fontSize": 30,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 12,
+                  "interactable": true,
+                  "method": "",
+                  "anchor": "Center",
+                  "offset": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "size": {
+                    "x": 560,
+                    "y": 64
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "412b5435-d2f6-5c3c-86e2-f982f283703d",
+          "name": "Conversation",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "Script",
+              "script": "DialogueBox",
+              "fields": {
+                "file": "Assets/Dialogue/Welcome.dialogue",
+                "startNode": "Start",
+                "startOnPlay": true,
+                "lineText": "43b1e386-5643-51e8-9021-48029ed9ae0b",
+                "speakerText": "56fa66ea-9c8f-515e-9876-e86e55dab71e",
+                "choices": "7301669b-6af0-5f17-a132-3339cdcd47f4",
+                "panel": "ecfe50e7-1a30-5e1a-a00e-7fcb5f4963a2",
+                "lettersPerSecond": 40,
+                "continueAction": "Jump",
+                "clickToContinue": true,
+                "showUnavailableChoices": false
+              }
+            },
+            {
+              "type": "Script",
+              "script": "DialogueStage",
+              "fields": {}
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ namespace Geewiz.Editor.Builtins;
 [Panel("Project Settings", Id = "geewiz.projectSettings", Zone = DockZone.Floating, Menu = "Edit/Project Settings...", MenuOrder = 200, Width = 560, Height = 520)]
 public sealed class ProjectSettingsPanel : EditorPanel
 {
-    static readonly Tab[] Pages = [new("Physics"), new("Input"), new("Graphics"), new("Audio")];
+    static readonly Tab[] Pages = [new("Physics"), new("Input"), new("Graphics"), new("Audio"), new("Platform")];
 
     readonly MemberEditor _members = new();
     [Persist] int _page;
@@ -17,6 +17,8 @@ public sealed class ProjectSettingsPanel : EditorPanel
     GraphicsSettings? _graphicsWatched;
     AudioSettings? _audioWatched;
     string? _audioSaved;
+    PlatformSettings? _platformWatched;
+    string? _platformSaved;
 
     /// <summary>Waiting for a key: (action, binding, part of a composite binding; -1 adds a new binding).</summary>
     (InputAction Action, int Binding, int Part)? _listening;
@@ -35,7 +37,8 @@ public sealed class ProjectSettingsPanel : EditorPanel
             if (_page == 0) DrawPhysics(gui);
             else if (_page == 1) DrawInput(gui);
             else if (_page == 2) DrawGraphics(gui);
-            else DrawAudio(gui);
+            else if (_page == 3) DrawAudio(gui);
+            else DrawPlatform(gui);
         }
         SaveChanges(root);
     }
@@ -58,6 +61,38 @@ public sealed class ProjectSettingsPanel : EditorPanel
         if (!ReferenceEquals(AudioSettings.Current, _audioWatched)) (_audioWatched, _audioSaved) = (AudioSettings.Current, AudioSettings.Current.ToJson());
         var audio = AudioSettings.Current.ToJson();
         if (audio != _audioSaved) _audioSaved = Save(() => AudioSettings.Current.Save(root), AudioSettings.File, audio);
+        if (!ReferenceEquals(PlatformSettings.Current, _platformWatched)) (_platformWatched, _platformSaved) = (PlatformSettings.Current, PlatformSettings.Current.ToJson());
+        var platform = PlatformSettings.Current.ToJson();
+        if (platform != _platformSaved)
+        {
+            _platformSaved = Save(() => PlatformSettings.Current.Save(root), PlatformSettings.File, platform);
+            Platform.Use(null);   // a changed backend or game id: made again when next used
+        }
+    }
+
+    // ---------------------------------------------------------------- platform services
+
+    /// <summary>Which store, the achievements and leaderboards (the store's own pages must have the same ids), and this computer's progress.</summary>
+    void DrawPlatform(Gui gui)
+    {
+        var settings = PlatformSettings.Current;
+        _members.DrawAll(gui, Editor, settings);
+        if (settings.Backend == PlatformBackend.Steam && Platform.Name != "Steam")
+            gui.Text("Steam isn't running for this game, so progress is kept on this computer (the Console says why: usually steam_api missing from the project's Steam/ folder, or the Steam client not running).", TextTone.Warning);
+        if (settings.Backend == PlatformBackend.Steam)
+            gui.Text("Steam needs the same achievement ids and leaderboard names in the app's Steamworks settings. Leaderboard scores are whole numbers there.", TextTone.Muted);
+        gui.Space();
+        using (gui.Bold()) gui.Text($"Progress on this computer ({Platform.Name})");
+        if (settings.Achievements.Count == 0) gui.Text("No achievements yet: add them above.", TextTone.Muted);
+        foreach (var a in Achievements.All)
+        {
+            var progress = a.Definition.Goal > 0 && !a.Unlocked ? $"  {a.Progress:0.##} / {a.Definition.Goal:0.##}" : "";
+            gui.Text($"{(a.Unlocked ? "✓" : "·")} {a.Definition.Name} ({a.Id}){progress}", a.Unlocked ? TextTone.Success : TextTone.Muted);
+        }
+        if (settings.Achievements.Count > 0 && gui.Button("Lock All Achievements Again##platform")) Achievements.Reset();
+        gui.Tooltip("For testing: locks every achievement and clears their progress on this computer.");
+        gui.Space();
+        gui.Paragraph($"Saved in {PlatformSettings.File}. Code uses the ids: Achievements.Unlock(\"{settings.Achievements.FirstOrDefault()?.Id ?? "FIRST_STEPS"}\").", TextTone.Muted);
     }
 
     static string Save(Action save, string file, string json)
@@ -530,6 +565,9 @@ public sealed class ProjectSettingsPanel : EditorPanel
         var deadZone = settings.StickDeadZone;
         if (gui.Slider("Stick dead zone", ref deadZone, 0, 0.5f)) Change("Change Stick Dead Zone", s => s.StickDeadZone = deadZone, merge: true);
         gui.Tooltip("How far a stick has to move before it counts. Raise it if a worn stick drifts.");
+        var mouseTouch = settings.MouseAsTouch;
+        if (gui.Toggle("Mouse acts as a finger", ref mouseTouch)) Change(mouseTouch ? "Mouse Acts As A Finger" : "Mouse Doesn't Act As A Finger", s => s.MouseAsTouch = mouseTouch);
+        gui.Tooltip("The left button counts as a touch for Input.Touches and Gestures. In the Game view, hold Alt for a second finger mirrored about the middle (pinch, twist) or Alt+Shift for one beside it (two-finger drag).");
     }
 
     void Change(string name, Action<InputSettings> change, bool merge = false)
@@ -539,8 +577,8 @@ public sealed class ProjectSettingsPanel : EditorPanel
         change(settings);
         var after = settings.Clone();
         Editor.Undo.Record(new UndoableAction(name,
-            () => { settings.Actions = after.Clone().Actions; settings.StickDeadZone = after.StickDeadZone; },
-            () => { settings.Actions = before.Clone().Actions; settings.StickDeadZone = before.StickDeadZone; }));
+            () => { settings.Actions = after.Clone().Actions; (settings.StickDeadZone, settings.MouseAsTouch) = (after.StickDeadZone, after.MouseAsTouch); },
+            () => { settings.Actions = before.Clone().Actions; (settings.StickDeadZone, settings.MouseAsTouch) = (before.StickDeadZone, before.MouseAsTouch); }));
         if (!merge) Editor.Undo.BreakMerge();
     }
 

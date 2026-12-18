@@ -29,6 +29,32 @@ public class KeepPlayChangesTests : IDisposable
         _scripts.Dispose();
     }
 
+    [Fact]
+    public void KeepPlayDistinguishesRepeatedComponentsAndRetainsLayer()
+    {
+        var lamp = Lamp();
+        var first = lamp.Add<Collider>();
+        var second = lamp.Add<Collider>();
+        second.Radius = 2;
+        _editor.PlayMode.Play();
+        var live = Running(lamp);
+        var shapes = live.Components.OfType<Collider>().ToArray();
+        shapes[1].Radius = 7;
+        _editor.Scenes.KeepPlayComponent(live, shapes[1]);
+        Assert.Same(first, lamp.Get<Collider>());
+        live.Layer = 4;
+        live.Add<Collider>().Radius = 9;
+        _editor.Scenes.KeepPlayObject(live);
+        _editor.PlayMode.Stop();
+        Assert.Equal(4, lamp.Layer);
+        Assert.Equal(new[] { first.Radius, 7f, 9f }, lamp.Components.OfType<Collider>().Select(c => c.Radius));
+        _editor.Undo.Undo();
+        Assert.Equal(0, lamp.Layer);
+        Assert.Equal(new[] { first, second }, lamp.Components.OfType<Collider>());
+        _editor.Undo.Redo();
+        Assert.Equal(new[] { first.Radius, 7f, 9f }, lamp.Components.OfType<Collider>().Select(c => c.Radius));
+    }
+
     Entity Lamp() => _editor.Scenes.CreateEntity("Lamp", null, e => { e.Add(new Light { Intensity = 2 }); e.Add(new Rigidbody { Mass = 3 }); });
 
     Entity Running(Entity edited) => _editor.Scenes.Active.Find(edited.Id)!;

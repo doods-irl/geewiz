@@ -142,6 +142,24 @@ public abstract class Gui
 
     public abstract bool Vector3Field(string label, ref Vector3 value, float dragSpeed = 0.1f);
 
+    /// <summary>Two whole numbers side by side, X and Y: drag to change, or double-click to type.</summary>
+    public virtual bool Vector2IntField(string label, ref Vector2Int value)
+    {
+        Vector2 v = value;
+        if (!Vector2Field(label, ref v, 0.25f) || Vector2Int.Round(v) == value) return false;
+        value = Vector2Int.Round(v);
+        return true;
+    }
+
+    /// <summary>Three whole numbers side by side, X, Y and Z: drag to change, or double-click to type.</summary>
+    public virtual bool Vector3IntField(string label, ref Vector3Int value)
+    {
+        Vector3 v = value;
+        if (!Vector3Field(label, ref v, 0.25f) || Vector3Int.Round(v) == value) return false;
+        value = Vector3Int.Round(v);
+        return true;
+    }
+
     /// <summary>RGBA, each component 0..1. <paramref name="swatchOnly"/> shows just the colour square (click to edit).</summary>
     public abstract bool ColorField(string label, ref Vector4 rgba, bool swatchOnly = false);
 
@@ -268,6 +286,9 @@ public abstract class Gui
     // 2D drawing on top of the most recent Viewport, in the same coordinates as ViewportInput.MousePosition
     // (logical pixels from the image's top-left), clipped to it and never hidden by the 3D scene.
     // Used for handles and annotations: antialiased, constant thickness, always on top.
+
+    public virtual void PushOverlayClip(Vector2 min,Vector2 max) { }
+    public virtual void PopOverlayClip() { }
 
     public abstract void OverlayLine(Vector2 from, Vector2 to, Vector4 color, float thickness = 1.5f);
 

@@ -338,7 +338,19 @@ internal static class FbxReader
                 var joint = bones.Count;
                 bones.Add(bone);
                 // Takes a vertex from the mesh's space to the bone's, in the pose the mesh was fitted in.
-                inverse.Add(Matrix4x4.Invert(Matrix("TransformLink"), out var link) ? Matrix("Transform") * link : Matrix4x4.Identity);
+                var transform = Matrix("Transform");
+                // Some exporters already write the inverse joint bind into Transform.
+                // Recognise it only when it agrees with the full inverse TransformLink.
+                if (!Matrix4x4.Invert(Matrix("TransformLink"), out var link)) inverse.Add(Matrix4x4.Identity);
+                else
+                {
+                    var d = transform - link;
+                    bool same = d.Translation.LengthSquared() < 1e-6f &&
+                        new Vector3(d.M11,d.M12,d.M13).LengthSquared() < 1e-10f &&
+                        new Vector3(d.M21,d.M22,d.M23).LengthSquared() < 1e-10f &&
+                        new Vector3(d.M31,d.M32,d.M33).LengthSquared() < 1e-10f;
+                    inverse.Add(same ? transform : transform * link);
+                }
                 var (indexes, weights) = (Longs(node.Child("Indexes")), Doubles(node.Child("Weights")));
                 for (var k = 0; k < Math.Min(indexes.Length, weights.Length); k++)
                     (byVertex.TryGetValue((int)indexes[k], out var list) ? list : byVertex[(int)indexes[k]] = []).Add((joint, (float)weights[k]));
@@ -484,7 +496,8 @@ internal static class FbxReader
     {
         // Scale, rotate (Lcl Rotation then PreRotation), move: the common subset of FBX's transform chain.
         var scale = Matrix4x4.CreateScale(Vec(p, "Lcl Scaling", Vector3.One));
-        var rotation = Euler(Vec(p, "Lcl Rotation", Vector3.Zero)) * Euler(Vec(p, "PreRotation", Vector3.Zero));
+        var rotation = Matrix4x4.Transpose(Euler(Vec(p, "PostRotation", Vector3.Zero)))
+            * Euler(Vec(p, "Lcl Rotation", Vector3.Zero)) * Euler(Vec(p, "PreRotation", Vector3.Zero));
         var pivot = Vec(p, "RotationPivot", Vector3.Zero);
         var translation = Matrix4x4.CreateTranslation(Vec(p, "Lcl Translation", Vector3.Zero) + Vec(p, "RotationOffset", Vector3.Zero));
         return Matrix4x4.CreateTranslation(-pivot) * scale * rotation * Matrix4x4.CreateTranslation(pivot) * translation;
@@ -790,7 +803,7 @@ internal static class GltfReader
             var skin = node.TryGetProperty("skin", out var skinProperty) ? skinProperty.GetInt32() : -1;
             var local = NodeMatrix(node);
             var nodeName = node.TryGetProperty("name", out var nn) ? nn.GetString() ?? $"Node {index}" : $"Node {index}";
-            var built = new List<(Mesh Mesh, Vector4 Color, string? Image)>();
+            var built = new List<(Mesh Mesh, Vector4 Color, string? Image, string? Normal)>();
             if (node.TryGetProperty("mesh", out var meshIndex))
             {
                 var meshJson = meshes[meshIndex.GetInt32()];
@@ -846,6 +859,10 @@ internal static class GltfReader
                         }
                         if (pbr.TryGetProperty("baseColorTexture", out var baseTexture)) image = ImageOf(baseTexture.GetProperty("index").GetInt32());
                     }
+                    string? normalMap = null;
+                    if (mat.ValueKind == JsonValueKind.Number && materials[mat.GetInt32()].TryGetProperty("normalTexture", out var nt)
+                        && nt.TryGetProperty("index", out var normalIndex))
+                        normalMap = ImageOf(normalIndex.GetInt32());
                     var morphs = new List<MorphTarget>();
                     if (primitive.TryGetProperty("targets", out var targets) && targets.ValueKind == JsonValueKind.Array)
                     {
@@ -863,16 +880,16 @@ internal static class GltfReader
                             k++;
                         }
                     }
-                    built.Add((new Mesh(nodeName, positions, normals, indices, uvs, meshSkin) { Morphs = morphs }, color, image));
+                    built.Add((new Mesh(nodeName, positions, normals, indices, uvs, meshSkin) { Morphs = morphs }, color, image, normalMap));
                 }
             }
             var self = parts.Count;
             nodePart[index] = self;
-            if (built.Count == 1) parts.Add(new ModelPart(nodeName, built[0].Mesh, local, parent, built[0].Color, built[0].Image, built[0].Mesh.Skin is null ? -1 : skin));
+            if (built.Count == 1) parts.Add(new ModelPart(nodeName, built[0].Mesh, local, parent, built[0].Color, built[0].Image, built[0].Mesh.Skin is null ? -1 : skin) { NormalMap = built[0].Normal });
             else
             {
                 parts.Add(new ModelPart(nodeName, null, local, parent, new Vector4(0.8f, 0.8f, 0.8f, 1)));
-                for (var i = 0; i < built.Count; i++) parts.Add(new ModelPart($"{nodeName} {i + 1}", built[i].Mesh, Matrix4x4.Identity, self, built[i].Color, built[i].Image, built[i].Mesh.Skin is null ? -1 : skin));
+                for (var i = 0; i < built.Count; i++) parts.Add(new ModelPart($"{nodeName} {i + 1}", built[i].Mesh, Matrix4x4.Identity, self, built[i].Color, built[i].Image, built[i].Mesh.Skin is null ? -1 : skin) { NormalMap = built[i].Normal });
             }
             if (node.TryGetProperty("children", out var children))
                 foreach (var child in children.EnumerateArray()) AddNode(child.GetInt32(), self);

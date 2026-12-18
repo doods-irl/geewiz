@@ -197,11 +197,14 @@ public sealed unsafe partial class VkSceneRenderer
         CreateCompute(SimulateSource, (uint)sizeof(StepConstants), out _simulateSetLayout, out _simulateLayout, out _simulatePipeline);
     }
 
-    void CreateCompute(string source, uint constantSize, out DescriptorSetLayout descriptorLayout, out PipelineLayout pipelineLayout, out Pipeline computePipeline)
+    void CreateCompute(string source, uint constantSize, out DescriptorSetLayout descriptorLayout, out PipelineLayout pipelineLayout, out Pipeline computePipeline, bool sampledDepth=false)
     {
         var vk = _gpu.Vk;
         var binding = new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.ComputeBit };
-        var setInfo = new DescriptorSetLayoutCreateInfo { SType = StructureType.DescriptorSetLayoutCreateInfo, BindingCount = 1, PBindings = &binding };
+        var bindings=stackalloc DescriptorSetLayoutBinding[2];
+        bindings[0]=binding;
+        bindings[1]=new DescriptorSetLayoutBinding(1,DescriptorType.CombinedImageSampler,1,ShaderStageFlags.ComputeBit);
+        var setInfo = new DescriptorSetLayoutCreateInfo { SType = StructureType.DescriptorSetLayoutCreateInfo, BindingCount = sampledDepth ? 2u : 1u, PBindings = bindings };
         DescriptorSetLayout setLayout;
         VkGpu.Check(vk.CreateDescriptorSetLayout(_gpu.Device, &setInfo, null, &setLayout), "creating compute pipeline's set layout");
         descriptorLayout = setLayout;

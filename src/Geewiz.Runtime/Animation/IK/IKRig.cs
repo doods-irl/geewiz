@@ -101,6 +101,10 @@ public sealed class IKRig : Component
 
     public void StopLooking() => LookPoint = null;
 
+    /// <summary>How far above the model's origin its soles are, where the feet are measured from (a crowd's actors stand with their soles on the ground).</summary>
+    internal float SoleHeight { get; set; }
+    /// <summary>The ground this rig's feet find, before <see cref="Probe"/> (an <see cref="AnimatedCrowd"/>'s own terrain).</summary>
+    internal GroundProbe? LocalProbe { get; set; }
     /// <summary>The ground a foot finds. Null uses the scene's terrains and, while playing, its colliders.</summary>
     public static GroundProbe? Probe { get; set; }
 
@@ -154,7 +158,7 @@ public sealed class IKRig : Component
 
     void GroundPass(ModelPose pose, ModelRig rig, HumanoidBones bones, Matrix4x4 toWorld, Matrix4x4 toModel, Vector3 up, float scale, float weight, float seconds)
     {
-        var probe = Probe ?? DefaultProbe;
+        var probe = LocalProbe ?? Probe ?? DefaultProbe;
         if (float.IsNaN(_ankleBind))
         {
             var bind = new ModelPose(rig).World();
@@ -170,7 +174,7 @@ public sealed class IKRig : Component
         var plant = new float[2];
         var normals = new Vector3[2];
         var targetOffset = new float[2];
-        var baseWorld = toWorld.Translation;
+        var baseWorld = Vector3.Transform(Vector3.UnitY*SoleHeight,toWorld);
         for (var i = 0; i < 2; i++)
         {
             var (hip, knee, ankle) = legs[i];

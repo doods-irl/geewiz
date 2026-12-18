@@ -153,6 +153,9 @@ public sealed class GameSession : IDisposable
     /// <summary>This game's sound.</summary>
     public AudioSystem Audio => _audio;
 
+    /// <summary>The dialogue variables of this game (see <see cref="Dialogue.Variables"/>): kept through scene changes.</summary>
+    public DialogueVariables DialogueVariables { get; } = new();
+
     /// <summary>Raised when another scene takes over (the editor shows it).</summary>
     public event Action<Scene>? SceneChanged;
 

@@ -118,6 +118,7 @@ public sealed class EnvironmentSettings
 
     /// <summary>Procedural weather's map of the sky, while it runs: the clouds are shaped by it. Not saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore, Hide] public StormField? Storms { get; set; }
+    internal Weather? WeatherSource;
 
     /// <summary>How far simulated weather's wind has carried the cloud pattern (null: worked out from the wind and the time). Not saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore, Hide] public System.Numerics.Vector2? CloudDrift { get; set; }

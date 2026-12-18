@@ -47,7 +47,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
 {
     static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".cs", ".txt", ".md", ".json", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".shader", ".glsl", ".hlsl", ".scene", ".layout", ".prefab", ".preset", ".terrainstyle", ".htn", ".universe", ".animator",
+        ".cs", ".txt", ".md", ".json", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".shader", ".glsl", ".hlsl", ".scene", ".layout", ".prefab", ".preset", ".terrainstyle", ".htn", ".dialogue", ".universe", ".animator",
     };
 
     public string Path { get; } = path;
@@ -533,6 +533,7 @@ public sealed class ProjectPanel : EditorPanel
             gui.EndMenu();
         }
         if (gui.MenuItem("New AI Domain")) Created(ProjectFiles.NewDomain(folder), rename: true);
+        if (gui.MenuItem("New Dialogue")) Created(ProjectFiles.NewDialogue(folder), rename: true);
         if (gui.MenuItem("New Scene")) Created(ProjectFiles.NewScene(folder), rename: true);
     }
 
@@ -824,6 +825,9 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(PaintedInstances)] = "Things painted onto the ground with the Scene view's nature painter: rocks, bushes, flowers from a palette, kept in a .scatter file and drawn in one call per brush, only what is in view.",
         [nameof(MeshInstances)] = "Draws the object's MeshRenderer many times in one draw call, only the copies in view: scatter rocks, trees and debris over an area (on a terrain if there is one), or add copies from a script.",
         [nameof(Camera)] = "What the Game view shows: the first active camera's view.",
+        [nameof(NetworkManager)] = "Multiplayer settings for the scene: start as a host, a dedicated server or a client (or from a script), the address and port, and the prefab each player gets.",
+        [nameof(NetworkObject)] = "Makes the object exist on every machine in a multiplayer game, so its scripts can use [Synced] fields and [ServerRpc] / [ClientRpc] methods.",
+        [nameof(NetworkTransform)] = "Keeps the object's position and rotation the same on every machine, smoothly: sent by the server, or by its owner with client authority.",
         [nameof(Light)] = "A directional light, like the sun. The scene's first active light lights it.",
         [nameof(Rigidbody)] = "Moves the object with physics: gravity, collisions and forces.",
         [nameof(Ragdoll)] = "An active ragdoll: a physical body of capsules and joints follows the Animator's pose with muscles, so it can be shoved, stumble, fall, lie there and get back up. Needs an Animator on a humanoid model; works while the game plays.",
@@ -849,6 +853,7 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(Joint)] = "Joins this object to another (or to the world): fixed, hinge, ball, slider, spring or rope.",
         [nameof(Collider)] = "A physical shape: a box, sphere, capsule or cylinder. Without a Rigidbody, it's static scenery. An object can have several.",
         [nameof(Canvas)] = "The root of a game UI, drawn over the game. Put UI elements on its children.",
+        [nameof(UILayoutGroup)] = "Arranges children in a row, column or grid.",
         [nameof(UIPanel)] = "A coloured, rounded rectangle: backgrounds, frames and bars.",
         [nameof(UIText)] = "Text on screen: scores, labels, messages. Scripts set its Text.",
         [nameof(UIButton)] = "A clickable button: scripts check Clicked, or it calls a method you choose.",

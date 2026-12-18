@@ -82,6 +82,7 @@ public static class UINavigation
                 if (tab != 0) Tab(candidates, tab);
                 if (submit && _focused is not null) UISystem.Activate(scene, _focused);
             }
+            if (_focused!=null) UISystem.Reveal(_focused);
             if (cancel) GoBack(scene, menus);
         }
 
@@ -171,7 +172,7 @@ public static class UINavigation
 
     /// <summary>Inside a showing menu that has navigation turned off (so a gamepad doesn't wander into it).</summary>
     static bool InsideLeftAlone(Scene scene, Entity? entity) =>
-        scene.Active<UIMenu>().Any(m => !m.Navigable && IsWithin(entity, m.Entity));
+        scene.Active<UIMenu>().Any(m => m.Enabled && !m.Navigable && IsWithin(entity, m.Entity));
 
     static bool IsWithin(Entity? entity, Entity? ancestor)
     {

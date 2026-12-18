@@ -46,6 +46,7 @@ public sealed class EditorApp : IDisposable
             IsVisible = !Hidden,
         };
 
+        Game.WindowBackend.Choose(options.WindowBackend);
         _window = Window.Create(windowOptions);
         _window.Load += OnLoad;
         _window.Render += OnRender;
@@ -303,6 +304,7 @@ public sealed class EditorApp : IDisposable
     void OnClosing()
     {
         _shell?.RaiseQuitting();
+        Platform.Use(null);   // a store's backend shuts down (Steam stores what's pending)
         AudioSystem.Preview?.Dispose();
         (Geewiz.Audio.Backend as IDisposable)?.Dispose();
 

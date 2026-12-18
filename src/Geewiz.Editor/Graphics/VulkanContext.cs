@@ -16,8 +16,9 @@ internal sealed class MotionState
 /// <summary>A view's objects as last drawn (by the key the scene gives each, such as its renderer): their world matrices and the frame they were drawn in.</summary>
 internal sealed class ObjectMotion
 {
-    public readonly Dictionary<object, (Matrix4x4 World, long Frame)> Last = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<object, (Matrix4x4 World, long Frame, Mesh Mesh, int Version)> Last = new(ReferenceEqualityComparer.Instance);
     public long Frame;
+    public VkMotionInstance[] CrowdScratch = [];
 }
 
 internal sealed class ReflectionState
@@ -243,7 +244,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         {
             InstanceOrigin = origin, InstanceCount = instanced ? worlds.Length : 0,
             CullProjection = shader.Blend == ShaderBlend.Opaque &&
-                (instanced ? shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
+                (instanced ? (mesh.IsSkinned && shader.Reference is "Lit" or "PBR" or "Character") || shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
                            : shader.Reference is "Terrain" or "TerrainLayers")
                 && ReferenceEquals(shader, Shaders.Find(shader.Reference)) ? view.RelativeVP : null,
             ReflectionSlot = template.ReflectionSlot,
@@ -612,10 +613,36 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     {
         if (objects is null || _capture != null) return;
         var had = objects.Last.TryGetValue(key, out var last);
-        objects.Last[key] = (world, _motionFrame);
-        if (!had || last.Frame != _motionFrame - 1 || last.World == world) return;
+        objects.Last[key] = (world, _motionFrame,mesh,mesh.Version);
+        if (!had || last.Frame != _motionFrame - 1 || last.Mesh!=mesh) return;
+        bool posed=mesh.IsSkinned && last.Version!=mesh.Version;
+        if (!posed && last.World==world) return;
         var now = view.Rebase(world);
-        _moved.Add((new VkMotionDraw(mesh, now, view.Rebase(last.World) - now), view.RelativeVP));
+        _moved.Add((new VkMotionDraw(mesh, now, view.Rebase(last.World) - now)
+            { PreviousPose=posed ? last.Version : -1 }, view.RelativeVP));
+    }
+
+    public void DrawCrowdMotion(AnimatedCrowd crowd,Mesh mesh,ReadOnlySpan<Matrix4x4> worlds,in RenderView view)
+    {
+        if (objects==null || _capture!=null) return;
+        // Reuse staging storage across batches and frames. The recorded draw owns
+        // its final compact array until Vulkan has consumed the frame.
+        int count=0;
+        int previous=-1;
+        foreach (var world in worlds)
+        {
+            if (crowd.MotionKey(world,mesh) is not { } key) continue;
+            bool had=objects.Last.TryGetValue(key,out var last);
+            objects.Last[key]=(world,_motionFrame,mesh,mesh.Version);
+            if (!had || last.Frame!=_motionFrame-1 || last.Mesh!=mesh) continue;
+            if (mesh.IsSkinned && last.Version!=mesh.Version) previous=last.Version;
+            else if (world==last.World) continue;
+            if (count==objects.CrowdScratch.Length)
+                Array.Resize(ref objects.CrowdScratch,Math.Max(8,count*2));
+            objects.CrowdScratch[count++]=new(view.Rebase(world),view.Rebase(last.World));
+        }
+        if (count>0)
+            _moved.Add((new VkMotionDraw(mesh,default,default) { Instances=objects.CrowdScratch[..count],PreviousPose=previous },view.RelativeVP));
     }
 
     VkMotion? MotionFor()

@@ -88,7 +88,7 @@ public sealed class Shader
     public bool UsesReflections => Surface.Contains("PBR(", StringComparison.Ordinal) || Surface.Contains("SkyReflection(", StringComparison.Ordinal);
 
     /// <summary>The shader drops some of its pixels itself, so the engine may use that to dissolve it between levels of detail without taking early depth testing from any other.</summary>
-    public bool Dissolves => Surface.Contains("discard", StringComparison.Ordinal);
+    public bool Dissolves => Reference=="Character" || Surface.Contains("discard", StringComparison.Ordinal);
 
     public ShaderProperty? Find(string name) => Properties.FirstOrDefault(p => p.Name == name);
 }
@@ -983,7 +983,23 @@ public static partial class Shaders
         return s.ToString();
     }
 
-    public static string FragmentSource(Shader shader)
+    /// <summary>
+    /// Whether <paramref name="shader"/> is drawn in two steps: first its depth alone, with only the code that decides which pixels are kept (the cut-out
+    /// and the fades), then its colour where that depth is nearest. Alpha-tested foliage crossing itself many times over would otherwise light each covered
+    /// leaf in full before the one in front replaced it. For the opaque shaders that light after their cut-out (they call <c>ShadeAfterCutout()</c>).
+    /// </summary>
+    public static bool CutoutPrepass(Shader shader) =>
+        shader.Blend == ShaderBlend.Opaque && shader.Surface.Contains("ShadeAfterCutout();", StringComparison.Ordinal);
+
+    /// <summary>
+    /// <see cref="FragmentSource(Shader)"/> without its colour written: the same code and uniforms (so it shares the material's layout), from which the
+    /// driver keeps only what decides whether a pixel is discarded.
+    /// </summary>
+    public static string DepthFragmentSource(Shader shader) => FragmentSource(shader, colour: false);
+
+    public static string FragmentSource(Shader shader) => FragmentSource(shader, colour: true);
+
+    static string FragmentSource(Shader shader, bool colour)
     {
         var s = new StringBuilder();
         s.AppendLine("#version 330 core");
@@ -2141,8 +2157,9 @@ public static partial class Shaders
         // Dissolving between two levels of detail (see InstanceField.Dissolve): this one keeps the pixels the other drops. After surface(), which may need the screen's derivatives.
         if (shader.Dissolves)
         {
-            s.AppendLine("    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, uLevelFade.y, length(vRelativePosition - uCameraRelative))) discard;");
-            s.AppendLine("    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep(uLevelFade.z, uLevelFade.w, length(vRelativePosition - uCameraRelative))) discard;");
+            string distance = shader.Reference=="Character" ? "vInstance.w" : "length(vRelativePosition - uCameraRelative)";
+            s.AppendLine($"    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, uLevelFade.y, {distance})) discard;");
+            s.AppendLine($"    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep(uLevelFade.z, uLevelFade.w, {distance})) discard;");
         }
         // Which material this is, for the Material ID view: a stable number from the shader's name (not string.GetHashCode, which changes between runs).
         var key = shader.Name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
@@ -2184,7 +2201,7 @@ public static partial class Shaders
             """);
         // Light itself for post-processing to finish (HDR), or encoded as shown.
         s.AppendLine("    color.rgb = uHdr > 0.5 ? seen : ToSrgb(seen);");
-        s.AppendLine("    fragColor = color;");
+        if (colour) s.AppendLine("    fragColor = color;");
         s.AppendLine("}");
         if (lateLighting)
         {

@@ -28,6 +28,7 @@ public static class Icons
             ".animator" => new Icon(IconShape.Page, Rgb(0.95f, 0.55f, 0.4f), "ANI"),
             ".asset" => new Icon(IconShape.Page, Rgb(0.92f, 0.78f, 0.35f), "DAT"),
             ".htn" => new Icon(IconShape.Page, Rgb(0.4f, 0.72f, 0.92f), "AI"),
+            ".dialogue" => new Icon(IconShape.Page, Rgb(0.95f, 0.72f, 0.3f), "TALK"),
             ".universe" => new Icon(IconShape.Page, Rgb(0.6f, 0.5f, 0.95f), "Space"),
             ".preset" => new Icon(IconShape.Page, Rgb(0.78f, 0.62f, 0.3f), "PRE"),
             ".terrainstyle" => new Icon(IconShape.Page, Rgb(0.5f, 0.72f, 0.4f), "LAND"),

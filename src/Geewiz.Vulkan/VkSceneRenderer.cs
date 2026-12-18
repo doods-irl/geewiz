@@ -216,11 +216,15 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
 
     sealed class GpuMesh
     {
+        public SkinnedModel? Rig;
         public VkBuffer Vertices, Indices;
         public DeviceMemory VertexMemory, IndexMemory;
         public uint Count;
         public int Version;
         public long LastUsed;
+        public int PreviousPose = -1;
+        // Index-only shadow views borrow this allocation's vertex buffer.
+        public Dictionary<SkinnedModel,GpuMesh>? ShadowViews;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -301,6 +305,11 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         attachments[1].StoreOp = AttachmentStoreOp.Store;
         VkGpu.Check(vk.CreateRenderPass(device, &passInfo, null, &pass), "creating the scene pass with stored depth");
         _depthScenePass = pass;
+        attachments[0].LoadOp=attachments[1].LoadOp=AttachmentLoadOp.Load;
+        attachments[0].InitialLayout=ImageLayout.ShaderReadOnlyOptimal;
+        attachments[1].InitialLayout=ImageLayout.DepthStencilAttachmentOptimal;
+        VkGpu.Check(vk.CreateRenderPass(device,&passInfo,null,&pass),"creating scene continuation");
+        _resumeScene=pass;
 
         // The light: a uniform buffer per frame in flight, which the fragment shader reads through a descriptor set.
         for (var i = 0; i < FramesInFlight; i++) _light[i] = gpu.HostBuffer((ulong)(4 * sizeof(Vector4)), BufferUsageFlags.UniformBufferBit);
@@ -403,7 +412,12 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         File.WriteAllText(input, source);
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("glslc", ["-O", input, "-o", output]) { RedirectStandardError = true, UseShellExecute = false })
+            var tool = Path.Combine(AppContext.BaseDirectory,OperatingSystem.IsWindows() ? "glslc.exe" : "glslc");
+            var local = File.Exists(tool);
+            var start = new ProcessStartInfo(local ? tool : "glslc", ["-O", input, "-o", output])
+                { RedirectStandardError = true, UseShellExecute = false };
+            if (local && OperatingSystem.IsLinux()) start.Environment["LD_LIBRARY_PATH"] = AppContext.BaseDirectory;
+            using var process = Process.Start(start)
                 ?? throw new InvalidOperationException("Vulkan: glslc couldn't be started.");
             var errors = process.StandardError.ReadToEnd();
             process.WaitForExit();
@@ -502,6 +516,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     public void Wait()
     {
         fixed (Fence* fences = _fences) _gpu.Vk.WaitForFences(_gpu.Device, FramesInFlight, fences, true, ulong.MaxValue);
+        for(int i=0;i<FramesInFlight;i++) FinishHidden(i);
     }
 
     /// <summary>Waits until the card has finished the frame that last used <paramref name="slot"/>, then frees what was let go while it was recorded.</summary>
@@ -522,6 +537,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         BeginLineSlot(slot);
         BeginParticleSlot(slot);
         FinishMeterReads(slot);
+        FinishHidden(slot);
         if (_timestampPools[0].Handle != 0) _timestamps = _timestampPools[slot];
     }
 
@@ -534,18 +550,24 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
 
     GpuMesh? MeshOf(Mesh mesh)
     {
-        if (mesh.Indices.Count == 0 || mesh.Positions.Count == 0) return null;
-        if (_meshes.TryGetValue(mesh, out var gpu) && gpu.Version == mesh.Version)
+        if (mesh.Indices.Count == 0) return null;
+        var rig = _gpu.SupportsCompute && GpuSkinning && mesh.Rig is { VertexCount: <= 900000 } model &&
+            mesh.Palette.Length is >0 and <= 65536 &&
+            34L*model.VertexCount+model.MorphData!.Length+16L*mesh.Palette.Length+mesh.MorphWeights.Length <= 32L*1024*1024
+                ? model : null;
+        if (_meshes.TryGetValue(mesh, out var gpu) && gpu.Rig==rig && (gpu.Version == mesh.Version || rig!=null))
         {
+            if (gpu.Version!=mesh.Version) DispatchSkin(mesh,gpu);
             gpu.LastUsed = _frame;
             return gpu;
         }
         if (gpu is not null) _deadMeshes[_slot].Add(gpu);   // the mesh changed: freed once the frames in flight are done with it
-        var positions = mesh.Positions;
-        var normals = mesh.Normals;
+        var positions = rig?.BindPositions ?? mesh.Positions;
+        var normals = rig?.BindNormals ?? mesh.Normals;
         var (uvs, dynamics, anchors) = (mesh.UVs, mesh.Dynamics, mesh.Anchors);
         const int floats = VertexStride / 4;
-        var interleaved = new float[positions.Count * floats];
+        var interleaved = new float[positions.Count * (floats + (rig==null ? 0 : 14)) + (rig?.MorphData?.Length ?? 0)];
+        if (rig!=null) WriteBindData(interleaved,rig);
         for (var i = 0; i < positions.Count; i++)
         {
             var at = i * floats;
@@ -563,14 +585,16 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         }
         var indices = mesh.Indices as uint[] ?? mesh.Indices.ToArray();
         // In the card's own memory (read there far faster than across the bus), copied in from a staging buffer by the frame's upload commands.
-        var vb = _gpu.DeviceBuffer((ulong)(interleaved.Length * 4), BufferUsageFlags.VertexBufferBit);
+        var vb = _gpu.DeviceBuffer((ulong)interleaved.Length*4 + (rig==null ? 0 : (ulong)mesh.Palette.Length*64 + (ulong)mesh.MorphWeights.Length*4),
+            BufferUsageFlags.VertexBufferBit | (rig==null ? 0 : BufferUsageFlags.StorageBufferBit));
         var ib = _gpu.DeviceBuffer((ulong)(indices.Length * 4), BufferUsageFlags.IndexBufferBit);
         Upload<float>(vb.Buffer, interleaved);
         Upload<uint>(ib.Buffer, indices);
         gpu = new GpuMesh
         {
-            Vertices = vb.Buffer, VertexMemory = vb.Memory, Indices = ib.Buffer, IndexMemory = ib.Memory, Count = (uint)indices.Length, Version = mesh.Version, LastUsed = _frame,
+            Rig = rig, Vertices = vb.Buffer, VertexMemory = vb.Memory, Indices = ib.Buffer, IndexMemory = ib.Memory, Count = (uint)indices.Length, Version = mesh.Version, LastUsed = _frame,
         };
+        if (rig!=null) DispatchSkin(mesh,gpu);
         _meshes[mesh] = gpu;
         return gpu;
     }
@@ -591,6 +615,14 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var staging = _gpu.HostBuffer(bytes, BufferUsageFlags.TransferSrcBit);
         _gpu.Write(staging.Buffer, data);
         _uploadStaging[_slot].Add(staging);
+        var commands = UploadCommands();
+        var region = new BufferCopy(0, 0, bytes);
+        vk.CmdCopyBuffer(commands, staging.Buffer, destination, 1, &region);
+    }
+
+    CommandBuffer UploadCommands()
+    {
+        var vk = _gpu.Vk;
         var commands = _uploadBuffers[_slot];
         if (!_uploading)
         {
@@ -599,12 +631,13 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             vk.BeginCommandBuffer(commands, &begin);
             _uploading = true;
         }
-        var region = new BufferCopy(0, 0, bytes);
-        vk.CmdCopyBuffer(commands, staging.Buffer, destination, 1, &region);
+        return commands;
     }
 
     void Free(GpuMesh gpu)
     {
+        if (gpu.ShadowViews!=null)
+            foreach (var view in gpu.ShadowViews.Values) _gpu.Free(view.Indices,view.IndexMemory);
         _gpu.Free(gpu.Vertices, gpu.VertexMemory);
         _gpu.Free(gpu.Indices, gpu.IndexMemory);
     }
@@ -615,6 +648,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         if (frame.Probes != null) BindProbeGrid(commands, frame.Probes, frame.ProbeLight);
         var fogSet = PrepareSkyFog(commands, frame);
         var prepared = new List<(VkMaterialDraw Draw, GpuMesh Mesh, VkBound Set, VkBuffer Copies, ulong CopiesAt, uint Count, Indirect Indirect)>(frame.Materials.Count);
+        List<int>? deferred=null;
         int tiles = 0;
         bool dispatched = false;
         foreach (var draw in frame.Materials)
@@ -626,11 +660,17 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             {
                 if (draw.InstanceCount == 0) continue;
                 var instances = source.AsSpan(0, draw.InstanceCount);
-                if (_gpu.SupportsCompute && GpuCulling && draw.CullProjection.HasValue && instances.Length is >= 256 and <= 500000)
+                if (_gpu.SupportsCompute && GpuCulling && draw.CullProjection.HasValue && instances.Length <= 500000 && instances.Length >= (draw.Mesh.IsSkinned ? CrowdCullThreshold : 256))
                 {
-                    indirect = CullInstances(commands, draw, mesh.Count, instances);
-                    (copies, copiesAt) = (indirect.Buffer, indirect.Offset + 32 + (ulong)instances.Length * 64);
-                    dispatched = true;
+                    if (CrowdOcclusion && !mirrored && !cubeFace && draw.Mesh.IsSkinned &&
+                        instances.Length>=OcclusionThreshold && prepared.Count>0)
+                        (deferred??=[]).Add(prepared.Count);
+                    else
+                    {
+                        indirect = CullInstances(commands, draw, mesh.Count, instances);
+                        (copies, copiesAt) = (indirect.Buffer, indirect.Offset + 32 + (ulong)instances.Length * 64);
+                        dispatched = true;
+                    }
                 }
                 else if (draw.InstanceOrigin == Vector3.Zero)
                     (copies, copiesAt) = _ring.Put<Matrix4x4>(instances, 16);
@@ -692,7 +732,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var area = new Rect2D(new Offset2D(0, 0), new Extent2D((uint)scene.Width, (uint)scene.Height));
         var passBegin = new RenderPassBeginInfo
         {
-            SType = StructureType.RenderPassBeginInfo, RenderPass = frame.Fog != null || frame.Temporal != null || frame.ScreenPasses.Count > 0 || frame.ScreenLight != null || frame.Occlusion != null || frame.Shafts != null || frame.ReflectionCapture != null || frame.DepthOfField != null || frame.Lines.Count > 0 || frame.Flares != null || frame.MotionBlur != null ? _depthScenePass : _pass, Framebuffer = scene.Framebuffer, RenderArea = area, ClearValueCount = 2, PClearValues = clears,
+            SType = StructureType.RenderPassBeginInfo, RenderPass = deferred!=null || frame.Fog != null || frame.Temporal != null || frame.ScreenPasses.Count > 0 || frame.ScreenLight != null || frame.Occlusion != null || frame.Shafts != null || frame.ReflectionCapture != null || frame.DepthOfField != null || frame.Lines.Count > 0 || frame.Flares != null || frame.MotionBlur != null ? _depthScenePass : _pass, Framebuffer = scene.Framebuffer, RenderArea = area, ClearValueCount = 2, PClearValues = clears,
         };
         vk.CmdBeginRenderPass(commands, &passBegin, SubpassContents.Inline);
         var viewport = mirrored
@@ -742,12 +782,66 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var buffers = stackalloc VkBuffer[2];
         var offsets = stackalloc ulong[2];
         offsets[0] = 0;
-        foreach (var (draw, mesh, set2, copies, copiesAt, count, indirect) in prepared)
+        // Cut-outs (foliage) depth first, so that their colour, and whatever opaque thing they hide, is shaded only where it is seen (VkMaterial.DepthPrepass).
+        // Not past the first crowd held back for occlusion: its copies aren't known until the depth before it is.
+        if (_early.Length < prepared.Count) _early = new bool[Math.Max(prepared.Count, 2 * _early.Length)];
+        int unheld = deferred?[0] ?? prepared.Count;
+        for (int index = 0; index < prepared.Count; index++)
         {
-            if (current.Handle != draw.Material.Pipeline.Handle)
+            var (draw, mesh, set2, copies, copiesAt, count, indirect) = prepared[index];
+            _early[index] = index < unheld && draw.Material.HasPrepass;
+            if (!_early[index]) continue;
+            if (current.Handle != draw.Material.DepthPrepass.Handle)
             {
-                vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, draw.Material.Pipeline);
-                current = draw.Material.Pipeline;
+                vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, draw.Material.DepthPrepass);
+                current = draw.Material.DepthPrepass;
+            }
+            BindSet(commands, draw.Material, set2);
+            buffers[0] = mesh.Vertices;
+            buffers[1] = copies;
+            offsets[1] = copiesAt;
+            vk.CmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
+            vk.CmdBindIndexBuffer(commands, mesh.Indices, 0, IndexType.Uint32);
+            if (indirect.Buffer.Handle != 0) vk.CmdDrawIndexedIndirect(commands, indirect.Buffer, indirect.Offset, 1, 20);
+            else vk.CmdDrawIndexed(commands, mesh.Count, count, 0, 0, 0);
+        }
+        for (int index=0;index<prepared.Count;index++)
+        {
+            if (deferred!=null && index==deferred[0])
+            {
+                // Preserve draw order. Only the depth written before the first large
+                // crowd can occlude it. No previous-camera history or CPU stall.
+                vk.CmdEndRenderPass(commands);
+                _textures.Barrier(commands,scene.Depth,ImageAspectFlags.DepthBit,0,1,1,
+                    ImageLayout.DepthStencilAttachmentOptimal,ImageLayout.ShaderReadOnlyOptimal,
+                    AccessFlags.DepthStencilAttachmentWriteBit,AccessFlags.ShaderReadBit,
+                    PipelineStageFlags.EarlyFragmentTestsBit|PipelineStageFlags.LateFragmentTestsBit,PipelineStageFlags.ComputeShaderBit);
+                foreach(int k in deferred)
+                {
+                    var entry=prepared[k];
+                    var indirectDraw=CullInstances(commands,entry.Draw,entry.Mesh.Count,
+                        entry.Draw.Instances.AsSpan(0,(int)entry.Count),scene.DepthView);
+                    entry.Indirect=indirectDraw;
+                    entry.Copies=indirectDraw.Buffer;
+                    entry.CopiesAt=indirectDraw.Offset+32+64ul*entry.Count;
+                    prepared[k]=entry;
+                }
+                _textures.Barrier(commands,scene.Depth,ImageAspectFlags.DepthBit,0,1,1,
+                    ImageLayout.ShaderReadOnlyOptimal,ImageLayout.DepthStencilAttachmentOptimal,
+                    AccessFlags.ShaderReadBit,AccessFlags.DepthStencilAttachmentReadBit|AccessFlags.DepthStencilAttachmentWriteBit,
+                    PipelineStageFlags.ComputeShaderBit,PipelineStageFlags.EarlyFragmentTestsBit|PipelineStageFlags.LateFragmentTestsBit);
+                AllMemory(commands,PipelineStageFlags.ComputeShaderBit|PipelineStageFlags.ColorAttachmentOutputBit,
+                    PipelineStageFlags.DrawIndirectBit|PipelineStageFlags.VertexInputBit|PipelineStageFlags.ColorAttachmentOutputBit);
+                passBegin.RenderPass=_resumeScene;
+                vk.CmdBeginRenderPass(commands,&passBegin,SubpassContents.Inline);
+                current=default;
+            }
+            var (draw,mesh,set2,copies,copiesAt,count,indirect)=prepared[index];
+            var pipeline = _early[index] ? draw.Material.AfterPrepass : draw.Material.Pipeline;
+            if (current.Handle != pipeline.Handle)
+            {
+                vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, pipeline);
+                current = pipeline;
             }
             BindSet(commands, draw.Material, set2);
             buffers[0] = mesh.Vertices;
@@ -774,6 +868,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     }
 
     VkFlares? _flaresFor;
+    bool[] _early = new bool[64];   // DrawScene: which prepared draws had their depth drawn first
 
     /// <summary>Draws a frame into <paramref name="target"/> (submitted with this slot's fence; the interface reads the picture after it, in the same queue).</summary>
 
@@ -838,7 +933,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         }
         // Each pass is labelled for GPU tools (VkGpu.BeginLabel); the stamps time them (VkTiming).
         _gpu.BeginLabel(commands, "Shadows");
-        using (Profiler.Scope("Vulkan: Shadows")) RecordShadows(commands, frame.Shadows);
+        using (Profiler.Scope("Vulkan: Shadows")) RecordShadows(commands, frame.Shadows,frame.Materials);
         _gpu.EndLabel(commands);
         Stamp(commands, 1);
         _gpu.BeginLabel(commands, "Reflection probes");
@@ -1280,6 +1375,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         foreach (var gpu in _meshes.Values) Free(gpu);
         foreach (var (material, _) in _materials.Values) material?.Dispose();
         DisposeProbeRelight();
+        DisposeSkinning();
         DisposeCulling();
         DisposeParticles();
         DisposeScreenShaders();

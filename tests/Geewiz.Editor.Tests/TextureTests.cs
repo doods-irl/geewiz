@@ -183,14 +183,16 @@ public class TextureTests
     [Fact]
     public void Gltf_EmbeddedImages_AreReadable()
     {
+        var normal = Png(1, 1, (x, y) => (128, 128, 255, 255));
         var png = Png(2, 2, (x, y) => (255, 0, 0, 255));
         var positions = new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 };
         var bytes = positions.SelectMany(BitConverter.GetBytes).ToArray();
         var json = $$$$"""
             {"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"Tri","mesh":0}],
              "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],
-             "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
-             "textures":[{"source":0}],"images":[{"uri":"data:image/png;base64,{{{{Convert.ToBase64String(png)}}}}"}],
+             "materials":[{"normalTexture":{"index":1},"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+             "textures":[{"source":0},{"source":1}],"images":[{"uri":"data:image/png;base64,{{{{Convert.ToBase64String(png)}}}}"},
+                {"uri":"data:image/png;base64,{{{{Convert.ToBase64String(normal)}}}}"}],
              "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,{{{{Convert.ToBase64String(bytes)}}}}"}],
              "bufferViews":[{"buffer":0,"byteLength":36}],
              "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}]}
@@ -199,6 +201,8 @@ public class TextureTests
         var file = Path.Combine(dir.Path, "tri.gltf");
         File.WriteAllText(file, json);
         var model = Models.Read(file);
+        var map = Textures.Load(model.Parts.Single(p=>p.Mesh!=null).NormalMap!)!;
+        Assert.Equal((1, 1, (byte)255), (map.Width, map.Height, map.Pixels[2]));
         var image = Textures.Load(model.Texture!)!;
         Assert.Equal((2, 2, (byte)255), (image.Width, image.Height, image.Pixels[0]));
     }

@@ -21,12 +21,12 @@ public sealed class EnvironmentPanel : EditorPanel
         var all = ReflectionInspector.Members(typeof(EnvironmentSettings)).ToDictionary(m => m.Name);
         void Field(string name, float? min = null, float? max = null) => _members.Draw(gui, Editor, environment, all[name], min: min, max: max);
 
-        gui.Text($"For the scene {Editor.Scenes.Active.Name}. Saved with it.", TextTone.Muted);
-        gui.FieldLabel("Presets");
+        DrawSetup(gui,Editor);
+        gui.Heading("Sky presets");
+        int columns=gui.AvailableWidth>=420 ? 4 : gui.AvailableWidth>=310 ? 3 : gui.AvailableWidth>=220 ? 2 : 1;
         for (var i = 0; i < Presets.Length; i++)
         {
-            if (i == 3) gui.FieldLabel(""); // a second row, so they fit a narrow panel
-            gui.SameLine();
+            if (i%columns!=0) gui.SameLine();
             var (name, apply) = Presets[i];
             if (gui.Button(name)) ApplyPreset(environment, name, apply);
         }
@@ -188,8 +188,63 @@ public sealed class EnvironmentPanel : EditorPanel
 
     static Vector4 C(float r, float g, float b) => new(r, g, b, 1);
 
+    internal static void DrawSetup(Gui gui,IEditorContext editor)
+    {
+        var scene=editor.Scenes.Active;
+        var camera=Camera.MainIn(scene);
+        var sun=scene.Active<ILightSource>().FirstOrDefault(l=>l.Enabled && l.Kind==LightType.Directional);
+        var weather=Weather.Of(scene);
+        var director=EnvironmentDirector.Of(scene);
+        var volume=scene.Active<Volume>().Where(v=>v.Enabled && v.IsGlobal).MaxBy(v=>v.Priority);
+
+        gui.Heading(scene.Name);
+        if (camera==null) gui.Paragraph("No active camera. Add one to see this scene in Game view.",TextTone.Warning);
+        else if (camera.Clear!=CameraClear.Sky)
+            gui.Paragraph("The main camera clears to colour. Set Clear to Sky to see the sky and clouds.",TextTone.Warning);
+        if (sun==null) gui.Paragraph("Add a directional light for sunlight and time of day.",TextTone.Warning);
+        if (director!=null || weather!=null)
+        {
+            var drivers=new List<string>();
+            if (director!=null) drivers.Add($"Director ({director.Preset})");
+            if (weather!=null) drivers.Add($"Weather ({weather.Preset})");
+            gui.Paragraph("At Play, "+string.Join(" and ",drivers)+" can override these settings.",TextTone.Warning);
+        }
+        if (!gui.Section("Scene rendering")) return;
+        using var indent=gui.Indent();
+        void Row(string title,Entity? target,string status,Func<Entity>? create=null)
+        {
+            if (target==null && (create==null || editor.PlayMode.State!=PlayState.Editing)) return;
+            if (gui.Button(target==null ? "Add "+title : title))
+            {
+                var item=target ?? create!();
+                editor.Selection.Select(item);
+                editor.Panels.Open("geewiz.inspector");
+            }
+            if (gui.AvailableWidth>280) gui.SameLine();
+            gui.Text(status,TextTone.Muted);
+        }
+        Row("Camera",camera?.Entity,camera==null ? "Game view" : $"{camera.Entity?.Name} · {camera.Antialiasing}",
+            ()=>editor.Scenes.CreateEntity("Main Camera",setup:e=>{ e.Transform.Position=new(0,2,6); e.Add(new Camera()); }));
+        Row("Sun",sun?.Entity,scene.Environment.SunFromTimeOfDay ? $"Time of day · {scene.Environment.TimeOfDay:0.00} h" : "Directional light",
+            ()=>editor.Scenes.CreateEntity("Sun",setup:e=>{ e.Transform.Rotation=new(-40,30,0); e.Add(new Light()); }));
+        Row("Global Volume",volume?.Entity,volume==null ? "Post-processing" : $"{volume.Entity?.Name} · {volume.Weight:P0}",
+            ()=>SceneCommands.CreateVolume(editor,true));
+        Row("Weather",weather?.Entity,weather==null ? "Wind, rain and wetness" : WeatherInspector.ModeName(weather),
+            ()=>editor.Scenes.CreateEntity("Weather",setup:e=>e.Add(new Weather())));
+        Row("Director",director?.Entity,director?.Preset ?? "Blend environment presets",
+            ()=>editor.Scenes.CreateEntity("Environment Director",setup:e=>e.Add(new EnvironmentDirector())));
+    }
+
     static readonly (string Name, Action<EnvironmentSettings> Apply)[] Presets =
     [
+        ("Outdoor", e =>
+        {
+            (e.Sky,e.Exposure,e.Haze,e.SunFromTimeOfDay,e.TimeOfDay)=(SkyMode.Physical,0,1.5f,true,15);
+            (e.PhysicalSkyLight,e.Ambient,e.AmbientIntensity,e.DirectionalAmbient)=(true,AmbientMode.Sky,1,1);
+            (e.Fog,e.AtmosphereFogScale,e.FogMatchesSky)=(FogMode.Atmosphere,1,true);
+            (e.SkyViewLut,e.AerialPerspectiveLut)=(true,true);
+            (e.Clouds,e.CloudCoverage,e.CloudDensity,e.CloudShadows)=(true,.45f,1,true);
+        }),
         ("Day", e =>
         {
             e.Clouds = false;
@@ -237,6 +292,10 @@ public sealed class EnvironmentPanel : EditorPanel
     void ApplyPreset(EnvironmentSettings environment, string name, Action<EnvironmentSettings> apply)
     {
         var before = Snapshot(environment);
+        // Keep the classic looks independent of which preset preceded them.
+        environment.PhysicalSkyLight=false;
+        environment.SunFromTimeOfDay=false;
+        environment.FogHeight=0;
         apply(environment);
         var after = Snapshot(environment);
         Editor.Undo.Record(new UndoableAction($"{name} Environment", () => Restore(environment, after), () => Restore(environment, before)));

@@ -24,8 +24,17 @@ public static class RigidbodyInspector
             Field(nameof(Rigidbody.FreezeRotation));
         }
 
-        if (body.Entity is { } entity && entity.Get<Collider>() is null)
-            gui.Callout("No Collider on this object: it falls through everything and nothing touches it. Add a Collider.", TextTone.Warning);
+        if (body.Entity is { } entity)
+        {
+            if (entity.Get<Collider>() is null)
+            {
+                gui.Callout("No Collider on this object. Add one for collisions.", TextTone.Warning);
+                if (editor.PlayMode.State == PlayState.Editing && gui.Button("Add Collider"))
+                    editor.Scenes.AddComponent(entity, EntityInspector.NewComponent(entity, typeof(Collider)));
+            }
+            else if (!entity.Components.OfType<Collider>().Any(c => c.Enabled))
+                gui.Callout("All colliders are disabled. Enable one for collisions.", TextTone.Warning);
+        }
         if (!body.IsKinematic && body.Mass <= 0) gui.Callout("A body with no mass can't be pushed. Give it some.", TextTone.Warning);
 
         if (editor.PlayMode.State != PlayState.Editing) DrawLive(gui, body);

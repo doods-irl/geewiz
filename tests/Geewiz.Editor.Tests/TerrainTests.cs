@@ -26,6 +26,18 @@ public class TerrainTests
         t.Refresh();
     }
 
+    [Fact]
+    public async Task VisibleTileConsumesCompletedWorkerBeforeTheNextPrefetch()
+    {
+        var (_,_,terrain)=Make();
+        var camera=new Vector3(-20,1,-20);
+        terrain.DetailDistance=0;
+        Assert.True(terrain.PrepareAround(camera));
+        var prepared=await terrain.PendingTile!.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Same(prepared,terrain.ChunkMesh(0,0));
+        Assert.Null(terrain.PendingTile);
+    }
+
     // ---------------------------------------------------------------- reading
 
     [Fact]
@@ -526,7 +538,54 @@ public class TerrainTests
         Assert.Null(Terrain.GroundHeight(new Vector3(500, 0, 0)));
         Assert.Same(terrain, Terrain.Under(Vector3.Zero));
     }
+
+    /// <summary>Waits for <see cref="Terrain.PrepareAround"/> to run out of ground to build (it builds one node at a time on a worker).</summary>
+    static void PrepareAll(Func<bool> step)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (step())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the ground ahead never finished building");
+            Thread.Sleep(1);
+        }
+    }
+
+    [Fact]
+    public void GroundOutOfView_IsBuiltAhead_SoTurningRoundFindsItReady()
+    {
+        var terrain = Big(t => t.DetailDistance = 4);
+        var camera = new Vector3(0, 60, 0);
+        // Looking north (+Z): only the nodes in front are drawn, so only they are built.
+        var ahead = Select(terrain, camera, (min, max) => max.Z > camera.Z);
+        foreach (var node in ahead) terrain.NodeMesh(node);
+        var behind = Select(terrain, camera, (min, max) => min.Z < camera.Z).Except(ahead).ToList();
+        Assert.NotEmpty(behind);
+        Assert.All(behind, n => Assert.False(terrain.IsBuilt(n)));
+
+        PrepareAll(() => terrain.PrepareAround(camera));
+        Assert.All(Select(terrain, camera), n => Assert.True(terrain.IsBuilt(n), $"{n} wasn't built ahead"));
+        // What was built ahead is what drawing would have built.
+        var turned = behind[0];
+        var prepared = terrain.NodeMesh(turned);
+        var fresh = Big(t => t.DetailDistance = 4).NodeMesh(turned);
+        Assert.Equal(fresh.Positions, prepared.Positions);
+        Assert.Equal(fresh.Indices, prepared.Indices);
+    }
+
+    [Fact]
+    public void GroundBuiltAhead_IsDropped_WhenTheGroundChangedMeanwhile()
+    {
+        var terrain = Big(t => t.DetailDistance = 4);
+        var camera = new Vector3(0, 60, 0);
+        Assert.True(terrain.PrepareAround(camera));            // a node is being built from the flat ground...
+        terrain.SetHeightAtGrid(256, 256, 50);                  // ...when the ground changes
+        terrain.Refresh();
+        PrepareAll(() => terrain.PrepareAround(camera));
+        var node = Select(terrain, camera).First(n => { var (min, max) = terrain.NodeBounds(n); return min.X <= 0 && max.X >= 0 && min.Z <= 0 && max.Z >= 0; });
+        Assert.Contains(terrain.NodeMesh(node).Positions, p => p.Y > 1);   // the raised point, not a stale flat copy
+    }
 }
+
 
 /// <summary>Drawing terrain, and the editor's brushes and Inspector (the brush settings are shared, so one test at a time).</summary>
 [Collection("TerrainTools")]

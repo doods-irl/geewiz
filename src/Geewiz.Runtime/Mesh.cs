@@ -112,15 +112,69 @@ public sealed class Mesh
     /// <summary>The vertex arrays an animator rewrites in place each frame; call <see cref="VerticesChanged"/> after.</summary>
     internal (Vector3[] Positions, Vector3[] Normals) Buffers => (_positions, _normals);
 
+    internal SkinnedModel? Rig { get; private set; }
+    Dictionary<SkinnedModel,(Mesh Mesh,int Version)>? _levels;
+    internal Mesh? ParentStream { get; private set; }
+
+    /// <summary>Get the reduced posed stream, sharing this mesh's palette and weights.
+    /// Until its bind mesh is ready, draw full detail. Invalid rigs stay on the CPU path.</summary>
+    public Mesh PosedLevel(float detail)
+    {
+        if (Rig is null || !float.IsFinite(detail) || detail>=1) return this;
+        var task=Rig.PrepareLevel(detail);
+        if (!task.IsCompletedSuccessfully || task.Result==Rig) return this;
+        return LevelStream(task.Result);
+    }
+
+    Mesh LevelStream(SkinnedModel reduced)
+    {
+        if (Rig==reduced) return this;
+        _levels ??= [];
+        if (_levels.TryGetValue(reduced,out var prior) && prior.Version==Version) return prior.Mesh;
+        var result=prior.Mesh ?? reduced.CreateMesh();
+        result.ParentStream=LevelStream(reduced.ParentLevel!);
+        result.MorphWeights=MorphWeights;
+        result.SetPose(reduced,Palette,Bounds);
+        _levels[reduced]=(result,Version);
+        return result;
+    }
+
+    public bool IsSkinned => Rig!=null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Mesh ShadowMesh => ShadowProxy ?? this;
+    internal Mesh? ShadowProxy { get; set; }
+    internal Matrix4x4[] Palette { get; private set; } = [];
+    internal float[] MorphWeights { get; set; } = [];
+    internal bool PosePending { get; private set; }
+
+    internal void SetPose(SkinnedModel rig, Matrix4x4[] palette, BoundingBox bounds)
+    {
+        Rig=rig;
+        Palette=palette;
+        PosePending=true;
+        Bounds=bounds;
+        Version++;
+    }
+
+    // Picking and scripts can still ask for exact positions on demand.
+    void EnsureVertices()
+    {
+        if (!PosePending || Rig is not { } rig) return;
+        rig.Evaluate(this,Palette);
+        PosePending=false;
+    }
+
     internal void VerticesChanged()
     {
+        Rig=null;
+        PosePending=false;
         Bounds = BoundingBox.FromPoints(_positions);
         Version++;
     }
 
     public string Name { get; }
-    public IReadOnlyList<Vector3> Positions => _positions;
-    public IReadOnlyList<Vector3> Normals => _normals;
+    public IReadOnlyList<Vector3> Positions { get { EnsureVertices(); return _positions; } }
+    public IReadOnlyList<Vector3> Normals { get { EnsureVertices(); return _normals; } }
     public IReadOnlyList<uint> Indices { get; }
 
     /// <summary>

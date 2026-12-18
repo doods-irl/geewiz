@@ -56,6 +56,22 @@ public class PrefabTests : IDisposable
         return (scene, enemy);
     }
 
+    [Fact]
+    public void SecondShapeOverrideAndThirdShapeAdditionSurviveReload()
+    {
+        var scene = new Scene();
+        var body = scene.Create("Body");
+        body.Add<Collider>().Radius = 1;
+        body.Add<Collider>().Radius = 2;
+        Prefabs.Create(body, Path);
+        body.Components.OfType<Collider>().Last().Radius = 3;
+        body.Add<Collider>().Radius = 4;
+        var file = System.IO.Path.Combine(_dir.Path, "compound.scene");
+        SceneFile.Save(scene, file);
+        var loaded = SceneFile.Load(file).Roots.Single();
+        Assert.Equal(new[] { 1f, 3f, 4f }, loaded.Components.OfType<Collider>().Select(c => c.Radius));
+    }
+
     static (JsonObject Root, int Version) Load() => Prefabs.Load(Path)!.Value;
 
     [Fact]

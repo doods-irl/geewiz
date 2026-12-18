@@ -1,6 +1,6 @@
 # Code libraries
 
-Game scripts automatically import `System.Numerics` and the Geewiz runtime. These helpers use ordinary `Vector2`, `Vector3`, `Quaternion`, and `Matrix4x4` values, so there is no engine-specific vector type to convert.
+Game scripts automatically import `System.Numerics` and the Geewiz runtime. These helpers use ordinary `Vector2`, `Vector3`, `Quaternion`, and `Matrix4x4` values, so there is no engine-specific vector type to convert. Whole-number `Vector2Int` and `Vector3Int` are the exception, for grids (below).
 
 ## Maths
 
@@ -26,6 +26,57 @@ Transform.SetWorldRotation(smooth);
 ```
 
 Use `Euler`, `ToEuler`, `FromTo`, `Slerp`, `Lerp`, `Inverse`, `Angle`, `Rotate`, `Right`, `Up`, and `Forward` for the common operations. The returned value is still a normal `Quaternion`, so physics and animation accept it directly.
+
+## Vector shortcuts
+
+The vector and rotation types themselves have game-style members. These are C# extension members: the values stay ordinary .NET `Vector2`, `Vector3`, `Vector4` and `Quaternion`. Up is `+Y`, right is `+X` and forward is `-Z`.
+
+```csharp
+var ahead = Quaternion.Euler(Rotation).Forward.Flat.Normalized;   // forward along the ground
+Position += ahead * speed * Time.Delta;
+var aim = Position.DirectionTo(target).WithY(0);
+var onMap = Position.XZ;                       // and back: onMap.OnGround(height)
+if (Position.DistanceTo(target) < 2) Jump(Vector3.Up * 5);
+```
+
+- `Vector2`, `Vector3`: static `Up`, `Down`, `Left` and `Right`, plus `Forward` and `Back` for `Vector3`.
+- Every vector:
+  - `Normalized` (zero stays zero);
+  - `WithX`/`WithY`/`WithZ` and `ClampLength`;
+  - `DistanceTo` and `DirectionTo`;
+  - `RoundToInt`/`FloorToInt`/`CeilToInt`.
+- `Vector3` only: `Flat` (Y zeroed), `XZ`, `XY` and `ProjectOnPlane`.
+- `Vector2` only: `Perpendicular`, `Angle` and `OnGround(y)`.
+- `Vector4`: `XYZ`.
+- `Quaternion`:
+  - static `Euler`, `LookRotation` and `AngleAxis`;
+  - `Forward`, `Right`, `Up`, `EulerAngles` and `Inverted`.
+
+## Whole-number vectors
+
+`Vector2Int` and `Vector3Int` are for grid cells, tiles, voxels and chunk coordinates. Like the .NET vectors they are plain structs with public `X`/`Y`/`Z` fields. They save in scenes as `{ "x": 3, "y": 4 }`, show as whole-number fields in the Inspector, and work as dictionary keys. Each one turns into a `Vector2`/`Vector3` wherever one is wanted.
+
+```csharp
+Dictionary<Vector2Int, Tile> tiles = new();
+var cell = Vector2Int.Floor(Position.XZ, cellSize: 2);   // the 2 m cell under us (rounds down, also below zero)
+foreach (var step in Vector2Int.Directions4)
+    if (tiles.TryGetValue(cell + step, out var next)) Visit(next);
+foreach (var c in Vector2Int.Range(Vector2Int.Zero, new(8, 8))) Spawn(c);
+Vector3 centre = chunk * 16 + new Vector3(8, 8, 8);
+```
+
+They have:
+- **Arithmetic:** `+`, `-` and `*` with whole numbers (`*` with a float gives a float vector), and `/` (whole-number division, towards zero).
+- **Lengths:** `Length()` and `LengthSquared()`, plus `ManhattanLength()` (steps along grid lines) and `ChebyshevLength()` (steps when a diagonal counts as one).
+- **Distances:** matching `Distance`, `ManhattanDistance` and `ChebyshevDistance`.
+- **Component helpers:** `Dot`, `Cross` (`Vector3Int`), `Min`, `Max`, `Abs` and `Clamp`.
+- **From float vectors:** `Floor`, `Round` and `Ceiling`.
+- **Walking a grid:** `Range(min, max)` (max excluded), and `Directions4`/`Directions8` (`Vector2Int`) or `Directions6` (`Vector3Int`).
+- **Other members:**
+  - an indexer;
+  - `Deconstruct`;
+  - `XY` and `XZ` on `Vector3Int`;
+  - the named directions, where `Vector3Int.Forward` is `(0, 0, -1)`.
 
 ## Time
 

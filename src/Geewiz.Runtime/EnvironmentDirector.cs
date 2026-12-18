@@ -119,6 +119,9 @@ public sealed record EnvironmentPreset
     /// go to the scene's <see cref="Weather"/> when it has one (which makes the rain fall and things wet), or straight to the wind otherwise.
     /// </summary>
     public void ApplyTo(Scene scene, bool time = true, bool clouds = true, bool weather = true, bool air = true)
+        => Apply(scene,time,clouds,weather,air,null);
+
+    internal void Apply(Scene scene,bool time,bool clouds,bool weather,bool air,EnvironmentDirector? source)
     {
         var e = scene.Environment;
         if (time) (e.SunFromTimeOfDay, e.TimeOfDay) = (true, (TimeOfDay % 24 + 24) % 24);
@@ -130,7 +133,12 @@ public sealed record EnvironmentPreset
         }
         if (weather)
         {
-            if (Weather.Of(scene) is { } w) w.Override = new WeatherState(Math.Clamp(Rain, 0, 1), MathF.Max(Wind, 0), Math.Clamp(Gustiness, 0, 1), Math.Clamp(CloudCover, 0, 1), MathF.Max(CloudDensity, 0));
+            if (Weather.Of(scene) is { } w)
+            {
+                var state=new WeatherState(Math.Clamp(Rain,0,1),MathF.Max(Wind,0),Math.Clamp(Gustiness,0,1),Math.Clamp(CloudCover,0,1),MathF.Max(CloudDensity,0));
+                if (source==null) w.Override=state;
+                else w.Direct(source,state);
+            }
             else (e.WindStrength, e.WindGustiness) = (MathF.Max(Wind, 0), Math.Clamp(Gustiness, 0, 1));
         }
         if (air)
@@ -188,7 +196,12 @@ public sealed class EnvironmentDirector : Component
     {
         if (Entity?.Scene is not { } scene) return;
         var target = EnvironmentPreset.Find(Preset);
-        if (target is null) return;
+        if (target is null)
+        {
+            _shown=null;
+            Weather.Of(scene)?.Direct(this,null);
+            return;
+        }
         if (_shown is null) (_shown, _from, _heading, _blend) = (target, target, Preset, 1);
         if (Preset != _heading)
         {
@@ -199,7 +212,7 @@ public sealed class EnvironmentDirector : Component
         _blend = length <= 0 ? 1 : MathF.Min(_blend + dt / length, 1);
         if (_blend >= 1) _length = -1;
         _shown = EnvironmentPreset.Lerp(_from!, target, _blend * _blend * (3 - 2 * _blend));
-        _shown.ApplyTo(scene, ControlTimeOfDay, ControlClouds, ControlWeather, ControlAir);
+        _shown.Apply(scene, ControlTimeOfDay, ControlClouds, ControlWeather, ControlAir,this);
     }
 
     /// <summary>Sets the scene to the preset at once (the editor's preview).</summary>
@@ -207,7 +220,7 @@ public sealed class EnvironmentDirector : Component
     {
         if (Entity?.Scene is not { } scene || EnvironmentPreset.Find(Preset) is not { } preset) return;
         (_shown, _from, _heading, _blend) = (preset, preset, Preset, 1);
-        preset.ApplyTo(scene, ControlTimeOfDay, ControlClouds, ControlWeather, ControlAir);
+        preset.Apply(scene, ControlTimeOfDay, ControlClouds, ControlWeather, ControlAir,this);
     }
 
     public static EnvironmentDirector? Of(Scene scene) => scene.Active<EnvironmentDirector>().FirstOrDefault(d => d.Enabled);

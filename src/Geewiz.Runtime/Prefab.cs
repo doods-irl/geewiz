@@ -327,8 +327,8 @@ public static class Prefabs
             // The instance's own additions: components and children the prefab doesn't have.
             var prefabComponents = ComponentKeys(node);
             var components = (JsonArray)(node["components"] ??= new JsonArray());
-            foreach (var component in ((JsonArray?)mine.Node["components"] ?? []).OfType<JsonObject>())
-                if (!prefabComponents.Contains(ComponentKey(component)) && ComponentKey(component) != "PrefabInstance")
+            foreach (var (key, component) in Slots(mine.Node["components"]))
+                if (!prefabComponents.Contains(key) && key != "PrefabInstance")
                     components.Add(component.DeepClone());
             var children = (JsonArray)(node["children"] ??= new JsonArray());
             foreach (var child in mine.Entity.Children.Where(c => c.PrefabId is null))
@@ -425,7 +425,20 @@ public static class Prefabs
     static string Canonical(string type) => type is "BoxCollider" or "SphereCollider" or "CapsuleCollider" ? nameof(Collider) : type;
 
     static HashSet<string> ComponentKeys(JsonObject entity) =>
-        [.. (entity["components"] as JsonArray ?? []).OfType<JsonObject>().Select(ComponentKey)];
+        [.. Slots(entity["components"]).Select(slot => slot.Key)];
+
+    // Keep existing paths for the first component, and identify siblings in list order.
+    static IEnumerable<(string Key, JsonObject Node)> Slots(JsonNode? components)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var component in (components as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var key = ComponentKey(component);
+            var index = counts.GetValueOrDefault(key);
+            counts[key] = index + 1;
+            yield return (index == 0 ? key : $"{key}#{index + 1}", component);
+        }
+    }
 
     static void RemoveComponent(JsonObject entity, string key)
     {
@@ -447,9 +460,8 @@ public static class Prefabs
             {
                 case "id" or "children" or "prefabId": break;
                 case "components":
-                    foreach (var component in (value as JsonArray ?? []).OfType<JsonObject>())
+                    foreach (var (componentKey, component) in Slots(value))
                     {
-                        var componentKey = ComponentKey(component);
                         if (componentKey == "PrefabInstance") continue;
                         foreach (var (field, fieldValue) in component)
                             if (field is not ("type" or "script")) Leaves($"components/{componentKey}/{field}", fieldValue, flat);
@@ -484,7 +496,7 @@ public static class Prefabs
         if (parts[0] == "components" && parts.Length >= 3)
         {
             var components = (JsonArray)(entity["components"] ??= new JsonArray());
-            target = components.OfType<JsonObject>().FirstOrDefault(c => ComponentKey(c) == Canonical(parts[1]));
+            target = Slots(components).FirstOrDefault(slot => slot.Key == Canonical(parts[1])).Node;
             if (target is null) return; // the prefab no longer has this component: nothing to override
             i = 2;
         }

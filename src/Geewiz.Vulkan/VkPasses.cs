@@ -201,7 +201,30 @@ public sealed unsafe partial class VkSceneRenderer
         _inputs["uTerrainDepth"] = (_terrainAtlas!.View, _textures.Compare);
     }
 
-    void RecordShadows(CommandBuffer cmd, IReadOnlyList<VkShadowMap> maps)
+    readonly HashSet<Mesh> _visibleSkins=[];
+    public int SharedShadowDraws { get; private set; }
+
+    GpuMesh? ShadowStream(Mesh mesh)
+    {
+        // Shadow-only casters still skin their small mesh. For a visible actor, use
+        // its pending colour stream and an index-only view of the coarser triangles.
+        if (mesh.ParentStream is not { } parent || !_visibleSkins.Contains(parent) ||
+            _visibleSkins.Contains(mesh) || mesh.Rig is not { } level ||
+            parent.Rig!=level.ParentLevel || !ReferenceEquals(mesh.Palette,parent.Palette) ||
+            MeshOf(parent) is not { Rig: not null } gpu) return MeshOf(mesh);
+        gpu.ShadowViews??=[];
+        SharedShadowDraws++;
+        if (gpu.ShadowViews.TryGetValue(level,out var cached)) return cached;
+        var indices=level.ParentIndices;
+        var ib=_gpu.DeviceBuffer((ulong)indices.Length*4,BufferUsageFlags.IndexBufferBit);
+        Upload<uint>(ib.Buffer,indices);
+        return gpu.ShadowViews[level]=new GpuMesh
+        {
+            Vertices=gpu.Vertices,Indices=ib.Buffer,IndexMemory=ib.Memory,Count=(uint)indices.Length
+        };
+    }
+
+    void RecordShadows(CommandBuffer cmd, IReadOnlyList<VkShadowMap> maps,IReadOnlyList<VkMaterialDraw> materials)
     {
         _inputs.Clear();
         foreach (var key in _maps.Keys.Where(k => !maps.Any(m => m.Slot == k)).ToArray())
@@ -210,7 +233,10 @@ public sealed unsafe partial class VkSceneRenderer
             _maps.Remove(key);
         }
         RecordTerrain(cmd, maps.FirstOrDefault(m => m.Slot < 0)?.Terrain);
+        _visibleSkins.Clear();
         if (maps.Count == 0) return;
+        foreach (var material in materials)
+            if (material.Mesh.IsSkinned) _visibleSkins.Add(material.Mesh);
         if (_shadowPass.Handle == 0) _shadowPass = ShadowPass();
         _depth ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, DepthFragment, true);
         var vk = _gpu.Vk;
@@ -229,7 +255,7 @@ public sealed unsafe partial class VkSceneRenderer
             var counts = new int[frusta.Length];
             foreach (var caster in map.Casters)
             {
-                if (caster.Worlds.Length == 0 || MeshOf(caster.Mesh) is not { } mesh) continue;
+                if (caster.Worlds.Length == 0) continue;
                 var worlds = caster.Worlds;
                 if (faceOf.Length < worlds.Length) { System.Buffers.ArrayPool<byte>.Shared.Return(faceOf); faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(worlds.Length); }
                 var bounds = caster.Mesh.Bounds;
@@ -249,7 +275,7 @@ public sealed unsafe partial class VkSceneRenderer
                     faceOf[w] = (byte)faces;
                     all |= faces;
                 }
-                if (all == 0) continue;
+                if (all == 0 || ShadowStream(caster.Mesh) is not { } mesh) continue;
                 // Faces that see every copy share one upload; the others get just their own copies.
                 (VkBuffer Buffer, ulong Offset)? whole = null;
                 for (int i = 0; i < frusta.Length; i++)

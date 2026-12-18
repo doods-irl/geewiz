@@ -46,14 +46,21 @@ public static class UIDiagrams
         if (canvas is null) return null;
         chain.Reverse(); // from just under the canvas down to the element's own object
 
+        static (Vector2,Vector2) Rect(UIElement child,Vector2 p,Vector2 s)
+        {
+            if (child.Entity?.Parent?.Components.OfType<UIElement>().FirstOrDefault(c=>c.Enabled) is UILayoutGroup group)
+                foreach (var slot in group.Arrange(p,s,1,preview:true))
+                    if (slot.Child.Entity==child.Entity) return (slot.Position,slot.Size);
+            return UISystem.Place(child,p,s,1);
+        }
         var screen = ReferenceScreen(canvas);
         var (position, size) = (Vector2.Zero, screen);
         for (var i = 0; i < chain.Count - 1; i++)
             if (chain[i].Components.OfType<UIElement>().FirstOrDefault(c => c.Enabled) is { } up)
-                (position, size) = UISystem.Place(up, position, size, 1);
+                (position, size) = Rect(up, position, size);
         var parent = new UIRect(position, size);
 
-        var (ownPosition, ownSize) = UISystem.Place(element, position, size, 1);
+        var (ownPosition, ownSize) = Rect(element, position, size);
         var own = new UIRect(ownPosition, ownSize);
 
         var siblings = new List<UIRect>();
@@ -61,7 +68,7 @@ public static class UIDiagrams
             if (sibling != entity && sibling.Active)
                 foreach (var other in sibling.Components.OfType<UIElement>().Where(c => c.Enabled))
                 {
-                    var (p, s) = UISystem.Place(other, position, size, 1);
+                    var (p, s) = Rect(other, position, size);
                     siblings.Add(new UIRect(p, s));
                 }
 
@@ -70,7 +77,7 @@ public static class UIDiagrams
             if (child.Active)
                 foreach (var other in child.Components.OfType<UIElement>().Where(c => c.Enabled))
                 {
-                    var (p, s) = UISystem.Place(other, ownPosition, ownSize, 1);
+                    var (p, s) = Rect(other, ownPosition, ownSize);
                     children.Add(new UIRect(p, s));
                 }
         return new UILayoutPreview(screen, parent, own, siblings, children);
@@ -185,6 +192,34 @@ public static class UIInspector
 
         switch (element)
         {
+            case UILayoutGroup group:
+                Field(nameof(UILayoutGroup.Mode), style: FieldStyle.Segmented);
+                Field(nameof(UILayoutGroup.Padding),0,500);
+                Field(nameof(UILayoutGroup.Spacing),0,500);
+                if (group.Mode==UILayoutMode.Grid)
+                {
+                    Field(nameof(UILayoutGroup.Columns),1,64);
+                    Field(nameof(UILayoutGroup.RowHeight),1,1000);
+                }
+                else if (group.Scrollable && group.Virtualize)
+                    Field(nameof(UILayoutGroup.RowHeight),1,1000);
+                else
+                {
+                    Field(nameof(UILayoutGroup.Alignment));
+                    Field(nameof(UILayoutGroup.EqualSize));
+                }
+                Field(nameof(UILayoutGroup.Scrollable));
+                if (group.Scrollable)
+                {
+                    Field(nameof(UILayoutGroup.WheelStep),1,500);
+                    Field(nameof(UILayoutGroup.Virtualize));
+                    if (group.Virtualize) gui.Text("Fixed slots by child index. Row Height sets slot length.");
+                    else if (group.EqualSize && group.Mode!=UILayoutMode.Grid)
+                        gui.Text("Turn off Equal Size to let rows overflow.");
+                }
+                else Field(nameof(UILayoutGroup.ClipChildren));
+                gui.Text("Child order follows the hierarchy.");
+                break;
             case UIPanel panel:
                 Field(nameof(UIPanel.Color));
                 Field(nameof(UIPanel.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
@@ -197,6 +232,15 @@ public static class UIInspector
                 Field(nameof(UIText.Color));
                 DrawAlignment(gui, editor, text);
                 Field(nameof(UIText.Wrap));
+                gui.Text("Tags: <b> <u> <s> <color=red> <size=150%> <mark=#ff06> <wave> <shake> <rainbow> <pulse>");
+                Field(nameof(UIText.RevealSpeed), 0, 120, "Reveal (letters/s)");
+                if (text.RevealSpeed > 0)
+                {
+                    Field(nameof(UIText.RevealEffect), style: FieldStyle.Segmented);
+                    Field(nameof(UIText.PauseAtPunctuation));
+                    gui.Text("Types out when the text changes. <pause=0.5> waits, <speed=2> hurries.");
+                    if (gui.Button("Replay")) text.RestartReveal();
+                }
                 break;
             case UIButton button:
                 Field(nameof(UIButton.Text));

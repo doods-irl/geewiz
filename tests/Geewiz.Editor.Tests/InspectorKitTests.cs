@@ -99,7 +99,9 @@ public class InspectorKitTests
             ColliderInspector.Draw(gui, editor, entity.Get<Collider>()!, new MemberEditor());
             Assert.Empty(gui.Canvases);                                 // the Scene view outlines it
             Assert.Equal(shape == ColliderShape.Box, gui.Drawn.Contains("Size"));
-            Assert.Equal(shape != ColliderShape.Box, gui.Drawn.Contains("Radius"));
+            Assert.Equal(shape is ColliderShape.Sphere or ColliderShape.Cylinder or ColliderShape.Capsule, gui.Drawn.Contains("Radius"));
+            Assert.Equal(shape is ColliderShape.Mesh or ColliderShape.ConvexHull, gui.Drawn.Contains("Model"));
+            Assert.Equal(shape==ColliderShape.ConvexHull, gui.Drawn.Contains("Hull Vertex Limit"));
         }
     }
 

@@ -130,13 +130,15 @@ public sealed class Rigidbody : Component
 }
 
 /// <summary>The shape of a <see cref="Collider"/>.</summary>
-public enum ColliderShape { Box, Sphere, Capsule, Cylinder }
+public enum ColliderShape { Box, Sphere, Capsule, Cylinder, Mesh, ConvexHull }
 
 /// <summary>Which of the object's own axes a capsule or cylinder stands along.</summary>
 public enum Axis { X, Y, Z }
 
 /// <summary>
-/// A collision shape: a box, sphere, capsule or cylinder, picked with <see cref="Shape"/>. An object's colliders
+/// A collision shape: a box, sphere, capsule or cylinder, picked with <see cref="Shape"/>, or a mesh's own surface
+/// (<see cref="ColliderShape.Mesh"/>: exact triangles, for scenery and kinematic bodies) or the hull wrapped round it
+/// (<see cref="ColliderShape.ConvexHull"/>: a simplified solid that also works on moving rigidbodies). An object's colliders
 /// together make its physical shape. Without a Rigidbody it's static scenery that others bump into.
 /// </summary>
 public sealed class Collider : Component
@@ -158,6 +160,24 @@ public sealed class Collider : Component
     /// <summary>Capsule and cylinder: the axis they stand along.</summary>
     public Axis Direction { get; set; } = Axis.Y;
 
+    /// <summary>
+    /// Mesh and convex hull: a model file in the project to take the shape from (with <see cref="ModelPart"/>). Empty: the mesh the object's
+    /// MeshRenderer draws.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Model { get; set; }
+
+    /// <summary>Mesh and convex hull: one part of <see cref="Model"/> by name. Empty: the whole model.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelPart { get; set; }
+
+    /// <summary>Convex hull: the most corners the hull keeps. Fewer is faster and rounder; more follows the mesh closer.</summary>
+    public int HullVertexLimit { get; set; } = 32;
+
+    /// <summary>Mesh and convex hull: a mesh made in code to take the shape from, used before <see cref="Model"/> and the MeshRenderer. Not saved.</summary>
+    [JsonIgnore, Hide]
+    public Mesh? CustomMesh { get; set; }
+
     /// <summary>Triggers don't block anything; they report when things enter and leave (OnTriggerEnter, OnTriggerExit).</summary>
     public bool IsTrigger { get; set; }
 
@@ -173,6 +193,60 @@ public sealed class Collider : Component
         new() { Shape = ColliderShape.Capsule, Radius = radius, Height = height, Direction = direction };
     public static Collider Cylinder(float radius = 0.5f, float height = 2f, Axis direction = Axis.Y) =>
         new() { Shape = ColliderShape.Cylinder, Radius = radius, Height = height, Direction = direction };
+    /// <summary>The exact triangles of <paramref name="mesh"/>, or of the object's MeshRenderer when null. Static and kinematic objects only.</summary>
+    public static Collider MeshShape(Mesh? mesh = null) => new() { Shape = ColliderShape.Mesh, CustomMesh = mesh };
+    /// <summary>A hull wrapped round <paramref name="mesh"/> (or the object's MeshRenderer's) with at most <paramref name="vertexLimit"/> corners.</summary>
+    public static Collider ConvexHull(Mesh? mesh = null, int vertexLimit = 32) => new() { Shape = ColliderShape.ConvexHull, CustomMesh = mesh, HullVertexLimit = vertexLimit };
+
+    /// <summary>Whether the shape comes from a mesh (<see cref="ColliderShape.Mesh"/> or <see cref="ColliderShape.ConvexHull"/>).</summary>
+    [JsonIgnore, Hide]
+    public bool UsesMesh => Shape is ColliderShape.Mesh or ColliderShape.ConvexHull;
+
+    /// <summary>
+    /// The mesh a Mesh or Convex Hull collider takes its shape from: <see cref="CustomMesh"/>, else <see cref="Model"/>, else what the object's
+    /// MeshRenderer draws (in its rest pose, when animated). Null when there is none.
+    /// </summary>
+    public Mesh? SourceMesh()
+    {
+        if (CustomMesh is { } custom) return custom;
+        if (!string.IsNullOrEmpty(Model))
+            return Models.Load(Model) is { } model ? string.IsNullOrEmpty(ModelPart) ? model.Combined : model.Part(ModelPart)?.Mesh : null;
+        if (Entity?.Get<MeshRenderer>() is not { } renderer) return null;
+        // An animated model's posed mesh changes every frame: the collider keeps the model as it was made.
+        if (Entity.Get<Animator>() is { Enabled: true } && !string.IsNullOrEmpty(renderer.Model) && string.IsNullOrEmpty(renderer.ModelPart) && Models.Load(renderer.Model) is { } animated)
+            return animated.Combined;
+        return renderer.Mesh();
+    }
+
+    /// <summary>A Mesh collider on a body that physics moves (a dynamic Rigidbody), which can't use exact triangles: it collides as its convex hull instead.</summary>
+    [JsonIgnore, Hide]
+    public bool MeshOnDynamicBody => Shape == ColliderShape.Mesh && Entity?.Get<Rigidbody>() is { Enabled: true, IsKinematic: false };
+
+    public bool HasCollisionGeometry() => !UsesMesh || Geometry() is { Valid:true };
+
+    /// <summary>Local preview segments for triangle meshes and reduced hulls.</summary>
+    public IEnumerable<(Vector3 A, Vector3 B)> PreviewSegments()
+    {
+        if (Geometry() is not { Valid:true } geometry) yield break;
+        foreach (var t in geometry.Triangles.Take(10000))
+        {
+            var a=geometry.Points[t.I1];
+            var b=geometry.Points[t.I2];
+            var c=geometry.Points[t.I3];
+            yield return (a,b);
+            yield return (b,c);
+            yield return (c,a);
+        }
+    }
+
+    CollisionGeometry? _geometry;
+    internal CollisionGeometry? Geometry()
+    {
+        if (!UsesMesh || SourceMesh() is not { } mesh) return _geometry=null;
+        int limit=Shape==ColliderShape.ConvexHull || MeshOnDynamicBody ? Math.Clamp(HullVertexLimit,4,256) : 0;
+        if (_geometry==null || !_geometry.Matches(mesh,limit)) _geometry=new CollisionGeometry(mesh,limit);
+        return _geometry;
+    }
 
     /// <summary>The rotation that turns a shape standing along Y to stand along <see cref="Direction"/>.</summary>
     public Quaternion Orientation => Shape is ColliderShape.Capsule or ColliderShape.Cylinder
@@ -187,6 +261,8 @@ public sealed class Collider : Component
     /// <summary>Sizes the collider to wrap a mesh's bounds (done when one is added to an object with a MeshRenderer).</summary>
     public void FitTo(BoundingBox bounds)
     {
+        // A mesh's own shape lines up with it already.
+        if (UsesMesh) { Center = Vector3.Zero; return; }
         var size = bounds.Max - bounds.Min;
         var center = (bounds.Min + bounds.Max) / 2;
         switch (Shape)
