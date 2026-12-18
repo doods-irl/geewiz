@@ -352,6 +352,9 @@ public abstract class Gui
     /// <summary>How far down its panel or scroll area the next item goes; the difference across a row is that row's height.</summary>
     public virtual float CursorY => 0;
 
+    /// <summary>Scrolls the scroll area being drawn so that <paramref name="y"/> (a <see cref="CursorY"/> value) is in view, a little above the middle.</summary>
+    public virtual void ScrollTo(float y) { }
+
     /// <summary>Moves to the next cell of the current <see cref="Table"/>.</summary>
     public abstract void NextCell();
 

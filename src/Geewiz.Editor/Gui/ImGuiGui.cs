@@ -1457,6 +1457,8 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override float CursorY => ImGui.GetCursorPosY();
 
+    public override void ScrollTo(float y) => ImGui.SetScrollY(MathF.Max(0, y - ImGui.GetWindowHeight() * 0.4f));
+
     /// <summary>Dev/test: the first context menu with this id opens by itself (beside its item), so a capture can show it.</summary>
     static readonly string? OpenMenu = Environment.GetEnvironmentVariable("GEEWIZ_OPEN_MENU");
     static bool _menuOpened;
@@ -1581,14 +1583,14 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         [.. (Environment.GetEnvironmentVariable("GEEWIZ_EXPAND") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     /// <summary>Dev/test: the section named in GEEWIZ_SCROLL_TO is scrolled to the top of its window once, so a capture can show what's far down.</summary>
-    static readonly string? ScrollTo = Environment.GetEnvironmentVariable("GEEWIZ_SCROLL_TO");
+    static readonly string? ScrollToSection = Environment.GetEnvironmentVariable("GEEWIZ_SCROLL_TO");
     static bool _scrolled;
 
     public override bool Section(string label, bool defaultOpen = true)
     {
         if (CollapsedByDefault.Contains(label)) defaultOpen = false;
         else if (ExpandedByDefault.Contains(label)) defaultOpen = true;
-        if (ScrollTo == label && !_scrolled && ImGui.GetFrameCount() > 20)
+        if (ScrollToSection == label && !_scrolled && ImGui.GetFrameCount() > 20)
         {
             ImGui.SetScrollHereY(0);
             _scrolled = true;

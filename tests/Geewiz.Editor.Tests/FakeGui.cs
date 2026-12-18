@@ -345,6 +345,9 @@ public sealed class FakeGui : Gui
     public override bool IsVisible(float below, float height) => _cursor + below < VisibleHeight;
     public override void Gap(float height) { _cursor += height; Gaps.Add(height); }
     public override float CursorY => _cursor;
+    /// <summary>Where ScrollTo was asked to go (null: never).</summary>
+    public float? ScrolledTo { get; private set; }
+    public override void ScrollTo(float y) => ScrolledTo = y;
     /// <summary>The gaps left for rows that weren't drawn.</summary>
     public List<float> Gaps { get; } = [];
     /// <summary>Tree nodes (by label) that are "folded": they return false.</summary>

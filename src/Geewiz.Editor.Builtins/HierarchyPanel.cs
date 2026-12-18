@@ -791,11 +791,18 @@ public sealed class HierarchyPanel : EditorPanel
         gui.Tooltip("Window > Scene Settings: the scene's kind, and loading screen options");
         gui.Tooltip(scenes.Path is { } path ? $"{path}{(scenes.HasUnsavedChanges ? " (not saved: Cmd+S)" : "")}" : "Not saved yet (Cmd+S saves it in Assets/Scenes)");
 
+        gui.NextItemWidth(-1);
+        gui.SearchField("##search", ref _search, "Search  (t:Light finds a component)", 128);
+        gui.Tooltip("Shows every object whose name has these words in it, wherever it is, with where it sits. \"t:\" finds objects with a component: \"t:Light\", \"t:Rigidbody\". Escape clears it.");
+        if (_search.Length > 0 && gui.KeyPressed("Escape")) _search = "";
+        NoticeSelection();
+
         using (gui.ScrollArea("##entities"))
         {
             if (scene.Roots.Count == 0) gui.Text("The scene is empty. Use Create... above or the GameObject menu, or drag a prefab here.", TextTone.Muted);
             _gap = 0;
-            DrawRows(gui, scene.Roots);
+            if (_search.Trim().Length > 0) DrawMatches(gui, scene);
+            else DrawRows(gui, scene.Roots);
             if (_gap > 0) gui.Gap(_gap);
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
@@ -854,6 +861,12 @@ public sealed class HierarchyPanel : EditorPanel
         var leaf = entity.Children.Count == 0;
         var open = !leaf && !_closed.Contains(entity.Id);
         _drawing.Add(entity);
+        if (entity == _reveal)
+        {
+            // Selected somewhere else (the Scene view, a search): bring its row into view.
+            if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight)) gui.ScrollTo(gui.CursorY + _gap);
+            _reveal = null;
+        }
         if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight))
         {
             _gap += _rowHeight;
@@ -901,6 +914,72 @@ public sealed class HierarchyPanel : EditorPanel
         for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i]);
     }
 
+    string _search = "";
+    Entity? _reveal, _lastActive, _clicked;
+
+    /// <summary>
+    /// When the selection changes to an object picked anywhere but here (the Scene view, a search result, a script), unfold the rows
+    /// above it and scroll to it, so the Hierarchy always shows what's selected.
+    /// </summary>
+    void NoticeSelection()
+    {
+        var active = Editor.Selection.Active as Entity;
+        if (active == _lastActive) return;
+        _lastActive = active;
+        if (active is null || active == _clicked) return;
+        for (var parent = active.Parent; parent is not null; parent = parent.Parent) _closed.Remove(parent.Id);
+        _reveal = active;
+    }
+
+    /// <summary>Search results: every object matching all the words, as a flat list with where each one sits.</summary>
+    void DrawMatches(Gui gui, Scene scene)
+    {
+        var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var found = 0;
+        foreach (var entity in scene.All())
+        {
+            if (!Matches(entity, words)) continue;
+            found++;
+            _drawing.Add(entity);
+            if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight)) { _gap += _rowHeight; continue; }
+            if (_gap > 0) { gui.Gap(_gap); _gap = 0; }
+            using var id = gui.Id(entity.Id.ToString());
+            var top = gui.CursorY;
+            var path = entity.Parent is null ? "" : $"   ·  {PathOf(entity.Parent)}";
+            var tone = entity.IsActiveInHierarchy() ? TextTone.Normal : TextTone.Muted;
+            gui.TreeNode($"{entity.Name}{path}", selected: Editor.Selection.Contains(entity), leaf: true, tone: tone);
+            if (gui.ItemDoubleClicked) Frame(entity);
+            else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+            RowMenu(gui, entity);
+            gui.TreePop();
+            if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
+        }
+        if (found == 0) gui.Text($"Nothing called \"{_search.Trim()}\".", TextTone.Muted);
+    }
+
+    /// <summary>Whether every word is in the object's name, or for "t:Word", in the name of one of its components.</summary>
+    public static bool Matches(Entity entity, string[] words)
+    {
+        foreach (var word in words)
+        {
+            if (word.StartsWith("t:", StringComparison.OrdinalIgnoreCase) && word.Length > 2)
+            {
+                var type = word[2..];
+                if (!entity.Components.Any(c => c.GetType().Name.Contains(type, StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            else if (!entity.Name.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    static string PathOf(Entity entity)
+    {
+        var names = new List<string>();
+        for (var e = entity; e is not null && names.Count < 6; e = e.Parent) names.Add(e.Name);
+        names.Reverse();
+        return string.Join(" › ", names);
+    }
+
     /// <summary>Objects whose rows are folded (everything starts open).</summary>
     readonly HashSet<Guid> _closed = [];
     float _rowHeight, _gap;
@@ -926,6 +1005,7 @@ public sealed class HierarchyPanel : EditorPanel
             Editor.Selection.Select(kept.Concat(between.Cast<object>()).ToList());
             return;                                              // the anchor stays, so another Shift-click re-stretches from it
         }
+        _clicked = entity; // picked here: it's already in view
         if (modifiers.HasFlag(KeyModifiers.Primary)) Editor.Selection.Toggle(entity);
         else Editor.Selection.Select(entity);
         _anchor = entity;
