@@ -14,7 +14,14 @@ sealed partial class CodeEditorWidget
     static readonly Vector4 BarBackground = Rgb(0x252526);
     static readonly Vector4 ToggleOn = Rgb(0x2D6AA0);
 
-    enum BarMode { Closed, Find, Replace, GoToLine }
+    enum BarMode { Closed, Find, Replace, GoToLine, Symbols }
+
+    const int SymbolRows = 12;
+    string _symbolQuery = "";
+    int _symbolIndex;
+    IReadOnlyList<OutlineSymbol> _symbols = [];
+    int _symbolsVersion = -1;
+    List<OutlineSymbol> _shownSymbols = [];
 
     BarMode _bar;
     bool _focusBar, _focusText;
@@ -34,6 +41,7 @@ sealed partial class CodeEditorWidget
     {
         BarMode.Closed => 0,
         BarMode.Replace => ImGui.GetFrameHeightWithSpacing() * 2 + 6,
+        BarMode.Symbols => ImGui.GetFrameHeightWithSpacing() + Math.Max(1, Math.Min(SymbolRows, _shownSymbols.Count)) * ImGui.GetTextLineHeightWithSpacing() + 10,
         _ => ImGui.GetFrameHeightWithSpacing() + 6,
     };
 
@@ -45,6 +53,13 @@ sealed partial class CodeEditorWidget
             if (seed.Length > 0) _query = seed;
         }
         if (mode == BarMode.GoToLine) _goTo = "";
+        if (mode == BarMode.Symbols)
+        {
+            _symbolQuery = "";
+            _symbolIndex = 0;
+            if (_symbolsVersion != document.Version) (_symbols, _symbolsVersion) = (CodeOutline.Of(document.Language, document.Text), document.Version);
+            _shownSymbols = [.. _symbols];
+        }
         _bar = mode;
         _focusBar = true;
         _barNote = "";
@@ -91,6 +106,7 @@ sealed partial class CodeEditorWidget
         var escape = ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows) && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
 
         if (_bar == BarMode.GoToLine) DrawGoTo(document);
+        else if (_bar == BarMode.Symbols) DrawSymbols(document);
         else DrawFind(document);
 
         ImGui.PopID();
@@ -120,6 +136,50 @@ sealed partial class CodeEditorWidget
         }
         else if (enter && _goTo.Length > 0) _barNote = "Type a line number";
         if (_barNote.Length > 0) { ImGui.SameLine(); ImGui.TextDisabled(_barNote); }
+    }
+
+    /// <summary>Go to Symbol: the file's declarations, narrowed as you type (initials work: "gc" finds GetComponent); Enter or a click goes there.</summary>
+    void DrawSymbols(CodeDocument document)
+    {
+        ImGui.SetNextItemWidth(-1);
+        if (_focusBar) { ImGui.SetKeyboardFocusHere(); _focusBar = false; }
+        var enter = ImGui.InputTextWithHint("##symbol", _symbols.Count == 0 ? "No declarations in this file" : "Go to a class, method, property or field", ref _symbolQuery, 128, ImGuiInputTextFlags.EnterReturnsTrue);
+        if (ImGui.IsItemEdited())
+        {
+            var query = _symbolQuery.Trim();
+            _shownSymbols = query.Length == 0 ? [.. _symbols]
+                : [.. _symbols.Select(s => (Symbol: s, Score: Commands.CommandSearch.Score(s.Name, query))).Where(x => x.Score > 0)
+                    .OrderByDescending(x => x.Score).ThenBy(x => x.Symbol.Line).Select(x => x.Symbol)];
+            _symbolIndex = 0;
+        }
+        if (_shownSymbols.Count > 0)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.DownArrow)) _symbolIndex = Math.Min(_shownSymbols.Count - 1, _symbolIndex + 1);
+            if (ImGui.IsKeyPressed(ImGuiKey.UpArrow)) _symbolIndex = Math.Max(0, _symbolIndex - 1);
+        }
+        var go = enter && _shownSymbols.Count > 0 ? _shownSymbols[_symbolIndex] : (OutlineSymbol?)null;
+
+        var rows = Math.Max(1, Math.Min(SymbolRows, _shownSymbols.Count));
+        ImGui.BeginChild("##symbols", new Vector2(0, rows * ImGui.GetTextLineHeightWithSpacing() + 4));
+        if (_shownSymbols.Count == 0) ImGui.TextDisabled(_symbols.Count == 0 ? "Nothing declared here (or it isn't C#)." : "No match.");
+        for (var i = 0; i < _shownSymbols.Count; i++)
+        {
+            var symbol = _shownSymbols[i];
+            var letter = symbol.Kind switch { OutlineKind.Type => "C", OutlineKind.Method => "m", OutlineKind.Constructor => "m", OutlineKind.Property => "p", OutlineKind.Event => "v", OutlineKind.EnumMember => "e", _ => "f" };
+            if (ImGui.Selectable($"{new string(' ', symbol.Depth * 2)}{letter}  {symbol.Detail}##s{i}", i == _symbolIndex)) go = symbol;
+            if (i == _symbolIndex && (ImGui.IsKeyPressed(ImGuiKey.DownArrow) || ImGui.IsKeyPressed(ImGuiKey.UpArrow))) ImGui.SetScrollHereY();
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize($"{symbol.Line + 1}").X - 4);
+            ImGui.TextDisabled($"{symbol.Line + 1}");
+        }
+        ImGui.EndChild();
+
+        if (go is { } target)
+        {
+            var start = new TextPosition(target.Line, target.Column);
+            document.SetCursor(start);
+            document.SetCursor(start with { Column = start.Column + target.Name.Length }, extendSelection: true);
+            CloseBar();
+        }
     }
 
     /// <summary>"42" or "42:7" or "42,7" → a 1-based line and column.</summary>
@@ -323,6 +383,7 @@ sealed partial class CodeEditorWidget
         if (primary && (_mac ? alt && Pressed(ImGuiKey.F) : Pressed(ImGuiKey.H))) { OpenBar(document, BarMode.Replace); return true; }
         if (primary && !shift && Pressed(ImGuiKey.F)) { OpenBar(document, BarMode.Find); return true; }
         if (primary && Pressed(ImGuiKey.G)) { OpenBar(document, BarMode.GoToLine); return true; }
+        if (primary && shift && Pressed(ImGuiKey.O)) { OpenBar(document, BarMode.Symbols); return true; }
         if (primary && (Pressed(ImGuiKey.Equal) || Pressed(ImGuiKey.KeypadAdd))) { EditorFonts.StepCodeSize(1); return true; }
         if (primary && (Pressed(ImGuiKey.Minus) || Pressed(ImGuiKey.KeypadSubtract))) { EditorFonts.StepCodeSize(-1); return true; }
         if (primary && (Pressed(ImGuiKey._0) || Pressed(ImGuiKey.Keypad0))) { EditorFonts.CodeSize = EditorFonts.MonoSize; return true; }

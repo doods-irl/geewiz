@@ -91,6 +91,7 @@ public sealed class EditorShell
             new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location, typeof(EditorPanel).Assembly.Location, typeof(Builtins.MemberEditor).Assembly.Location]),
             new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location], ScriptKind.Game) { Debuggable = !options.Player });
         Text.CodeIntelligence.Provider = _scripts.CodeIntelligence;
+        Text.CodeOutline.Provider = (language, text) => language == Text.CodeLanguage.CSharp ? ScriptOutline.Of(text) : [];
         _game = new Game.GameRuntime(_editor, _scripts, keyboard, input);
         _prefabs = new Game.PrefabSync(_editor);
         _projects = new ProjectController(_editor, _scripts, window, options.SettingsDirectory, _gui);

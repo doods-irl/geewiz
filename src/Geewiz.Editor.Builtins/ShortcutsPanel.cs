@@ -19,6 +19,7 @@ public sealed class ShortcutsPanel : EditorPanel
         ("Primary+H", "Find and replace (Cmd+Option+F on a Mac)"),
         ("Primary+F3", "Find the word at the cursor"),
         ("Primary+G", "Go to line (or line:column)"),
+        ("Primary+Shift+O", "Go to a class, method, property or field in the file"),
         ("Primary+Shift+F", "Find in Files, across the project"),
         ("Primary+/", "Comment or uncomment the lines"),
         ("Primary+D", "Duplicate the line or selected lines"),
