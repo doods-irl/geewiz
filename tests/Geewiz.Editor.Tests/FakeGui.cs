@@ -237,7 +237,7 @@ public sealed class FakeGui : Gui
     }
     public List<(int Width, int Height)> Pictures { get; } = [];
     public override void OverlayTexture(Texture texture, Vector2 min, Vector2 max) => Pictures.Add((texture.Width, texture.Height));
-    public override bool Selectable(string label, bool selected, TextTone tone = TextTone.Normal) => Item(label);
+    public override bool Selectable(string label, bool selected, TextTone tone = TextTone.Normal) { _cursor += 20; return Item(label); }
 
     /// <summary>Tiles drawn, as "label:shape".</summary>
     public List<string> Tiles { get; } = [];
