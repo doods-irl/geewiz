@@ -498,6 +498,9 @@ public abstract class Gui
     /// </summary>
     public abstract bool KeyPressed(string key);
 
+    /// <summary>Like <see cref="KeyPressed"/>, but true again every so often while the key is held (for moving through a list).</summary>
+    public virtual bool KeyRepeated(string key) => KeyPressed(key);
+
     /// <summary>
     /// The movement keys held for a view being flown through: x right (D) less left (A), y up (E) less down (Q), z forward (W) less back (S). Zero unless
     /// <paramref name="overView"/>, while typing, or with Cmd/Ctrl or Alt held. While the pointer is over such a view those letters are the view's, not editor shortcuts.

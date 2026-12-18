@@ -807,6 +807,7 @@ public sealed class HierarchyPanel : EditorPanel
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
         _drawing.Clear();
+        if (IsFocused) Navigate(gui);
         // Dropped on empty space: a prefab is placed at the top level; an object moves to the top level.
         if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, position: SceneViewPanel.Pivot);
         if (PrefabCommands.DroppedEntity(gui, Editor) is { } entity) Editor.Scenes.SetParent(Dragging(entity), parent: null);
@@ -912,6 +913,37 @@ public sealed class HierarchyPanel : EditorPanel
     {
         var count = list.Count;
         for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i]);
+    }
+
+    /// <summary>
+    /// The arrow keys, while the Hierarchy has the keyboard: Up and Down move the selection a row (held, they keep going); Right unfolds
+    /// the selected object, or goes to its first child if it's open; Left folds it, or goes to its parent.
+    /// </summary>
+    void Navigate(Gui gui)
+    {
+        if (Editor.Selection.Active is not Entity active) return;
+        var row = _rows.IndexOf(active);
+        if (row < 0) return;
+        if (gui.KeyRepeated("DownArrow") && row + 1 < _rows.Count) Pick(_rows[row + 1]);
+        else if (gui.KeyRepeated("UpArrow") && row > 0) Pick(_rows[row - 1]);
+        else if (_search.Trim().Length > 0) return; // the rest is about the tree
+        else if (gui.KeyRepeated("RightArrow") && active.Children.Count > 0)
+        {
+            if (!_closed.Remove(active.Id)) Pick(active.Children[0]);
+        }
+        else if (gui.KeyRepeated("LeftArrow"))
+        {
+            if (active.Children.Count > 0 && _closed.Add(active.Id)) { }
+            else if (active.Parent is { } parent) Pick(parent);
+        }
+    }
+
+    void Pick(Entity entity)
+    {
+        _clicked = entity;
+        _anchor = entity;
+        Editor.Selection.Select(entity);
+        _reveal = entity; // keep it on screen
     }
 
     string _search = "";

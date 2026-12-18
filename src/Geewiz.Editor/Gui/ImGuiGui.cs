@@ -1514,6 +1514,12 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         if (typing && imguiKey is not (ImGuiKey.Enter or ImGuiKey.Escape)) return false;
         return ImGui.IsKeyPressed(imguiKey, false) || (imguiKey == ImGuiKey.Enter && ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false));
     }
+    public override bool KeyRepeated(string key)
+    {
+        if (!Enum.TryParse<ImGuiKey>(key, out var imguiKey) || ImGui.GetIO().WantTextInput) return false;
+        return ImGui.IsKeyPressed(imguiKey, true);
+    }
+
     public override void NextItemWidth(float width)
     {
         ImGui.SetNextItemWidth(width);

@@ -199,4 +199,32 @@ public class ParentingTests
         panel.OnGui(after);
         Assert.Null(after.ScrolledTo);
     }
+
+    [Fact]
+    public void ArrowKeys_MoveThroughTheHierarchy_AndFoldIt()
+    {
+        var (editor, a, b, c) = Setup();
+        var child = editor.Scenes.CreateEntity("A child", a);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        panel.IsFocused = true;
+        editor.Selection.Select(a);
+        void Press(string key) { panel.OnGui(new FakeGui()); panel.OnGui(new FakeGui { Keys = { key } }); }
+
+        Press("DownArrow");
+        Assert.Same(child, editor.Selection.Active);
+        Press("DownArrow");
+        Assert.Same(b, editor.Selection.Active);
+        Press("UpArrow");
+        Assert.Same(child, editor.Selection.Active);
+        Press("LeftArrow");              // a leaf: to its parent
+        Assert.Same(a, editor.Selection.Active);
+        Press("LeftArrow");              // open: folds it
+        Assert.Same(a, editor.Selection.Active);
+        Press("DownArrow");              // folded: the child is skipped
+        Assert.Same(b, editor.Selection.Active);
+        Press("UpArrow");
+        Press("RightArrow");             // unfolds
+        Press("RightArrow");             // open: to the first child
+        Assert.Same(child, editor.Selection.Active);
+    }
 }
