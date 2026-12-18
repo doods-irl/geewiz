@@ -247,6 +247,14 @@ public sealed class SceneService : IScenes
         return path;
     }
 
+    /// <summary>Makes a recovered copy the open scene, unsaved, saving to <paramref name="path"/> (crash recovery: see <see cref="Recovery"/>).</summary>
+    public void Recover(Scene scene, string? path)
+    {
+        if (IsPlaying) { Log.Warning("Stop Play mode before recovering a scene."); return; }
+        SaveIfNeeded();
+        Replace(scene, path, dirty: true);
+    }
+
     static string Absolute(string root, string relative) => System.IO.Path.Combine(root, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
 
     void Replace(Scene scene, string? path, bool dirty)

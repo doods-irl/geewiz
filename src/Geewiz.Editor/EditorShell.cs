@@ -191,6 +191,30 @@ public sealed class EditorShell
         _editor.Events.RaiseQuitting();
         _scripts.Dispose();
         _projects.Shutdown(); // packs a .geewiz project back into its file
+        _recovery?.Finish();  // everything saved: the recovery copies go
+    }
+
+    /// <summary>Copies of unsaved work, against crashes (not in a built game).</summary>
+    Services.Recovery? _recovery;
+    string? _recoveryRoot;
+
+    /// <summary>Once a frame: keeps the recovery copies up to date, and when a project opens, offers what an earlier session left unsaved.</summary>
+    void TickRecovery()
+    {
+        if (_options.Player) return;
+        if (_recovery is null && _editor.Scenes is Services.SceneService scenes)
+            Panels.RecoveryPanel.Service = _recovery = new Services.Recovery(_editor, scenes);
+        if (_recovery is null) return;
+        if (_editor.Project.Root != _recoveryRoot)
+        {
+            _recoveryRoot = _editor.Project.Root;
+            if (_recoveryRoot is { } root && Services.Recovery.LeftOver(root).Count > 0)
+            {
+                Log.Warning("An earlier session left unsaved work in this project: see File > Recover Unsaved Work.");
+                _editor.Panels.Open("geewiz.recovery");
+            }
+        }
+        _recovery.Tick();
     }
 
     public IEditorContext Editor => _editor;
@@ -475,6 +499,7 @@ public sealed class EditorShell
     public void Draw()
     {
         _gui.EndFrame();
+        TickRecovery();
         if (_pendingState is { } state)
         {
             _pendingState = null;
