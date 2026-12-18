@@ -225,7 +225,7 @@ public static class TerrainInspector
         if (count == 0) return;
         gui.Paragraph("The ground you can paint. Pick a layer to paint with it or to change how it looks.", TextTone.Muted);
 
-        var coverage = terrain.Coverage();
+        var coverage = CoverageOf(terrain);
         for (var i = 0; i < count; i++)
         {
             var layer = terrain.Layers[i];
@@ -311,6 +311,20 @@ public static class TerrainInspector
         editor.Undo.Execute(texture is null ? "Clear Layer Texture" : "Set Layer Texture",
             () => { layer.Texture = texture; editor.Scenes.MarkDirty(); },
             () => { layer.Texture = before; editor.Scenes.MarkDirty(); });
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Terrain, Tuple<int, int, float[]>> Coverages = [];
+
+    /// <summary>
+    /// How much of the ground each layer covers, worked out again only when the terrain changes: it reads the whole paint map (for a
+    /// tiled terrain, every tile), which cost the Inspector a few milliseconds and a megabyte of garbage every frame.
+    /// </summary>
+    static float[] CoverageOf(Terrain terrain)
+    {
+        if (Coverages.TryGetValue(terrain, out var cached) && cached.Item1 == terrain.Version && cached.Item2 == terrain.Layers.Count) return cached.Item3;
+        var coverage = terrain.Coverage();
+        Coverages.AddOrUpdate(terrain, Tuple.Create(terrain.Version, terrain.Layers.Count, coverage));
+        return coverage;
     }
 
     // ---------------------------------------------------------------- starting points

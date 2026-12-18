@@ -180,6 +180,7 @@ public sealed class ProjectController
 
     static void SynchronizeAssets(string root)
     {
+        Builtins.ProjectListing.Refresh(); // files came, went or changed: lists of them are made again
         try
         {
             var results = new AssetPipeline(new AssetDatabase(root)).ImportAll();

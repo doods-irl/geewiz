@@ -212,6 +212,7 @@ public sealed class SceneService : IScenes
         try
         {
             SceneFile.Save(Edited, Absolute(root, Path)); // never the running Play-mode copy
+            Builtins.ProjectListing.Refresh();            // a new scene file shows in lists at once
             HasUnsavedChanges = false;
             Log.Info($"Saved scene {Path}");
             return true;

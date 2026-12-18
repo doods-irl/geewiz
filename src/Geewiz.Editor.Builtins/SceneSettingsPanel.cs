@@ -9,7 +9,9 @@ public static class ProjectScenes
 
     static readonly Dictionary<string, (DateTime Written, SceneKind Kind)> Kinds = new(StringComparer.Ordinal);
 
-    public static IReadOnlyList<Entry> List(IEditorContext editor)
+    public static IReadOnlyList<Entry> List(IEditorContext editor) => ProjectListing.Get(editor, "scenes", () => Scan(editor));
+
+    static IReadOnlyList<Entry> Scan(IEditorContext editor)
     {
         if (editor.Project.Root is not { } root || !Directory.Exists(Path.Combine(root, "Assets"))) return [];
         var entries = new List<Entry>();

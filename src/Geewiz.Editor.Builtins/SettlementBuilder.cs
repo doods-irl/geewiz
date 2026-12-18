@@ -15,7 +15,9 @@ public static class SettlementBuilder
     public static string? ProjectRoot(IEditorContext editor) => editor.Project.Root ?? Textures.ProjectRoot;
 
     /// <summary>The project's kit files, project-relative.</summary>
-    public static IReadOnlyList<string> Kits(IEditorContext editor)
+    public static IReadOnlyList<string> Kits(IEditorContext editor) => ProjectListing.Get(editor, "kits", () => ScanKits(editor));
+
+    static IReadOnlyList<string> ScanKits(IEditorContext editor)
     {
         if (ProjectRoot(editor) is not { } root || !Directory.Exists(Path.Combine(root, "Assets"))) return [];
         return [.. Directory.EnumerateFiles(Path.Combine(root, "Assets"), "*" + ModelKit.Extension, SearchOption.AllDirectories)
@@ -23,7 +25,9 @@ public static class SettlementBuilder
     }
 
     /// <summary>Folders of the project holding models, project-relative: what a kit can be made from.</summary>
-    public static IReadOnlyList<string> ModelFolders(IEditorContext editor)
+    public static IReadOnlyList<string> ModelFolders(IEditorContext editor) => ProjectListing.Get(editor, "modelFolders", () => ScanModelFolders(editor));
+
+    static IReadOnlyList<string> ScanModelFolders(IEditorContext editor)
     {
         if (ProjectRoot(editor) is not { } root || !Directory.Exists(Path.Combine(root, "Assets"))) return [];
         return [.. Directory.EnumerateFiles(Path.Combine(root, "Assets"), "*.*", SearchOption.AllDirectories)
