@@ -75,7 +75,7 @@ public sealed class AssetDatabase
 
         // Resolve the old, human-readable paths once and persist stable ids beside the asset. Existing project
         // formats remain readable; importers can migrate individual fields to ids over time.
-        var paths = new PathIndex(_byPath.Keys);
+        var paths = _index = new PathIndex(_byPath.Keys);
         foreach (var current in _byPath.Values.ToArray())
         {
             var full = Full(current.Path);
@@ -94,6 +94,65 @@ public sealed class AssetDatabase
                 if (!_usedBy.TryGetValue(dependency, out var users)) _usedBy[dependency] = users = [];
                 users.Add(asset.Id);
             }
+    }
+
+    PathIndex? _index;
+
+    /// <summary>
+    /// Brings the database up to date after these files changed (full paths, as a file watcher reports them), doing only what they need:
+    /// assets that are still where they were are read again (their sidecar, and what they mention). Anything else (a file added, removed or
+    /// moved, a folder, a sidecar whose id changed) can change what other files point at, so it does a full <see cref="Refresh"/>.
+    /// Returns the assets read again, or null after a full refresh. Files that came and went in between (an editor's temporary file) are ignored.
+    /// </summary>
+    public IReadOnlyList<AssetRecord>? Update(IEnumerable<string> changedFiles)
+    {
+        var folder = System.IO.Path.Combine(Root, "Assets");
+        if (_index is null || !Directory.Exists(folder)) { Refresh(); return null; }
+        var touched = new Dictionary<string, AssetRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var changed in changedFiles.Select(System.IO.Path.GetFullPath).Distinct())
+        {
+            var asset = IsMeta(changed) ? changed[..^MetaExtension.Length] : changed;
+            var relative = Relative(asset);
+            if (relative.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(relative)) continue;   // outside Assets
+            if (InOpaqueFolder(asset, folder)) continue;                                                                    // a terrain's tiles: not assets of their own
+            var exists = File.Exists(asset);
+            if (Directory.Exists(asset)) { Refresh(); return null; }
+            if (_byPath.TryGetValue(relative, out var record))
+            {
+                if (!exists) { Refresh(); return null; }                                                                   // removed
+                if (Guid.TryParseExact(ReadMeta(asset)?.Guid, "N", out var id) && id != record.Id) { Refresh(); return null; } // its id was changed
+                touched[relative] = record;
+            }
+            else if (exists || _byPath.Keys.Any(k => k.StartsWith(relative + "/", StringComparison.OrdinalIgnoreCase))) { Refresh(); return null; } // new, or a folder gone
+        }
+
+        var updated = new List<AssetRecord>();
+        foreach (var record in touched.Values)
+        {
+            var full = Full(record.Path);
+            var meta = ReadMeta(full);
+            var fresh = record with
+            {
+                Importer = meta?.Importer ?? ImporterFor(full),
+                Settings = meta?.Settings ?? new Dictionary<string, string>(),
+                Dependencies = TextFiles.Contains(System.IO.Path.GetExtension(full)) ? ReadDependencies(full, record.Path, _index) : [],
+            };
+            _byPath[record.Path] = fresh;
+            _byId[record.Id] = fresh;
+            WriteMeta(full, fresh);
+            updated.Add(fresh);
+        }
+        if (updated.Count > 0)
+        {
+            _usedBy.Clear();
+            foreach (var asset in _byId.Values)
+                foreach (var dependency in asset.Dependencies)
+                {
+                    if (!_usedBy.TryGetValue(dependency, out var users)) _usedBy[dependency] = users = [];
+                    users.Add(asset.Id);
+                }
+        }
+        return updated;
     }
 
     public AssetRecord? Find(Guid id) => _byId.GetValueOrDefault(id);

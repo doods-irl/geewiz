@@ -112,7 +112,7 @@ public sealed class ProjectController
         Platforms.SteamPlatform.ProjectRoot = session.Root;
         Platform.Use(null);   // made again from this project's settings when first used
         SynchronizeAssets(session.Root);
-        _assetMonitor = new AssetChangeMonitor(session.Root, () => SynchronizeAssets(session.Root));
+        _assetMonitor = new AssetChangeMonitor(session.Root, changed => SynchronizeAssets(session.Root, changed));
         _scripts.OpenProject(session.Root);
         _editor.Preferences.Set(CurrentPreference, session.Location);
         _editor.Preferences.Remove(LegacyPreference);
@@ -178,12 +178,25 @@ public sealed class ProjectController
         if (title != _title) _window.Title = _title = title;
     }
 
-    static void SynchronizeAssets(string root)
+    /// <summary>The open project's asset database and pipeline, kept between changes so a change only redoes what it touched.</summary>
+    AssetPipeline? _pipeline;
+    string? _pipelineRoot;
+
+    /// <summary>
+    /// Brings the project's assets up to date: all of them when the project opens (or <paramref name="changed"/> is null), afterwards only
+    /// the files that changed (a file added, removed or moved still redoes everything, as other files may point at it).
+    /// </summary>
+    void SynchronizeAssets(string root, IReadOnlyCollection<string>? changed = null)
     {
         Builtins.ProjectListing.Refresh(); // files came, went or changed: lists of them are made again
         try
         {
-            var results = new AssetPipeline(new AssetDatabase(root)).ImportAll();
+            if (_pipelineRoot != root || changed is null || _pipeline is null)
+            {
+                (_pipeline, _pipelineRoot) = (new AssetPipeline(new AssetDatabase(root)), root);
+                changed = null;
+            }
+            var results = changed is null ? _pipeline.ImportAll() : _pipeline.ImportChanged(changed);
             foreach (var failed in results.Where(result => result.Status == AssetImportStatus.Failed))
                 Log.Error($"Couldn't import {failed.Path}: {failed.Error}");
         }

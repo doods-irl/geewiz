@@ -41,6 +41,23 @@ public sealed class AssetPipeline
         return results;
     }
 
+    /// <summary>
+    /// After <see cref="AssetDatabase.Update"/>: imports just the files it read again (or, after a full refresh, everything that changed).
+    /// </summary>
+    public IReadOnlyList<AssetImportResult> ImportChanged(IEnumerable<string> changedFiles)
+    {
+        if (_database.Update(changedFiles) is not { } updated)
+        {
+            PruneRemovedAssets();
+            var all = _database.Assets.OrderBy(a => a.Path, StringComparer.Ordinal).Select(a => Import(a.Id, false, save: false)).ToArray();
+            if (_changed) SaveState();
+            return all;
+        }
+        var results = updated.Select(a => Import(a.Id, false, save: false)).ToArray();
+        if (_changed) SaveState();
+        return results;
+    }
+
     void PruneRemovedAssets()
     {
         var live = _database.Assets.Select(asset => Key(asset.Id)).ToHashSet(StringComparer.Ordinal);

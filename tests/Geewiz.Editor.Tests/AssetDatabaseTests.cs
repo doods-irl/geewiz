@@ -108,4 +108,52 @@ public class AssetDatabaseTests
         Assert.Contains(id, AssetDatabase.GuidsIn($"{id:N}".ToUpperInvariant()));
         Assert.Empty(AssetDatabase.GuidsIn("1234-5678 not an id ----------------------------------------"));
     }
+
+    [Fact]
+    public void Update_RereadsOnlyChangedFiles_AndFallsBackToAFullRefreshForNewOrRemovedOnes()
+    {
+        using var dir = new TempDir();
+        dir.Write("Assets/Textures/Stone.png", "pixels");
+        dir.Write("Assets/Textures/Moss.png", "pixels");
+        var scene = dir.Write("Assets/Scenes/Main.scene", "{\"texture\":\"Assets/Textures/Stone.png\"}");
+        var database = new AssetDatabase(dir.Path);
+        database.Refresh();
+        var stone = database.IdOf("Assets/Textures/Stone.png")!.Value;
+        var moss = database.IdOf("Assets/Textures/Moss.png")!.Value;
+
+        // Edited in place (or saved through a temporary file that's gone again): just that file, read again.
+        File.WriteAllText(scene, "{\"texture\":\"Assets/Textures/Moss.png\"}");
+        var updated = database.Update([scene, scene + ".tmp"]);
+        Assert.NotNull(updated);
+        Assert.Equal("Assets/Scenes/Main.scene", Assert.Single(updated!).Path);
+        Assert.Equal([moss], database.Find("Assets/Scenes/Main.scene")!.Dependencies);
+        Assert.Empty(database.UsedBy(stone));
+        Assert.Single(database.UsedBy(moss));
+
+        // A new file can be what others point at: everything is looked at again.
+        var gravel = dir.Write("Assets/Textures/Gravel.png", "pixels");
+        Assert.Null(database.Update([gravel]));
+        Assert.NotNull(database.Find("Assets/Textures/Gravel.png"));
+
+        // So is a removed one, and a removed folder.
+        File.Delete(gravel);
+        Assert.Null(database.Update([gravel]));
+        Assert.Null(database.Find("Assets/Textures/Gravel.png"));
+        Directory.Delete(Path.Combine(dir.Path, "Assets/Textures"), recursive: true);
+        Assert.Null(database.Update([Path.Combine(dir.Path, "Assets/Textures")]));
+        Assert.Null(database.Find("Assets/Textures/Stone.png"));
+    }
+
+    [Fact]
+    public void ImportChanged_ImportsOnlyWhatChanged()
+    {
+        using var dir = new TempDir();
+        var a = dir.Write("Assets/A.txt", "a");
+        dir.Write("Assets/B.txt", "b");
+        var pipeline = new AssetPipeline(new AssetDatabase(dir.Path));
+        pipeline.ImportAll();
+        File.WriteAllText(a, "a, changed");
+        var results = pipeline.ImportChanged([a]);
+        Assert.Equal(AssetImportStatus.Imported, Assert.Single(results).Status);
+    }
 }
