@@ -67,7 +67,7 @@ sealed partial class CodeEditorWidget
         if (DevPointer is { } fake) { mouse = fake; over = true; }
         if (over && _assist.Completion is null && !OverList(mouse) && !_dragging)
         {
-            var line = Math.Clamp((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight), 0, document.LineCount - 1);
+            var line = _folds.Line((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight));
             var visual = (mouse.X - origin.X - gutterWidth + scroll.X) / charWidth;
             var text = document.Lines[line];
             if (visual >= 0 && visual < VisualColumn(text, text.Length)) target = new TextPosition(line, ColumnFromVisual(text, visual - 0.5f));
@@ -97,7 +97,7 @@ sealed partial class CodeEditorWidget
         if (_assist.Completion is null && _assist.Signature is null && _assist.Tip is null) return;
 
         var cursor = document.Cursor;
-        var caretY = origin.Y + cursor.Line * lineHeight - scroll.Y;
+        var caretY = origin.Y + _folds.Row(cursor.Line) * lineHeight - scroll.Y;
         var visible = caretY >= origin.Y - 1 && caretY + lineHeight <= origin.Y + viewSize.Y + 1;
         var draw = ImGui.GetForegroundDrawList();
         var display = ImGui.GetIO().DisplaySize;
@@ -110,7 +110,7 @@ sealed partial class CodeEditorWidget
             DrawSignature(draw, signature, new Vector2(XOf(cursor.Line, cursor.Column), caretY), lineHeight, display, aboveOnly: _assist.Completion is not null);
         if (_assist.Tip is { } tip && _assist.Completion is null)
         {
-            var y = origin.Y + tip.Start.Line * lineHeight - scroll.Y;
+            var y = origin.Y + _folds.Row(tip.Start.Line) * lineHeight - scroll.Y;
             if (y >= origin.Y - 1 && y + lineHeight <= origin.Y + viewSize.Y + 1)
                 DrawTip(draw, tip, new Vector2(XOf(tip.Start.Line, tip.Start.Column), y), lineHeight, display);
         }

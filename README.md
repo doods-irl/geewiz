@@ -203,7 +203,12 @@ special pickers) still act on the active object alone.
 In **Window > Project Check**, choose **Preview repairs for open scene** or open a scene from its report with **Preview scene repairs**.
 Review and tick individual fixes or select all. Repairs can add missing bodies, box colliders, network objects and text components,
 reset invalid dynamic mass to 1 kg and clear self-referencing menu Back links. Each batch affects one scene and takes one undo step.
-Save the scene and rerun the check to update the report. Missing asset and script references need manual review.
+Save the scene and rerun the check to update the report. **Preview project repairs** scans saved scenes and base prefabs. Select files before applying.
+**Relink** lists same-extension asset replacements and previews exact JSON values. Keep the original files in the project's .geewiz-repairs folder for recovery.
+**Restore last batch** checks for edits before writing. Save any dirty scene first. Reloading it clears scene undo history.
+
+The Hierarchy supports Shift+Up/Down to extend a selection and Ctrl+C/V to copy and paste a group. Drag towards the list edges to scroll.
+Search in the Inspector by attached component or field name to narrow the visible components.
 
 Use **Check Project** after saving. Filter by file, object, component or message, then use **Copy results** to share the filtered list. The check includes unused prefab snapshots. It checks menu destinations in scenes, where all the menus are available.
 
@@ -1587,6 +1592,14 @@ The standard panels live in their own assembly, `Geewiz.Editor.Builtins`, which 
 
 ## Code editor
 
+**Edit > Preferences** sets the idle frame rate, code font size, external editor command, scene save prompt and optional C# formatting on save.
+Roslyn formats valid C# in memory. Scripts with embedded layout blocks or syntax errors keep their original text. Formatting is off by default and can be undone.
+When opening or creating a scene, the default prompt lets you save, discard or cancel. With prompts off, switching saves automatically. Watch the status bar for the saved filename.
+
+- **Multiple cursors** use Alt+click, Ctrl+Alt+Up/Down or Ctrl+D to select the next match. Type, paste or delete across the selection. Escape returns to one cursor.
+- **Folding** uses the + and − marks beside line numbers or Ctrl+Shift+[ and Ctrl+Shift+]. Jumping to a hidden line opens its containing blocks.
+- **Snippets** expand with Tab after typing `start`, `update` or `for` alone on a C# line.
+
 A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menlo or Consolas). It highlights C#, JSON (including `.scene`), XML/`.csproj`, Markdown, GLSL and YAML.
 - **In the Inspector:** select a text file in the Project panel to edit it there.
 - **Scripts** lets you filter compiler diagnostics by file, code or text, show errors only, jump to the first matching error or copy the results. A missing script in the Inspector provides a shortcut to this panel.
@@ -1602,7 +1615,7 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
 - **Go to symbol:** Cmd/Ctrl+Shift+O lists what the file declares (classes, methods, properties, fields, and a class-free script's fields and functions), nested as written; type to narrow it (initials work: `gc` finds GetComponent), then Enter or a click selects the name there. It reads the file with the compiler's parser, so it works on code that doesn't compile yet.
 - **Text size:** Cmd/Ctrl+= and Cmd/Ctrl+- (or Ctrl+wheel over the code) make the code bigger and smaller, Cmd/Ctrl+0 goes back to 14. The font is loaded at each size (10 to 24), so it stays sharp; the size is kept between sessions (`geewiz.code.fontSize`).
 - **Whole lines:** with nothing selected, Cmd/Ctrl+C and Cmd/Ctrl+X copy and cut the whole line, and pasting it puts it above the current line (as in VS Code). Cmd/Ctrl+L selects the line (again: the next one too), Cmd/Ctrl+] and Cmd/Ctrl+[ indent and outdent it wherever the cursor is.
-- **Line commands:** Ctrl+D (or Shift+Alt+Down) duplicates the line or the selected lines, Shift+Alt+Up duplicates them upwards, Alt+Up/Down moves them past their neighbour, Ctrl+Shift+K deletes them, Ctrl+Enter / Ctrl+Shift+Enter start a new line below / above without splitting this one.
+- **Line commands:** Ctrl+Shift+D (or Shift+Alt+Down) duplicates the line or the selected lines, Shift+Alt+Up duplicates them upwards, Alt+Up/Down moves them past their neighbour, Ctrl+Shift+K deletes them, Ctrl+Enter / Ctrl+Shift+Enter start a new line below / above without splitting this one.
 - **Brackets and quotes:** typing `(`, `[`, `{`, `"` or `'` adds the closing one when nothing but space or a closer follows (not for a quote straight after a letter, or inside a string), typing the closer steps over it, Backspace between an empty pair removes both, and with a selection on one line the pair wraps it. The bracket that pairs with the one at the cursor is outlined (strings and `//` comments ignored), and Ctrl+Shift+\\ jumps to it.
 - **Same word:** selecting a word shades every other place it appears (whole word, same case).
 - **Find in Files** (Edit > Find in Files, Cmd/Ctrl+Shift+F): searches every script, layout, scene, shader and text file of the project as you type, with the same **Aa**, **W** and **.\*** toggles, and a "files to include" box (`*.cs`, `Assets/Scripts/**`; `*` stays within a folder, `**` crosses folders). Results are grouped by file, one row per line (`×2` when a line has two); click a row to open the file at the match, selected. Files open with unsaved edits are searched as they are on screen. Build, cache and version-control folders (`Library`, `bin`, `obj`, `.git` and the like) and `.meta` files are skipped, and so are files over 4 MB. **Replace** shows a replace field; **Replace all** changes the matching files' documents without saving them (each file is one undo step in the Code window), then **Save all** writes them.
@@ -1619,7 +1632,7 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
   - **For your own tools:** `CodeIntelligence.Provider` (an `ICodeIntelligence`) is what the editor asks; replace it to suggest for other languages or files. `CodeAssist` and `CompletionSession` are the editor's logic without any drawing.
   - Press **F12** on a symbol to open its definition in project scripts. Use **Back** to return. Engine and library symbols without project source cannot be opened.
   - Press **Ctrl+Space** inside a method call for named argument suggestions. Recompile after editing other scripts to refresh their symbols.
-  - Errors appear after saving in the Scripts panel. Live error underlines, rename, automatic `using` lines, snippets and suggestions inside `.layout` files and strings are still pending.
+  - **F2** previews a symbol rename in the current script compilation. Review the files, apply to editable tabs and save each file. String callbacks and serialized references need separate review.
 - **External editor:** set the `geewiz.code.openExternally` preference to `true` to send "open at line" to VS Code or your `geewiz.scripts.editorCommand` instead.
 
 ### Debugging scripts

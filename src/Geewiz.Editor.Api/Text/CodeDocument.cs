@@ -103,6 +103,7 @@ public sealed partial class CodeDocument
     /// <summary>Changes on every edit (renderers use it to know when to re-highlight).</summary>
     public int Version { get; private set; }
     public IReadOnlyList<LiveError> Errors { get; set; } = [];
+    public CodeFolds Folds { get; } = new();
     public bool RenameRequested { get; set; }
     public bool DefinitionRequested { get; set; }
 
@@ -241,6 +242,7 @@ public sealed partial class CodeDocument
 
     void SetText(string text, bool resetHistory)
     {
+        _extra.Clear();
         _newline = text.Contains("\r\n") ? "\r\n" : "\n";
         _lines.Clear();
         _lines.AddRange(text.Replace("\r\n", "\n").Split('\n'));
@@ -276,6 +278,7 @@ public sealed partial class CodeDocument
 
     public void SetCursor(TextPosition position, bool extendSelection = false)
     {
+        _extra.Clear();
         if (extendSelection) Anchor ??= Cursor;
         else Anchor = null;
         Cursor = Clamp(position);
@@ -285,6 +288,7 @@ public sealed partial class CodeDocument
 
     public void SelectAll()
     {
+        _extra.Clear();
         Anchor = new TextPosition(0, 0);
         Cursor = new TextPosition(_lines.Count - 1, _lines[^1].Length);
     }
@@ -292,6 +296,7 @@ public sealed partial class CodeDocument
     /// <summary>Selects the word (or run of other non-space characters) at <paramref name="position"/>.</summary>
     public void SelectWord(TextPosition position)
     {
+        _extra.Clear();
         position = Clamp(position);
         var line = _lines[position.Line];
         if (line.Length == 0) { SetCursor(position); return; }
@@ -378,6 +383,7 @@ public sealed partial class CodeDocument
 
     void Changed()
     {
+        _extra.Clear();
         Version++;
         ScrollToCursorRequested = true;
     }
@@ -420,6 +426,7 @@ public sealed partial class CodeDocument
     /// <summary>Inserts text at the cursor, replacing the selection. Typing a '}' on a blank line out-dents it.</summary>
     public void Type(string text)
     {
+        if (MultiEdit(text)) return;
         if (text.Length == 0) return;
         Checkpoint(typing: text.Length == 1 && !HasSelection);
         if (text == "}" && !HasSelection && _lines[Cursor.Line].Trim().Length == 0 && Cursor.Column == _lines[Cursor.Line].Length && Cursor.Column >= IndentSize)
@@ -434,6 +441,7 @@ public sealed partial class CodeDocument
     /// <summary>Pastes text (one undo step).</summary>
     public void Paste(string text)
     {
+        if (MultiEdit(text)) return;
         Checkpoint();
         InsertRaw(text);
         Changed();
@@ -442,6 +450,7 @@ public sealed partial class CodeDocument
     /// <summary>Enter: new line keeping the current indentation, one level deeper after an opening brace.</summary>
     public void NewLine()
     {
+        if (MultiEdit("\n")) return;
         Checkpoint();
         var line = _lines[Cursor.Line];
         var indent = Indentation(line);
@@ -463,6 +472,7 @@ public sealed partial class CodeDocument
 
     public void Backspace(bool word = false)
     {
+        if (MultiEdit("",-1)) return;
         if (!word && DeleteEmptyPair()) return;
         if (!HasSelection)
         {
@@ -482,6 +492,7 @@ public sealed partial class CodeDocument
 
     public void Delete(bool word = false)
     {
+        if (MultiEdit("",1)) return;
         if (!HasSelection)
         {
             var end = word ? WordRight(Cursor) : Cursor.Column < _lines[Cursor.Line].Length ? Cursor with { Column = Cursor.Column + 1 }

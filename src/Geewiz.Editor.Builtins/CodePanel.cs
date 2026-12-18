@@ -12,6 +12,7 @@ public static class CodeDocuments
 {
     static readonly Dictionary<string, CodeDocument> Open = new(StringComparer.Ordinal);
 
+    public static bool FormatOnSave { get; set; }
     public static IReadOnlyCollection<CodeDocument> All => Open.Values;
 
     /// <summary>The document for a file, loading it the first time. Null (and logged) if it can't be read.</summary>
@@ -33,6 +34,7 @@ public static class CodeDocuments
     /// <summary>Saves a document and logs the result. Saved scripts recompile and hot reload on their own.</summary>
     public static bool Save(CodeDocument document)
     {
+        ScriptFormatting.BeforeSave(document);
         if (document.Save(out var error))
         {
             Log.Info($"Saved {System.IO.Path.GetFileName(document.Path)}");

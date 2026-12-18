@@ -64,6 +64,7 @@ public sealed record QuickInfo(string Signature, string? Documentation, TextPosi
 /// </summary>
 public interface ICodeIntelligence
 {
+    DateTime? LastCompilation(string path) => null;
     IReadOnlyList<LiveError> Errors(string path, string text) => [];
     RenamePlan Rename(string path, string text, TextPosition position, string name) => new("Rename unavailable.", []);
     CodeLocation? Definition(string path, string text, TextPosition position) => null;

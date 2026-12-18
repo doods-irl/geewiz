@@ -343,9 +343,9 @@ sealed partial class CodeEditorWidget
         var lines = document.Lines;
         void Fill(TextRange range, Vector4 color, bool outline = false)
         {
-            if (range.Start.Line < first || range.Start.Line > last) return;
+            if (range.Start.Line < first || range.Start.Line > last || _folds.Row(range.Start.Line)<0) return;
             var text = lines[range.Start.Line];
-            var y = origin.Y + range.Start.Line * lineHeight - scroll.Y;
+            var y = origin.Y + _folds.Row(range.Start.Line) * lineHeight - scroll.Y;
             var x0 = textLeft + VisualColumn(text, range.Start.Column) * charWidth;
             var x1 = textLeft + VisualColumn(text, range.End.Column) * charWidth;
             if (outline) draw.AddRect(new Vector2(x0, y + 1), new Vector2(x1, y + lineHeight - 1), ImGui.GetColorU32(color), 2f, ImDrawFlags.None, 1.2f);
@@ -398,7 +398,7 @@ sealed partial class CodeEditorWidget
             Step(document, forward: !shift);
             return true;
         }
-        if (primary && !shift && Pressed(ImGuiKey.D)) { document.DuplicateLines(); return true; }
+        if (primary && shift && Pressed(ImGuiKey.D)) { document.DuplicateLines(); return true; }
         if (shift && alt && Pressed(ImGuiKey.DownArrow)) { document.DuplicateLines(down: true); return true; }
         if (shift && alt && Pressed(ImGuiKey.UpArrow)) { document.DuplicateLines(down: false); return true; }
         if (alt && !shift && !primary && Pressed(ImGuiKey.UpArrow)) { document.MoveLines(-1); return true; }

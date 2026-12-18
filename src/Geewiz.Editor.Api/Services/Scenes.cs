@@ -45,6 +45,8 @@ public interface IScenes
 
     /// <summary>Copies entities next to the originals (undoable) and selects the copies.</summary>
     IReadOnlyList<Entity> Duplicate(IEnumerable<Entity> entities);
+    void CopyObjects(IEnumerable<Entity> entities) { }
+    IReadOnlyList<Entity> PasteObjects() => [];
 
     /// <summary>
     /// Moves entities under <paramref name="parent"/> (null: the top level), before <paramref name="insertBefore"/>

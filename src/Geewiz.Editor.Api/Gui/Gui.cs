@@ -354,6 +354,7 @@ public abstract class Gui
 
     /// <summary>Scrolls the scroll area being drawn so that <paramref name="y"/> (a <see cref="CursorY"/> value) is in view, a little above the middle.</summary>
     public virtual void ScrollTo(float y) { }
+    public virtual void ScrollAtDragEdge() { }
 
     /// <summary>Moves to the next cell of the current <see cref="Table"/>.</summary>
     public abstract void NextCell();

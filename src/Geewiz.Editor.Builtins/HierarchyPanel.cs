@@ -804,6 +804,7 @@ public sealed class HierarchyPanel : EditorPanel
             _gap = 0;
             if (_search.Trim().Length > 0) DrawMatches(gui, scene);
             else DrawRows(gui, scene.Roots);
+            if (gui.IsDragging(PrefabCommands.EntityDragKind)) gui.ScrollAtDragEdge();
             if (_gap > 0) gui.Gap(_gap);
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
@@ -925,12 +926,25 @@ public sealed class HierarchyPanel : EditorPanel
     /// </summary>
     void Navigate(Gui gui)
     {
-        if (Editor.Selection.Active is not Entity active || _renaming is not null) return;
+        if (_renaming is not null) return;
+        if (gui.Modifiers.HasFlag(KeyModifiers.Primary))
+        {
+            if (gui.KeyPressed("C")) { Editor.Scenes.CopyObjects(Editor.Selection.Objects.OfType<Entity>()); return; }
+            if (gui.KeyPressed("V")) { Editor.Scenes.PasteObjects(); return; }
+        }
+        if (Editor.Selection.Active is not Entity active) return;
+        void Step(Entity target)
+        {
+            if (!gui.Modifiers.HasFlag(KeyModifiers.Shift)) { Pick(target); return; }
+            if (_anchor == null || !_rows.Contains(_anchor) || !Editor.Selection.Contains(_anchor)) _anchor = active;
+            Click(target,KeyModifiers.Shift);
+            _reveal = target;
+        }
         if (gui.KeyPressed("F2")) { StartRename(active); return; }
         var row = _rows.IndexOf(active);
         if (row < 0) return;
-        if (gui.KeyRepeated("DownArrow") && row + 1 < _rows.Count) Pick(_rows[row + 1]);
-        else if (gui.KeyRepeated("UpArrow") && row > 0) Pick(_rows[row - 1]);
+        if (gui.KeyRepeated("DownArrow") && row + 1 < _rows.Count) Step(_rows[row + 1]);
+        else if (gui.KeyRepeated("UpArrow") && row > 0) Step(_rows[row - 1]);
         else if (_search.Trim().Length > 0) return; // the rest is about the tree
         else if (gui.KeyRepeated("RightArrow") && active.Children.Count > 0)
         {

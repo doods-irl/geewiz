@@ -170,9 +170,49 @@ public sealed class SceneService : IScenes
     public void New()
     {
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return; }
-        SaveIfNeeded();
-        Replace(Scene.CreateDefault(), path: null, dirty: false);
-        Log.Info("New scene.");
+        Leave("make a new scene", () =>
+        {
+            Replace(Scene.CreateDefault(), path: null, dirty: false);
+            Log.Info("New scene.");
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Ask before leaving a scene with unsaved changes (Save / Don't Save / Cancel) instead of saving it (the geewiz.scenes.askBeforeLeaving
+    /// preference). Off: it's saved, as it always was.
+    /// </summary>
+    public bool AskBeforeLeaving { get; set; }
+
+    /// <summary>A switch waiting for the answer to "save the scene first?" (what it was going to do), or null.</summary>
+    public string? PendingLeave => _pending?.What;
+
+    (string What, Func<bool> Then)? _pending;
+
+    /// <summary>Raised after the scene is written to its file (with its project-relative path): the editor says so in its status bar.</summary>
+    public event Action<string>? Saved;
+
+    /// <summary>Saves (or, when asking, waits for the answer) and then does <paramref name="then"/>. False when it's waiting, or failed.</summary>
+    bool Leave(string what, Func<bool> then)
+    {
+        if (AskBeforeLeaving && HasUnsavedChanges && _project.Root is not null)
+        {
+            _pending = (what, then);
+            return false;
+        }
+        if (HasUnsavedChanges && _project.Root is not null && !Save()) return false;
+        return then();
+    }
+
+    /// <summary>Answers <see cref="PendingLeave"/>: save first, leave without saving, or (null) stay.</summary>
+    public void ResolvePending(bool? save)
+    {
+        if (_pending is not { } pending) return;
+        _pending = null;
+        if (save is null) return;
+        if (save == true && !Save()) return; // couldn't save: stay
+        // Only Replace clears the dirty flag. If the destination fails to load the original stays editable.
+        pending.Then();
     }
 
     public bool ReloadSaved() => !IsPlaying && !HasUnsavedChanges && Path != null &&
@@ -183,8 +223,7 @@ public sealed class SceneService : IScenes
         if (_project.Root is not { } root) return false;
         if (projectRelativePath == Path) return true;
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
-        SaveIfNeeded();
-        return TryLoad(root, projectRelativePath);
+        return Leave($"open {System.IO.Path.GetFileNameWithoutExtension(projectRelativePath)}", () => TryLoad(root, projectRelativePath));
     }
 
     bool TryLoad(string root, string relative)
@@ -218,6 +257,7 @@ public sealed class SceneService : IScenes
             Builtins.ProjectListing.Refresh();            // a new scene file shows in lists at once
             HasUnsavedChanges = false;
             Log.Info($"Saved scene {Path}");
+            Saved?.Invoke(Path);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -273,6 +313,7 @@ public sealed class SceneService : IScenes
         {
             _quiet = false;
         }
+        _pending = null;
         _scene = scene;
         Path = path;
         HasUnsavedChanges = dirty;
@@ -343,12 +384,8 @@ public sealed class SceneService : IScenes
             }));
     }
 
-    public IReadOnlyList<Entity> Duplicate(IEnumerable<Entity> entities)
+    static List<Entity> CloneGroup(List<Entity> originals)
     {
-        var scene = _scene;
-        var originals = TopMost(entities.Where(e => e.Scene == scene)).ToList();
-        if (originals.Count == 0) return [];
-
         var copies = originals.Select(SceneFile.Clone).ToList();
         // Resolve links across the whole selection, including separately selected siblings.
         var remap = originals.SelectMany(e => e.SelfAndDescendants())
@@ -364,6 +401,40 @@ public sealed class SceneService : IScenes
                     if (field.FieldType == typeof(Entity) && field.GetValue(script) is Entity referenced &&
                         remap.TryGetValue(referenced.Id, out var counterpart)) field.SetValue(script, counterpart);
         }
+        return copies;
+    }
+
+    Scene? _clipboard;
+    string? _clipboardRoot;
+    public void CopyObjects(IEnumerable<Entity> entities)
+    {
+        var originals = TopMost(entities.Where(e=>e.Scene == _scene)).ToList();
+        if (originals.Count == 0) return;
+        var snapshot = new Scene();
+        foreach (var copy in CloneGroup(originals)) snapshot.Attach(copy,null);
+        _clipboard = snapshot;
+        _clipboardRoot = _project.Root;
+    }
+
+    public IReadOnlyList<Entity> PasteObjects()
+    {
+        if (IsPlaying || _clipboard == null || _project.Root != _clipboardRoot) return [];
+        var parent = (_selection.Active as Entity)?.Parent;
+        if (parent?.Scene != _scene) parent = null;
+        var copies = CloneGroup(_clipboard.Roots);
+        using var group = _undo.BeginGroup("Paste objects");
+        foreach (var copy in copies) AddEntity(copy,parent);
+        _selection.Select(copies.Cast<object>());
+        return copies;
+    }
+
+    public IReadOnlyList<Entity> Duplicate(IEnumerable<Entity> entities)
+    {
+        var scene = _scene;
+        var originals = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (originals.Count == 0) return [];
+
+        var copies = CloneGroup(originals);
         _undo.Execute(new UndoableAction(
             originals.Count == 1 ? $"Duplicate {originals[0].Name}" : $"Duplicate {originals.Count} Objects",
             () =>

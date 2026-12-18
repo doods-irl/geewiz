@@ -6,6 +6,7 @@ sealed class ScriptTools
 {
     CodeDocument? _current;
     int _version;
+    DateTime? _compiled;
     long _due;
     Task<IReadOnlyList<LiveError>>? _check;
     Task<RenamePlan>? _work;
@@ -17,8 +18,10 @@ sealed class ScriptTools
     {
         if (doc.Path is not { } path || !path.EndsWith(".cs",StringComparison.OrdinalIgnoreCase)
             || CodeIntelligence.Provider is not { } provider || !provider.Handles(path)) return false;
-        if (_current != doc || _version != doc.Version)
+        var compiled = provider.LastCompilation(path);
+        if (_current != doc || _version != doc.Version || _compiled != compiled)
         {
+            _compiled = compiled;
             if (_current != null) _current.Errors = [];
             _current = doc;
             _version = doc.Version;
@@ -88,7 +91,7 @@ sealed class ScriptTools
                         var targets = plan.Changes.Select(c=>(Edit:c,Doc:CodeDocuments.Get(c.Path))).ToArray();
                         CodeDocuments.ReloadChangedFiles();
                         if (targets.Any(x=>x.Doc == null || x.Doc.Text != x.Edit.Before.Replace("\r\n","\n") ||
-                            !File.Exists(x.Edit.Path) || (x.Doc!=doc && x.Doc.IsDirty)))
+                            !File.Exists(x.Edit.Path) || x.Doc.ChangedOnDisk || (x.Doc!=doc && x.Doc.IsDirty)))
                             _notice = "Scripts changed. Save other tabs and preview again.";
                         else
                         {

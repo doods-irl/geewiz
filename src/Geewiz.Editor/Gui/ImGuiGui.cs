@@ -1459,6 +1459,14 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override float CursorY => ImGui.GetCursorPosY();
 
+    public override void ScrollAtDragEdge()
+    {
+        if (!ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) return;
+        float y = ImGui.GetMousePos().Y - ImGui.GetWindowPos().Y;
+        float speed = Math.Clamp((y - ImGui.GetWindowHeight() + 36) / 36,0,1) - Math.Clamp((36-y)/36,0,1);
+        if (speed != 0) ImGui.SetScrollY(Math.Clamp(ImGui.GetScrollY() + speed * 680 * ImGui.GetIO().DeltaTime,0,ImGui.GetScrollMaxY()));
+    }
+
     public override void ScrollTo(float y) => ImGui.SetScrollY(MathF.Max(0, y - ImGui.GetWindowHeight() * 0.4f));
 
     /// <summary>Dev/test: the first context menu with this id opens by itself (beside its item), so a capture can show it.</summary>

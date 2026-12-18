@@ -123,6 +123,10 @@ public sealed class EditorShell
         // The code editor's text size is kept between sessions.
         EditorFonts.CodeSize = _editor.Preferences.Get(CodeSizePreference, EditorFonts.MonoSize);
         EditorFonts.CodeSizeChanged += size => _editor.Preferences.Set(CodeSizePreference, size);
+        Builtins.ScriptFormatting.Formatter = ScriptFormatter.Format;
+        Builtins.CodeDocuments.FormatOnSave = _editor.Preferences.Get(Builtins.ScriptFormatting.Preference,false);
+        _editor.Scenes.AskBeforeLeaving = !options.Player && _editor.Preferences.Get(AskKey,true);
+        _editor.Scenes.Saved += path => { _saved = Path.GetFileName(path); _savedUntil = Environment.TickCount64 + 3500; };
         RegisterBuiltinCommands();
         // The standard panels are an extension assembly built only against the public API.
         _extensions.LoadBuiltin(typeof(Builtins.SceneViewPanel).Assembly, "Geewiz Standard Panels");
@@ -596,6 +600,8 @@ public sealed class EditorShell
             _tabs.PlayStateChanged(_editor.PlayMode.State != PlayState.Editing);
             _menu.Draw();
             _toolbar.Draw();
+            DrawScenePrompt();
+            DrawPreferences();
         }
         if (!_options.Player && !_tabs.ClassicShowing)
         {
@@ -705,6 +711,78 @@ public sealed class EditorShell
         ImGui.End();
     }
 
+    const string AskKey = "geewiz.scenes.askBeforeLeaving";
+    bool _preferencesOpen, _focusPreferences;
+    string _editorCommand = "", _saved = "";
+    long _savedUntil;
+
+    void DrawScenePrompt()
+    {
+        var scenes = _editor.Scenes;
+        if (scenes.PendingLeave is not { } action) return;
+        const string title = "Unsaved scene";
+        if (!ImGui.IsPopupOpen(title)) ImGui.OpenPopup(title);
+        var keep = true;
+        if (!ImGui.BeginPopupModal(title,ref keep,ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (!keep) scenes.ResolvePending(null);
+            return;
+        }
+        ImGui.TextUnformatted($"Save changes to {scenes.Active.Name} before you {action}?");
+        bool? answer = null;
+        if (ImGui.Button("Save",new Vector2(96,0))) answer = true;
+        ImGui.SetItemDefaultFocus();
+        ImGui.SameLine();
+        if (ImGui.Button("Don't Save",new Vector2(110,0))) answer = false;
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel",new Vector2(96,0)) || ImGui.IsKeyPressed(ImGuiKey.Escape) || !keep || answer.HasValue)
+        {
+            ImGui.CloseCurrentPopup();
+            scenes.ResolvePending(answer);
+        }
+        ImGui.EndPopup();
+    }
+
+    void DrawPreferences()
+    {
+        if (!_preferencesOpen) return;
+        if (_focusPreferences) { ImGui.SetNextWindowFocus(); _focusPreferences = false; }
+        ImGui.SetNextWindowSize(new Vector2(520,355),ImGuiCond.FirstUseEver);
+        if (ImGui.Begin("Preferences",ref _preferencesOpen,ImGuiWindowFlags.NoDocking))
+        {
+            var prefs = _editor.Preferences;
+            ImGui.TextDisabled("Editor");
+            var ask = _editor.Scenes.AskBeforeLeaving;
+            if (ImGui.Checkbox("Ask before leaving an unsaved scene",ref ask))
+                prefs.Set(AskKey, _editor.Scenes.AskBeforeLeaving = ask);
+            var fps = IdleFramesPerSecond;
+            if (ImGui.SliderInt("Idle FPS",ref fps,0,120))
+            {
+                _idleFps = Math.Clamp(fps,0,120);
+                prefs.Set(IdleFpsPreference,_idleFps);
+            }
+            ImGui.TextDisabled("0 keeps the editor at full speed.");
+            ImGui.Separator();
+            ImGui.TextDisabled("Scripts");
+            var sizes = EditorFonts.MonoSizes;
+            int size = Array.IndexOf(sizes,EditorFonts.CodeSize);
+            if (ImGui.Combo("Font size",ref size,sizes.Select(s=>s.ToString()).ToArray(),sizes.Length))
+                EditorFonts.CodeSize = sizes[size];
+            bool format = Builtins.CodeDocuments.FormatOnSave;
+            if (ImGui.Checkbox("Format C# on save",ref format))
+                prefs.Set(Builtins.ScriptFormatting.Preference,Builtins.CodeDocuments.FormatOnSave = format);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Uses Roslyn in memory. Files containing layout blocks or syntax errors stay unchanged.");
+            const string externalKey = Services.ProjectService.OpenExternallyPreference;
+            bool external = prefs.Get(externalKey,false);
+            if (ImGui.Checkbox("Open scripts in an external editor",ref external)) prefs.Set(externalKey,external);
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##editorCommand","code --goto {file}:{line}:{column}",ref _editorCommand,1024);
+            if (ImGui.IsItemDeactivatedAfterEdit()) prefs.Set(CodeEditorLauncher.CommandPreference,_editorCommand.Trim());
+            ImGui.TextDisabled("Leave blank to use automatic detection.");
+        }
+        ImGui.End();
+    }
+
     void DrawStatusBar()
     {
         var viewport = ImGui.GetMainViewport();
@@ -734,6 +812,11 @@ public sealed class EditorShell
             var sceneLabel = scenes.Path is { } scenePath ? Path.GetFileName(scenePath) : $"{scenes.Active.Name} (not saved yet)";
             if (scenes.HasUnsavedChanges) ImGui.TextColored(new Vector4(0.95f, 0.75f, 0.3f, 1f), $"{sceneLabel} •");
             else ImGui.TextDisabled(sceneLabel);
+            if (Environment.TickCount64 < _savedUntil)
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(new Vector4(.48f,.86f,.64f,1), $"Saved {_saved}");
+            }
 
             if (_editor.Project.Session is { } project)
             {
@@ -814,6 +897,16 @@ public sealed class EditorShell
             Shortcut = Shortcut.Parse("Cmd+Shift+P"), ShowInPalette = false, Execute = _palette.Open,
         });
 
+        commands.Register(new EditorCommand
+        {
+            Id = "editor.preferences", Label = "Preferences", MenuPath = "Edit/Preferences...", MenuOrder = 99,
+            Execute = () =>
+            {
+                _editorCommand = _editor.Preferences.Get(CodeEditorLauncher.CommandPreference, "") ?? "";
+                _preferencesOpen = true;
+                _focusPreferences = true;
+            },
+        });
         commands.Register(new EditorCommand
         {
             Id = "editor.savePowerWhenIdle", Label = "Editor: Save Power When Idle", MenuPath = "Window/Save Power When Idle", MenuOrder = 2,

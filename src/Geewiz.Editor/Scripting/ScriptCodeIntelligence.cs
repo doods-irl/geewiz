@@ -66,6 +66,8 @@ sealed class ScriptCodeIntelligence(ScriptHost host) : ICodeIntelligence
         }
     }
 
+    public DateTime? LastCompilation(string path) => host.FindUnit(path)?.LastCompiled;
+
     public IReadOnlyList<LiveError> Errors(string path, string text) =>
         AnalysisFor(path, text)?.Errors(path) ?? [];
 

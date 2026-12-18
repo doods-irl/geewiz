@@ -193,6 +193,33 @@ public class SceneServiceTests
     }
 
     [Fact]
+    public void PendingLeaveHonoursCancelFailedOpenAndSave()
+    {
+        var (editor,dir) = WithProject();
+        using var cleanup = dir;
+        var scenes = editor.Scenes;
+        scenes.AskBeforeLeaving = true;
+        var before = scenes.Active;
+        scenes.MarkDirty();
+        scenes.New();
+        Assert.NotNull(scenes.PendingLeave);
+        scenes.ResolvePending(null);
+        Assert.Same(before,scenes.Active);
+        Assert.False(scenes.Open("Assets/Scenes/Gone.scene"));
+        scenes.ResolvePending(false);
+        Assert.True(scenes.HasUnsavedChanges);
+        Assert.Same(before,scenes.Active);
+        string? saved = null;
+        scenes.Saved += path => saved = path;
+        scenes.New();
+        scenes.ResolvePending(true);
+        Assert.NotNull(saved);
+        Assert.True(File.Exists(Path.Combine(dir.Path,saved)));
+        Assert.NotSame(before,scenes.Active);
+        Assert.Null(scenes.PendingLeave);
+    }
+
+    [Fact]
     public void CreateDeleteDuplicate_AreUndoable_AndSelect()
     {
         var editor = new EditorContext();

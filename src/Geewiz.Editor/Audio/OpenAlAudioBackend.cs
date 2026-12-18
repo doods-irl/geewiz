@@ -151,7 +151,7 @@ public sealed unsafe class OpenAlAudioBackend : IAudioBackend
             var name = alc.GetContextProperty(device, GetContextString.DeviceSpecifier);
             return new OpenAlAudioBackend(al, alc, device, context) { DeviceName = name ?? "" };
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException or NotSupportedException)
+        catch (Exception e) when (e is FileNotFoundException or DllNotFoundException or EntryPointNotFoundException or InvalidOperationException or NotSupportedException)
         {
             error = $"OpenAL isn't available here ({e.GetType().Name}).";
             return null;

@@ -181,6 +181,7 @@ public enum FieldStyle
 /// </summary>
 public sealed partial class MemberEditor
 {
+    internal string Filter = "";
     internal string ComponentSearch = "";
     internal string PrefabFilter = "";
 
@@ -191,6 +192,7 @@ public sealed partial class MemberEditor
     /// <summary>Forgets in-progress gestures (call when the inspected object changes).</summary>
     public void Reset()
     {
+        Filter = "";
         ComponentSearch = "";
         _editStart.Clear();
         _pairStart.Clear();
@@ -649,7 +651,10 @@ public static class EntityInspector
         gui.Tooltip("Layers decide what collides with what and what a raycast sees. Name them in Edit > Project Settings > Physics.");
         DrawPrefabBar(gui, editor, entity, members);
 
-        var transformOpen = gui.Section("Transform");
+        gui.SearchField("##inspectorFilter",ref members.Filter,"Filter attached components or fields");
+        var queryText = members.Filter.Trim().Replace(" ","");
+        bool Matches(string name) => name.Replace(" ","").Contains(queryText,StringComparison.OrdinalIgnoreCase);
+        bool transformOpen = (Matches("Transform") || Matches("Position") || Matches("Rotation") || Matches("Scale")) && gui.Section("Transform");
         if (editor.PlayMode.IsPlaying && gui.ContextMenu("##transformMenu"))
         {
             ComponentMenu.DrawKeep(gui, editor, entity, () => editor.Scenes.KeepPlayTransform(entity), "Keep Transform After Stop");
@@ -667,6 +672,7 @@ public static class EntityInspector
             if (component is PrefabInstance) continue; // shown as the prefab bar
             using var id = gui.Id(i);
             var title = component is MissingScript m ? $"{m.ScriptName} (missing script)" : component.GetType().Name;
+            if (queryText.Length > 0 && !Matches(title) && !ReflectionInspector.Members(component.GetType()).Any(m=>Matches(m.Name)||Matches(m.Label))) continue;
             if (component is Collider or Joint && entity.Components.Count(c => c.GetType() == component.GetType()) > 1)
             {
                 var detail = component is Collider shape ? shape.Shape.ToString() : ((Joint)component).Kind.ToString();

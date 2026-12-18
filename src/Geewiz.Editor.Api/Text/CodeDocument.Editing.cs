@@ -92,7 +92,7 @@ public sealed partial class CodeDocument
 
     // ---------------------------------------------------------------- line commands
 
-    /// <summary>Copies the current or selected lines below themselves (Ctrl+D, Shift+Alt+Down) or above (Shift+Alt+Up); the cursor moves with the copy below.</summary>
+    /// <summary>Copies the current or selected lines below themselves (Ctrl+Shift+D, Shift+Alt+Down) or above (Shift+Alt+Up); the cursor moves with the copy below.</summary>
     public void DuplicateLines(bool down = true)
     {
         Checkpoint();
@@ -212,6 +212,7 @@ public sealed partial class CodeDocument
     /// </summary>
     public void TypeCharacter(char c)
     {
+        if (MultiEdit(c.ToString())) return;
         if (Language is CodeLanguage.PlainText or CodeLanguage.Markdown) { Type(c.ToString()); return; }
         var line = _lines[Cursor.Line];
         var next = Cursor.Column < line.Length ? line[Cursor.Column] : '\0';

@@ -65,11 +65,13 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     /// <summary>Suggestions, signature help and hover tips for the document being edited.</summary>
     readonly CodeAssist _assist = new(() => CodeIntelligence.Provider);
 
+    CodeFolds _folds = new();
     public void Draw(string id, CodeDocument document, Vector2 size, Action? onSave)
     {
         if (!ReferenceEquals(document, _document))
         {
             _document = document;
+            _folds = document.Folds;
             _highlightedVersion = -1;
             _highlight = new HighlightCache();
             _pieces = [];
@@ -85,7 +87,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         EditorFonts.PushMono(EditorFonts.CodeSize);
         var charWidth = ImGui.CalcTextSize("M").X;
         var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
-        var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
+        var gutterWidth = (Digits(document.LineCount) + 3) * charWidth + GutterPadding * 2;
 
         if (document.ChangedOnDisk) size.Y -= DrawDiskWarning(id, document, size.X);
         var barHeight = DrawBar(id, document, size.X);
@@ -108,7 +110,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var textLeft = origin.X + gutterWidth - scroll.X;
 
         // Scrollable extent: every line, plus room to scroll the last one up a bit.
-        ImGui.Dummy(new Vector2(gutterWidth + (_widestLine + 4) * charWidth, document.LineCount * lineHeight + viewSize.Y * 0.4f));
+        ImGui.Dummy(new Vector2(gutterWidth + (_widestLine + 4) * charWidth, _folds.Count * lineHeight + viewSize.Y * 0.4f));
 
         if (focused) HandleKeyboard(document, onSave, (int)(viewSize.Y / lineHeight));
         else
@@ -117,8 +119,9 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             _assist.Receive(document);
         }
         HandleMouse(document, origin, scroll, gutterWidth, charWidth, lineHeight, viewSize);
-        if (document.ScrollToCursorRequested) ScrollToCursor(document, scroll, viewSize, gutterWidth, charWidth, lineHeight);
         if (_highlightedVersion != document.Version) Rehighlight(document);
+        _folds.Reveal(document.Cursor.Line);
+        if (document.ScrollToCursorRequested) ScrollToCursor(document, scroll, viewSize, gutterWidth, charWidth, lineHeight);
 
         DrawContent(document, origin, scroll, viewSize, textLeft, gutterWidth, charWidth, lineHeight, focused);
         DrawAssist(document, origin, scroll, viewSize, textLeft, charWidth, lineHeight);
@@ -136,6 +139,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         // Only the lines from the first changed one are highlighted again (see HighlightCache); the rest keep their tokens and pieces.
         var oldPieces = _pieces;
         _tokens = _highlight.Update(document.Language, document.Lines);
+        _folds.Update(document.Lines,_tokens);
         var (first, kept) = _highlight.Changed;
         _pieces = new (int, TokenKind, string)[_tokens.Length][];
         if (oldPieces.Length > 0)
@@ -222,8 +226,9 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     {
         var draw = ImGui.GetWindowDrawList();
         var lines = document.Lines;
-        var first = Math.Max(0, (int)(scroll.Y / lineHeight));
-        var last = Math.Min(lines.Count - 1, first + (int)(viewSize.Y / lineHeight) + 1);
+        var firstRow = Math.Max(0, (int)(scroll.Y / lineHeight));
+        var first = _folds.Line(firstRow);
+        var last = _folds.Line(firstRow + (int)(viewSize.Y / lineHeight) + 1);
         var (selectionStart, selectionEnd) = document.Selection;
         var hasSelection = document.HasSelection;
         var textTop = (ImGui.GetTextLineHeight() is var h ? (lineHeight - h) / 2 : 0);
@@ -231,9 +236,10 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         // Text area, clipped so it never draws over the gutter.
         draw.PushClipRect(origin with { X = origin.X + gutterWidth }, origin + viewSize, true);
         DrawHighlights(draw, document, first, last, origin, scroll, textLeft, charWidth, lineHeight);
-        for (var line = first; line <= last; line++)
+        for (int visible = firstRow; visible < _folds.Count && _folds.Line(visible) <= last; visible++)
         {
-            var y = origin.Y + line * lineHeight - scroll.Y;
+            int line = _folds.Line(visible);
+            var y = origin.Y + _folds.Row(line) * lineHeight - scroll.Y;
             var text = lines[line];
 
             if (line + 1 == _stopLine)
@@ -261,15 +267,28 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
                 draw.AddText(new Vector2(textLeft + column * charWidth, y + textTop), ImGui.GetColorU32(TokenColors[kind]), piece);
         }
 
+        foreach (var range in document.ExtraCursors)
+        {
+            int line = range.End.Line;
+            if (line<first || line>last || _folds.Row(line)<0) continue;
+            float y = origin.Y + _folds.Row(line) * lineHeight - scroll.Y;
+            float x = textLeft + VisualColumn(lines[line],range.End.Column) * charWidth;
+            if (range.Start.Line == line && range.Start != range.End)
+            {
+                float left = textLeft + VisualColumn(lines[line],range.Start.Column) * charWidth;
+                draw.AddRectFilled(new(left,y),new(x,y+lineHeight),ImGui.GetColorU32(new Vector4(.24f,.58f,.95f,.38f)));
+            }
+            draw.AddRectFilled(new(x,y+1),new(x+2,y+lineHeight-1),ImGui.GetColorU32(CaretColor));
+        }
         foreach (var error in document.Errors)
         {
             int row = error.Start.Line;
-            if (row < first || row > last) continue;
+            if (row < first || row > last || _folds.Row(row)<0) continue;
             var text = lines[row];
             int column = Math.Min(text.Length, error.Start.Column);
             float x = textLeft + VisualColumn(text, column) * charWidth;
             float end = textLeft + VisualColumn(text, Math.Min(text.Length, column + error.Length)) * charWidth;
-            float y = origin.Y + (row + 1) * lineHeight - scroll.Y - 2;
+            float y = origin.Y + (_folds.Row(row) + 1) * lineHeight - scroll.Y - 2;
             end = MathF.Max(x + charWidth, end);
             var red = ImGui.GetColorU32(new Vector4(1, .32f, .32f, 1));
             for (float p = Math.Max(x, origin.X); p < Math.Min(end, origin.X + viewSize.X); p += 6)
@@ -287,7 +306,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         {
             var cursor = document.Cursor;
             var x = textLeft + VisualColumn(lines[cursor.Line], cursor.Column) * charWidth;
-            var y = origin.Y + cursor.Line * lineHeight - scroll.Y;
+            var y = origin.Y + _folds.Row(cursor.Line) * lineHeight - scroll.Y;
             draw.AddRectFilled(new Vector2(x, y + 1), new Vector2(x + 2, y + lineHeight - 1), ImGui.GetColorU32(CaretColor));
         }
         draw.PopClipRect();
@@ -295,13 +314,16 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         // Gutter: line numbers, fixed while scrolling sideways.
         draw.PushClipRect(origin, new Vector2(origin.X + gutterWidth, origin.Y + viewSize.Y), true);
         draw.AddRectFilled(origin, new Vector2(origin.X + gutterWidth, origin.Y + viewSize.Y), ImGui.GetColorU32(Background));
-        for (var line = first; line <= last; line++)
+        for (int visible = firstRow; visible < _folds.Count && _folds.Line(visible) <= last; visible++)
         {
+            int line = _folds.Line(visible);
             var label = (line + 1).ToString();
-            var y = origin.Y + line * lineHeight - scroll.Y + textTop;
-            var x = origin.X + gutterWidth - GutterPadding - label.Length * charWidth;
+            var y = origin.Y + _folds.Row(line) * lineHeight - scroll.Y + textTop;
+            var x = origin.X + gutterWidth - GutterPadding - (label.Length+2) * charWidth;
+            if (_folds.CanFold(line))
+                draw.AddText(new Vector2(origin.X+gutterWidth-2*charWidth,y),ImGui.GetColorU32(ActiveLineNumber),_folds.Closed(line)?"+":"-");
             draw.AddText(new Vector2(x, y), ImGui.GetColorU32(line == document.Cursor.Line ? ActiveLineNumber : LineNumber), label);
-            DrawBreakpointMark(draw, line + 1, new Vector2(origin.X + GutterPadding / 2f + 1f, origin.Y + line * lineHeight - scroll.Y + lineHeight / 2f));
+            DrawBreakpointMark(draw, line + 1, new Vector2(origin.X + GutterPadding / 2f + 1f, origin.Y + _folds.Row(line) * lineHeight - scroll.Y + lineHeight / 2f));
         }
         draw.PopClipRect();
     }
@@ -350,7 +372,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     {
         document.ScrollToCursorRequested = false;
         var cursor = document.Cursor;
-        var top = cursor.Line * lineHeight;
+        var top = _folds.Row(cursor.Line) * lineHeight;
         var margin = lineHeight * 2;
         if (top - margin < scroll.Y) ImGui.SetScrollY(MathF.Max(0, top - margin));
         else if (top + lineHeight + margin > scroll.Y + viewSize.Y - 14) ImGui.SetScrollY(top + lineHeight + margin - viewSize.Y + 14);
@@ -372,11 +394,11 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
         if (hovered && mouse.X > origin.X + gutterWidth) ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
         _hoverLine = hovered && mouse.X < origin.X + GutterPadding && CanBreak(document)
-            ? Math.Clamp((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight), 0, document.LineCount - 1) + 1 : 0;
+            ? _folds.Line((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight)) + 1 : 0;
 
         TextPosition HitTest()
         {
-            var line = Math.Clamp((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight), 0, document.LineCount - 1);
+            var line = _folds.Line((int)((mouse.Y - origin.Y + scroll.Y) / lineHeight));
             var visual = (mouse.X - origin.X - gutterWidth + scroll.X) / charWidth;
             return new TextPosition(line, ColumnFromVisual(document.Lines[line], visual));
         }
@@ -389,6 +411,20 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             var io = ImGui.GetIO();
             var position = HitTest();
             _lastActivity = ImGui.GetTime();
+            if (mouse.X >= origin.X + gutterWidth - 2.5f*charWidth && mouse.X < origin.X + gutterWidth && _folds.CanFold(position.Line))
+            {
+                _folds.Toggle(position.Line);
+                if (_folds.Row(document.Cursor.Line)<0) document.SetCursor(new(position.Line,0));
+                _dragging = false;
+                return;
+            }
+            if (io.KeyAlt && mouse.X >= origin.X + gutterWidth)
+            {
+                document.AddCursor(position);
+                _dragging = false;
+                _assist.HideSuggestions();
+                return;
+            }
             if (mouse.X < origin.X + GutterPadding && CanBreak(document))
             {
                 // The strip at the left of the line numbers: a breakpoint.
@@ -434,6 +470,30 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
         bool Pressed(ImGuiKey key) => ImGui.IsKeyPressed(key, repeat: true);
 
+        if (primary && shift && (Pressed(ImGuiKey.LeftBracket) || Pressed(ImGuiKey.RightBracket)))
+        {
+            int line = _folds.FoldAt(document.Cursor.Line,Pressed(ImGuiKey.LeftBracket));
+            if (_folds.Row(document.Cursor.Line)<0) document.SetCursor(new(line,0));
+            _assist.HideSuggestions();
+            return;
+        }
+        if (primary && io.KeyAlt && (Pressed(ImGuiKey.DownArrow) || Pressed(ImGuiKey.UpArrow)))
+        {
+            document.AddVerticalCursor(Pressed(ImGuiKey.DownArrow) ? 1 : -1);
+            _assist.HideSuggestions();
+            return;
+        }
+        if (primary && !shift && Pressed(ImGuiKey.D))
+        {
+            document.AddNextOccurrence();
+            _assist.HideSuggestions();
+            return;
+        }
+        if (!shift && !primary && Pressed(ImGuiKey.Tab) && document.ExpandSnippet())
+        {
+            _assist.HideSuggestions();
+            return;
+        }
         // An open suggestion list takes the keys that move through it and accept from it.
         var listKey = _assist.Completion is null ? null : (AssistKey?)(
             Pressed(ImGuiKey.UpArrow) ? AssistKey.Up : Pressed(ImGuiKey.DownArrow) ? AssistKey.Down
@@ -473,6 +533,11 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         else if (primary && Pressed(ImGuiKey.Slash)) document.ToggleLineComment();
         else if (Pressed(ImGuiKey.LeftArrow)) document.Move(primary && _mac ? CursorMove.LineStart : wordModifier ? CursorMove.WordLeft : CursorMove.Left, shift);
         else if (Pressed(ImGuiKey.RightArrow)) document.Move(primary && _mac ? CursorMove.LineEnd : wordModifier ? CursorMove.WordRight : CursorMove.Right, shift);
+        else if (!primary && (Pressed(ImGuiKey.UpArrow) || Pressed(ImGuiKey.DownArrow)) && _folds.Count != document.LineCount)
+        {
+            int row = _folds.Row(document.Cursor.Line) + (Pressed(ImGuiKey.UpArrow) ? -1 : 1);
+            document.SetCursor(new(_folds.Line(row),document.Cursor.Column),shift);
+        }
         else if (Pressed(ImGuiKey.UpArrow)) document.Move(primary ? CursorMove.DocumentStart : CursorMove.Up, shift);
         else if (Pressed(ImGuiKey.DownArrow)) document.Move(primary ? CursorMove.DocumentEnd : CursorMove.Down, shift);
         else if (Pressed(ImGuiKey.Home)) document.Move(primary ? CursorMove.DocumentStart : CursorMove.LineStart, shift);
@@ -495,7 +560,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
                 if (c >= ' ' && c != 127) { document.TypeCharacter(c); typedChar = c; }
             }
         }
-        _assist.Update(document, typedChar, invoke);
+        if (document.ExtraCursors.Count == 0) _assist.Update(document, typedChar, invoke);
+        else _assist.HideSuggestions();
 
         if (document.Version != before || (document.Cursor, document.Anchor) != cursorBefore) _lastActivity = ImGui.GetTime();
     }

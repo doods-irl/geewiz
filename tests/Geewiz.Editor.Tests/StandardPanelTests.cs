@@ -152,6 +152,31 @@ public class SceneViewTests
     }
 
     [Fact]
+    public void HierarchyRangeAndClipboardKeepChildrenAndUndoTogether()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(ProjectPanel).Assembly, "Standard");
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        panel.IsFocused = true;
+        var a = editor.Scenes.CreateEntity("First");
+        var b = editor.Scenes.CreateEntity("Second");
+        editor.Scenes.CreateEntity("Nested",b);
+        editor.Selection.Select(a);
+        void Key(string key,KeyModifiers mods) => panel.OnGui(new FakeGui { HeldModifiers=mods, Keys={key} });
+        Key("DownArrow",KeyModifiers.Shift);
+        Assert.Equal(new object[]{a,b},editor.Selection.Objects);
+        Key("C",KeyModifiers.Primary);
+        a.Name = "Changed";
+        int count = editor.Scenes.Active.Roots.Count;
+        Key("V",KeyModifiers.Primary);
+        Assert.Equal(count+2,editor.Scenes.Active.Roots.Count);
+        Assert.Equal("First",editor.Scenes.Active.Roots[^2].Name);
+        Assert.Single(editor.Scenes.Active.Roots[^1].Children);
+        editor.Undo.Undo();
+        Assert.Equal(count,editor.Scenes.Active.Roots.Count);
+    }
+
+    [Fact]
     public void ShiftClick_InTheHierarchy_SelectsEveryRowBetween()
     {
         var editor = new EditorContext();
