@@ -36,8 +36,8 @@ public sealed class AssetPipeline
     {
         _database.Refresh();
         PruneRemovedAssets();
-        var results = _database.Assets.OrderBy(a => a.Path, StringComparer.Ordinal).Select(a => Import(a.Id, force)).ToArray();
-        SaveState();
+        var results = _database.Assets.OrderBy(a => a.Path, StringComparer.Ordinal).Select(a => Import(a.Id, force, save: false)).ToArray();
+        if (_changed) SaveState();
         return results;
     }
 
@@ -47,13 +47,21 @@ public sealed class AssetPipeline
         foreach (var removed in _state.Imports.Keys.Where(key => !live.Contains(key)).ToArray())
         {
             _state.Imports.Remove(removed);
+            _changed = true;
             var folder = System.IO.Path.Combine(_library, removed);
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
 
     /// <summary>Imports one asset. The default artifact is a byte-for-byte copy ready for typed importers to replace later.</summary>
-    public AssetImportResult Import(Guid id, bool force = false)
+    public AssetImportResult Import(Guid id, bool force = false) => Import(id, force, save: true);
+
+    /// <summary>
+    /// Imports one asset if it changed. A file whose size, modified time, importer and settings are what they were last time is taken as
+    /// unchanged without reading it; otherwise its contents are hashed, so a file only touched (saved unchanged, checked out again) isn't
+    /// imported again either. Opening a project used to hash every asset in it, every time.
+    /// </summary>
+    AssetImportResult Import(Guid id, bool force, bool save)
     {
         if (_database.Find(id) is not { } asset)
             return new(id, "", AssetImportStatus.Failed, [], "The asset is not in the database.");
@@ -61,18 +69,27 @@ public sealed class AssetPipeline
         var source = Full(asset.Path);
         try
         {
-            var fingerprint = Fingerprint(source, asset);
-            if (!force && _state.Imports.TryGetValue(Key(id), out var previous) && previous.Fingerprint == fingerprint &&
-                previous.Artifacts.All(p => File.Exists(Full(p))))
+            var stamp = Stamp(source, asset);
+            var known = _state.Imports.TryGetValue(Key(id), out var previous) && previous.Artifacts.All(p => File.Exists(Full(p)));
+            if (!force && known && previous!.Stamp == stamp)
                 return new(id, asset.Path, AssetImportStatus.UpToDate, previous.Artifacts);
+            var fingerprint = Fingerprint(source, asset);
+            if (!force && known && previous!.Fingerprint == fingerprint)
+            {
+                _state.Imports[Key(id)] = previous with { Stamp = stamp }; // the same contents: remember the new time so it isn't read again
+                _changed = true;
+                if (save) SaveState();
+                return new(id, asset.Path, AssetImportStatus.UpToDate, previous.Artifacts);
+            }
 
             var folder = System.IO.Path.Combine(_library, Key(id));
             Directory.CreateDirectory(folder);
             var artifact = System.IO.Path.Combine(folder, System.IO.Path.GetFileName(source));
             File.Copy(source, artifact, overwrite: true);
             var relativeArtifact = Relative(artifact);
-            _state.Imports[Key(id)] = new ImportState(fingerprint, [relativeArtifact]);
-            SaveState();
+            _state.Imports[Key(id)] = new ImportState(fingerprint, [relativeArtifact], stamp);
+            _changed = true;
+            if (save) SaveState();
             return new(id, asset.Path, AssetImportStatus.Imported, [relativeArtifact]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -84,6 +101,16 @@ public sealed class AssetPipeline
     public string? ArtifactOf(Guid id) => _state.Imports.TryGetValue(Key(id), out var import)
         ? import.Artifacts.FirstOrDefault()
         : null;
+
+    bool _changed;
+
+    /// <summary>What can be learnt about a file without reading it: its size and modified time, with its importer and settings.</summary>
+    static string Stamp(string source, AssetRecord asset)
+    {
+        var info = new FileInfo(source);
+        var settings = string.Concat(asset.Settings.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"\0{pair.Key}={pair.Value}"));
+        return $"{info.Length}:{info.LastWriteTimeUtc.Ticks}:{asset.Importer}{settings}";
+    }
 
     static string Fingerprint(string source, AssetRecord asset)
     {
@@ -112,6 +139,7 @@ public sealed class AssetPipeline
 
     void SaveState()
     {
+        _changed = false;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_statePath)!);
         File.WriteAllText(_statePath, JsonSerializer.Serialize(_state, Json) + "\n");
     }
@@ -125,5 +153,6 @@ public sealed class AssetPipeline
         public SortedDictionary<string, ImportState> Imports { get; set; } = new(StringComparer.Ordinal);
     }
 
-    sealed record ImportState(string Fingerprint, List<string> Artifacts);
+    /// <param name="Stamp">The file's size, time, importer and settings when it was imported (missing in older state files: then it's hashed once).</param>
+    sealed record ImportState(string Fingerprint, List<string> Artifacts, string? Stamp = null);
 }
