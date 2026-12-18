@@ -66,4 +66,31 @@ public class VulkanPassTests
         post.Tonemapping = Tonemapping.None;
         Assert.InRange(Math.Abs(Render(17)[0]-basic[0]),0,1);
     }
+
+    [Fact]
+    public void ThePastEighthLight_StillLights_ThroughTheClusters()
+    {
+        using var gpu = TestVulkan.Device(out var why);
+        if (gpu == null) { Console.WriteLine(why); return; }
+        using var renderer = new VkSceneRenderer(gpu);
+        using var target = renderer.CreateTarget(32, 32);
+        var cube = Primitives.Get(PrimitiveShape.Cube);
+        var lit = Shaders.Find("Lit")!;
+        var eye = new Vector3(0, 0, 4);
+        var camera = Matrix4x4.CreateLookAt(eye, Vector3.Zero, Vector3.UnitY);
+        // 39 lights far off to the side (none reaches the cube), then the one that does: the 40th.
+        var far = Enumerable.Range(0, 39).Select(i => new LocalLight(new Vector3(60 + i * 3, 0, 0), new Vector3(5), 4, Vector3.Zero, -1, -1)).ToArray();
+        int Centre(bool withIt)
+        {
+            LocalLight[] locals = withIt ? [.. far, new LocalLight(new Vector3(0, 0, 2), new Vector3(8), 6, Vector3.Zero, -1, -1)] : far;
+            var light = new Lighting(-Vector3.UnitZ, Vector3.Zero, new Vector3(.01f)) { Locals = locals };
+            var view = new RenderView(camera * Matrix4x4.CreatePerspectiveFieldOfView(1, 1, .1f, 20), eye, light, 0);
+            var c = new VulkanContext(32, 32, renderer);
+            c.DrawMesh(cube, Matrix4x4.Identity, lit, lit.Properties.Select(p => p.Default).ToArray(), view, false);
+            renderer.Draw(target, c.Frame());
+            return renderer.ReadBack(target)[(16 * 32 + 16) * 4];
+        }
+        int dark = Centre(false), lit40 = Centre(true);
+        Assert.True(lit40 > dark + 40, $"without the 40th light {dark}, with it {lit40}");
+    }
 }

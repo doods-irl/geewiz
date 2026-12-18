@@ -12,6 +12,9 @@ public sealed record VkParticleDraw(VkMaterial Material, byte[] VertexBlock, byt
     /// <summary>A system the graphics card simulates: its particles are in a buffer kept on the card (<see cref="VkSceneRenderer"/>), moved on by <see cref="Step"/>.</summary>
     public GpuParticleWork? Gpu { get; init; }
     public VkParticleStep? Step { get; init; }
+
+    /// <summary>The view's clustered lights, for particles lit by them; null: none.</summary>
+    public uint[]? Lights { get; init; }
 }
 
 /// <summary>
@@ -47,11 +50,11 @@ public sealed unsafe partial class VkSceneRenderer
             {
                 var state = SimulateParticles(commands, work, draw.Step);
                 if (state is null) continue;
-                prepared.Add((draw, DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands), state.Buffer, 0));
+                prepared.Add((draw, DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands, lights: draw.Lights), state.Buffer, 0));
                 continue;
             }
             if (draw.Instances.Length == 0) continue;
-            var set = DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands);
+            var set = DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands, lights: draw.Lights);
             var (buffer, at) = _ring.Put<ParticleInstance>(draw.Instances, 16);
             prepared.Add((draw, set, buffer, at));
         }

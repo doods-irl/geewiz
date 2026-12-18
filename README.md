@@ -177,6 +177,28 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 - **Select a file in the Project panel and open Used By** (closed until you open it, and it reads nothing while closed) to see every file that refers to it, with a count; click one to go to it. Images, models, sounds, shaders and prefabs are found by path in scenes, prefabs, shaders, layouts, presets and scripts (a script that writes just `"Boom.wav"` counts too). A scene is found by name from Scene Links and `Game.LoadScene("Name")`; a script from the scenes that add it. "Nothing in the project refers to it" is the answer you were after.
 - **Assets > Find Unused Assets** lists, in the Console, every image, model, sound, shader and prefab nothing refers to. Scenes and scripts are left out (they are started by hand or by the game), and a script that builds a name at run time, or a model's texture found by name, can't be seen, so treat the list as a short list to check.
 
+### Editing several objects at once
+
+Select several objects (Ctrl- or Shift-click in the Hierarchy) and the Inspector edits them together: it shows the active object's components, and a
+change to any field goes to every selected object that has it, as one undo step that gives each object its own value back. A field marked **≠** differs
+between them (the active object's value is shown). Components only some of them have say so in their header ("· on 2 of 3"). The transform (local or
+global), the name, the active box and every field an Inspector draws through the standard field editor take part; a few hand-drawn controls (buttons,
+special pickers) still act on the active object alone.
+
+### Checking the whole project
+
+**Window > Project Check** looks over every scene, prefab and setting for what would break in a build, and lists it by file, worst first:
+
+- files a scene, prefab or setting refers to that aren't in the project (models, textures, sounds, LUTs, prefabs);
+- scripts that don't compile (a warning: see the Console) or no longer exist (an error);
+- scene links to scenes that don't exist, and a start scene (Build settings) that has gone;
+- physics that can't work: a Rigidbody with no Collider or no mass, a joint with nothing to hold or holding itself, a Mesh or Convex Hull collider
+  with no geometry;
+- fields marked `[Required]` that are empty.
+
+**Select** next to a problem opens its scene with the object selected. Pressing **Play** runs the same object checks on the scene being played and
+writes what it finds to the Console first, so an empty required field is named before the game trips over it.
+
 ### 3D models
 
 - **FBX, OBJ, glTF and GLB files** in `Assets/` are read straight into the editor: meshes with normals and texture coordinates, the file's tree of parts with their positions, rotations and scales, and material colours. Everything's converted to metres and Y up using the file's own settings.
@@ -261,6 +283,9 @@ While a menu (a `UIMenu`) is showing, the D-pad or left stick (or the arrow keys
 
 - On a `UIMenu`, **Navigable** (on by default) turns this off for menus that are really a HUD. With no navigable menu showing, nothing moves, so a HUD never steals the left stick from your `Move` action.
 - `UINavigation.Focus(button)` picks where the ring starts, and `UINavigation.Focused` says where it is.
+- **See it while you build the menu:** turn on **Navigation** in the Game view's header. Each control gets an arrow for every direction to where that press
+  goes, the control that is highlighted first is ringed in green, a direction that leads nowhere shows as a short red stub, and a control a gamepad can't
+  reach at all (only Tab gets there) is outlined in red. `UINavigation.Map(scene, screen)` gives the same in code.
 - Try it: play the sample project's **Title** scene and press the arrow keys, or plug in a gamepad.
 
 ### The mouse
@@ -587,7 +612,17 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - **Spot** lights shine in a cone, **Spot Angle** wide.
   - **Area** lights shine from a rectangle (**Area Size**), from its front (−Z) side only: windows, panels, light boxes.
   - **Mesh** lights shine from their object's shape (and scale): put one on a glowing sphere, tube or box. **GameObject > Light > Glowing Sphere** makes one.
-  - Up to 8 point, spot, area and mesh lights light the scene at once. Create them from **GameObject > Light** or the Hierarchy's Create… list.
+  - **Up to 256 point, spot, area and mesh lights** light the scene at once (the nearest to the camera, when there are more), and each pixel only pays
+    for the ones that reach it, so a street of lamps or a room full of candles costs about what its few nearest lights do. Create them from
+    **GameObject > Light** or the Hierarchy's Create… list.
+  - **How (clustered lights):** each frame the lights go to the graphics card in one storage buffer with a grid of light lists around the camera
+    (8 m cells out to 64 m, then 32 m and 128 m cells out to about a kilometre), and a surface looks up its own cell's list. The grid is in the world,
+    not on the screen, so reflection probes and the water's mirror use the same one, and each cell lists every light that can reach any part of it,
+    so where the grid sits never changes the picture. The Light Count debug view (Game view) shows how many lights each surface adds up.
+    `LightClusters.Build` makes the buffer; `LightClusters.LightsAt` says which lights a point would look at.
+  - Try it: the sample project's **Many Lights** scene has 144 coloured point lights over one floor (at 1280×720 on an RTX 3080 its whole frame
+    takes about 0.3 ms on the graphics card).
+  - The volumetric fog takes the 8 lights nearest the camera.
 - **Shadows:** every kind of light can cast them. Each light's Inspector has:
   - **Shadows:** None, Hard or Soft. Soft shadows from point, spot, area and mesh lights soften with the light's size (**Radius**, **Area Size** or its shape), sharp near the object and blurrier farther away. **Shadow Blur** scales how soft they are (1 is as large as the light; 0 is crisp; up to 6). The blur uses samples spread evenly over a disc and turned differently at each pixel, so a big area light gives one smooth soft shadow, not a row of copies; **Soft shadow quality** in Project Settings > Graphics sets how many (16, 28 or 48), and a higher **Shadow Resolution** on the light sharpens the shadow's start.
   - **Strength**
@@ -628,6 +663,9 @@ A prefab is a saved object (with its children and components) that you can place
   - **Apply**: saves this copy's changes into the prefab, and every copy follows.
   - **Revert**: goes back to the prefab, keeping where the copy is placed.
   - **Unpack**: turns it into plain objects.
+  - **Changes** (open it): every field this copy changes, with this copy's value next to the prefab's. Tick some and **Apply Selected** saves just those
+    into the prefab (the others stay this copy's own), or **Revert Selected** puts just those back. Where the copy is placed is listed but never applied.
+    From a script: `Prefabs.Changes(instance)` and `Prefabs.ApplyOnly(instance, keys)`.
 - **Overrides are automatic.** Any field a copy changes is overridden: it's drawn bold, and right-click reverts just that field. Everything else keeps following the prefab, including changes made while a scene was closed (each copy's overrides are saved with the scene).
 - **A copy's own additions stay.** Components or child objects a copy adds, which the prefab doesn't have, are kept.
 - **References inside a prefab work.** A script field pointing at another object in the same prefab points at that copy's own object.
@@ -1389,7 +1427,7 @@ A **`RoadProps`** component on a road's object stands lamp posts, guard rails, s
 - **The built-in shapes** are made in code and stand on the ground with the road running along their -Z and things that reach towards the road reaching along -X: a **lamp post** (pole, arm of **Length** metres, head), a length of **guard rail** (**Length** metres of beam on two posts, on the road's side of them: set **Spacing** to the same so there are no gaps), a **sign** (a square or **Round** plate on a pole, facing the traffic of the lane next to it) and a **bollard**. **Custom** draws a **Shape** or a **Model** (with a **Model Part** if you want one piece): model it standing on the ground, with the road along -Z and reaching towards the road along -X. Each layer has its own material (a Lit shader: pick the colour and smoothness under the list) and its own **Cast Shadows**, **Receive Shadows** and **Draw Distance**.
 - **Drawn cheaply:** each layer is one instanced draw call (by cells in view, like painted rocks and trees), with shadows for the lamps and signs. Places are worked out from the road, the terrain and the settings, within a tenth of a second of any of them changing (the road moving, a junction, a sculpted hill, a changed spacing), and nothing about them is saved but the settings.
 - **From a script:** `props.Placements(layer)` gives each prop's world matrix (size, turn and tilt included), `props.Count(layer)`, `props.Total`, `props.Rebuild()`, and `RoadPropLayer.Preset(kind)` makes a layer; `RoadPropMeshes.LampPost/GuardRail/Sign/Bollard` make the built-in meshes.
-- **Lamp light:** a layer with **Gives Light** on (the **Lamp Posts** preset has it) lights the scene from each prop: a spot light pointing straight down from under a lamp's head (**Light Color**, **Light Intensity**, **Light Range**, **Light Angle**: the cone's width in degrees, 0 for a point light all round). **Light At Night** (on by default) keeps the lamps off by day and brings them on at dusk: they follow how dark the scene is, from its ambient light and how high its main light is (the sun, or the moon at night), so a time-of-day change works them on its own; turn it off for lamps that always shine. A shader sees at most eight point and spot lights at once, so only the **nearest few to the camera** (within **Light Distance**, 80 m) give light, after any real Light components in the scene (real lights keep their places; lamps fill what is left). Each lamp fades out towards the edge of the ones picked and towards its distance, so none pops on or off as the camera moves. The built-in **Lamp** shader (the preset's material) lights the pole like Lit and makes the lamp's glass (the downward-facing faces high up) glow warm when it is dark (**Glow Color**, **Glow Strength** for bloom, **Always On**). The lights make no shadows. Any layer can give light (a bollard's, a sign's): the light is `LightPoint()` in the prop's own space (under a lamp's head, else straight up from its middle). From a script: `IVirtualLights.Collect(camera, maxDistance, list)` lists a component's lights, `Lighting.From(scene, rawSky, camera)` includes them, and `Lighting.Darkness(ambient, sun, direction)` says how dark a scene is from 0 to 1. Your own component can give many lights the same way by implementing `IVirtualLights`.
+- **Lamp light:** a layer with **Gives Light** on (the **Lamp Posts** preset has it) lights the scene from each prop: a spot light pointing straight down from under a lamp's head (**Light Color**, **Light Intensity**, **Light Range**, **Light Angle**: the cone's width in degrees, 0 for a point light all round). **Light At Night** (on by default) keeps the lamps off by day and brings them on at dusk: they follow how dark the scene is, from its ambient light and how high its main light is (the sun, or the moon at night), so a time-of-day change works them on its own; turn it off for lamps that always shine. Every lamp within **Light Distance** (80 m) of the camera gives light, after any real Light components in the scene (up to 256 lights in all, through the clustered lights). Each lamp fades out towards its distance, so none pops on or off as the camera moves. The built-in **Lamp** shader (the preset's material) lights the pole like Lit and makes the lamp's glass (the downward-facing faces high up) glow warm when it is dark (**Glow Color**, **Glow Strength** for bloom, **Always On**). The lights make no shadows. Any layer can give light (a bollard's, a sign's): the light is `LightPoint()` in the prop's own space (under a lamp's head, else straight up from its middle). From a script: `IVirtualLights.Collect(camera, maxDistance, list)` lists a component's lights, `Lighting.From(scene, rawSky, camera)` includes them, and `Lighting.Darkness(ambient, sun, direction)` says how dark a scene is from 0 to 1. Your own component can give many lights the same way by implementing `IVirtualLights`.
 - **Not here yet:** shadows from the lamps, lamps that flicker or fail, light cones you can see in fog, signs with pictures on them, props that follow a changing height along a banked road (they stand on the ground), several different models picked at random in one layer, a prop that is skipped where it would stand in the way of a driveway, and props on rivers or splines that are not roads.
 
 ## Shaders
@@ -1568,6 +1606,10 @@ Saving still hot-reloads scripts while attached. Breakpoints are rebound to the 
 ## Game scripts
 
 Every `.cs` file under `Assets/` (outside `Editor/` folders) is a game script. A script needs no class: write fields and methods, and the file name is the script's name. Save, and it's compiled and swapped into the open scene, keeping its values.
+
+**When it doesn't compile**, the Console gives the compiler's message and, for the usual mistakes, what was probably meant: a misspelt name or member
+gets "Did you mean speed?" (from what is in scope there, or the members of the type before the dot), a `1.5` where a float goes says to write `1.5f`,
+and a missing `;`, an instance member used without an object, an unassigned variable or a missing `return` each get a line of plain help.
 
 ```csharp
 // Assets/Scripts/Spinner.cs

@@ -292,4 +292,23 @@ public class VulkanPrototypeTests
             for (var p = 0; p < rowBytes - width * 3; p++) w.Write((byte)0);
         }
     }
+
+    [Fact]
+    public void EveryBuiltInShader_ReadsTheClusteredLights_AsOneStorageBuffer()
+    {
+        try { VkShaderCompiler.Compile("#version 330 core\nvoid main() {}", "frag"); }
+        catch (InvalidOperationException) { return; }   // no glslangValidator here
+        var lit = 0;
+        foreach (var shader in Shaders.BuiltIns.Where(s => !s.IsScreen))
+        {
+            var source = Shaders.FragmentSource(shader);
+            var module = new SpirvModule(VkShaderCompiler.Compile(source, "frag"));
+            if (!module.HasStorage) continue;
+            lit++;
+            Assert.True(module.HasBlock, $"{shader.Name}: its loose uniforms are still one block");
+            module.BindStorage(VkMaterial.LightsBinding);
+            Assert.True(new SpirvModule(module.Code).HasStorage, $"{shader.Name}: the storage buffer survives rebinding");
+        }
+        Assert.True(lit >= 10, $"only {lit} built-in shaders read the lights");
+    }
 }

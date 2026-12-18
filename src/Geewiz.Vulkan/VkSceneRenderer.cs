@@ -694,7 +694,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             if (draw.ReflectionSlot > 0 && _cubes.TryGetValue(draw.ReflectionSlot, out var cube))
                 _inputs["uReflectionProbe"] = (cube.Image.View, _textures.Clamp);
             else _inputs.Remove("uReflectionProbe");
-            prepared.Add((draw, mesh, DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands, draw.Patch), copies, copiesAt, count, indirect));
+            prepared.Add((draw, mesh, DescriptorsFor(draw.Material, draw.VertexBlock, draw.FragmentBlock, draw.Textures, commands, draw.Patch, draw.Lights), copies, copiesAt, count, indirect));
         }
         // One dispatch for all terrain chunks, regardless of the number of meshes and materials.
         if (tiles is >= 16 and <= 500000)
@@ -723,7 +723,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var preparedParticles = PrepareParticles(commands, frame.Particles);
         var preparedSheets = new List<(VkMaterialDraw Draw, GpuMesh Mesh, VkBound Set)>();
         foreach (var sheet in frame.DepthSheets)
-            if (MeshOf(sheet.Mesh) is { } sheetMesh) preparedSheets.Add((sheet, sheetMesh, DescriptorsFor(sheet.Material, sheet.VertexBlock, sheet.FragmentBlock, sheet.Textures, commands)));
+            if (MeshOf(sheet.Mesh) is { } sheetMesh) preparedSheets.Add((sheet, sheetMesh, DescriptorsFor(sheet.Material, sheet.VertexBlock, sheet.FragmentBlock, sheet.Textures, commands, lights: sheet.Lights)));
         var clears = stackalloc ClearValue[2];
         clears[0] = cubeFace || mirrored || frame.Post != null
             ? new ClearValue(new ClearColorValue(frame.Background.X, frame.Background.Y, frame.Background.Z, 1))
@@ -912,6 +912,8 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         vk.CmdPipelineBarrier(commands, PipelineStageFlags.AllCommandsBit, PipelineStageFlags.AllCommandsBit, 0, 1, &all, 0, null, 0, null);
         // Ahead of the pass: the material draws' descriptor sets, uniforms and copies, and any texture uploads they need.
         _ring.Reset();
+        _lightsThisFrame.Clear();
+        _noLights = null;
         _sceneDepthReadable = false;
         foreach (var pool in _pools) vk.ResetDescriptorPool(device, pool, 0);
         _sets.Clear();
@@ -1082,7 +1084,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     }
 
     /// <summary>A descriptor set and the offsets of its uniform blocks in the frame's memory, to bind it with (<see cref="BindSet"/>).</summary>
-    internal readonly record struct VkBound(DescriptorSet Set, uint Count, uint VertexOffset, uint FragmentOffset);
+    internal readonly record struct VkBound(DescriptorSet Set, uint Count, uint VertexOffset, uint FragmentOffset, uint LightsOffset = 0);
 
     /// <summary>
     /// The textures passes hand to the materials that read them (a shadow map, the last picture, a reflection), by uniform name. Its version changes when an entry
@@ -1119,24 +1121,25 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     }
 
     /// <summary>What a descriptor set holds: the material, the buffers its blocks are in, the pass inputs as they stood, and the pictures. Equal keys, one set.</summary>
-    sealed class SetKey(VkMaterial material, ulong vertexBuffer, ulong fragmentBuffer, int inputs, VkTextureSource?[] textures) : IEquatable<SetKey>
+    sealed class SetKey(VkMaterial material, ulong vertexBuffer, ulong fragmentBuffer, int inputs, VkTextureSource?[] textures, ulong lightsBuffer = 0) : IEquatable<SetKey>
     {
-        readonly int _hash = Hash(material, vertexBuffer, fragmentBuffer, inputs, textures);
+        readonly int _hash = Hash(material, vertexBuffer, fragmentBuffer, inputs, textures, lightsBuffer);
 
-        static int Hash(VkMaterial material, ulong v, ulong f, int inputs, VkTextureSource?[] textures)
+        static int Hash(VkMaterial material, ulong v, ulong f, int inputs, VkTextureSource?[] textures, ulong lights)
         {
-            var h = HashCode.Combine(material, v, f, inputs, textures.Length);
+            var h = HashCode.Combine(material, v, f, inputs, textures.Length, lights);
             foreach (var t in textures) h = HashCode.Combine(h, t);
             return h;
         }
 
         public bool Equals(SetKey? other) =>
             other is not null && _hash == other._hash && material == other.Material && vertexBuffer == other.VertexBuffer && fragmentBuffer == other.FragmentBuffer
-            && inputs == other.Inputs && textures.AsSpan().SequenceEqual(other.Textures);
+            && inputs == other.Inputs && lightsBuffer == other.LightsBuffer && textures.AsSpan().SequenceEqual(other.Textures);
 
         VkMaterial Material => material;
         ulong VertexBuffer => vertexBuffer;
         ulong FragmentBuffer => fragmentBuffer;
+        ulong LightsBuffer => lightsBuffer;
         int Inputs => inputs;
         VkTextureSource?[] Textures => textures;
         public override bool Equals(object? obj) => Equals(obj as SetKey);
@@ -1152,7 +1155,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     /// A draw's descriptor set and block offsets. The blocks are copied into the frame's memory (a <paramref name="patch"/> written into the copies: see
     /// <see cref="VkDrawPatch"/>); the set, which holds only where the blocks' buffers and the pictures are, is shared by every draw this frame that has the same.
     /// </summary>
-    internal VkBound DescriptorsFor(VkMaterial material, byte[]? vertexBlock, byte[]? fragmentBlock, VkTextureSource?[] textures, CommandBuffer commands, VkDrawPatch? patch = null)
+    internal VkBound DescriptorsFor(VkMaterial material, byte[]? vertexBlock, byte[]? fragmentBlock, VkTextureSource?[] textures, CommandBuffer commands, VkDrawPatch? patch = null, uint[]? lights = null)
     {
         var vk = _gpu.Vk;
         VkBuffer vertexBuffer = default, fragmentBuffer = default;
@@ -1175,13 +1178,21 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             if (patch is not null) material.FragmentSlots.Apply(copy, patch, material.Shader);
             (fragmentBuffer, fragmentAt) = (buffer, (uint)at);
         }
-        var bound = (Count: material.DynamicBlocks, First: material.Vertex.HasBlock ? vertexAt : fragmentAt, Second: fragmentAt);
+        // The clustered lights: each view's buffer once a frame (draws without one, such as shadow casters, get an empty one), found by offset.
+        var (lightsBuffer, lightsAt) = material.HasLights ? LightsFor(lights) : (default, 0u);
+        // Dynamic offsets go in binding order: the vertex block, the fragment block, the lights (each only if there).
+        Span<uint> order = stackalloc uint[3];
+        var n0 = 0;
+        if (material.Vertex.HasBlock) order[n0++] = vertexAt;
+        if (material.Fragment.HasBlock) order[n0++] = fragmentAt;
+        if (material.HasLights) order[n0++] = lightsAt;
+        var bound = (Count: material.DynamicBlocks, First: order[0], Second: order[1], Third: order[2]);
 
-        var key = new SetKey(material, vertexBuffer.Handle, fragmentBuffer.Handle, _inputs.Version, textures);
+        var key = new SetKey(material, vertexBuffer.Handle, fragmentBuffer.Handle, _inputs.Version, textures, lightsBuffer.Handle);
         if (_sets.TryGetValue(key, out var cached))
         {
             _setsReused++;
-            return new VkBound(cached, bound.Count, bound.First, bound.Second);
+            return new VkBound(cached, bound.Count, bound.First, bound.Second, bound.Third);
         }
 
         var layout = material.SetLayout;
@@ -1198,9 +1209,17 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         }
 
         var samplers = material.Samplers;
-        var writes = stackalloc WriteDescriptorSet[samplers.Count + 2];
+        var writes = stackalloc WriteDescriptorSet[samplers.Count + 3];
         var count = 0;
-        var buffers = stackalloc DescriptorBufferInfo[2];
+        var buffers = stackalloc DescriptorBufferInfo[3];
+        if (material.HasLights)
+        {
+            buffers[2] = new DescriptorBufferInfo(lightsBuffer, 0, (ulong)LightClusterBytes);
+            writes[count++] = new WriteDescriptorSet
+            {
+                SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = VkMaterial.LightsBinding, DescriptorCount = 1, DescriptorType = DescriptorType.StorageBufferDynamic, PBufferInfo = &buffers[2],
+            };
+        }
         if (material.Vertex.HasBlock)
         {
             buffers[0] = new DescriptorBufferInfo(vertexBuffer, 0, (ulong)(vertexBlock ?? material.EmptyVertex).Length);
@@ -1239,21 +1258,51 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         }
         _sets[key] = set;
         _setsMade++;
-        return new VkBound(set, bound.Count, bound.First, bound.Second);
+        return new VkBound(set, bound.Count, bound.First, bound.Second, bound.Third);
+    }
+
+    /// <summary>
+    /// The size of a view's clustered light buffer (the editor's LightClusters.Bytes; every one is this size, so one descriptor covers any of them). Set by the
+    /// host before drawing; the empty buffer is all zeros, which the shaders read as no lights.
+    /// </summary>
+    public static int LightClusterBytes { get; set; } = 16 * 64;
+
+    readonly Dictionary<uint[], (VkBuffer Buffer, uint Offset)> _lightsThisFrame = new(ReferenceEqualityComparer.Instance);
+    (VkBuffer Buffer, uint Offset)? _noLights;
+
+    /// <summary>Where <paramref name="lights"/> sit in this frame's memory, copied there the first time a draw asks this frame.</summary>
+    (VkBuffer Buffer, uint Offset) LightsFor(uint[]? lights)
+    {
+        var align = Math.Max(256ul, _gpu.StorageAlignment);
+        if (lights is null)
+        {
+            if (_noLights is { } none) return none;
+            var (buffer, at, pointer) = _ring.Reserve((ulong)LightClusterBytes, align);
+            new Span<byte>((void*)pointer, LightClusterBytes).Clear();
+            return (_noLights = (buffer, (uint)at)).Value;
+        }
+        if (_lightsThisFrame.TryGetValue(lights, out var found)) return found;
+        var (b, offset, p) = _ring.Reserve((ulong)LightClusterBytes, align);
+        var bytes = new Span<byte>((void*)p, LightClusterBytes);
+        var source = System.Runtime.InteropServices.MemoryMarshal.AsBytes(lights.AsSpan());
+        if (source.Length > bytes.Length) source = source[..bytes.Length];
+        source.CopyTo(bytes);
+        bytes[source.Length..].Clear();
+        return _lightsThisFrame[lights] = (b, (uint)offset);
     }
 
     /// <summary>Binds a material's descriptor set with its blocks' offsets.</summary>
     internal void BindSet(CommandBuffer commands, VkMaterial material, VkBound bound)
     {
         var set = bound.Set;
-        var offsets = stackalloc uint[2] { bound.VertexOffset, bound.FragmentOffset };
+        var offsets = stackalloc uint[3] { bound.VertexOffset, bound.FragmentOffset, bound.LightsOffset };
         _gpu.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, material.Layout, 0, 1, &set, bound.Count, offsets);
     }
 
     DescriptorPool NewPool()
     {
-        var sizes = stackalloc DescriptorPoolSize[3] { new(DescriptorType.UniformBufferDynamic, 4096), new(DescriptorType.CombinedImageSampler, 32768), new(DescriptorType.StorageBuffer, 256) };
-        var info = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 2048, PoolSizeCount = 3, PPoolSizes = sizes };
+        var sizes = stackalloc DescriptorPoolSize[4] { new(DescriptorType.UniformBufferDynamic, 4096), new(DescriptorType.CombinedImageSampler, 32768), new(DescriptorType.StorageBuffer, 256), new(DescriptorType.StorageBufferDynamic, 2048) };
+        var info = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 2048, PoolSizeCount = 4, PPoolSizes = sizes };
         DescriptorPool pool;
         VkGpu.Check(_gpu.Vk.CreateDescriptorPool(_gpu.Device, &info, null, &pool), "creating a descriptor pool");
         return pool;

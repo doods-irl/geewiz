@@ -145,7 +145,8 @@ public class FarFromOriginShaderTests
     {
         var glsl = Shaders.FragmentSource(Shaders.Find("PBR")!);
         Assert.Contains("ViewDirection = normalize(uCameraRelative - vRelativePosition)", glsl); // not a difference of two huge numbers
-        Assert.Contains("vRelativePosition - uLightPosition[i]", glsl);
+        Assert.Contains("vRelativePosition - GwLightPosition(i)", glsl);       // the clustered lights are given relative to the render origin too (LightClusters)
+        Assert.Contains("(vRelativePosition - corner.xyz) / corner.w", glsl); // and so is their grid
         Assert.Contains("uShadowMatrix[i] * vec4(vRelativePosition", glsl);
         Assert.Contains("WorldPosition = vWorldPosition", glsl); // surface code still sees real world positions
         Assert.Contains("uniform vec3 uRenderOrigin;", Shaders.VertexSource);

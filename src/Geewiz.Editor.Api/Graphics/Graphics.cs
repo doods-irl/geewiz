@@ -1044,12 +1044,12 @@ public readonly record struct DirectionalLight(Vector3 Direction, Vector3 Color)
 
 /// <summary>
 /// The main directional light plus ambient fill, up to <see cref="MaxExtraSuns"/> more directional lights (they add light without shadows),
-/// and up to <see cref="MaxLocalLights"/> point and spot lights.
+/// and up to <see cref="MaxLocalLights"/> point, spot, area and mesh lights (drawn through <see cref="LightClusters"/>, so each pixel only pays for the ones that reach it).
 /// </summary>
 /// <param name="Direction">The way the light travels (e.g. downward for a sun overhead). Normalized when used.</param>
 public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3 Ambient)
 {
-    public const int MaxLocalLights = 8;
+    public const int MaxLocalLights = Shaders.MaxLocalLights;
 
     /// <summary>Directional lights besides the main one that light things at once (so four in all).</summary>
     public const int MaxExtraSuns = Shaders.MaxExtraSuns;
@@ -1198,7 +1198,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     }
 
     /// <summary>
-    /// The real lights' locals with the nearest of the scene's virtual lights (see <see cref="IVirtualLights"/>) added in the places that are left (a shader sees eight): each is faded towards
+    /// The real lights' locals with the nearest of the scene's virtual lights (see <see cref="IVirtualLights"/>) added in the places that are left (up to <see cref="MaxLocalLights"/>): each is faded towards
     /// its own range and towards the nearest one left out (whichever fades it more), so none pops in or out as the camera moves, and ones that are for the night are scaled by <paramref name="dark"/>.
     /// </summary>
     static LocalLight[] WithVirtual(LocalLight[] reals, Scene scene, Vector3? camera, float dark)
@@ -1236,10 +1236,15 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         var directionals = lights.Where(l => l.Kind == LightType.Directional).ToList();
         var sun = directionals.FirstOrDefault();
         var suns = directionals.Skip(1).Take(MaxExtraSuns).Select(l => new DirectionalLight(l.Entity!.Transform.Forward(), Rgb(l))).ToArray();
+        // Shadow maps go to the first shadowed lights in scene order (as before, so they don't jump between lights as the camera moves); the lights
+        // themselves, when there are more than fit, are the ones nearest the camera, nearest first.
         var shadowIndex = 0;
-        var locals = lights.Where(l => l.Kind != LightType.Directional).Take(MaxLocalLights)
+        var locals = lights.Where(l => l.Kind != LightType.Directional)
             .Select(l => Local(l, l.Shadows != ShadowMode.None && shadowIndex < MaxLocalShadows ? shadowIndex++ : -1))
             .ToArray();
+        if (camera is { } eye && locals.Length > MaxLocalLights)
+            locals = [.. locals.OrderBy(l => MathF.Max(0, Vector3.Distance(l.Position, eye) - l.Range - l.Extents.Length())).ThenBy(l => Vector3.DistanceSquared(l.Position, eye)).Take(MaxLocalLights)];
+        else if (locals.Length > MaxLocalLights) locals = locals[..MaxLocalLights];
         if (sun is null)
         {
             var virtualDirection = UniverseSky.DirectionToSun(scene!) is { } towards ? -towards : -Vector3.UnitY;

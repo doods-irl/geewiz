@@ -82,11 +82,17 @@ internal sealed partial class VulkanContext
                 f.Set("uShadowFade", [Math.Min(shadow.FadeStart, ends[count-1]), ends[count-1]]);
             }
 
-            int lights = settings.FogLocalLights ? Math.Min(light.Locals.Length, Shaders.MaxLocalLights) : 0;
+            // The fog takes the few lights nearest the camera (a scene may have hundreds; the surfaces get them all through the clustered lights).
+            var eye = view.CameraPosition;
+            var nearest = settings.FogLocalLights
+                ? light.Locals.Length <= Shaders.MaxFogLights ? light.Locals
+                    : [.. light.Locals.OrderBy(l => MathF.Max(0, Vector3.Distance(l.Position, eye) - l.Range)).Take(Shaders.MaxFogLights)]
+                : [];
+            int lights = nearest.Length;
             f.Set("uLightCount", [lights]);
             for (int i = 0; i < lights; ++i)
             {
-                var l = light.Locals[i];
+                var l = nearest[i];
                 V("uLightPosition", l.Position, i);
                 V("uLocalColor", l.Color, i);
                 V("uSpotDirection", l.Direction, i);

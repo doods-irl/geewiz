@@ -54,13 +54,29 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             source.CopyTo(data);
             return data;
         }
+        // Clustered light buffers (LightClusters), lent for one render: everything in them has been copied to the frame's memory by the time it ends.
+        static readonly Stack<uint[]> LightBuffers = new();
+        readonly List<uint[]> _lights = [];
+        public uint[] RentLights()
+        {
+            uint[]? buffer;
+            lock (LightBuffers) LightBuffers.TryPop(out buffer);
+            _lights.Add(buffer ??= new uint[LightClusters.Entries * 4]);
+            return buffer;
+        }
         public void Dispose()
         {
             foreach (var data in _rented) System.Buffers.ArrayPool<Matrix4x4>.Shared.Return(data);
             _rented.Clear();
+            lock (LightBuffers)
+                foreach (var buffer in _lights) if (LightBuffers.Count < 16) LightBuffers.Push(buffer);
+            _lights.Clear();
         }
     }
     internal InstanceScratch? Scratch { get; init; }
+
+    // Every view's clustered light buffer is this size, so one descriptor size fits all of them.
+    static VulkanContext() => VkSceneRenderer.LightClusterBytes = LightClusters.Bytes;
     public bool UsesSceneDepth => renderer != null;
     readonly List<VkDraw> _draws = [];
     readonly List<VkMaterialDraw> _materials = [];
@@ -114,7 +130,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         int w = Math.Max(64, width / divisor), h = Math.Max(64, height / divisor);
         // SceneRenderer calls back through this same context. Keep the main view and its
         // temporal state untouched, and share the already recorded shadow maps.
-        var mirror = new VulkanContext(w, h, renderer) { _clipHeight = clipHeight, _hdr = true };
+        var mirror = new VulkanContext(w, h, renderer) { _clipHeight = clipHeight, _hdr = true, Scratch = Scratch };
         mirror._maps.AddRange(_maps);
         mirror._pendingSizes = _pendingSizes;
         _capture = mirror;
@@ -248,6 +264,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
                            : shader.Reference is "Terrain" or "TerrainLayers")
                 && ReferenceEquals(shader, Shaders.Find(shader.Reference)) ? view.RelativeVP : null,
             ReflectionSlot = template.ReflectionSlot,
+            Lights = template.Lights,
             Mirror = _usePlanar,
             Patch = new VkDrawPatch(instanced, view.Rebase(world), normal, view.LevelFade, own),
         });
@@ -257,7 +274,20 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     /// A material's uniforms as everything but the draw itself decides them (the view, lights, shadows, weather, fog, probes): filled once and shared by every draw
     /// that agrees on those, each draw then writing only its own part (<see cref="VkDrawPatch"/>) into a copy. Made again when the view or the context's state changes.
     /// </summary>
-    sealed record Template(byte[] Vertex, byte[] Fragment, int ReflectionSlot);
+    sealed record Template(byte[] Vertex, byte[] Fragment, int ReflectionSlot, uint[]? Lights = null);
+
+    uint[]? _lightsData;
+    (LocalLight[]? Locals, Vector3 Origin, Vector3 Camera, int Maps) _lightsKey;
+
+    /// <summary>The view's clustered lights (<see cref="LightClusters"/>), built once and shared while the lights, origin, camera and shadow maps stay the same.</summary>
+    uint[] LightsFor(Lighting lighting, Vector3 origin, Vector3 camera)
+    {
+        var key = (lighting.Locals, origin, camera, _maps.Count);
+        if (_lightsData is not null && ReferenceEquals(key.Locals, _lightsKey.Locals) && key.origin == _lightsKey.Origin && key.camera == _lightsKey.Camera && key.Count == _lightsKey.Maps)
+            return _lightsData;
+        _lightsKey = key;
+        return _lightsData = LightClusters.Build(lighting.Locals, origin, camera, l => _maps.Any(m => m.Slot == l.ShadowIndex) ? l.ShadowIndex : -1, Scratch?.RentLights());
+    }
 
     readonly Dictionary<(VkMaterial, bool, ProbeUse), Template> _templates = [];
     RenderView _templateView;
@@ -441,26 +471,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uSunDirection", V3(suns[i].Direction), i);
             Set("uSunColor", V3(suns[i].Color), i);
         }
-        var lights = lighting.Locals;
-        var lightCount = Math.Min(lights.Length, Shaders.MaxLocalLights);
-        Set("uLightCount", [lightCount]);
-        for (var i = 0; i < lightCount; i++)
-        {
-            var l = lights[i];
-            Set("uLightPosition", V3(l.Position - origin), i);
-            Set("uLocalColor", V3(l.Color), i);
-            Set("uSpotDirection", V3(l.Direction), i);
-            Set("uLightRange", [l.Range], i);
-            Set("uSpotCone", [l.CosOuter, l.CosInner], i);
-            if (l.EmitterRegions is { } regions)
-                for (var r = 0; r < regions.Length; r++) Set("uEmitterRegion", V4(regions[r]), i * regions.Length + r);
-            Set("uLightShape", [l.EmitterRegions is null ? (float)l.Shape : 5f, (l.TwoSided ? 1 : 0) + (l.Glowing ? 2 : 0)], i);
-            Set("uLightAxisX", V3(l.AxisX), i);
-            Set("uLightAxisY", V3(l.AxisY), i);
-            Set("uLightAxisZ", V3(l.AxisZ), i);
-            Set("uLightExtents", V3(l.Extents), i);
-            Set("uLightShadow", [receiveShadows && l.ShadowIndex >= 0 && _maps.Any(m => m.Slot == l.ShadowIndex) ? l.ShadowIndex : -1, l.ShadowStrength, l.ShadowSoftness, l.ShadowBias], i);
-        }
+        var clustered = material.HasLights ? LightsFor(lighting, origin, view.CameraPosition) : null;
         if (receiveShadows || DebugViews.Current == DebugView.LinearDepth) Set("uCameraForward", V3(RenderView.ForwardOf(view.ViewProjection)));
         if (DebugViews.Current == DebugView.GeometryLod) Set("uGeometryLevel", [view.DebugLevel]);
         Set("uDebugView", [(float)DebugViews.Current]);
@@ -490,7 +501,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uSsPrevious", M4(close.Previous));
         }
         int slot = shader.UsesReflections ? ReflectionUniforms(fragment, origin) : 0;
-        return new Template(vertex.Data, fragment.Data, slot);
+        return new Template(vertex.Data, fragment.Data, slot, clustered);
     }
 
     /// <summary>A surface's colour: its "Color" property, else its first colour property, else grey; colour properties are written as shown (sRGB), so made linear.</summary>
