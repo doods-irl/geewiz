@@ -227,4 +227,29 @@ public class ParentingTests
         Press("RightArrow");             // open: to the first child
         Assert.Same(child, editor.Selection.Active);
     }
+
+    [Fact]
+    public void F2_RenamesTheRowInPlace_Undoably()
+    {
+        var (editor, a, _, _) = Setup();
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        panel.IsFocused = true;
+        editor.Selection.Select(a);
+        panel.OnGui(new FakeGui());
+        panel.OnGui(new FakeGui { Keys = { "F2" } });
+        typeof(HierarchyPanel).GetField("_newName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "  Door  ");
+        var typing = new FakeGui { Keys = { "Enter" } };
+        panel.OnGui(typing);
+        Assert.Contains("##newName", typing.ItemIds.Select(i => i.Split('/')[^1]));
+        Assert.Equal("Door", a.Name);
+        editor.Undo.Undo();
+        Assert.Equal("A", a.Name);
+
+        // Escape leaves the name alone.
+        panel.OnGui(new FakeGui { Keys = { "F2" } });
+        typeof(HierarchyPanel).GetField("_newName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "Nope");
+        panel.OnGui(new FakeGui { Keys = { "Escape" } });
+        panel.OnGui(new FakeGui { Keys = { "Enter" } });
+        Assert.Equal("A", a.Name);
+    }
 }

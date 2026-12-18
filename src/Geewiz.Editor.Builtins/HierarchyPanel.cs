@@ -796,6 +796,7 @@ public sealed class HierarchyPanel : EditorPanel
         gui.Tooltip("Shows every object whose name has these words in it, wherever it is, with where it sits. \"t:\" finds objects with a component: \"t:Light\", \"t:Rigidbody\". Escape clears it.");
         if (_search.Length > 0 && gui.KeyPressed("Escape")) _search = "";
         NoticeSelection();
+        if (_renaming is not null && Editor.Selection.Active != _renaming) _renaming = null; // picked something else: the rename is dropped
 
         using (gui.ScrollArea("##entities"))
         {
@@ -845,6 +846,7 @@ public sealed class HierarchyPanel : EditorPanel
         if (!gui.ContextMenu("##rowMenu")) return;
         if (!Editor.Selection.Contains(entity)) Editor.Selection.Select(entity);
         var selected = Editor.Selection.Objects.OfType<Entity>().ToList();
+        if (gui.MenuItem("Rename", shortcut: "F2")) StartRename(entity);
         if (gui.MenuItem("Create Empty Child")) Editor.Scenes.CreateEntity("Entity", entity);
         if (gui.MenuItem("Duplicate", shortcut: "Cmd+D")) Editor.Scenes.Duplicate(selected);
         if (gui.MenuItem("Delete", shortcut: "Cmd+Backspace")) Editor.Scenes.Delete(selected);
@@ -884,7 +886,9 @@ public sealed class HierarchyPanel : EditorPanel
             // Prefab instances are blue, like in Unity.
             var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
             if (!leaf) gui.SetNextOpen(open);
-            var nowOpen = gui.TreeNode(label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
+            var renaming = entity == _renaming;
+            var nowOpen = gui.TreeNode(renaming ? "##renaming" : label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
+            if (renaming) DrawRename(gui, entity);
             if (!leaf && nowOpen != open) { if (nowOpen) _closed.Remove(entity.Id); else _closed.Add(entity.Id); }
             open = nowOpen;
             gui.DragSource(PrefabCommands.EntityDragKind, entity.Id.ToString(), entity.Name);
@@ -921,7 +925,8 @@ public sealed class HierarchyPanel : EditorPanel
     /// </summary>
     void Navigate(Gui gui)
     {
-        if (Editor.Selection.Active is not Entity active) return;
+        if (Editor.Selection.Active is not Entity active || _renaming is not null) return;
+        if (gui.KeyPressed("F2")) { StartRename(active); return; }
         var row = _rows.IndexOf(active);
         if (row < 0) return;
         if (gui.KeyRepeated("DownArrow") && row + 1 < _rows.Count) Pick(_rows[row + 1]);
@@ -936,6 +941,33 @@ public sealed class HierarchyPanel : EditorPanel
             if (active.Children.Count > 0 && _closed.Add(active.Id)) { }
             else if (active.Parent is { } parent) Pick(parent);
         }
+    }
+
+    Entity? _renaming;
+    string _newName = "";
+    bool _focusRename;
+
+    /// <summary>Renaming in the row itself (F2, or Rename in the row's menu): Enter or clicking away keeps the name, Escape doesn't.</summary>
+    void StartRename(Entity entity)
+    {
+        (_renaming, _newName, _focusRename) = (entity, entity.Name, true);
+        _reveal = entity;
+    }
+
+    void DrawRename(Gui gui, Entity entity)
+    {
+        gui.SameLine();
+        if (_focusRename) { gui.FocusNext(); _focusRename = false; }
+        gui.NextItemWidth(MathF.Max(80, gui.AvailableWidth - 34));
+        gui.TextField("##newName", ref _newName, 128);
+        var done = gui.ItemDeactivatedAfterEdit || gui.KeyPressed("Enter");
+        if (gui.KeyPressed("Escape")) { _renaming = null; return; }
+        if (!done) return;
+        _renaming = null;
+        var name = _newName.Trim();
+        if (name.Length == 0 || name == entity.Name) return;
+        var before = entity.Name;
+        Editor.Undo.Execute("Rename", () => { entity.Name = name; Editor.Scenes.MarkDirty(); }, () => { entity.Name = before; Editor.Scenes.MarkDirty(); });
     }
 
     void Pick(Entity entity)
