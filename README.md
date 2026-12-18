@@ -6,6 +6,8 @@ A C# game engine and editor: a dockable, user-extensible workspace. Currently at
 
 ## Run
 
+Download the editor from [Releases](https://github.com/doods-irl/geewiz/releases) and follow the [installation guide](docs/install.md). Pushing a `v*` tag builds and publishes installers after tests pass. Tags containing a hyphen are prereleases. A manual CI run on a branch builds artifacts without publishing.
+
 The editor and player use Vulkan for every view and for the interface. To run from source, install the .NET 10 SDK, a Vulkan driver, and the shader compilers `glslc` and `glslangValidator` on your PATH. See the [Vulkan backend guide](docs/vulkan-backend.md#vulkan-only-december-2026) for diagnostics and capture settings.
 
 ```bash

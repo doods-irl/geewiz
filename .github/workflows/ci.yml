@@ -6,6 +6,8 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
   pull_request:
 
 concurrency:
@@ -47,3 +49,60 @@ jobs:
         with:
           name: test-results
           path: TestResults
+
+  package:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, rid: linux-x64 }
+          - { os: macos-15, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+          - { os: windows-2025, rid: win-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Publish, check project round trip and package
+        run: python tools/package-editor.py ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor-${{ matrix.rid }}
+          path: dist/Geewiz-*
+          if-no-files-found: error
+
+  release:
+    needs: [test, package]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: editor-*
+          merge-multiple: true
+          path: dist
+      - name: Publish checked installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum Geewiz-linux-x64.{deb,tar.gz} Geewiz-osx-{arm64,x64}.dmg Geewiz-win-x64.exe > SHA256SUMS
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
+            --title "Geewiz $GITHUB_REF_NAME" --notes-file ../docs/install.md Geewiz-* SHA256SUMS

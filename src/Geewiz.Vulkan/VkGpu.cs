@@ -160,11 +160,15 @@ public sealed unsafe partial class VkGpu : IDisposable
         // Debug labels (VK_EXT_debug_utils) where the loader offers them: they name each pass for GPU tools such as Nsight Graphics and RenderDoc.
         var labels = InstanceExtensionAvailable("VK_EXT_debug_utils");
         var instanceExtensions = (window?.InstanceExtensions ?? []).Concat(labels ? ["VK_EXT_debug_utils"] : []).Distinct().ToArray();
+        // MoltenVK devices are hidden by the Vulkan loader until portability enumeration is requested.
+        var portable = OperatingSystem.IsMacOS() && InstanceExtensionAvailable("VK_KHR_portability_enumeration");
+        if (portable) instanceExtensions = [.. instanceExtensions, "VK_KHR_portability_enumeration"];
         var labelExtension = (byte*)SilkMarshal.StringArrayToPtr(instanceExtensions);
         try
         {
             var app = new ApplicationInfo { SType = StructureType.ApplicationInfo, PApplicationName = name, PEngineName = name, ApiVersion = Vk.Version12 };
             var info = new InstanceCreateInfo { SType = StructureType.InstanceCreateInfo, PApplicationInfo = &app };
+            if (portable) info.Flags |= InstanceCreateFlags.EnumeratePortabilityBitKhr;
             // The Khronos validation layer, when asked for (and installed): it reports misuse of the API, at a cost.
             var validate = Environment.GetEnvironmentVariable("GEEWIZ_VULKAN_VALIDATION") == "1";
             if (validate && !LayerAvailable("VK_LAYER_KHRONOS_validation"))
@@ -246,6 +250,16 @@ public sealed unsafe partial class VkGpu : IDisposable
 
         // With a window: the swapchain.
         string[] enabled = _surfaceExtension is not null ? [KhrSwapchain.ExtensionName] : [];
+        if (OperatingSystem.IsMacOS())
+        {
+            uint n = 0;
+            Vk.EnumerateDeviceExtensionProperties(Physical, (byte*)null, &n, null);
+            var extensions = new ExtensionProperties[n];
+            fixed (ExtensionProperties* p = extensions)
+                Vk.EnumerateDeviceExtensionProperties(Physical, (byte*)null, &n, p);
+            if (extensions.Any(p => SilkMarshal.PtrToString((nint)p.ExtensionName) == "VK_KHR_portability_subset"))
+                enabled = [.. enabled, "VK_KHR_portability_subset"];
+        }
         var names = (byte**)SilkMarshal.StringArrayToPtr(enabled);
         try
         {

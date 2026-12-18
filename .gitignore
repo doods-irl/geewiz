@@ -21,3 +21,4 @@ samples/SampleProject/Assets/SK_*.fbx.meta
 samples/SampleProject/Assets/SM_*.fbx
 samples/SampleProject/Assets/SM_*.fbx.meta
 samples/SampleProject/Assets/**/Polygon*_Texture_*
+/dist/
