@@ -489,7 +489,7 @@ public class StandardPanelsTests
         var extension = new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
 
         Assert.Empty(extension.Errors);
-        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.findInFiles", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.pick.water", "geewiz.profiler", "geewiz.project", "geewiz.projectCheck", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.shadergraph", "geewiz.terrain.map", "geewiz.terrain.tools", "geewiz.universe", "geewiz.universeeditor"], extension.Panels);
+        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.findInFiles", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.pick.water", "geewiz.profiler", "geewiz.project", "geewiz.projectCheck", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.shadergraph", "geewiz.shortcuts", "geewiz.terrain.map", "geewiz.terrain.tools", "geewiz.universe", "geewiz.universeeditor"], extension.Panels);
 
         Log.Error("an error for the console to show");
         editor.PlayMode.Play();
