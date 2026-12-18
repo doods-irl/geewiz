@@ -46,6 +46,7 @@ public sealed class EditorApp : IDisposable
             IsVisible = !Hidden,
         };
 
+        Game.WindowBackend.Choose(options.WindowBackend);
         _window = Window.Create(windowOptions);
         _window.Load += OnLoad;
         _window.Render += OnRender;
@@ -75,6 +76,7 @@ public sealed class EditorApp : IDisposable
         _shell = new EditorShell(_window, _input, _options, new Graphics.VulkanGraphics(_gpu, _renderer, _ui)) { Pointer = _shellPointer };
         // A scripted run (--exec) can take over the pointer; otherwise ImGui gets the real input as it is.
         _imgui = new VulkanImGui(_window, _options.ExecSteps.Count > 0 ? new DevInputContext(_input, _shellPointer) : _input, _ui, ConfigureImGui);
+        WatchForActivity();
 
         Log.Info($"Vulkan on {_gpu.DeviceName}{(Hidden ? " (offscreen)" : "")}");
         Log.Info($"Settings directory: {_options.SettingsDirectory}");
@@ -193,8 +195,60 @@ public sealed class EditorApp : IDisposable
     double _cpuSeconds, _wallSeconds, _worstSeconds;
     int _timedFrames;
 
+    // ---------------------------------------------------------------- resting when idle
+
+    long _lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
+    long _lastFrameStart;
+
+    /// <summary>Any key, click, wheel, pointer move, resize, focus change or dropped file counts as someone using the editor.</summary>
+    void WatchForActivity()
+    {
+        void Active() => _lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var keyboard in _input!.Keyboards)
+        {
+            keyboard.KeyDown += (_, _, _) => Active();
+            keyboard.KeyUp += (_, _, _) => Active();
+            keyboard.KeyChar += (_, _) => Active();
+        }
+        foreach (var mouse in _input.Mice)
+        {
+            mouse.MouseMove += (_, _) => Active();
+            mouse.MouseDown += (_, _) => Active();
+            mouse.MouseUp += (_, _) => Active();
+            mouse.Scroll += (_, _) => Active();
+        }
+        _window.Resize += _ => Active();
+        _window.FocusChanged += _ => Active();
+        _window.FileDrop += _ => Active();
+    }
+
+    /// <summary>
+    /// When nobody has touched the editor for a second (and no game is running, no scripts are building), waits so frames come at the idle
+    /// rate (Window > Save Power When Idle; 30 a second by default) instead of the screen's. Any input ends the wait at once. Redrawing the
+    /// Scene view and every panel 144 times a second for an untouched window only heats the computer.
+    /// </summary>
+    void RestWhileIdle()
+    {
+        // (GEEWIZ_IDLE_TEST=1 lets a hidden window rest too, to check this.)
+        if (Hidden && Environment.GetEnvironmentVariable("GEEWIZ_IDLE_TEST") != "1" || Benchmarking.Active || _options.Player || _options.ExecSteps.Count > 0 || _options.CapturePath is not null || _shell is not { MayIdle: true }) return;
+        var fps = _shell.IdleFramesPerSecond;
+        if (fps <= 0) return;
+        static TimeSpan clock(long since) => System.Diagnostics.Stopwatch.GetElapsedTime(since);
+        if (clock(_lastActivity).TotalSeconds < 1) return;
+        var interval = TimeSpan.FromSeconds(1.0 / fps);
+        while (!_window.IsClosing && clock(_lastFrameStart) < interval)
+        {
+            var left = interval - clock(_lastFrameStart);
+            Thread.Sleep(Math.Clamp((int)left.TotalMilliseconds, 1, 8));
+            _window.DoEvents();                                 // so input can wake it
+            if (clock(_lastActivity).TotalSeconds < 1) break;
+        }
+    }
+
     void OnRender(double deltaSeconds)
     {
+        RestWhileIdle();
+        _lastFrameStart = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_justResumed) { deltaSeconds = 1.0 / 60; _justResumed = false; } // the time spent stopped isn't game time
         var cpuStart = System.Diagnostics.Stopwatch.GetTimestamp();
         var wall = deltaSeconds;
@@ -303,6 +357,7 @@ public sealed class EditorApp : IDisposable
     void OnClosing()
     {
         _shell?.RaiseQuitting();
+        Platform.Use(null);   // a store's backend shuts down (Steam stores what's pending)
         AudioSystem.Preview?.Dispose();
         (Geewiz.Audio.Backend as IDisposable)?.Dispose();
 

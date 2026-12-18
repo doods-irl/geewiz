@@ -54,7 +54,7 @@ public sealed class UIMenu : Component
     public static bool Show(Scene? scene, string id)
     {
         if (scene is null || string.IsNullOrWhiteSpace(id)) return false;
-        var menus = scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().ToList();
+        var menus = scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().Where(m => m.Enabled).ToList();
         var target = menus.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
         if (target is null) { Core.Log.Warning($"There's no menu called \"{id}\" in {scene.Name}."); return false; }
         var canvas = AncestorCanvas(target.Entity);
@@ -64,7 +64,7 @@ public sealed class UIMenu : Component
 
     internal static void Start(Scene scene)
     {
-        foreach (var group in scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().GroupBy(m => AncestorCanvas(m.Entity)))
+        foreach (var group in scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>().Where(m => m.Enabled).GroupBy(m => AncestorCanvas(m.Entity)))
         {
             var first = group.FirstOrDefault(m => m.StartVisible) ?? group.FirstOrDefault();
             foreach (var menu in group) menu.Entity!.Active = menu == first;
@@ -100,7 +100,9 @@ public abstract class UIElement : Component
     /// <summary>Whether the mouse is over it (while playing).</summary>
     [JsonIgnore, Hide] public bool Hovered { get; internal set; }
 
+    internal (Vector2 Min,Vector2 Max)? Clip;
     public bool Contains(Vector2 point) =>
+        (Clip is not { } c || (point.X>=c.Min.X && point.Y>=c.Min.Y && point.X<c.Max.X && point.Y<c.Max.Y)) &&
         point.X >= ScreenPosition.X && point.Y >= ScreenPosition.Y && point.X <= ScreenPosition.X + ScreenSize.X && point.Y <= ScreenPosition.Y + ScreenSize.Y;
 
     /// <summary>Takes clicks (buttons, sliders, toggles).</summary>
@@ -116,10 +118,29 @@ public sealed class UIPanel : UIElement
     public float BorderWidth { get; set; }
 }
 
-/// <summary>Text: a score, a label, a message. Set <see cref="Text"/> from scripts to change it.</summary>
+/// <summary>
+/// Text: a score, a label, a message. Set <see cref="Text"/> from scripts to change it. It can carry rich text tags (<c>&lt;b&gt;</c>, <c>&lt;color=red&gt;</c>,
+/// <c>&lt;size=150%&gt;</c>, <c>&lt;wave&gt;</c>, <c>&lt;shake&gt;</c>, ...: see <see cref="RichText"/>), and with a <see cref="RevealSpeed"/> it types itself out letter by letter
+/// each time it changes.
+/// </summary>
 public sealed class UIText : UIElement
 {
-    public string Text { get; set; } = "Text";
+    string _text = "Text";
+    double _revealStart = double.NegativeInfinity;
+
+    /// <summary>What it says, with any rich text tags. Changing it starts the reveal again (if it reveals).</summary>
+    [Multiline(3)]
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value) return;
+            _text = value ?? "";
+            _revealStart = RichText.Now;
+        }
+    }
+
     public float FontSize { get; set; } = 36;
     public Vector4 Color { get; set; } = new(1, 1, 1, 1);
     public TextAlign Align { get; set; } = TextAlign.Center;
@@ -127,6 +148,44 @@ public sealed class UIText : UIElement
 
     /// <summary>Break long lines to fit the width.</summary>
     public bool Wrap { get; set; } = true;
+
+    /// <summary>Letters a second when it types itself out (a typewriter, for dialogue); 0 shows it all at once.</summary>
+    public float RevealSpeed { get; set; }
+
+    /// <summary>How each letter arrives while it types itself out.</summary>
+    public TextReveal RevealEffect { get; set; } = TextReveal.Fade;
+
+    /// <summary>While typing out: a short breath after commas and a longer one after full stops, question and exclamation marks.</summary>
+    public bool PauseAtPunctuation { get; set; } = true;
+
+    /// <summary>Whether it is still typing itself out.</summary>
+    [JsonIgnore, Hide]
+    public bool IsRevealing => RevealSpeed > 0 && RichText.Now - _revealStart < RichText.Parse(_text).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
+
+    /// <summary>How far through typing itself out it is, 0 to 1 (1 when it doesn't reveal).</summary>
+    [JsonIgnore, Hide]
+    public float RevealProgress
+    {
+        get
+        {
+            if (RevealSpeed <= 0) return 1;
+            var duration = RichText.Parse(_text).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
+            return Math.Clamp((float)((RichText.Now - _revealStart) / duration), 0, 1);
+        }
+    }
+
+    /// <summary>The text without its tags (what a player reads).</summary>
+    [JsonIgnore, Hide]
+    public string PlainText => RichText.Strip(_text);
+
+    /// <summary>Types it out again from the start.</summary>
+    public void RestartReveal() => _revealStart = RichText.Now;
+
+    /// <summary>Shows the rest at once (a player pressing a button to skip the typing).</summary>
+    public void FinishReveal() => _revealStart = double.NegativeInfinity;
+
+    /// <summary>How long its reveal has been going (seconds), or null if it shows everything.</summary>
+    internal double? Revealed => RevealSpeed > 0 && !double.IsNegativeInfinity(_revealStart) ? RichText.Now - _revealStart : null;
 }
 
 /// <summary>
@@ -237,15 +296,16 @@ public sealed class UISettingBinding : Component
     {
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
-        if (slider is not null)
+        if (!Enabled) return;
+        if (Setting != GameSetting.AdaptiveResolution && slider is { Enabled: true })
         {
             var setting = ReadValue();
             if (!_initialized) slider.Value = setting;
-            else if (slider.Value != _lastValue) { Apply(); setting = ReadValue(); }
+            else if (slider.Value != _lastValue) { Apply(); slider.Value = ReadValue(); }
             else if (setting != _lastValue) slider.Value = setting;
             (_initialized, _lastValue) = (true, slider.Value);
         }
-        else if (toggle is not null)
+        else if (Setting == GameSetting.AdaptiveResolution && toggle is { Enabled: true })
         {
             var setting = ReadToggle();
             if (!_initialized) toggle.IsOn = setting;
@@ -262,8 +322,10 @@ public sealed class UISettingBinding : Component
 
     public void Apply()
     {
+        if (!Enabled) return;
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
+        if (Setting == GameSetting.AdaptiveResolution ? toggle is not { Enabled: true } : slider is not { Enabled: true }) return;
         switch (Setting)
         {
             case GameSetting.MasterVolume when slider is not null:
@@ -300,6 +362,8 @@ public sealed class UISettingBinding : Component
 /// <summary>What the engine draws UI with (the editor draws it over the Game view). Positions are screen pixels.</summary>
 public interface IUIPainter
 {
+    void PushClip(Vector2 min,Vector2 max) { }
+    void PopClip() { }
     void Rect(Vector2 min, Vector2 max, Vector4 color, float cornerRadius);
     void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness);
     void Text(Vector2 position, string text, float size, Vector4 color);
@@ -323,18 +387,43 @@ public static class UISystem
         return result;
     }
 
-    static void LayoutEntity(Entity entity, Vector2 parentPosition, Vector2 parentSize, float scale, List<UIElement> into)
+    static void LayoutEntity(Entity entity, Vector2 parentPosition, Vector2 parentSize, float scale, List<UIElement> into, (Vector2 Position,Vector2 Size)? slot = null,
+        (Vector2 Min,Vector2 Max)? clip=null)
     {
         if (!entity.Active) return;
         var own = entity.Components.OfType<UIElement>().Where(e => e.Enabled).ToList();
         foreach (var element in own)
         {
-            (element.ScreenPosition, element.ScreenSize) = Place(element, parentPosition, parentSize, scale);
+            (element.ScreenPosition, element.ScreenSize) = slot ?? Place(element, parentPosition, parentSize, scale);
+            element.Clip=clip;
             into.Add(element);
         }
         // Children sit inside this object's first element (or its parent's rectangle if it has none).
         var (position, size) = own.Count > 0 ? (own[0].ScreenPosition, own[0].ScreenSize) : (parentPosition, parentSize);
-        foreach (var child in entity.Children) LayoutEntity(child, position, size, scale, into);
+        if (own.FirstOrDefault() is UILayoutGroup group)
+        {
+            var arranged=group.Arrange(position,size,scale);
+            if (group.Windowed)
+            {
+                // Window sets the scrollbar extent as enumeration starts.
+                foreach (var item in arranged)
+                {
+                    var limit = position+group.Viewport;
+                    LayoutEntity(item.Child.Entity!,position,size,scale,into,(item.Position,item.Size),
+                        clip is { } inherited ? (Vector2.Max(inherited.Min,position),Vector2.Min(inherited.Max,limit)) : (position,limit));
+                }
+                return;
+            }
+            var slots=arranged.ToDictionary(s=>s.Child.Entity!);
+            if (group.ClipChildren || group.Scrollable)
+            {
+                var end=position+group.Viewport;
+                clip=clip is { } outer ? (Vector2.Max(outer.Min,position),Vector2.Min(outer.Max,end)) : (position,end);
+            }
+            foreach (var child in entity.Children)
+                LayoutEntity(child,position,size,scale,into,slots.TryGetValue(child,out var s) ? (s.Position,s.Size) : null,clip);
+        }
+        else foreach (var child in entity.Children) LayoutEntity(child, position, size, scale, into,null,clip);
     }
 
     /// <summary>An element's rectangle inside its parent's, in screen pixels.</summary>
@@ -352,17 +441,45 @@ public static class UISystem
         return (anchorPoint + element.Offset * scale - size * pivot, size);
     }
 
-    /// <summary>Draws a scene's UI for a screen of <paramref name="screen"/> pixels.</summary>
+    /// <summary>Draws a scene's UI for a screen of <paramref name="screen"/> pixels (and any toasts, such as "Achievement unlocked", over it).</summary>
     public static void Draw(Scene scene, Vector2 screen, IUIPainter painter)
+    {
+        DrawCanvases(scene, screen, painter);
+        Toasts.Draw(painter, screen);
+    }
+
+    static void DrawCanvases(Scene scene, Vector2 screen, IUIPainter painter)
     {
         foreach (var (canvas, elements) in Layout(scene, screen))
         {
             var scale = canvas.Scale == UIScaleMode.ScaleWithScreen ? screen.Y / MathF.Max(1, canvas.ReferenceHeight) : 1f;
-            foreach (var element in elements) DrawElement(element, painter, scale);
-            if (UINavigation.Focused is { } focused && elements.Contains(focused))
+            foreach (var element in elements)
             {
-                var grow = new Vector2(4 * scale);
-                painter.RectOutline(focused.ScreenPosition - grow, focused.ScreenPosition + focused.ScreenSize + grow, new Vector4(1, 1, 1, 0.9f), 12 * scale, 3 * scale);
+                if (element.Clip is { } c)
+                {
+                    var max=element.ScreenPosition+element.ScreenSize;
+                    if (c.Max.X<=c.Min.X || c.Max.Y<=c.Min.Y || max.X<=c.Min.X || max.Y<=c.Min.Y ||
+                        element.ScreenPosition.X>=c.Max.X || element.ScreenPosition.Y>=c.Max.Y) continue;
+                    painter.PushClip(c.Min,c.Max);
+                }
+                try
+                {
+                    DrawElement(element,painter,scale);
+                    if (element is UILayoutGroup { MaxScroll:>0 } g)
+                    {
+                        var (p,size,thumb,travel)=g.Bar();
+                        painter.Rect(p,p+size,new(0,0,0,.35f),4*scale);
+                        var from=p+g.Direction*(travel*g.ScrollOffset/g.MaxScroll);
+                        painter.Rect(from,from+size-g.Direction*travel,new(.8f,.85f,.95f,.85f),4*scale);
+                    }
+                    if (UINavigation.Focused==element)
+                    {
+                        var grow=new Vector2(4*scale);
+                        painter.RectOutline(element.ScreenPosition-grow,element.ScreenPosition+element.ScreenSize+grow,
+                            new Vector4(1,1,1,.9f),12*scale,3*scale);
+                    }
+                }
+                finally { if (element.Clip!=null) painter.PopClip(); }
             }
         }
     }
@@ -380,13 +497,16 @@ public static class UISystem
                 if (panel.BorderWidth > 0) painter.RectOutline(min, max, panel.BorderColor, panel.CornerRadius * scale, panel.BorderWidth * scale);
                 break;
             case UIText text:
-                DrawText(painter, text.Text, text.FontSize * scale, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap);
+                if (text.Revealed is { } revealed)
+                    RichText.Parse(text.Text).Draw(painter, text.FontSize * scale, scale, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap,
+                        RichText.Now, revealed, text.RevealSpeed, text.RevealEffect, text.PauseAtPunctuation);
+                else DrawText(painter, text.Text, text.FontSize * scale, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap, scale);
                 break;
             case UIButton button:
                 var color = !button.Interactable ? button.Color * new Vector4(0.6f, 0.6f, 0.6f, 1)
                     : pressed ? button.PressedColor : hovered ? button.HoverColor : button.Color;
                 painter.Rect(min, max, color, button.CornerRadius * scale);
-                DrawText(painter, button.Text, button.FontSize * scale, button.TextColor, min, max, TextAlign.Center, VerticalAlign.Middle, wrap: false);
+                DrawText(painter, button.Text, button.FontSize * scale, button.TextColor, min, max, TextAlign.Center, VerticalAlign.Middle, wrap: false, scale);
                 break;
             case UISlider slider:
             {
@@ -407,16 +527,24 @@ public static class UISystem
                 var box = size.Y;
                 painter.Rect(min, min + new Vector2(box), toggle.BoxColor, box * 0.2f);
                 if (toggle.IsOn) painter.Rect(min + new Vector2(box * 0.22f), min + new Vector2(box * 0.78f), toggle.CheckColor, box * 0.12f);
-                DrawText(painter, toggle.Label, toggle.FontSize * scale, toggle.TextColor, min + new Vector2(box * 1.3f, 0), max, TextAlign.Left, VerticalAlign.Middle, wrap: false);
+                DrawText(painter, toggle.Label, toggle.FontSize * scale, toggle.TextColor, min + new Vector2(box * 1.3f, 0), max, TextAlign.Left, VerticalAlign.Middle, wrap: false, scale);
                 break;
             }
         }
     }
 
-    /// <summary>Text in a box: aligned, and (if <paramref name="wrap"/>) broken into lines that fit its width.</summary>
-    public static void DrawText(IUIPainter painter, string text, float size, Vector4 color, Vector2 min, Vector2 max, TextAlign align, VerticalAlign vertical, bool wrap)
+    /// <summary>
+    /// Text in a box: aligned, and (if <paramref name="wrap"/>) broken into lines that fit its width. Rich text tags are drawn as they say (see <see cref="RichText"/>);
+    /// <paramref name="scale"/> is the canvas's, for tags that give a size of their own.
+    /// </summary>
+    public static void DrawText(IUIPainter painter, string text, float size, Vector4 color, Vector2 min, Vector2 max, TextAlign align, VerticalAlign vertical, bool wrap, float scale = 1)
     {
         if (string.IsNullOrEmpty(text) || size <= 0) return;
+        if (text.Contains('<') && RichText.Parse(text) is { HasTags: true } rich)
+        {
+            rich.Draw(painter, size, scale, color, min, max, align, vertical, wrap, RichText.Now);
+            return;
+        }
         var lines = Lines(painter, text, size, wrap ? max.X - min.X : float.MaxValue);
         var lineHeight = size * 1.2f;
         var total = lines.Count * lineHeight;
@@ -470,13 +598,51 @@ public static class UISystem
     /// game), with the left button <paramref name="down"/>. Hovers, presses and clicks buttons, drags sliders,
     /// switches toggles. Returns whether the mouse is over interactive UI (so the game can ignore that click).
     /// </summary>
-    public static bool HandlePointer(Scene scene, Vector2 screen, Vector2? pointer, bool down)
+    public static bool HandlePointer(Scene scene, Vector2 screen, Vector2? pointer, bool down, float scroll=0, float horizontal=0)
     {
         var elements = Layout(scene, screen).SelectMany(c => c.Elements).ToList();
+        bool consumed=false;
+        if (!down || (_drag!=null && !elements.Contains(_drag))) _drag=null;
+        if (pointer is { } cursor)
+        {
+            for(int i=elements.Count-1;i>=0 && _drag==null;i--)
+            {
+                if (!elements[i].Contains(cursor)) continue;
+                if (elements[i] is not UILayoutGroup { MaxScroll:>0 } group) continue;
+                var (origin,_,thumb,travel)=group.Bar();
+                var delta=cursor-origin;
+                if ((group.Horizontal ? delta.Y : delta.X)>=0 && travel>0)
+                {
+                    consumed=true;
+                    if (down && !_previousDown)
+                    {
+                        _drag=group;
+                        float grab=group.Axis(delta)-travel*group.ScrollOffset/group.MaxScroll;
+                        _grab=grab>=0 && grab<=thumb ? grab : thumb*.5f;
+                    }
+                }
+                float wheel=group.Horizontal && horizontal!=0 ? horizontal : scroll;
+                if (!down && wheel!=0 && group.Move(-wheel*Math.Max(0,group.WheelStep)))
+                {
+                    consumed=true;
+                    _pressed=null;
+                    break;
+                }
+                if (consumed) break;
+            }
+            if (_drag is { MaxScroll:>0 } g)
+            {
+                var (origin,_,_,travel)=g.Bar();
+                if(travel>0) g.ScrollOffset=Math.Clamp((g.Axis(cursor-origin)-_grab)/travel,0,1)*g.MaxScroll;
+                consumed=true;
+            }
+            if(consumed) elements=Layout(scene,screen).SelectMany(c=>c.Elements).ToList();
+        }
+        if (_pressed!=null && !elements.Contains(_pressed)) _pressed=null;
         foreach (var element in elements) element.Hovered = false;
 
         UIElement? hit = null;
-        if (pointer is { } p)
+        if (!consumed && pointer is { } p)
             for (var i = elements.Count - 1; i >= 0; i--)
                 if (elements[i].Interactive && elements[i].Contains(p)) { hit = elements[i]; break; }
         if (hit is not null) hit.Hovered = true;
@@ -496,8 +662,8 @@ public static class UISystem
             _pressed = null;
         }
         _previousDown = down;
-        PointerOverUI = hit is not null;
-        return hit is not null;
+        PointerOverUI = consumed || hit is not null;
+        return PointerOverUI;
     }
 
     /// <summary>What clicking an element does (the mouse, or a gamepad's A): a button's menu, scene or method, a toggle's switch.</summary>
@@ -535,7 +701,39 @@ public static class UISystem
     public static bool PointerOverUI { get => _pointerOverUI; private set => _pointerOverUI = value; }
     [ThreadStatic] static bool _pointerOverUI;
 
+    [ThreadStatic] static UILayoutGroup? _drag;
+    [ThreadStatic] static float _grab;
     [ThreadStatic] static bool _previousDown;
+
+    internal static void ReleaseRow(UIElement row)
+    {
+        // Rebinding a pressed button must never activate the new logical item.
+        bool Inside(UIElement? element)
+        {
+            for (var e=element?.Entity;e!=null;e=e.Parent)
+                if (e==row.Entity) return true;
+            return false;
+        }
+        if (Inside(_pressed)) _pressed=null;
+        if (Inside(_drag)) _drag=null;
+        if (Inside(UINavigation.Focused)) UINavigation.Focus(null);
+        row.Hovered=false;
+        if (row is UIButton button) button.Pressed=false;
+    }
+
+    internal static void Reveal(UIElement focused)
+    {
+        var at=focused.ScreenPosition;
+        for (var parent=focused.Entity?.Parent;parent!=null;parent=parent.Parent)
+        {
+            if(parent.Get<UILayoutGroup>() is not { Enabled:true, MaxScroll:>0 } group) continue;
+            float start=group.Axis(at-group.ScreenPosition);
+            float overflow=start+group.Axis(focused.ScreenSize)-group.Axis(group.Viewport);
+            float old=group.ScrollOffset;
+            group.Move((start<0 ? start : Math.Max(0,overflow))/group.Scale);
+            at-=group.Direction*((group.ScrollOffset-old)*group.Scale);
+        }
+    }
 
     static void Call(UIButton button)
     {
@@ -577,6 +775,7 @@ public static class UISystem
     internal static void Reset()
     {
         (_pressed, _previousDown, _pointerOverUI) = (null, false, false);
+        _drag=null;
         UINavigation.Reset();
     }
 }

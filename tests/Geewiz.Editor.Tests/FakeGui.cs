@@ -237,7 +237,7 @@ public sealed class FakeGui : Gui
     }
     public List<(int Width, int Height)> Pictures { get; } = [];
     public override void OverlayTexture(Texture texture, Vector2 min, Vector2 max) => Pictures.Add((texture.Width, texture.Height));
-    public override bool Selectable(string label, bool selected, TextTone tone = TextTone.Normal) => Item(label);
+    public override bool Selectable(string label, bool selected, TextTone tone = TextTone.Normal) { _cursor += 20; return Item(label); }
 
     /// <summary>Tiles drawn, as "label:shape".</summary>
     public List<string> Tiles { get; } = [];
@@ -336,7 +336,22 @@ public sealed class FakeGui : Gui
     public readonly List<string> Tables = [];
     public int Cells;
 
-    public override void SetNextOpen(bool open) { }
+    public override void SetNextOpen(bool open) => _nextOpen = open;
+    bool? _nextOpen;
+
+    /// <summary>A pretend scroll area this tall: tree rows are 20 apart, and rows below it aren't visible.</summary>
+    public float VisibleHeight { get; set; } = float.MaxValue;
+    float _cursor;
+    public override bool IsVisible(float below, float height) => _cursor + below < VisibleHeight;
+    public override void Gap(float height) { _cursor += height; Gaps.Add(height); }
+    public override float CursorY => _cursor;
+    /// <summary>Where ScrollTo was asked to go (null: never).</summary>
+    public float? ScrolledTo { get; private set; }
+    public override void ScrollTo(float y) => ScrolledTo = y;
+    /// <summary>The gaps left for rows that weren't drawn.</summary>
+    public List<float> Gaps { get; } = [];
+    /// <summary>Tree nodes (by label) that are "folded": they return false.</summary>
+    public HashSet<string> Folded { get; } = [];
 
     /// <summary>Context menus that are "open", by id; their items are clicked through <see cref="Click"/>.</summary>
     public HashSet<string> OpenContextMenus { get; } = [];
@@ -384,7 +399,14 @@ public sealed class FakeGui : Gui
     public bool SectionsOpen { get; set; } = true;
     public HashSet<string> OpenSections { get; } = [];
     public override bool Section(string label, bool defaultOpen = true) { Item(label); if (!defaultOpen) ClosedByDefault.Add(Label(label)); return SectionsOpen || OpenSections.Contains(Label(label)); }
-    public override bool TreeNode(string label, bool defaultOpen = false, bool selected = false, bool leaf = false, TextTone tone = TextTone.Normal) { Item(label); return true; }
+    public override bool TreeNode(string label, bool defaultOpen = false, bool selected = false, bool leaf = false, TextTone tone = TextTone.Normal)
+    {
+        Item(label);
+        _cursor += 20;
+        var open = _nextOpen ?? true;
+        _nextOpen = null;
+        return open && !Folded.Contains(Label(label));
+    }
     public override IDisposable Bold() => Scope;
     public override void TreePop() { }
     public override IDisposable Indent() => Scope;

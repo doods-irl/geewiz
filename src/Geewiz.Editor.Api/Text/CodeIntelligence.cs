@@ -1,5 +1,11 @@
 namespace Geewiz.Editor.Text;
 
+public sealed record CodeLocation(string Path, TextPosition Position);
+
+public sealed record LiveError(TextPosition Start, int Length, string Message);
+public sealed record SourceEdit(string Path, string Before, string After, int Count);
+public sealed record RenamePlan(string Message, IReadOnlyList<SourceEdit> Changes);
+
 public enum CompletionKind
 {
     Keyword, Namespace, Class, Struct, Interface, Enum, Delegate, TypeParameter,
@@ -58,6 +64,9 @@ public sealed record QuickInfo(string Signature, string? Documentation, TextPosi
 /// </summary>
 public interface ICodeIntelligence
 {
+    IReadOnlyList<LiveError> Errors(string path, string text) => [];
+    RenamePlan Rename(string path, string text, TextPosition position, string name) => new("Rename unavailable.", []);
+    CodeLocation? Definition(string path, string text, TextPosition position) => null;
     /// <summary>Whether this knows how to help with the file (e.g. it's a C# script of the project).</summary>
     bool Handles(string path);
 

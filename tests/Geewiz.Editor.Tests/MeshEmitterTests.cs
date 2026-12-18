@@ -54,6 +54,6 @@ public class MeshEmitterTests
         var shader = Shaders.FragmentSource(Shaders.Find("PBR")!);
         Assert.Contains("all(lessThanEqual(h, vec4(0.0)))", shader);
         Assert.Contains("EdgeShare(leave, enter)", shader);
-        Assert.Contains("uEmitterRegion[at]", shader);
+        Assert.Contains("GwEmitterRegion(i, k * 2)", shader);
     }
 }

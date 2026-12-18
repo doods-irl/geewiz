@@ -121,4 +121,135 @@ public class ParentingTests
         Assert.True(editor.Scenes.SetParent([b], parent: null));
         Assert.Null(b.Parent);
     }
+
+    [Fact]
+    public void TheHierarchy_DrawsOnlyTheRowsOnScreen_AndRemembersFolds()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(HierarchyPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var group = editor.Scenes.CreateEntity("Group");
+        for (var i = 0; i < 200; i++) editor.Scenes.CreateEntity($"Item {i}", group);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+
+        panel.OnGui(new FakeGui { VisibleHeight = 100 }); // the first frame learns the row height
+        var gui = new FakeGui { VisibleHeight = 100 };
+        panel.OnGui(gui);
+        Assert.Contains("Item 3", gui.Drawn);
+        Assert.DoesNotContain("Item 10", gui.Drawn);
+        Assert.Equal(201 * 20, gui.CursorY); // the rows not drawn still take their room, so the scroll bar is right
+
+        // Folding the group hides its children from then on.
+        panel.OnGui(new FakeGui { Folded = { "Group" } });
+        var folded = new FakeGui();
+        panel.OnGui(folded);
+        Assert.Contains("Group", folded.Drawn);
+        Assert.DoesNotContain("Item 0", folded.Drawn);
+    }
+
+    [Fact]
+    public void HierarchySearch_FindsByNameAndComponent_AsAFlatList()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(HierarchyPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var house = editor.Scenes.CreateEntity("House");
+        var lamp = editor.Scenes.CreateEntity("Desk Lamp", house);
+        lamp.Add(new Light());
+        editor.Scenes.CreateEntity("Lamp Post");
+
+        Assert.True(HierarchyPanel.Matches(lamp, ["lamp"]));
+        Assert.True(HierarchyPanel.Matches(lamp, ["desk", "LAMP"]));
+        Assert.False(HierarchyPanel.Matches(lamp, ["post"]));
+        Assert.True(HierarchyPanel.Matches(lamp, ["t:light"]));
+        Assert.False(HierarchyPanel.Matches(house, ["t:light"]));
+
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        typeof(HierarchyPanel).GetField("_search", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "lamp");
+        var gui = new FakeGui();
+        panel.OnGui(gui);
+        Assert.Contains("Desk Lamp   ·  House", gui.Drawn);
+        Assert.Contains("Lamp Post", gui.Drawn);
+        Assert.DoesNotContain("House", gui.Drawn);
+    }
+
+    [Fact]
+    public void SelectingElsewhere_UnfoldsAndScrollsTheHierarchyToIt()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(HierarchyPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var group = editor.Scenes.CreateEntity("Group");
+        Entity? target = null;
+        for (var i = 0; i < 100; i++) target = editor.Scenes.CreateEntity($"Item {i}", group);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        editor.Selection.Clear();
+        panel.OnGui(new FakeGui { VisibleHeight = 100 });
+        panel.OnGui(new FakeGui { VisibleHeight = 100, Folded = { "Group" } }); // the user folds the group
+
+        editor.Selection.Select(target!); // picked in the Scene view
+        var gui = new FakeGui { VisibleHeight = 100 };
+        panel.OnGui(gui);
+        Assert.Equal(100 * 20, gui.ScrolledTo); // the last item's row: unfolded and scrolled to
+
+        // A click in the Hierarchy itself doesn't jump.
+        var click = new FakeGui { VisibleHeight = 100, Click = { "Item 1" } };
+        panel.OnGui(click);
+        var after = new FakeGui { VisibleHeight = 100 };
+        panel.OnGui(after);
+        Assert.Null(after.ScrolledTo);
+    }
+
+    [Fact]
+    public void ArrowKeys_MoveThroughTheHierarchy_AndFoldIt()
+    {
+        var (editor, a, b, c) = Setup();
+        var child = editor.Scenes.CreateEntity("A child", a);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        panel.IsFocused = true;
+        editor.Selection.Select(a);
+        void Press(string key) { panel.OnGui(new FakeGui()); panel.OnGui(new FakeGui { Keys = { key } }); }
+
+        Press("DownArrow");
+        Assert.Same(child, editor.Selection.Active);
+        Press("DownArrow");
+        Assert.Same(b, editor.Selection.Active);
+        Press("UpArrow");
+        Assert.Same(child, editor.Selection.Active);
+        Press("LeftArrow");              // a leaf: to its parent
+        Assert.Same(a, editor.Selection.Active);
+        Press("LeftArrow");              // open: folds it
+        Assert.Same(a, editor.Selection.Active);
+        Press("DownArrow");              // folded: the child is skipped
+        Assert.Same(b, editor.Selection.Active);
+        Press("UpArrow");
+        Press("RightArrow");             // unfolds
+        Press("RightArrow");             // open: to the first child
+        Assert.Same(child, editor.Selection.Active);
+    }
+
+    [Fact]
+    public void F2_RenamesTheRowInPlace_Undoably()
+    {
+        var (editor, a, _, _) = Setup();
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+        panel.IsFocused = true;
+        editor.Selection.Select(a);
+        panel.OnGui(new FakeGui());
+        panel.OnGui(new FakeGui { Keys = { "F2" } });
+        typeof(HierarchyPanel).GetField("_newName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "  Door  ");
+        var typing = new FakeGui { Keys = { "Enter" } };
+        panel.OnGui(typing);
+        Assert.Contains("##newName", typing.ItemIds.Select(i => i.Split('/')[^1]));
+        Assert.Equal("Door", a.Name);
+        editor.Undo.Undo();
+        Assert.Equal("A", a.Name);
+
+        // Escape leaves the name alone.
+        panel.OnGui(new FakeGui { Keys = { "F2" } });
+        typeof(HierarchyPanel).GetField("_newName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "Nope");
+        panel.OnGui(new FakeGui { Keys = { "Escape" } });
+        panel.OnGui(new FakeGui { Keys = { "Enter" } });
+        Assert.Equal("A", a.Name);
+    }
 }

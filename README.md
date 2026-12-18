@@ -37,7 +37,7 @@ Command-line project tools (no window): `pack`, `unpack`, `list`, `export-packag
 Settings live in `~/.local/share/Geewiz/` on Linux (`~/Library/Application Support/Geewiz/` on macOS):
 - `workspace.json`: open panels, their `[Persist]` state, and docking. Saved on exit.
 - `Layouts/`: named layouts.
-- `preferences.json`: preferences.
+- `preferences.json`: preferences. One worth knowing: `geewiz.editor.idleFps` (default 30). Once you haven't touched the editor for a second, outside Play mode and while no scripts are building, it draws that many frames a second instead of the screen's rate, and goes back to full speed on the next key, click or pointer move. **Window > Save Power When Idle** turns it on and off (off sets it to 0). Bakes and simulations run on their own threads, so they aren't slowed.
 - `Extensions/<Name>/<Name>.dll`: extensions here load at startup.
 - `WorkingCopies/`: open `.geewiz` projects, unpacked. Removed when a project is closed and saved.
 
@@ -55,6 +55,9 @@ The last opened project is reopened at startup.
 | `--capture out.bmp` | After the steps, save a screenshot and exit; never overwrites your own workspace (dev/test) |
 | `--exec select:Name` | A step that selects the first object called Name in the open scene, so a capture can show its Inspector (dev/test) |
 | `--exec edit-terrain:Tool` | A step that turns Edit Terrain on with that brush (Raise, Lower, Smooth, Flatten or Paint) (dev/test) |
+| `--exec key:Ctrl+F` | A step that taps a key, holding the modifiers named before it (Ctrl, Shift, Alt, Cmd) (dev/test) |
+| `--exec wait:300` | A step that pauses that many milliseconds, for work finishing on another thread such as a search (dev/test) |
+| `--exec open-code:Assets/Scripts/A.cs:7:5` | A step that opens a file in the Code window at a line and column, with the keyboard in the text (dev/test) |
 
 Environment variables for captures (dev/test): `GEEWIZ_COLLAPSE="A,B"` starts the named Inspector sections closed, `GEEWIZ_EXPAND` starts them open, `GEEWIZ_SCROLL_TO="Name"` scrolls that section to the top of its panel, `GEEWIZ_OPEN_PICKER="Label"` opens a slot's list, `GEEWIZ_OPEN_MENU="##componentMenu"` opens a component's right-click menu (`--exec edit-inspector:Light` does what its Edit Inspector... does), `GEEWIZ_NO_AUDIO=1` skips the sound device, `GEEWIZ_LOG_FPS=1` logs frame times (see Build Game).
 
@@ -156,17 +159,25 @@ The primitives use Unity's sizes: 1-unit cube and sphere, 2-unit-tall cylinder a
 - **Adding files:** drag files or folders in from Finder: they're copied into the folder the Project panel is showing (or `Assets/`), keeping what's already there (a name that exists gets " 1" added). Models, images, sounds and scripts all work. Dropping a project folder, a `.geewiz` or a `.gwpkg` still opens or imports it.
 - **Dragging doesn't select:** a row in the Hierarchy or Project panel is selected when you click and let go, not when you start dragging it, so you can drag things into the Inspector without losing what it shows.
 - **Turning objects on and off:** the tickbox at the end of each Hierarchy row (undoable; with several selected, it sets them all).
+- **Searching the Hierarchy:** type in the search box under **Create…** to list every object whose name has all the words in it, wherever it sits, with its parents beside it; `t:Light` (or any part of a component's name) finds objects with that component, and the two mix (`lamp t:light`). Click, Shift-click and the right-click menu work on the results as on the tree; Escape clears the search.
+- **Renaming in the Hierarchy:** F2 (or right-click > Rename) turns the selected row into a name field; Enter or clicking away keeps the new name (one undo step), Escape doesn't.
+- **Arrow keys in the Hierarchy:** with the Hierarchy focused, Up and Down move the selection a row (hold to keep going, through search results too), Right unfolds the selected object or steps into its first child, Left folds it or steps out to its parent. The selected row stays in view.
+- **The Hierarchy follows the selection:** pick an object in the Scene view (or anywhere but the Hierarchy) and the Hierarchy unfolds the rows above it and scrolls it into view.
+- **Big scenes stay quick:** the Hierarchy and Console only draw the rows on screen, so a scene of thousands of objects (or a full log) costs what a screenful does.
 - **Transform tools:** **W** move (drag an arrow or a plane square), **E** rotate (drag a ring), **R** scale (drag an axis, or the centre box for all three). **X** switches between global and local axes. Hold **Cmd/Ctrl** to snap (1 unit, 15°, 0.1). Each drag is one undo step, and with several objects selected, rotation turns them around their shared centre. The handles keep a constant on-screen size and draw on top of the scene.
 - **Editing:** the Inspector edits the name, active state, transform and component fields, adds components, and removes them with the × on a component's header. The checkbox on a header turns a component off without removing it: a renderer isn't drawn, a light doesn't light, a camera isn't used, and a script doesn't run (scripts can set `Enabled` too). Labels sit in a column on the left, with the fields lined up to their right. **Cmd+D** duplicates, **Cmd+Backspace** deletes, **F** frames the selection, and double-clicking in the Hierarchy frames too. Everything is undoable.
+- **Find a component or script** filters the Add Component list. Type part of a name, such as `network trans`. A single match gets an Add button. The same Inspector offers missing physics components for a joint and can set up a slider or toggle for a UI setting binding.
+- **Duplicating connected objects** keeps joint connections and direct script entity fields within the duplicated selection. References to unselected objects stay external.
 - **Parenting:** drag an object onto another in the Hierarchy to make it a child; it keeps its place in the world. Drop between rows to reorder (a line shows where), or on empty space to move it to the top level. Dragging a selected object moves the whole selection.
 - **Right-click an object** in the Hierarchy for Create Empty Child, Duplicate, Delete, Unparent and Frame. **Edit > Select All** (Cmd+A) selects everything.
+- **Unsaved work survives a crash:** while the scene or a code file has unsaved changes, a copy is kept (at most every 20 seconds, only after something changed) in the project's `Library/Recovery`, never over your files. Saving or quitting normally clears it. If the editor crashes or the power goes, the next time the project opens **Recover Unsaved Work** (also **File > Recover Unsaved Work**) lists what was left: **Restore** brings a scene back as the open scene, unsaved, and a code file's text back into its document as an edit you can undo; **Discard** throws a copy away. Copies that match the file on disk aren't offered, and two editors on one project never see each other's live copies.
 - **Saving:** scenes are `.scene` files: indented JSON with entities nested as in the Hierarchy, so they read, diff and merge reasonably in git. **Cmd+S** saves the scene (new scenes go in `Assets/Scenes/`) and, for a `.geewiz` project, packs the project. Switching scenes or projects, or quitting, saves first.
 - **Opening:** a project opens `Assets/Scenes/Main.scene`, or else its first scene. **File > New Scene** (Cmd+N) starts another, and double-clicking a `.scene` in the Project panel opens it.
 ### Keeping what you changed in Play mode
 
 Play runs on a copy of the scene and Stop throws it away, so tuning a value while the game runs normally means writing it down and typing it in again. Instead, while playing:
 
-- **Right-click a component's title > Keep *Component* After Stop** gives the scene you are editing that component's current values. **Right-click the Transform's title > Keep Transform After Stop** does the same for position, rotation and scale, and **Keep Everything on This Object After Stop** takes the name, whether it is on, the transform and every component.
+- **Right-click a component's title > Keep *Component* After Stop** gives the scene you are editing that component's current values. **Right-click the Transform's title > Keep Transform After Stop** does the same for position, rotation and scale, and **Keep Everything on This Object After Stop** takes the name, active state, layer, transform and every component.
 - The values are in the scene when you stop (marked as changed, so it asks to save), and **one undo step** takes them back. A component you added while playing is added too.
 - It only works for objects that were in the scene before Play: one made while playing, or after the game goes to another scene, has nothing to be kept in, and the Console says so.
 
@@ -174,6 +185,38 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 
 - **Select a file in the Project panel and open Used By** (closed until you open it, and it reads nothing while closed) to see every file that refers to it, with a count; click one to go to it. Images, models, sounds, shaders and prefabs are found by path in scenes, prefabs, shaders, layouts, presets and scripts (a script that writes just `"Boom.wav"` counts too). A scene is found by name from Scene Links and `Game.LoadScene("Name")`; a script from the scenes that add it. "Nothing in the project refers to it" is the answer you were after.
 - **Assets > Find Unused Assets** lists, in the Console, every image, model, sound, shader and prefab nothing refers to. Scenes and scripts are left out (they are started by hand or by the game), and a script that builds a name at run time, or a model's texture found by name, can't be seen, so treat the list as a short list to check.
+
+### Editing several objects at once
+
+Open **Selection tools** in the Inspector to align world X, Y or Z to the last selected object. Search for a component or script
+to add it where missing, enable, disable or remove it in one undo step. Choose a numbered slot for colliders and joints.
+
+Select several objects (Ctrl- or Shift-click in the Hierarchy) and the Inspector edits them together: it shows the active object's components, and a
+change to any field goes to every selected object that has it, as one undo step that gives each object its own value back. A field marked **≠** differs
+between them (the active object's value is shown). Components only some of them have say so in their header ("· on 2 of 3"). The transform (local or
+global), the name, the active box and every field an Inspector draws through the standard field editor take part; a few hand-drawn controls (buttons,
+special pickers) still act on the active object alone.
+
+### Checking the whole project
+
+In **Window > Project Check**, choose **Preview repairs for open scene** or open a scene from its report with **Preview scene repairs**.
+Review and tick individual fixes or select all. Repairs can add missing bodies, box colliders, network objects and text components,
+reset invalid dynamic mass to 1 kg and clear self-referencing menu Back links. Each batch affects one scene and takes one undo step.
+Save the scene and rerun the check to update the report. Missing asset and script references need manual review.
+
+Use **Check Project** after saving. Filter by file, object, component or message, then use **Copy results** to share the filtered list. The check includes unused prefab snapshots. It checks menu destinations in scenes, where all the menus are available.
+
+**Window > Project Check** looks over every scene, prefab and setting for what would break in a build, and lists it by file, worst first:
+
+- files a scene, prefab or setting refers to that aren't in the project (models, textures, sounds, LUTs, prefabs);
+- scripts that don't compile (a warning: see the Console) or no longer exist (an error);
+- scene links to scenes that don't exist, and a start scene (Build settings) that has gone;
+- physics that can't work: a Rigidbody with no Collider or no mass, a joint with nothing to hold or holding itself, a Mesh or Convex Hull collider
+  with no geometry;
+- fields marked `[Required]` that are empty.
+
+**Select** next to a problem opens its scene with the object selected. Pressing **Play** runs the same object checks on the scene being played and
+writes what it finds to the Console first, so an empty required field is named before the game trips over it.
 
 ### 3D models
 
@@ -200,6 +243,8 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 ### Scene & menu flow
 
 **Window > Scene & Menu Flow** draws how the game gets from place to place, and lets you change it by joining things up.
+Drag **Escape / Back** from a navigable menu to another menu in that scene. Select the dashed return link and press Delete to clear it.
+Renaming a menu updates incoming links. Edits to closed scenes are written directly to disk.
 
 - **What's in it:** **Game Start** (where play begins), every scene (green menus, blue game scenes, amber loading screens), and each scene's **menus** as their own nodes with a port for every button. Curves show what leads where: scene links (labelled "on start", "on click via Loading", and so on), a button showing a menu, a button going to a scene or asking a loading screen for a route, a loading screen's routes. A dashed amber curve goes through a loading screen; a dashed red one goes to a scene that doesn't exist (shown as a red "NO SUCH SCENE" node).
 - **Join things by dragging** from a dot on the right of a node to the dot on the left of another, from either end. While you drag, the places it can end light up and a refused one says why. What it does depends on the dots: **Game Start** to a scene sets the game's first scene; a scene's **go to** makes a Scene Link (starting as "on start": change it in the Inspector); a menu button to a menu shows it, to a scene loads it, to a loading screen makes a fresh route; a loading screen's **then load** or **route** dot to a scene says where it goes. Drop a link on empty space for a menu to make a new scene (or menu) right there and join it.
@@ -258,7 +303,11 @@ Gamepad.Rumble(low: 0.6f, high: 0.2f, seconds: 0.3f);
 While a menu (a `UIMenu`) is showing, the D-pad or left stick (or the arrow keys) moves a white ring between the buttons, sliders and toggles on screen, to the nearest one that way. **A** or **Enter** presses it (a button does what a click does; a toggle switches), **left / right** nudge a slider, **Tab** goes to the next, and **B** or **Escape** shows the menu's **Back Menu** (set on the `UIMenu`). Holding a direction repeats it. The first press only shows the ring; moving the mouse hides it again.
 
 - On a `UIMenu`, **Navigable** (on by default) turns this off for menus that are really a HUD. With no navigable menu showing, nothing moves, so a HUD never steals the left stick from your `Move` action.
+- In the button Inspector, open **On Click** and choose **Show menu**. Clear that choice to load a scene or route. The menu Inspector lets you choose the **Escape / Back** destination. Project Check flags broken links and duplicate menu IDs.
 - `UINavigation.Focus(button)` picks where the ring starts, and `UINavigation.Focused` says where it is.
+- **See it while you build the menu:** turn on **Navigation** in the Game view's header. Each control gets an arrow for every direction to where that press
+  goes, the control that is highlighted first is ringed in green, a direction that leads nowhere shows as a short red stub, and a control a gamepad can't
+  reach at all (only Tab gets there) is outlined in red. `UINavigation.Map(scene, screen)` gives the same in code.
 - Try it: play the sample project's **Title** scene and press the arrow keys, or plug in a gamepad.
 
 ### The mouse
@@ -279,6 +328,41 @@ void OnMouseClick() => Log("Clicked me");   // on a script on an object with a c
 - **The cursor:** `Cursor.Visible = false` hides it over the game; `Cursor.Locked = true` hides it and holds it still for mouse-look (`Input.MouseDelta` keeps working). **Escape** lets go while playing in the editor, and Stop always gives it back.
 - The sample's **Physics Playground** camera has a `Poker` script: click a crate to knock it, hold the right button to look around.
 
+### Touch and gestures
+
+Fingers on the screen, and gestures made with them, asked for each frame like buttons:
+
+```csharp
+foreach (var touch in Input.Touches)
+    if (touch.Phase == TouchPhase.Began) Ripple(touch.Position);
+
+if (Gestures.DoubleTapped(out var at)) ZoomTo(at);
+else if (Gestures.Tapped(out at)) Select(at);
+if (Gestures.Swiped(out var swipe) && swipe.Direction == SwipeDirection.Left) NextPage();
+if (Gestures.LongPressed(out at)) ShowMenu(at);
+distance /= Gestures.Pinch;              // 1 when there's no pinch
+yaw += Gestures.Twist;                   // degrees
+orbit += Gestures.Drag;                  // one finger, after it moves past the tap slop
+pan += Gestures.TwoFingerDrag;
+```
+
+- **Touches:** `Input.Touches` (oldest first), `Input.TouchCount` and `Input.GetTouch(i)`.
+  - **What each one has:** its `Id` (the same from touching down to lifting), `Position` and `StartPosition` (game pixels from the top-left, like the mouse), `Delta`, `Phase` (Began, Moved, Stationary, Ended, Canceled) and `Duration`.
+  - **Lifting:** a lifted finger is reported once more, as Ended.
+- **Gestures:**
+  - **Taps:** `Tapped`, with `TapCount` for double or triple taps, and `DoubleTapped`.
+  - **Long press:** `LongPressed`, once per hold.
+  - **Swipes:** `Swiped`, with its direction, vector and speed.
+  - **One finger:** `Drag` and `IsDragging`.
+  - **Two fingers:** `Pinch` (spread this frame, as a ratio), `Twist` (degrees, anticlockwise positive) and `TwoFingerDrag`.
+  - **Sorting them out:** a gesture that used two fingers doesn't also count as a tap or swipe. Thresholds are in `Gestures.Settings`, scaled with the screen.
+- **On a desktop:** the left mouse button acts as a finger (Project Settings > Input > **Mouse acts as a finger**, on by default). In the Game view, hold **Alt** for a second finger mirrored about the middle of the game: move towards or away from the middle to pinch, and circle round it to twist. **Alt+Shift** puts the second finger beside the first, for a two-finger drag.
+- **Touchscreens:** the default window library (GLFW) turns a touchscreen into a mouse, so it works as one finger. For every finger, run with the SDL window backend.
+  - **How to turn it on:** pass `--window sdl` to the editor or a built game's player, or set `GEEWIZ_WINDOW=sdl`. Add the flag to a built game's launcher to ship it that way.
+  - **What it reads:** fingers on touchscreens only (trackpads don't count). While real fingers are down, the mouse isn't also a finger, even though SDL turns touches into clicks for the UI too.
+  - **Status:** GLFW stays the default while SDL gets more use.
+- `GEEWIZ_NET=none` (or `off`) makes a copy of the game play alone even if its scene's NetworkManager would start a network game.
+
 - **The views switch for you:** Play brings the Game view forward, and Stop goes back to the Scene view. While playing, keys without Cmd/Ctrl go to the game.
 
 ## Game UI
@@ -292,11 +376,45 @@ UI is drawn over the game in the Game view. Build it from objects:
 
   | Element | What it is |
   |---|---|
+  | **Layout Group** | Arranges direct children as a row, column or grid in hierarchy order. |
   | **Panel** | A rounded, coloured rectangle with an optional border. |
-  | **Text** | Aligned and wrapped. Scripts set its `Text`. |
+  | **Text** | Aligned and wrapped, with rich text tags and an optional typewriter reveal (below). Scripts set its `Text`. |
   | **Button** | Hover and pressed colours. |
   | **Slider** | Drag it; switch off **Interactable** to use it as a health or progress bar. |
   | **Toggle** | An on/off box with a label. |
+- **GameObject > UI > Layout Group** creates an invisible container. Set its anchor and rectangle, then put buttons, text or nested groups underneath it. Padding and spacing follow canvas scaling. Horizontal and vertical groups use each child's authored size along the flow or divide the space equally. Alignment controls the other axis. Grids use fixed columns and row height. Inactive children and disabled elements leave no gaps. Each slot controls the child's rectangle while the group is active. Enable **Clip Children** for a fixed viewport or **Scrollable** for automatic clipping, mouse wheel and trackpad input, and a draggable scroll bar. Horizontal lists scroll sideways. Columns and grids scroll vertically. Turn off Equal Size when authored rows should overflow. The Wheel Step and runtime ScrollOffset are in canvas units. Nested scroll regions pass wheel input to the outer region at their limits. Keyboard and gamepad navigation reveal the focused control. For long lists, enable **Virtualize** to arrange only visible slots and an extra row on either side. Each child keeps its slot even if disabled. Row Height controls the fixed length along the scroll axis, including horizontal lists. This mode stretches across the other axis.
+- For a large data source, put a small pool of reusable controls under the layout group and call `group.SetVirtualItems(items.Count, (row, i) => ((UIButton)row).Text = items[i].Name)`. Provide at least `ceil(viewportLength / (RowHeight + Spacing)) + 3` active rows at the largest viewport, times the grid column count. An undersized pool raises a layout error. The callback runs when a control takes a new index. Reset every data-dependent field in it, including actions. Call SetVirtualItems again to refresh changed data. Scrolling cancels clicks on recycled controls. The pool and binding are runtime behaviour, so install the binding in your startup script.
+- **Rich text:** Text, Button and Toggle labels understand TextMesh Pro-style tags.
+
+  ```
+  Press <b>Jump</b> to <color=#ffd166>fly</color>. <size=150%>Big</size> <mark=#ff06>highlight</mark> <u>under</u> <s>struck</s>
+  <wave>wavy</wave> <shake=2>angry</shake> <rainbow>shiny</rainbow> <pulse>throbbing</pulse>
+  ```
+
+  | Tags | What they do |
+  |---|---|
+  | `<b>`, `<u>`, `<s>` | Bold, underline, strikethrough. Bold is drawn twice a little apart, since the UI has one font. |
+  | `<color=#rgb[a]>`, `<color=#rrggbb[aa]>`, `<color=red>` | A colour by hex or name. The element's own fade still applies. |
+  | `<alpha=50%>` | Transparency. |
+  | `<size=150%>`, `<size=48>`, `<size=+8>` | A relative, absolute (in canvas units) or added size. Mixed sizes share a baseline. |
+  | `<mark=#ffff0066>` | A highlight behind the letters. |
+  | `<wave>`, `<shake>`, `<rainbow>`, `<pulse>` | Letters that move by themselves, in the editor too. Each takes a strength, as in `<wave=2>`. |
+  | `<noparse>` | Shows the tags inside it as text. |
+
+  Each tag is closed with `</name>`. Unknown tags and a lone `<` show as written, so `a < b` is safe. Italics and inline sprites aren't supported yet.
+- **Typewriter reveal:** give a Text a **Reveal** speed (letters a second) and it types itself out each time its text changes:
+  - **Reveal Effect:** letters can Appear, Fade, Rise or Pop in.
+  - **Pause At Punctuation:** adds a breath after commas and full stops.
+  - **Tags:** `<pause=0.5>` waits and `<speed=2>` hurries a stretch.
+  - **Layout:** the line is laid out in full first, so it doesn't shift as it types.
+  - **Scripts:** use `IsRevealing`, `RevealProgress`, `FinishReveal()` (skip on a button press), `RestartReveal()` and `PlainText` (the text without tags). The Inspector's **Replay** button replays it.
+
+  ```csharp
+  var line = Get<UIText>();
+  line.Text = "<b>Guard:</b> Halt!<pause=0.4> Who goes <shake>there</shake>?";
+  // ...on the confirm button:
+  if (line.IsRevealing) line.FinishReveal(); else NextLine();
+  ```
 - **Layout:** each element has an **Anchor**: a corner, an edge's middle, the centre, or **Stretch** (fill the parent, minus a **Margin**). It also has an **Offset** (right and down are positive) and a **Size**. Children are laid out inside their parent element.
 - **In the Inspector:**
   - **Layout drawing:** every element shows its parent as a box with a dot at each corner, edge middle and the centre, the element in it (its siblings and children faint), a line from its anchor to where it holds on (the offset), and a line of words, e.g. "Top right. At 1920 × 1080: x 1800, y 20, 100 × 50 px". **Click a dot** to anchor there (it snaps to the point; **Shift+click** keeps it where it is on screen). **Fit** switches between **Anchored** (Offset and Size) and **Stretch** (just the Margin). Anchor changes are one undo step. An element not under a Canvas is flagged, since the game won't draw it.
@@ -516,7 +634,17 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - **Spot** lights shine in a cone, **Spot Angle** wide.
   - **Area** lights shine from a rectangle (**Area Size**), from its front (−Z) side only: windows, panels, light boxes.
   - **Mesh** lights shine from their object's shape (and scale): put one on a glowing sphere, tube or box. **GameObject > Light > Glowing Sphere** makes one.
-  - Up to 8 point, spot, area and mesh lights light the scene at once. Create them from **GameObject > Light** or the Hierarchy's Create… list.
+  - **Up to 256 point, spot, area and mesh lights** light the scene at once (the nearest to the camera, when there are more), and each pixel only pays
+    for the ones that reach it, so a street of lamps or a room full of candles costs about what its few nearest lights do. Create them from
+    **GameObject > Light** or the Hierarchy's Create… list.
+  - **How (clustered lights):** each frame the lights go to the graphics card in one storage buffer with a grid of light lists around the camera
+    (8 m cells out to 64 m, then 32 m and 128 m cells out to about a kilometre), and a surface looks up its own cell's list. The grid is in the world,
+    not on the screen, so reflection probes and the water's mirror use the same one, and each cell lists every light that can reach any part of it,
+    so where the grid sits never changes the picture. The Light Count debug view (Game view) shows how many lights each surface adds up.
+    `LightClusters.Build` makes the buffer; `LightClusters.LightsAt` says which lights a point would look at.
+  - Try it: the sample project's **Many Lights** scene has 144 coloured point lights over one floor (at 1280×720 on an RTX 3080 its whole frame
+    takes about 0.3 ms on the graphics card).
+  - The volumetric fog takes the 8 lights nearest the camera.
 - **Shadows:** every kind of light can cast them. Each light's Inspector has:
   - **Shadows:** None, Hard or Soft. Soft shadows from point, spot, area and mesh lights soften with the light's size (**Radius**, **Area Size** or its shape), sharp near the object and blurrier farther away. **Shadow Blur** scales how soft they are (1 is as large as the light; 0 is crisp; up to 6). The blur uses samples spread evenly over a disc and turned differently at each pixel, so a big area light gives one smooth soft shadow, not a row of copies; **Soft shadow quality** in Project Settings > Graphics sets how many (16, 28 or 48), and a higher **Shadow Resolution** on the light sharpens the shadow's start.
   - **Strength**
@@ -557,6 +685,10 @@ A prefab is a saved object (with its children and components) that you can place
   - **Apply**: saves this copy's changes into the prefab, and every copy follows.
   - **Revert**: goes back to the prefab, keeping where the copy is placed.
   - **Unpack**: turns it into plain objects.
+  - **Compare prefab** shows changed fields side by side. Filter by object or field and copy the visible comparison.
+    Apply and revert only affect visible checked rows. Tick some and **Apply Selected** saves just those
+    into the prefab (the others stay this copy's own), or **Revert Selected** puts just those back. Where the copy is placed is listed but never applied.
+    Applying changes to a variant keeps its base link. Scripts can use `Prefabs.Changes(instance)`, `Prefabs.ApplyOnly(instance, keys)` and `Prefabs.RevertSelected(scene, instance, keys)`. Reverting returns the rebuilt instance.
 - **Overrides are automatic.** Any field a copy changes is overridden: it's drawn bold, and right-click reverts just that field. Everything else keeps following the prefab, including changes made while a scene was closed (each copy's overrides are saved with the scene).
 - **A copy's own additions stay.** Components or child objects a copy adds, which the prefab doesn't have, are kept.
 - **References inside a prefab work.** A script field pointing at another object in the same prefab points at that copy's own object.
@@ -584,6 +716,155 @@ A **Light Probe Grid** (GameObject > Light > Light Probe Grid) makes the ambient
 - `LightmapAsset` stores baked-lighting textures and each renderer's UV scale/offset. A scene-level `BakedLighting` component selects the set and whether realtime lighting remains mixed on top.
 - Lightmaps and decals are ordinary file/component data, so they survive scene copies, prefabs, builds and source control. Realtime sky, lights and shadows remain the default when no baked set is assigned.
 
+## Dialogue
+
+Conversations are plain-text `.dialogue` files under `Assets`, written like a screenplay in [Yarn Spinner](https://yarnspinner.dev)'s style (the format behind Night in the Woods). Create one with **Create > New Dialogue** in the Project panel. The sample's **Dialogue Demo** scene plays `Assets/Dialogue/Welcome.dialogue`.
+
+```
+title: Start
+---
+// Comments start with two slashes.
+Gregg: They got pancakes now! #mood:happy
+<<hop Angus 1.5>>
+<<wait 1>>
+Angus: <shake>fine.</shake>
+<<set $metGregg to true>>
+<<set $gold += 5>>
+Mae: I've got {$gold} coins.
+-> Ask about pancakes
+    Gregg: So many pancakes.
+-> Buy one <<if $gold >= 10>>
+    Gregg: Sold!
+-> Leave
+    <<jump Goodbye>>
+<<if visited("Goodbye")>>
+    Mae: Again?
+<<else>>
+    Mae: Right then.
+<<endif>>
+===
+title: Goodbye
+---
+Gregg: Bye!
+===
+```
+
+- **Nodes:** each node has headers (`title:` is required, `tags:` is optional), a `---` line, its body, and a closing `===`.
+- **Lines:** `Speaker: text`, or plain text for narration.
+  - **Rich text:** a line can use the rich text tags and typewriter tags above (`<wave>`, `<pause=0.5>`, `<speed=2>`).
+  - **Expressions:** `{expressions}` are filled in when the line is shown.
+  - **Tags:** `#tags` at the end of a line reach the game, through `line.Tag("mood")` and `line.HasTag("angry")`. NITW-style hooks such as emotes, voice cues and bubble placement go there.
+  - **Conditions:** a line ending in `<<if condition>>` is skipped unless the condition holds.
+- **Choices:** consecutive `-> option` lines, each with what follows it indented underneath. `<<if ...>>` after an option makes it unavailable while the condition fails.
+- **Flow:**
+  - `<<jump Node>>` goes to another node; the name can also come from `{$variable}`;
+  - `<<stop>>` ends the conversation;
+  - `<<if>>`, `<<elseif>>`, `<<else>>` and `<<endif>>` branch;
+  - `<<wait 1.5>>` pauses.
+- **Variables:** `$name` holds a number, true/false or text.
+  - **Setting them:** `<<set $x to 5>>` (also `=`, `+=`, `-=`, `*=`, `/=`). `<<declare $x = 5>>` sets a variable only if it has no value yet. A variable with no value reads as 0.
+  - **Operators:** `+ - * / %`, `== != < <= > >=` (also `is eq neq lt lte gt gte`), `and or not` and brackets.
+  - **Built-in functions:** `visited(node)`, `visited_count(node)`, `random()`, `random_range(a, b)`, `dice(n)`, `round`, `floor`, `ceil`, `min`, `max` and `abs`.
+  - **Scope:** variables are shared by all conversations in a game, kept through scene changes, and fresh each Play. Get at them with `Dialogue.Variables`, and save them with `ToJson()`/`FromJson()`.
+- **Commands:** any other `<<word ...>>` is a command for the game. A script method marked `[DialogueCommand("hop")]` answers `<<hop Angus 1.5>>`, wherever it is in the scene.
+  - **Arguments:** the words become parameters: text, numbers, true/false, enums, or an object found by name. Quotes keep words together, `params string[]` takes the rest, and optional parameters can be left out.
+  - **Waiting:** if the method returns a `Routine`, the conversation waits for it to finish.
+  - **Registering in code:** commands can also be added with `Dialogue.AddCommand("name", args => ...)`, functions for conditions with `Dialogue.AddFunction`.
+- **The `DialogueBox` script** (built in) plays a file through UI.
+  - **Setup:** give it the file, a UI Text for the lines, optionally a Text for the speaker's name, a Layout Group of buttons for the choices, and a panel to show while talking.
+  - **Playing:** it types lines out (Letters a second), and the Jump action or a click moves on, finishing the typing first.
+  - **Choices:** shown on the buttons, with unavailable ones hidden or greyed out.
+  - **From scripts:** call `Begin("Node")`, `End()` and `IsTalking`, or use its `Conversation` for events: `LineStarted` (attach a speech bubble to whoever's speaking), `OptionsShown`, `NodeStarted`, `UnhandledCommand` and `Ended`.
+- **Your own UI:** `new Conversation(Dialogue.Load(path), scene)` gives `Line`, `Options`, `Continue()`, `Choose(i)` and `Tick(seconds)`.
+- **Mistakes:** they are reported with the file and line when the file is read. Examples are a jump to a node that isn't there, a bad expression, or an unclosed `<<if>>`. Files reload when they change.
+
+## Achievements, stats and leaderboards
+
+Platform services through one API, whatever the game is sold on. Define achievements and leaderboards in **Project Settings > Platform** (saved in `ProjectSettings/Platform.json`), using the same ids as the store's own pages:
+
+```csharp
+Achievements.Unlock("FIRST_STEPS");
+Achievements.SetProgress("COLLECTOR", shells);          // unlocks at its goal (100)
+Achievements.Unlocked += a => Log($"Unlocked {a.Definition.Name}");
+PlayerStats.Add("Distance", walked);
+Platform.SetPresence("Exploring the woods");
+
+async Routine ShowBoard()
+{
+    await Wait.For(Leaderboards.Submit("Fastest Lap", seconds));
+    var top = Leaderboards.Top("Fastest Lap", 10);
+    await Wait.For(top);
+    foreach (var row in top.Result) Log($"{row.Rank}. {row.Player}: {row.Score}");
+}
+```
+
+- **Achievements:**
+  - **Fields:** an id, name, description, **Hidden** (its name stays secret until it's unlocked, shown by `ShownName`) and an optional **Goal** for ones earned bit by bit.
+  - **Calls:** `Unlock` (true the first time), `IsUnlocked`, `SetProgress` (only goes forward), `Progress`, `All`, `Get`, the `Unlocked` event, and `Reset` for testing.
+- **Leaderboards:**
+  - **Settings:** each board is either **Higher Is Better** (points) or lower is better (times), and can **Keep Best** (a worse score doesn't replace a player's entry).
+  - **Calls:** `Submit`, `Top(count)` and `AroundPlayer(range)` return tasks, since a store takes a moment to answer. `Wait.For(task)` waits for one in a routine.
+- **Backends:**
+  - **Local (the default):** keeps progress, stats and scores on this computer, in `Saves.Root/Platform/<GameId>.json`. It works in the editor and in builds sold outside a store, and shows a small **Achievement unlocked** note in the top-right corner. The Platform tab lists this computer's progress, with a button to lock everything again.
+  - **Steam:** choose **Steam** as the backend and enter the game's **Steam App Id** (480, Valve's "Spacewar", works for trying it out).
+    - **The library:** from the Steamworks SDK's `redistributable_bin`, put `steam_api64.dll` (Windows), `libsteam_api.so` (Linux) and/or `libsteam_api.dylib` (macOS) in a `Steam/` folder in the project (or `Steam/win64`, `Steam/linux64`, `Steam/osx`). Builds take it along.
+    - **Running it:** the Steam client must be running with an account that owns the game. Achievements, stats and leaderboards must exist with the same ids in the app's Steamworks settings, and Steam leaderboard scores are whole numbers (keep times in milliseconds).
+    - **Presence:** it sets the `status` key.
+    - **How it's built:** Geewiz calls Steam's flat C API directly, with no extra .NET package, so the same build works on Windows, Linux and macOS. Steamworks SDK 1.53 or newer is needed.
+    - **If it can't start:** for example the library is missing, Steam isn't running, or the app id is unset. The Console says why, and progress is kept locally instead.
+  - **Other stores:** a backend implements `IPlatformBackend` and plugs in with `Platform.Register(...)`.
+
+## Multiplayer
+
+Networked games in the style of Mirror and Netcode for GameObjects: the **server** runs the game, and **clients** send it their input and show what it decides. A **host** is a server that is also a player. The sample's **Multiplayer Demo** scene hosts by default. Run a second copy of the game with `GEEWIZ_NET=client` to join it (and `GEEWIZ_NET_ADDRESS` from another machine).
+
+```csharp
+// NetBell.cs: any player can ring it; the server counts, everyone sees the count and hears who rang.
+[Synced(nameof(Show))] int rings;          // the server's value, on every client (Show runs when it changes)
+
+public void Ring() => CallServer(nameof(RingOnServer));
+
+[ServerRpc(RequireOwner = false)]          // a client asks; the server runs it
+void RingOnServer()
+{
+    rings++;
+    CallClients(nameof(Rang), Network.Sender ?? 0);
+}
+
+[ClientRpc] void Rang(int who) => Log($"Player {who} rang the bell.");
+```
+
+- **Starting:**
+  - **NetworkManager:** a scene's `NetworkManager` component starts as **Host**, **Server** or **Client** when the game plays, or **Manual**, with scripts calling `Network.StartHost()`, `StartServer()`, `StartClient("192.168.1.20")` and `Stop()`.
+  - **Its settings:** the address and port (7777), the **Player Prefab** each player gets (owned by them, in a row from the manager's position), the maximum number of players, and the send rate.
+  - **Environment variables:** `GEEWIZ_NET=host|server|client`, `GEEWIZ_NET_ADDRESS` and `GEEWIZ_NET_PORT` override the manager, so the same build can run as either side.
+- **NetworkObject:** gives an object one network id on every machine.
+  - **Scene objects:** the server's copy is the real one, and clients keep theirs hidden until the server spawns it.
+  - **Runtime objects:** `Network.Spawn("Crate", at, owner)` makes a prefab's copy on every machine. Destroying it on the server removes it everywhere.
+  - **Ownership:** `Network.SetOwner(entity, player)` hands it over. A leaving player's objects go with them.
+- **NetworkTransform:** keeps position and rotation (and optionally scale) in step.
+  - **Who sends:** the server, or with **Client Authority** the owning player (for their own character, with no wait for the server).
+  - **Smoothing:** others show it a couple of updates in the past, moving smoothly between updates.
+  - **Physics:** a Rigidbody on a machine that only follows is made kinematic.
+- **`[Synced]` fields:**
+  - **Direction:** only the server's changes count. Clients get them at the send rate, and the whole value when they join.
+  - **Hooks:** `[Synced(nameof(Hook))]` calls a method on clients after a change, with or without the old value.
+  - **Types:** bool, whole numbers, float, double, string, the vectors (and Vector2Int/Vector3Int), Quaternion, Color, enums, Guid, and a networked Entity.
+- **RPCs:**
+  - **`[ServerRpc]` + `CallServer(nameof(Method), args)`:** a client asks the server to run a method. Only the object's owner may unless `RequireOwner = false`. `Network.Sender` says who asked.
+  - **`[ClientRpc]` + `CallClients(...)` or `CallOwner(...)`:** the server runs a method on every client (the host included) or on the owner only.
+- **In scripts:**
+  - **Roles:** `IsServer`, `IsClient` and `IsOwner`.
+  - **Network state:** `Network.IsHost`, `LocalConnection` (your player number) and `Connections`.
+  - **Events:** `Network.ClientConnected`, `ClientDisconnected`, `Connected` and `Disconnected`.
+  - **Played alone:** every script is the host's, so IsServer, IsClient and IsOwner are true and the Call methods run straight away. The same scripts work in single player.
+- **Transport:** TCP carries reliable messages (spawns, fields, RPCs) and UDP on the same port carries movement, falling back to TCP if UDP is blocked. `Network.Transport` can be replaced, and tests use the in-process `MemoryTransport`.
+- **Not yet:**
+  - syncing scene changes (keep a networked game in one scene);
+  - lists in synced fields;
+  - client-side prediction and lag compensation;
+  - NAT traversal or relay services (Steam, Epic): players behind home routers need the host's port forwarded, or a VPN such as Tailscale.
+
 ## Localization
 
 Localization tables are JSON files containing a default language and dictionaries by language code. `Localization.SetLanguage("mi")` switches immediately, with regional fallback (`fr-NZ` → `fr`), default-language fallback, missing-key fallback and named placeholders.
@@ -597,17 +878,20 @@ Add `LocalizedText` beside a `UIText` and set its key to update that label autom
 
 ## Physics
 
+**Mesh colliders** use the renderer's rest mesh or a selected model and optional part. Scripts can supply `Collider.MeshShape(mesh)` or `Collider.ConvexHull(mesh, vertexLimit)`. Custom meshes are runtime-only. Use exact triangles for static or kinematic scenery. A dynamic body uses a solid convex hull even when Mesh is selected. Concave spaces close on a hull. The vertex limit ranges from 4 to 256. Low limits can cut corners. Flat and degenerate hulls are excluded, so use a box with thickness for a moving sheet. The Inspector warns when the shape has no usable geometry. The Scene view previews up to 10,000 triangles and navigation baking uses the local surface.
+
 Physics runs in Play mode with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) (through the JoltPhysicsSharp bindings, which bring their own native library for each platform):
 
 | Component | What it does |
 |---|---|
 | `Rigidbody` | Moves under physics. Settings: mass, gravity on/off, drag, angular drag, freeze rotation, and kinematic (moved only by its transform, but still pushes other bodies). |
-| `Collider` | The object's physical shape: pick a **Box**, **Sphere**, **Capsule** or **Cylinder** (capsules and cylinders stand along X, Y or Z). Each has a centre offset, friction, bounciness, and an Is Trigger switch. Changing the shape refits it to the mesh. Scenes from before the shapes were merged (BoxCollider, SphereCollider, CapsuleCollider) load as Colliders. |
+| `Collider` | The object's physical shape: pick a **Box**, **Sphere**, **Capsule**, **Cylinder**, **Mesh** or **Convex Hull** (capsules and cylinders stand along X, Y or Z). Each has a centre offset, friction, bounciness, and an Is Trigger switch. Changing the shape refits it to the mesh. Scenes from before the shapes were merged (BoxCollider, SphereCollider, CapsuleCollider) load as Colliders. |
 | `Joint` | Joins the object to another (or to a point in the world). Kinds: **Fixed** (glued), **Hinge** (a door or wheel: angle limits and a motor), **Ball** (a shoulder, a chain link), **Slider** (a drawer: limits and a motor), **Spring** (rest length, bounciness, damping) and **Rope** (slack up to its length). Each has an anchor, a **Break Force**, and whether the joined objects collide. |
 
 - **What moves:**
   - Objects with colliders but no Rigidbody are static scenery.
-  - With a Rigidbody they move; several colliders on one object combine into one shape.
+  - With a Rigidbody they move. Several colliders on one object combine into one shape. If any enabled collider is a trigger, the whole body acts as a sensor. Use a separate object for a trigger that must coexist with solid collisions.
+  - Repeated colliders and joints are matched in list order within their type when merging scenes, applying prefab overrides or keeping Play edits. Keep the order stable when editing the same assembly on separate branches.
   - A Rigidbody with no collider still falls, but passes through things.
 - **Primitives come with a matching collider.** Adding a collider to an object sizes it to wrap its mesh. Planes get a thin slab under the surface so fast objects don't slip through.
 - **Selected objects show their colliders** as green wireframes in the Scene view (faint for triggers), and their joints in pink (anchor, axis, and a line to the other end).
@@ -649,9 +933,10 @@ The settings are in `ProjectSettings/Physics.json`, written to merge well: `"lay
 
 **File > Build and Run Game** (Cmd+B) builds and starts the game at once, showing what it prints in the Console (prefixed `game:`), so a build that won't start says why. **File > Build Game** builds only and shows the folder in Finder. With a project open (not in Play mode), either makes `Builds/<Project name>/` beside the project:
 
-- `Engine/` is a copy of the engine, `Game/` is a copy of the project (without `Assets/Editor/`, `Builds/` and hidden files), and the launchers are `<name>.app` (macOS: double-click, no Terminal window; it looks for .NET in the usual places), `Play <name>.command` (macOS, Linux) and `Play <name>.bat` (Windows). Keep them beside `Engine/` and `Game/`. The folder can be moved or zipped; it's about 35 MB plus your assets.
+- The editor builds for its current OS and CPU architecture. Keep `Engine/`, `Runtime/`, `Game/` and the Play launcher together. Run `Play <name>.command` on Linux or macOS and `Play <name>.bat` on Windows. Preserve executable permissions when transferring the folder.
+- Install `glslc` and `glslangValidator` on the build machine. The builder copies the compilers, the .NET host and the active runtime. Players still need a Vulkan driver and compatible native system libraries. Check native shader compiler dependencies and redistributable notices on each shipping platform. Linux x64 was tested locally.
 - The game opens in a window showing only the game, fills it, and starts at once: no menus, panels or toolbar. It starts in the scene you were editing when you built it (saved as `Game/ProjectSettings/Build.json`; delete that file to start in `Main.scene`). `Game.Quit()` closes the window.
-- Scripts are compiled when the game starts, as in the editor. The machine that plays it needs the **.NET 10 runtime** (the launcher says so if it's missing); the engine is not packaged self-contained yet.
+- Scripts compile at launch using the bundled runtime. Editor scripts, editor extensions and project caches stay out of the package. A replacement build is staged before the previous game is moved aside.
 - **Speed:** a built game fills its window at the screen's full pixel count (3200 × 1800 on a 1600 × 900 window of a Retina screen), and cost follows the pixels drawn, so a heavy scene can run far slower than in the Game panel, which is smaller. Two settings in **Edit > Project Settings > Graphics > Resolution** deal with that. **Render scale** is the share of the window's pixels the game is drawn at (stretched to fit; also used by the Game view at Free Aspect). **Adapt in built games** (on by default) lets a built game draw fewer pixels, down to 40% of the window, while it can't keep 60 frames a second, and more again when there is room; the editor's Game view always uses the Render scale you set, so it shows what you chose. The Character Demo on an M1 laptop went from about 20 to about 58 frames a second this way (the main light's shadows and the surface shaders cost the most). Set `GEEWIZ_LOG_FPS=1` to print the frame rate, how much of each frame is the CPU's, the window size and every change of the adaptive scale.
 - Building again replaces the previous build of the same name, but never a folder it didn't make.
 - The player is the editor program run with `--player GAME_FOLDER`: it keeps its own settings (`Geewiz/Player` in your settings folder) and never saves a workspace or scenes.
@@ -680,7 +965,46 @@ Sounds are WAV, OGG or MP3 files anywhere in `Assets/` (the Project panel shows 
 
 ## Animation
 
-Rigged models move with an **`Animator`** component. A model's skeleton and animations are read from glTF/GLB files (skins, joint weights, translation/rotation/scale animations, linear, step and cubic-spline) and FBX files (skin clusters and their bind matrices, animation stacks and curves). Bones are the model's parts, and a clip finds its bones **by name**, so an animation from one file plays on another character with the same bone names (a clip from another file is written `File.glb#ClipName`). Skinning (four joints per vertex) happens on the CPU, so shadows, outlines, clicking and the Scene view's selection all follow the animation. A rigged model with no Animator shows in its bind pose.
+### Animation distance and crowds
+
+On an Animator set **Pose Lod Distance** in metres. Zero is full rate. At the chosen distance, sample the pose at up to 30 Hz. Twice as far away, sample at up to 15 Hz. Playback, events and transitions still advance every tick. The main camera determines distance. No camera, root motion, active fades, IK and ragdolls keep full-rate poses. Bone queries see the last sampled pose. Keep gameplay-critical sockets at full rate.
+
+For background actors with one shared material and an in-place loop, add an AnimatedCrowd in a startup script. Each phase gets one deformed mesh and instanced transforms for the colour and shadow passes. The actor nearest the main camera in each phase controls that phase's update rate. Group actors by area to keep distant groups cheap.
+
+```cs
+var model = Models.Load("Assets/People.glb")!;
+var crowd = new AnimatedCrowd {
+    PoseLodDistance = 18, GeometryLodDistance = 20, ReducedShadows = true
+};
+owner.Add(crowd);
+crowd.Material.Textures["Texture"] = "Assets/People.png";
+crowd.Configure(model, model.Clips.First(c => c.Name == "Idle"), worldMatrices, phases: 8);
+```
+
+Supply world-space matrices in stable order. Index modulo phase count selects the pose. Call `SetTransforms` for moving actors and `Configure` again to replace the model or change the group size. Rebuild runtime membership on scene load. Members have no separate animation events, collisions or root motion. The [Hillside crowd test](docs/hillside-benchmark.md#animated-crowds) exercises this path.
+
+### Skinned detail and movement
+
+**Geometry Lod Distance** is independent of animation rate. On an AnimatedCrowd, zero keeps full resolution. A positive value selects a target of 50% of triangles at that distance and 24% at twice the distance. **Reduced Shadows** starts the sun shadow pass at half detail and brings the farther switch closer. Local lights also use the reduced close shadow mesh. These settings are opt-in. The crowd uses spatial cells and Vulkan compacts eligible opaque Lit and PBR batches of at least 32 members with a compute pass before indirect drawing. Shadow maps retain off-camera casters. Camera culling tests the frustum, so it cannot reject an actor hidden behind a wall.
+
+For an individual Animator, enable Levels Of Detail on its MeshRenderer. Set distance and detail per level. Animated models generate their levels from the bind pose, ignoring replacement model paths. Shadows use the next coarser generated level when available. Main and shadow meshes share joint matrices, morph weights and conservative bounds. Level preparation runs in the background and falls back to full geometry until ready. To prepare crowd levels during loading, await `SkinnedModel.For(model).PrepareLevel(.5f)` and `PrepareLevel(.24f)`. Use `Mesh()` for the full posed geometry when picking.
+
+With temporal anti-aliasing, Vulkan saves each submitted pose's vertex positions for reprojection. Instanced motion combines this deformation with the change in world transform. History is discarded across missing frames or mesh switches. CPU skinning supports transform motion only. Changing an actor's index in SetTransforms changes its motion identity. Avoid placing two actors at exactly the same matrix.
+
+### Reproducing the crowd benchmark
+
+Run from the checkout on a Vulkan device with compute support. The output folders receive raw 1920 × 1080 RGBA comparisons and a results.json file. These commands use Bash.
+
+```sh
+GEEWIZ_CROWD=/tmp/geewiz-cpu-first dotnet test tests/Geewiz.Editor.Tests -c Release --filter FullyQualifiedName~CrowdBenchmark
+GEEWIZ_CROWD=/tmp/geewiz-gpu-first GEEWIZ_CROWD_REVERSE=1 dotnet test tests/Geewiz.Editor.Tests -c Release --no-build --filter FullyQualifiedName~CrowdBenchmark
+```
+
+The benchmark renders 16, 64 and 256 built-in humanoids, each with its own walk phase and two synthetic blend shapes. It compares the CPU mesh upload path with one Vulkan compute dispatch per actor. Three matched frames check foreground RGB differences. The second path in each run stores the mean absolute channel errors. Readback stays outside the timed loop. Each path warms up for at least 60 frames and 500 ms, then measures 240 frames. Frame timings cover pose sampling, deformation, upload and rendering submission with frames in flight. The mean also includes the final GPU wait. Use the results to compare animation workloads. They exclude gameplay, advanced lighting and display presentation.
+
+### Animated models
+
+Rigged models move with an **`Animator`** component. A model's skeleton and animations are read from glTF/GLB files (skins, joint weights, translation/rotation/scale animations, linear, step and cubic-spline) and FBX files (skin clusters and their bind matrices, animation stacks and curves). Bones are the model's parts, and a clip finds its bones **by name**, so an animation from one file plays on another character with the same bone names (a clip from another file is written `File.glb#ClipName`). Vulkan skins up to four weighted joints per vertex in a compute pass. The vertex stream is shared by shadows, outlines and the main view. New poses upload their joint matrices and reuse the bind mesh. Picking and scripts can request exact CPU positions on demand. Bounds conservatively enclose the joint influences. Position and normal morph deltas are accumulated before the joints move each vertex. The bind stream stores only nonzero deltas and each instance uploads its current weights alongside its joint matrices. Unnormalised weights, oversized meshes and devices without compute retain CPU skinning. Set `GEEWIZ_DISABLE_GPU_SKINNING=1` to compare the CPU path. A rigged model with no Animator shows in its bind pose.
 
 - **Simple:** add an Animator beside a MeshRenderer showing the model, pick a **Clip**, and it loops (**Loop** off plays it once). **Speed** multiplies everything; **Play On Awake** off keeps the bind pose until a script calls `Play`.
 - **A state machine:** give it a **Controller**, a `.animator` text file (**New Animator Controller** in the Project panel, or **New Controller** in the Inspector). Parameters are set by scripts; transitions between states look at them:
@@ -715,7 +1039,7 @@ Rigged models move with an **`Animator`** component. A model's skeleton and anim
 - **Root motion:** with **Apply Root Motion** the object moves by the skeleton's root bone (a walk cycle that travels) and the bone stays put under it.
 - **In the Inspector:** while editing, a **Preview** section poses the model at any moment of any clip (it isn't saved; **Stop Preview** puts it back), and the Scene view draws a selected object's bones. While playing, the current state with its progress, and every parameter to set by hand (a button for each trigger).
 - **The sample** has an Animation Demo scene: a generated tentacle (`Assets/Models/Tentacle.glb`, four bones, three animations) driven by `Assets/Animation/Tentacle.animator` and `Assets/Scripts/Tentacle.cs` (hold Space to excite it, press C to curl it), beside one that loops a single clip.
-- **Not yet:** layers and masks (an upper-body animation over a lower-body one), morph targets (blend shapes), retargeting between different bone names, GPU skinning (CPU skinning is fine for a few characters, not a crowd), and importing animation-only files as clips automatically.
+- **Not yet:** layers and masks (an upper-body animation over a lower-body one), morph targets (blend shapes), retargeting between different bone names, and importing animation-only files as clips automatically.
 
 ### Inverse kinematics (the IKRig component)
 
@@ -1126,7 +1450,7 @@ A **`RoadProps`** component on a road's object stands lamp posts, guard rails, s
 - **The built-in shapes** are made in code and stand on the ground with the road running along their -Z and things that reach towards the road reaching along -X: a **lamp post** (pole, arm of **Length** metres, head), a length of **guard rail** (**Length** metres of beam on two posts, on the road's side of them: set **Spacing** to the same so there are no gaps), a **sign** (a square or **Round** plate on a pole, facing the traffic of the lane next to it) and a **bollard**. **Custom** draws a **Shape** or a **Model** (with a **Model Part** if you want one piece): model it standing on the ground, with the road along -Z and reaching towards the road along -X. Each layer has its own material (a Lit shader: pick the colour and smoothness under the list) and its own **Cast Shadows**, **Receive Shadows** and **Draw Distance**.
 - **Drawn cheaply:** each layer is one instanced draw call (by cells in view, like painted rocks and trees), with shadows for the lamps and signs. Places are worked out from the road, the terrain and the settings, within a tenth of a second of any of them changing (the road moving, a junction, a sculpted hill, a changed spacing), and nothing about them is saved but the settings.
 - **From a script:** `props.Placements(layer)` gives each prop's world matrix (size, turn and tilt included), `props.Count(layer)`, `props.Total`, `props.Rebuild()`, and `RoadPropLayer.Preset(kind)` makes a layer; `RoadPropMeshes.LampPost/GuardRail/Sign/Bollard` make the built-in meshes.
-- **Lamp light:** a layer with **Gives Light** on (the **Lamp Posts** preset has it) lights the scene from each prop: a spot light pointing straight down from under a lamp's head (**Light Color**, **Light Intensity**, **Light Range**, **Light Angle**: the cone's width in degrees, 0 for a point light all round). **Light At Night** (on by default) keeps the lamps off by day and brings them on at dusk: they follow how dark the scene is, from its ambient light and how high its main light is (the sun, or the moon at night), so a time-of-day change works them on its own; turn it off for lamps that always shine. A shader sees at most eight point and spot lights at once, so only the **nearest few to the camera** (within **Light Distance**, 80 m) give light, after any real Light components in the scene (real lights keep their places; lamps fill what is left). Each lamp fades out towards the edge of the ones picked and towards its distance, so none pops on or off as the camera moves. The built-in **Lamp** shader (the preset's material) lights the pole like Lit and makes the lamp's glass (the downward-facing faces high up) glow warm when it is dark (**Glow Color**, **Glow Strength** for bloom, **Always On**). The lights make no shadows. Any layer can give light (a bollard's, a sign's): the light is `LightPoint()` in the prop's own space (under a lamp's head, else straight up from its middle). From a script: `IVirtualLights.Collect(camera, maxDistance, list)` lists a component's lights, `Lighting.From(scene, rawSky, camera)` includes them, and `Lighting.Darkness(ambient, sun, direction)` says how dark a scene is from 0 to 1. Your own component can give many lights the same way by implementing `IVirtualLights`.
+- **Lamp light:** a layer with **Gives Light** on (the **Lamp Posts** preset has it) lights the scene from each prop: a spot light pointing straight down from under a lamp's head (**Light Color**, **Light Intensity**, **Light Range**, **Light Angle**: the cone's width in degrees, 0 for a point light all round). **Light At Night** (on by default) keeps the lamps off by day and brings them on at dusk: they follow how dark the scene is, from its ambient light and how high its main light is (the sun, or the moon at night), so a time-of-day change works them on its own; turn it off for lamps that always shine. Every lamp within **Light Distance** (80 m) of the camera gives light, after any real Light components in the scene (up to 256 lights in all, through the clustered lights). Each lamp fades out towards its distance, so none pops on or off as the camera moves. The built-in **Lamp** shader (the preset's material) lights the pole like Lit and makes the lamp's glass (the downward-facing faces high up) glow warm when it is dark (**Glow Color**, **Glow Strength** for bloom, **Always On**). The lights make no shadows. Any layer can give light (a bollard's, a sign's): the light is `LightPoint()` in the prop's own space (under a lamp's head, else straight up from its middle). From a script: `IVirtualLights.Collect(camera, maxDistance, list)` lists a component's lights, `Lighting.From(scene, rawSky, camera)` includes them, and `Lighting.Darkness(ambient, sun, direction)` says how dark a scene is from 0 to 1. Your own component can give many lights the same way by implementing `IVirtualLights`.
 - **Not here yet:** shadows from the lamps, lamps that flicker or fail, light cones you can see in fog, signs with pictures on them, props that follow a changing height along a banked road (they stand on the ground), several different models picked at random in one layer, a prop that is skipped where it would stand in the way of a driveway, and props on rivers or splines that are not roads.
 
 ## Shaders
@@ -1233,7 +1557,7 @@ The default layout (Window > Layout > Reset to Default):
   - **Built in** holds what every project has: Components, Scripts (Spin, Bob, Follow, Look At, Move With Keys, Lifetime) and Shaders. Select one to read about it in the Inspector.
   - Click to select and inspect. Double-click a folder to go into it, a scene to open it, a script to edit it.
   - **Right-click** a file or folder for:
-    - Open, Rename (**F2**), Duplicate, **Move to Trash** (**Delete** or Cmd+Backspace) and Show in Finder.
+    - Open, Rename (**F2**), Duplicate, **Move to Trash** (**Delete** or Cmd+Backspace), Show in Finder, and **Copy Path** (the `Assets/...` path scripts and scene files use).
     - On a folder, or on empty space: **New Folder**, **New Script**, **New Shader** and **New Scene** in that folder. New items start with their name ready to type.
   - **Renaming keeps things working:**
     - Renaming a shader or folder updates shader paths in scenes.
@@ -1247,7 +1571,7 @@ The default layout (Window > Layout > Reset to Default):
 - **Scene** (centre): the scene with a grid, axes and gizmos for cameras and lights. Click to select, drag to orbit, Shift+drag (or middle-drag) to pan, scroll to zoom.
 - **Game** (centre): the scene through its first active Camera, with Free Aspect, ratio and fixed-resolution presets (letterboxed), and the play-mode frame counter.
 - **Inspector** (right): the selected object. Objects can draw their own inspector by implementing `IInspectable`. Otherwise their public fields and properties are listed, and simple types are editable with undo.
-- **Console** (bottom): the log, filterable by level and text. Select a message to read all of it and open any `file.cs:line` it mentions. The message is selectable text: drag to highlight part of it and copy with Cmd/Ctrl+C. **Copy** (and right-click a row > Copy with Details) puts the whole message on the clipboard with the time, editor, system and project, ready for a bug report; **Copy All** copies everything shown.
+- **Console** (bottom): the log, filterable by level and text. Select a message to read all of it and open any `file.cs:line` it mentions. The message is selectable text: drag to highlight part of it and copy with Cmd/Ctrl+C. **Copy** (and right-click a row > Copy with Details) puts the whole message on the clipboard with the time, editor, system and project, ready for a bug report; **Copy All** copies everything shown. **Collapse** shows a message repeated word for word once, at its latest, with `×n` for how many times it came.
 - **Scripts** (bottom): compile status of the project's editor scripts.
 - **Debugger** (Window > Debugger): shows the editor process id and whether a managed debugger is attached. It can add a VS Code CoreCLR attach configuration without replacing the project's other launch configurations.
 - **Play / Pause / Step** in the toolbar (Cmd+P, Cmd+Option+P, Cmd+Option+.). Play mode runs the game scripts and physics on a copy of the scene and tints the toolbar; the play state and frame/time are shown in the status bar and Game view. Extensions can react through `Editor.PlayMode`.
@@ -1258,10 +1582,23 @@ The standard panels live in their own assembly, `Geewiz.Editor.Builtins`, which 
 
 A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menlo or Consolas). It highlights C#, JSON (including `.scene`), XML/`.csproj`, Markdown, GLSL and YAML.
 - **In the Inspector:** select a text file in the Project panel to edit it there.
+- **Scripts** lets you filter compiler diagnostics by file, code or text, show errors only, jump to the first matching error or copy the results. A missing script in the Inspector provides a shortcut to this panel.
 - **In the Code window:** a tabbed, floating window (dockable). Double-click a file, use **Open in Code Window**, or click an error in the Console or Scripts panel to jump to the line.
 - **Shared documents:** the same file shows the same edits in both places.
 - **VS Code keys:** Cmd/Ctrl+S save, Z/Shift+Z undo/redo, Option/Ctrl+arrows by word, Cmd+arrows to line or file ends, Tab/Shift+Tab indent, Cmd/Ctrl+/ comment, auto-indent on Enter.
-- **Saving a script hot reloads it.** Open files are saved on quit, and files changed by other programs reload when you have no unsaved edits.
+- **Every key in one place:** **Help > Keyboard Shortcuts** lists each command that has a key (as registered now, extensions included) and the code editor's own keys, searchable by name or key.
+- **Find and replace:** Cmd/Ctrl+F opens a find strip above the text, seeded with the word at the cursor or the selection. It counts the matches ("3 of 12") and shades every one; Enter and Shift+Enter (or F3 and Shift+F3) go to the next and previous, wrapping round. Toggles for **Aa** (match case), **W** (whole word) and **.\*** (regular expression; a broken pattern turns the field red). Ctrl+H (Cmd+Option+F on a Mac) adds the replace row: **Replace** replaces the selected match and moves on, **Replace all** does every one as a single undo step, and with regular expressions `$1` and so on put back what a group matched. Ctrl+F3 searches for the word at the cursor without opening the strip. Escape closes the strip and puts the keyboard back in the text.
+- **Go to line:** Cmd/Ctrl+G, then a line number, or `line:column`.
+- **Go to symbol:** Cmd/Ctrl+Shift+O lists what the file declares (classes, methods, properties, fields, and a class-free script's fields and functions), nested as written; type to narrow it (initials work: `gc` finds GetComponent), then Enter or a click selects the name there. It reads the file with the compiler's parser, so it works on code that doesn't compile yet.
+- **Text size:** Cmd/Ctrl+= and Cmd/Ctrl+- (or Ctrl+wheel over the code) make the code bigger and smaller, Cmd/Ctrl+0 goes back to 14. The font is loaded at each size (10 to 24), so it stays sharp; the size is kept between sessions (`geewiz.code.fontSize`).
+- **Whole lines:** with nothing selected, Cmd/Ctrl+C and Cmd/Ctrl+X copy and cut the whole line, and pasting it puts it above the current line (as in VS Code). Cmd/Ctrl+L selects the line (again: the next one too), Cmd/Ctrl+] and Cmd/Ctrl+[ indent and outdent it wherever the cursor is.
+- **Line commands:** Ctrl+D (or Shift+Alt+Down) duplicates the line or the selected lines, Shift+Alt+Up duplicates them upwards, Alt+Up/Down moves them past their neighbour, Ctrl+Shift+K deletes them, Ctrl+Enter / Ctrl+Shift+Enter start a new line below / above without splitting this one.
+- **Brackets and quotes:** typing `(`, `[`, `{`, `"` or `'` adds the closing one when nothing but space or a closer follows (not for a quote straight after a letter, or inside a string), typing the closer steps over it, Backspace between an empty pair removes both, and with a selection on one line the pair wraps it. The bracket that pairs with the one at the cursor is outlined (strings and `//` comments ignored), and Ctrl+Shift+\\ jumps to it.
+- **Same word:** selecting a word shades every other place it appears (whole word, same case).
+- **Find in Files** (Edit > Find in Files, Cmd/Ctrl+Shift+F): searches every script, layout, scene, shader and text file of the project as you type, with the same **Aa**, **W** and **.\*** toggles, and a "files to include" box (`*.cs`, `Assets/Scripts/**`; `*` stays within a folder, `**` crosses folders). Results are grouped by file, one row per line (`×2` when a line has two); click a row to open the file at the match, selected. Files open with unsaved edits are searched as they are on screen. Build, cache and version-control folders (`Library`, `bin`, `obj`, `.git` and the like) and `.meta` files are skipped, and so are files over 4 MB. **Replace** shows a replace field; **Replace all** changes the matching files' documents without saving them (each file is one undo step in the Code window), then **Save all** writes them.
+- **Opening a file at a line** (from the Console, a breakpoint or the Project panel) puts the keyboard in the text, ready to type.
+- **Scripts that haven't changed aren't compiled again:** each successful build is kept in the project's `Library/ScriptCache` under a key made from everything that goes into it (every file's path and contents, the debug option, the implicit usings, the compiler's version and the engine assemblies it sees). Opening a project whose scripts are as they were loads each group in a few dozen milliseconds instead of compiling it (the Console says "Loaded ... from the script cache"); the sample's scripts are ready 1.5 s sooner. Failed builds aren't kept, and built games always compile.
+- **Saving a script hot reloads it.** Open files are saved on quit, and files changed by other programs reload when you have no unsaved edits. If one changes while you *do* have unsaved edits (git, another editor, a tool), an amber strip says so instead of letting a save quietly overwrite it: **Use the file on disk** swaps your edits for the new file (Undo brings them back), **Keep my edits** carries on with yours.
 - **Code completion** for the project's C# scripts (game scripts and editor scripts alike), from the same compiler that builds them:
   - **Suggestions** open as you type a word or a `.`: fields, methods and properties of what's before the dot (including extension methods), static members after a type name, namespaces after `using`, creatable types after `new`, an object's settable members inside `new Thing { }`, attribute names inside `[ ]`, and in plain code your locals, this script's members, every type you can see, and keywords. Each has a letter badge for its kind (`m` method, `p` property, `f` field, `x` local, `C` class, and so on), its signature, and the documentation comment beside the list.
   - **Keys:** Up/Down (or PageUp/PageDown) move, Enter or Tab accept, Escape closes, **Ctrl+Space** asks for suggestions anywhere. Typing narrows the list: `Pos` finds Position and WorldPosition, and the initials `gc` find GetComponent. A click on a row accepts it.
@@ -1270,7 +1607,9 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
   - Game scripts without a class work as written (the hidden wrapper doesn't show), and the file being edited is read as it is on screen, unsaved changes included; other files are read from disk. The first suggestion after opening a project takes a second while the framework loads.
   - **Documentation** comes from the XML comments the engine's assemblies are built with; the .NET framework's come from the SDK's reference pack when the SDK is installed, and are left out without it.
   - **For your own tools:** `CodeIntelligence.Provider` (an `ICodeIntelligence`) is what the editor asks; replace it to suggest for other languages or files. `CodeAssist` and `CompletionSession` are the editor's logic without any drawing.
-  - **Not there yet:** error underlines as you type (errors show after saving, in the Scripts panel), rename and go-to-definition, completing method arguments or adding `using` lines, snippets, and suggestions inside `.layout` files and strings.
+  - Press **F12** on a symbol to open its definition in project scripts. Use **Back** to return. Engine and library symbols without project source cannot be opened.
+  - Press **Ctrl+Space** inside a method call for named argument suggestions. Recompile after editing other scripts to refresh their symbols.
+  - Errors appear after saving in the Scripts panel. Live error underlines, rename, automatic `using` lines, snippets and suggestions inside `.layout` files and strings are still pending.
 - **External editor:** set the `geewiz.code.openExternally` preference to `true` to send "open at line" to VS Code or your `geewiz.scripts.editorCommand` instead.
 
 ### Debugging scripts
@@ -1306,6 +1645,10 @@ Saving still hot-reloads scripts while attached. Breakpoints are rebound to the 
 
 Every `.cs` file under `Assets/` (outside `Editor/` folders) is a game script. A script needs no class: write fields and methods, and the file name is the script's name. Save, and it's compiled and swapped into the open scene, keeping its values.
 
+**When it doesn't compile**, the Console gives the compiler's message and, for the usual mistakes, what was probably meant: a misspelt name or member
+gets "Did you mean speed?" (from what is in scope there, or the members of the type before the dot), a `1.5` where a float goes says to write `1.5f`,
+and a missing `;`, an instance member used without an object, an unassigned variable or a missing `return` each get a line of plain help.
+
 ```csharp
 // Assets/Scripts/Spinner.cs
 float speed = 90;      // fields show in the Inspector and are saved with the scene
@@ -1333,7 +1676,7 @@ void Update()
   - Also `Noise` (Perlin), `Ease`, and `Color` (named colours and `Color.Hex("#e8a33d")`).
   - Fields can hold numbers, text, vectors, colours, enums and references to other objects in the scene.
 - **Script names:** a class-free script is named after its file, so two with the same name are an error ("rename one").
-- **Built-in scripts:** Spin, Bob, Follow, Look At, Move With Keys and Lifetime come with every project (Project panel > Built in > Scripts). A project script with the same name replaces one.
+- **Built-in scripts:** Spin, Bob, Follow, Look At, Move With Keys, Lifetime and Dialogue Box come with every project (Project panel > Built in > Scripts). A project script with the same name replaces one.
 - **Classes still work.** A file that declares `class X : Script { }` compiles as written.
 - **Play** runs the scripts on a copy of the scene. **Stop** puts back the scene, the selection and the undo history exactly as they were. While playing, keys without Cmd/Ctrl go to the game, and saving a script hot-reloads it without restarting it.
 - **Tweens** move things smoothly over time, in one line, and chain:
@@ -1351,6 +1694,7 @@ void Update()
   - Control: `Pause`, `Play`, `Complete`, `Kill`, `Restart`, `IsDone`, `Progress`; `Tween.Kill(entity)`, `Tween.KillAll()`, and `Tween.After(seconds, action)` for timers. Tweens on an object stop when it's destroyed.
   - The **Scripts Demo** scene's `Hopper` hops when clicked: a sequence of squash, jump, stretch, land and wobble.
 - **Maths helpers** (`Maths.`): projecting and reflecting vectors, `RotateTowards`, `Slerp`, `ClosestPointOnSegment`, `Snap`; rotations (`Euler`, `ToEuler`, `AngleAxis`, `LookRotation`, `FromToRotation`); curves (`Bezier`, `CatmullRom`, `Path` through points); a springy follow (`Spring`, stable at any frame rate); and random helpers (`InsideUnitCircle`, `OnUnitSphere`, `Pick`, `PickWeighted`, `Shuffle`).
+- **Vector shortcuts and whole-number vectors.** .NET's vectors gain game-style members: `Vector3.Up`/`Forward`, `v.Normalized`, `v.WithY(0)`, `v.Flat`, `v.XZ`, `v.DistanceTo(t)` and `rotation.Forward`. They are C# extension members, so the values stay plain `Vector3` and `Quaternion`. `Vector2Int` and `Vector3Int` are for grids and voxels: they save in scenes, edit in the Inspector, and come with cell-finding (`Floor`), neighbour lists and `Range` loops. See [docs/code-libraries.md](docs/code-libraries.md).
 - **If a script is missing or has errors,** its components keep their saved values and come back when it compiles.
 - **Game scripts only see .NET and `Geewiz.Runtime`,** never the editor.
 
@@ -1592,6 +1936,39 @@ Attributes on a script's fields change how they look in the Inspector, without a
 | `[InspectorName("...")]` | The label, instead of the field's name made readable. |
 
 They work on game scripts, data assets (below) and any component with public fields. A layout's own `slider 0..10`, `tooltip "..."` and `readonly` win over an attribute on the same field.
+
+**Conditions, actions and checks** (as Odin Inspector and NaughtyAttributes have them):
+
+```csharp
+enum Fire { Single, Burst }
+Fire mode;
+[ShowIf(nameof(mode), Fire.Burst)] int shotsPerBurst = 3;
+bool hasShield;
+[ShowIf(nameof(hasShield))] float shieldStrength = 50;
+[EnableIf(nameof(CanRespawn))] float respawnDelay = 2;   // a property or method works too
+[Required("Drag the player here.")] Entity player;
+[OnChanged(nameof(Rebuild))] int segments = 8;
+[InfoBox("Seconds between waves.")] float interval = 5;
+[Foldout("Advanced")] float drag = 0.1f;
+[Foldout("Advanced")] float spin;
+
+bool CanRespawn => lives > 0;
+void Rebuild() { /* runs after segments is edited */ }
+[Button] void SpawnWave() { /* a button under the fields */ }
+[Button("Fill With Test Data")] void Fill() { ... }
+```
+
+| Attribute | Effect |
+|---|---|
+| `[ShowIf(nameof(x))]`, `[HideIf(...)]` | Shown only while (or hidden while) `x` is true, not null, not empty and not zero. With a value, `[ShowIf(nameof(mode), Fire.Burst)]`, it must equal it. `x` can be a field, property or parameterless method, public or not. |
+| `[EnableIf(...)]`, `[DisableIf(...)]` | The same tests, but greying the field out instead of hiding it. |
+| `[OnChanged(nameof(Method))]` | Calls the method after the field is edited in the Inspector. The method takes no parameters, or one for the new value. Changes by code or undo don't call it. |
+| `[Required]`, `[Required("...")]` | A warning under the field while it's empty: no object, no text, or an empty list. |
+| `[InfoBox("...")]`, `[InfoBox("...", InfoBoxKind.Warning, nameof(x))]` | A note above the field: info, warning or error, optionally only while `x` holds. |
+| `[Foldout("Group")]`, `[Foldout("Group", closed: true)]` | Gathers the fields with that group name into a collapsible group, where the first of them is. |
+| `[Button]`, `[Button("Label")]` | On a parameterless method: a button under the fields that runs it, in the editor too. It's handy for setting up a scene, but what it changes isn't undoable. `[ShowIf]` and `[EnableIf]` work on buttons too. |
+
+A misspelt member name in a condition shows the field and logs one warning. A button whose method throws logs the error rather than breaking the Inspector. Scripts with a `layout { }` block get the per-field attributes on the fields they list, and their buttons at the bottom.
 
 ### Lists of your own classes
 

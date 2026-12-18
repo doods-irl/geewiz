@@ -20,6 +20,47 @@ public class VulkanPrototypeTests
     }
 
     [Fact]
+    public void VulkanSkinningMatchesCpuAcrossTwoPosesAndReusesUnchangedGeometry()
+    {
+        using var gpu=TestVulkan.Device(out var why);
+        if (gpu==null || !gpu.SupportsCompute) return;
+        using var renderer=new VkSceneRenderer(gpu) { GpuSkinning=true };
+        using var target=renderer.CreateTarget(192,192);
+        var model=HumanoidModel.Create();
+        var pose=new ModelPose(ModelRig.Of(model));
+        var skin=SkinnedModel.For(model);
+        var mesh=skin.CreateMesh();
+        var vp=Matrix4x4.CreateLookAt(new(0,1,3),new(0,1,0),Vector3.UnitY)*
+            Matrix4x4.CreatePerspectiveFieldOfView(1,1,.1f,50);
+        byte[] Draw(Mesh m)
+        {
+            renderer.Draw(target,new VkFrame([new VkDraw(m,Matrix4x4.Identity,Vector3.One)],vp,
+                -Vector3.UnitY,Vector3.One,new(.2f),new(.2f),new(0,0,0,1)));
+            return renderer.ReadBack(target);
+        }
+        byte[]? previous=null;
+        for(int frame=0;frame<2;frame++)
+        {
+            if(frame==1)
+            {
+                pose.Position[0]+=new Vector3(.35f,0,0);
+                pose.Rotation[0]*=Quaternion.CreateFromAxisAngle(Vector3.UnitY,.3f);
+            }
+            skin.Skin(pose,mesh);
+            var pixels=Draw(mesh);
+            Assert.True(mesh.PosePending);
+            Assert.Equal(pixels,Draw(mesh));
+            Assert.Equal(frame+1,renderer.SkinDispatches);
+            var cpu=new Mesh("CPU",mesh.Positions.ToArray(),mesh.Normals.ToArray(),mesh.Indices.ToArray());
+            var reference=Draw(cpu);
+            Assert.True(pixels.Where((_,i)=>i%4==0).Count(r=>r>0)>100);
+            Assert.True(pixels.Zip(reference,(a,b)=>Math.Abs(a-b)).Average()<.1);
+            if(previous!=null) Assert.False(previous.SequenceEqual(pixels));
+            previous=pixels;
+        }
+    }
+
+    [Fact]
     public void ACube_IsDrawnLitByTheSun_AndReadBack()
     {
         using var vulkan = TestVulkan.Offscreen(out var why);
@@ -250,5 +291,24 @@ public class VulkanPrototypeTests
             for (var x = 0; x < width; x++) { var i = (y * width + x) * 4; w.Write(pixels[i + 2]); w.Write(pixels[i + 1]); w.Write(pixels[i]); }
             for (var p = 0; p < rowBytes - width * 3; p++) w.Write((byte)0);
         }
+    }
+
+    [Fact]
+    public void EveryBuiltInShader_ReadsTheClusteredLights_AsOneStorageBuffer()
+    {
+        try { VkShaderCompiler.Compile("#version 330 core\nvoid main() {}", "frag"); }
+        catch (InvalidOperationException) { return; }   // no glslangValidator here
+        var lit = 0;
+        foreach (var shader in Shaders.BuiltIns.Where(s => !s.IsScreen))
+        {
+            var source = Shaders.FragmentSource(shader);
+            var module = new SpirvModule(VkShaderCompiler.Compile(source, "frag"));
+            if (!module.HasStorage) continue;
+            lit++;
+            Assert.True(module.HasBlock, $"{shader.Name}: its loose uniforms are still one block");
+            module.BindStorage(VkMaterial.LightsBinding);
+            Assert.True(new SpirvModule(module.Code).HasStorage, $"{shader.Name}: the storage buffer survives rebinding");
+        }
+        Assert.True(lit >= 10, $"only {lit} built-in shaders read the lights");
     }
 }

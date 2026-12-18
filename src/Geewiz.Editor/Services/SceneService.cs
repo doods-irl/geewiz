@@ -62,8 +62,8 @@ public sealed class SceneService : IScenes
 
         var kept = _kept.ToList();
         _kept.Clear();
-        // They were applied as they were kept; this makes them one undo step (running them again changes nothing) and the scene changed.
-        _undo.Execute(new UndoableAction(kept.Count == 1 ? kept[0].Name : $"Keep {kept.Count} Changes from Play Mode",
+        // Keep already applied each edit. Replaying here would attach the same instances twice.
+        _undo.Record(new UndoableAction(kept.Count == 1 ? kept[0].Name : $"Keep {kept.Count} Changes from Play Mode",
             () => { foreach (var step in kept) step.Apply(); },
             () => { foreach (var step in Enumerable.Reverse(kept)) step.Revert(); }));
     }
@@ -112,16 +112,19 @@ public sealed class SceneService : IScenes
 
     static (Action Apply, Action Revert) EntityStep(Entity running, Entity target)
     {
-        var after = (running.Name, running.Active);
-        var before = (target.Name, target.Active);
-        return (() => (target.Name, target.Active) = after, () => (target.Name, target.Active) = before);
+        var after = (running.Name, running.Active, running.Layer);
+        var before = (target.Name, target.Active, target.Layer);
+        return (() => (target.Name, target.Active, target.Layer) = after, () => (target.Name, target.Active, target.Layer) = before);
     }
 
     /// <summary>The target's component of the same kind takes the running one's values (or the target gets one if it has none).</summary>
     (Action Apply, Action Revert) ComponentStep(Component running, Entity target)
     {
         var scene = _playOriginal!;
-        var old = target.Components.FirstOrDefault(c => c.GetType() == running.GetType());
+        bool SameKind(Component c) => c.GetType() == running.GetType() &&
+            (running is not MissingScript missing || ((MissingScript)c).ScriptName == missing.ScriptName);
+        var index = running.Entity!.Components.TakeWhile(c => c != running).Count(SameKind);
+        var old = target.Components.Where(SameKind).ElementAtOrDefault(index);
         var fresh = SceneFile.CopyComponent(running, scene);
 
         void Put(Component? put, Component? taken)
@@ -132,7 +135,7 @@ public sealed class SceneService : IScenes
             target.Add(put);
             if (at >= 0) { target.Components.Remove(put); target.Components.Insert(Math.Min(at, target.Components.Count), put); }
         }
-        return (() => Put(fresh, target.Components.FirstOrDefault(c => c.GetType() == running.GetType())), () => Put(old, fresh));
+        return (() => Put(fresh, old), () => Put(old, fresh));
     }
     public string? Path { get; private set; }
     public bool HasUnsavedChanges { get; private set; }
@@ -172,6 +175,9 @@ public sealed class SceneService : IScenes
         Log.Info("New scene.");
     }
 
+    public bool ReloadSaved() => !IsPlaying && !HasUnsavedChanges && Path != null &&
+        _project.Root is { } root && TryLoad(root, Path);
+
     public bool Open(string projectRelativePath)
     {
         if (_project.Root is not { } root) return false;
@@ -209,6 +215,7 @@ public sealed class SceneService : IScenes
         try
         {
             SceneFile.Save(Edited, Absolute(root, Path)); // never the running Play-mode copy
+            Builtins.ProjectListing.Refresh();            // a new scene file shows in lists at once
             HasUnsavedChanges = false;
             Log.Info($"Saved scene {Path}");
             return true;
@@ -244,6 +251,14 @@ public sealed class SceneService : IScenes
         return path;
     }
 
+    /// <summary>Makes a recovered copy the open scene, unsaved, saving to <paramref name="path"/> (crash recovery: see <see cref="Recovery"/>).</summary>
+    public void Recover(Scene scene, string? path)
+    {
+        if (IsPlaying) { Log.Warning("Stop Play mode before recovering a scene."); return; }
+        SaveIfNeeded();
+        Replace(scene, path, dirty: true);
+    }
+
     static string Absolute(string root, string relative) => System.IO.Path.Combine(root, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
 
     void Replace(Scene scene, string? path, bool dirty)
@@ -267,12 +282,24 @@ public sealed class SceneService : IScenes
 
     // ---------------------------------------------------------------- undoable editing
 
+    void DetachForUndo(Scene scene, Entity entity)
+    {
+        scene.Detach(entity);
+        DeselectDetached();
+    }
+
+    void DeselectDetached()
+    {
+        if (_selection.Objects.Any(item => item is Entity { Scene: null }))
+            _selection.Select(_selection.Objects.Where(item => item is not Entity { Scene: null }).ToArray());
+    }
+
     public Entity CreateEntity(string name, Entity? parent = null, Action<Entity>? setup = null)
     {
         var scene = _scene;
         var entity = new Entity { Name = name };
         setup?.Invoke(entity);
-        _undo.Execute(new UndoableAction($"Create {name}", () => scene.Attach(entity, parent), () => scene.Detach(entity)));
+        _undo.Execute(new UndoableAction($"Create {name}", () => scene.Attach(entity, parent), () => DetachForUndo(scene, entity)));
         _selection.Select(entity);
         return entity;
     }
@@ -286,7 +313,7 @@ public sealed class SceneService : IScenes
                 scene.Attach(entity, parent);
                 ComponentConverter.ResolveEntityReferences(scene);
             },
-            () => scene.Detach(entity)));
+            () => DetachForUndo(scene, entity)));
         _selection.Select(entity);
         return entity;
     }
@@ -297,13 +324,13 @@ public sealed class SceneService : IScenes
         var targets = TopMost(entities.Where(e => e.Scene == scene)).ToList();
         if (targets.Count == 0) return;
 
-        _selection.Clear();
         var places = new Dictionary<Entity, (Entity? Parent, int Index)>();
         _undo.Execute(new UndoableAction(
             targets.Count == 1 ? $"Delete {targets[0].Name}" : $"Delete {targets.Count} Objects",
             () =>
             {
                 foreach (var entity in targets) places[entity] = scene.Detach(entity);
+                DeselectDetached();
             },
             () =>
             {
@@ -323,6 +350,20 @@ public sealed class SceneService : IScenes
         if (originals.Count == 0) return [];
 
         var copies = originals.Select(SceneFile.Clone).ToList();
+        // Resolve links across the whole selection, including separately selected siblings.
+        var remap = originals.SelectMany(e => e.SelfAndDescendants())
+            .Zip(copies.SelectMany(e => e.SelfAndDescendants())).ToDictionary(pair => pair.First.Id, pair => pair.Second);
+        foreach (var copy in remap.Values)
+        {
+            foreach (var joint in copy.Components.OfType<Joint>())
+                if (joint.ConnectedId is { } id && remap.TryGetValue(id, out var other)) joint.ConnectedId = other.Id;
+            foreach (var button in copy.Components.OfType<UIButton>())
+                if (button.TargetId is { } targetId && remap.TryGetValue(targetId, out var target)) button.TargetId = target.Id;
+            foreach (var script in copy.Components.OfType<Script>())
+                foreach (var field in ScriptTypes.Fields(script.GetType()))
+                    if (field.FieldType == typeof(Entity) && field.GetValue(script) is Entity referenced &&
+                        remap.TryGetValue(referenced.Id, out var counterpart)) field.SetValue(script, counterpart);
+        }
         _undo.Execute(new UndoableAction(
             originals.Count == 1 ? $"Duplicate {originals[0].Name}" : $"Duplicate {originals.Count} Objects",
             () =>
@@ -337,6 +378,7 @@ public sealed class SceneService : IScenes
             () =>
             {
                 foreach (var copy in copies) scene.Detach(copy);
+                DeselectDetached();
             }));
         _selection.Select(copies);
         return copies;
@@ -346,7 +388,8 @@ public sealed class SceneService : IScenes
     {
         var scene = _scene;
         var moving = TopMost(entities.Where(e => e.Scene == scene)).ToList();
-        if (moving.Count == 0) return false;
+        if (moving.Count == 0 || (parent != null && parent.Scene != scene) ||
+            (insertBefore != null && insertBefore.Scene != scene)) return false;
         for (var p = parent; p is not null; p = p.Parent)
             if (moving.Contains(p)) return false; // into itself or its own child
         if (insertBefore is not null && (moving.Contains(insertBefore) || insertBefore.Parent != parent)) insertBefore = null;
@@ -397,6 +440,7 @@ public sealed class SceneService : IScenes
     public void RemoveComponent(Entity entity, Component component)
     {
         var index = entity.Components.IndexOf(component);
+        if (index < 0) return;
         _undo.Execute(new UndoableAction($"Remove {component.GetType().Name}",
             () => entity.Remove(component),
             () =>
@@ -411,12 +455,15 @@ public sealed class SceneService : IScenes
     static IEnumerable<Entity> TopMost(IEnumerable<Entity> entities)
     {
         var set = entities.ToHashSet();
-        return set.Where(e =>
+        if (set.Count <= 1) return set;
+        // One hierarchy traversal per multi-selection, rather than one for every selected item.
+        return set.First().Scene!.All().Where(e =>
         {
+            if (!set.Contains(e)) return false;
             for (var p = e.Parent; p is not null; p = p.Parent)
                 if (set.Contains(p)) return false;
             return true;
-        }).OrderBy(e => e.Scene!.All().ToList().IndexOf(e));
+        });
     }
 
     internal void ReleaseAssembly(Assembly assembly) => Changed = Delegates.Without(Changed, assembly);

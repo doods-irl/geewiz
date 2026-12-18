@@ -303,6 +303,82 @@ public class VulkanParityTests
     }
 
     [Fact]
+    public void CrowdOcclusionUsesCurrentDepthAndRevealsActorsImmediately()
+    {
+        using var h=Make();
+        if (h==null || !h.Gpu.SupportsCompute) return;
+        var model=new Model("Actor",[new ModelPart("Root",Primitives.Get(PrimitiveShape.Cube),Matrix4x4.Identity,-1,Vector4.One)]);
+        var skin=SkinnedModel.For(model);
+        var mesh=skin.CreateMesh();
+        skin.Skin(new ModelPose(ModelRig.Of(model)),mesh);
+        var shader=Shaders.Find("Lit")!;
+        var values=shader.Properties.Select(p=>p.Default).ToArray();
+        var copies=Enumerable.Repeat(Matrix4x4.CreateScale(.15f)*Matrix4x4.CreateTranslation(0,-.4f,0),128).ToArray();
+        void Extra(VulkanContext c,RenderView v)=>c.DrawMeshInstanced(mesh,copies,shader,values,v);
+        var empty=h.Draw(Post());
+        h.Renderer.GpuCulling=true;
+        h.Renderer.CrowdOcclusion=true;
+        Assert.Equal(empty,h.Draw(Post(),more:Extra));
+        h.Renderer.Wait();
+        Assert.Equal(128,h.Renderer.HiddenActors);
+        copies[12]=Matrix4x4.CreateScale(.75f)*Matrix4x4.CreateTranslation(1.5f,.6f,0);
+        var revealed=h.Draw(Post(),more:Extra);
+        h.Renderer.Wait();
+        Assert.Equal(255,h.Renderer.HiddenActors);
+        h.Renderer.CrowdOcclusion=false;
+        Assert.Equal(revealed,h.Draw(Post(),more:Extra));
+        Assert.True(Difference(revealed,empty)>.01);
+    }
+
+    [Fact]
+    public void SkinnedMotionMatchesRigidMotionAndCullingPreservesHistory()
+    {
+        using var device=TestVulkan.Device(out _);
+        if (device==null || !device.SupportsCompute) return;
+        var model=new Model("Rigid joint",[new ModelPart("Bone",Primitives.Get(PrimitiveShape.Cube),
+            Matrix4x4.Identity,-1,Vector4.One)]);
+        var clip=new AnimationClip("Slide",1,[new BoneTrack("Bone")
+        {
+            PositionTimes=[0,1], Positions=[Vector3.Zero,new Vector3(6,0,0)]
+        }]);
+        var shader=Shaders.Find("Lit")!;
+        var values=shader.Properties.Select(p=>p.Default).ToArray();
+        var post=new PostSettings { Tonemapping=Tonemapping.ACES,Antialiasing=Antialiasing.TAA };
+        byte[] Run(bool deform,bool cull,bool visible)
+        {
+            using var h=Make()!;
+            h.Renderer.GpuCulling=cull;
+            h.Renderer.GpuSkinning=true;
+            var worlds=Enumerable.Range(0,64).Select(i=>Matrix4x4.CreateTranslation(300+i,0,0)).ToArray();
+            var crowd=new AnimatedCrowd();
+            if (visible) worlds[63]=Matrix4x4.CreateTranslation(-2,.5f,0);
+            crowd.Configure(model,clip,worlds,1);
+            var mesh=crowd.InstanceLayers().Single().Field.LevelMeshes.Single();
+            int frame=0;
+            var result=h.Draw(post,12,motion:true,more:(context,view)=>
+            {
+                if (deform) crowd.Advance(frame==0 ? 0 : 1f/60,null);
+                else if (visible)
+                {
+                    worlds[63]=Matrix4x4.CreateTranslation(-2+frame*.1f,.5f,0);
+                    crowd.SetTransforms(worlds);
+                }
+                context.DrawMeshInstanced(mesh,worlds,shader,values,view);
+                context.DrawCrowdMotion(crowd,mesh,worlds,view);
+                frame++;
+            });
+            Assert.Equal(deform ? 11 : 0,h.Renderer.DeformationMotionDraws);
+            Assert.Equal(cull ? 12 : 0,h.Renderer.CrowdCullDispatches);
+            if (cull && deform) Assert.Equal(11,h.Renderer.MotionCullDispatches);
+            return result;
+        }
+        var direct=Run(true,false,true);
+        Assert.Equal(direct,Run(true,true,true));
+        Assert.True(Difference(direct,Run(false,false,true))<.15);
+        Assert.True(Difference(direct,Run(true,true,false))>.05);
+    }
+
+    [Fact]
     public void TemporalAntialiasing_FollowsAMovingObject()
     {
         var h = Make();

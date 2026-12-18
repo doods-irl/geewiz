@@ -248,7 +248,9 @@ public sealed class ScriptHost(ExtensionHost extensions, ScriptCompiler compiler
         unit.ChangedDuringCompile = false;
         var assemblyName = unit.Kind == ScriptKind.Game ? GameUnitName : $"Scripts.{unit.Name}";
         var unitCompiler = unit.Kind == ScriptKind.Game ? gameCompiler! : compiler;
-        unit.Compile = Task.Run(() => unitCompiler.Compile(assemblyName, files));
+        // Builds are kept in Library/ScriptCache, so a project whose scripts haven't changed opens without compiling them.
+        var cache = ProjectRoot is null ? null : Path.Combine(ProjectRoot, "Library", "ScriptCache");
+        unit.Compile = Task.Run(() => unitCompiler.Compile(assemblyName, files, cacheFolder: cache));
     }
 
     void Apply(ScriptUnit unit, Task<CompileResult> task)
@@ -272,7 +274,9 @@ public sealed class ScriptHost(ExtensionHost extensions, ScriptCompiler compiler
             unit.State = ScriptUnitState.Ready;
             if (unit.Kind == ScriptKind.Game) ScriptDebugger.SetPoints(result.DebugPoints ?? []); // before the scene's scripts are swapped over to the new build
             if (unit.Kind == ScriptKind.Game) RaiseGameScriptsChanged(unit.Extension, result.Layouts ?? []);
-            Log.Info($"Compiled {unit.Name} ({unit.Files.Count} file{(unit.Files.Count == 1 ? "" : "s")}) in {result.Duration.TotalMilliseconds:F0} ms.");
+            Log.Info(result.FromCache
+                ? $"Loaded {unit.Name} ({unit.Files.Count} file{(unit.Files.Count == 1 ? "" : "s")}, unchanged) from the script cache in {result.Duration.TotalMilliseconds:F0} ms."
+                : $"Compiled {unit.Name} ({unit.Files.Count} file{(unit.Files.Count == 1 ? "" : "s")}) in {result.Duration.TotalMilliseconds:F0} ms.");
         }
         else
         {

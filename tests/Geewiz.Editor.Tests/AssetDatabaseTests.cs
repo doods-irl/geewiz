@@ -74,4 +74,38 @@ public class AssetDatabaseTests
 
         Assert.NotEqual(database.IdOf("Assets/A.txt"), database.IdOf("Assets/B.txt"));
     }
+
+    [Fact]
+    public void Dependencies_AreWholePathsOrIds_AndNotPartsOfLongerNames()
+    {
+        using var dir = new TempDir();
+        dir.Write("Assets/A.png", "a");
+        dir.Write("Assets/A.png.bak", "not this one");
+        dir.Write("Assets/Two Words.png", "b");
+        dir.Write("Assets/C.png", "c");
+        dir.Write("Assets/D.png", "d");
+        var database = new AssetDatabase(dir.Path);
+        database.Refresh();
+        var c = database.IdOf("Assets/C.png")!.Value;
+        var d = database.IdOf("Assets/D.png")!.Value;
+        dir.Write("Assets/Uses.json", $$"""
+            {"a": "Assets/A.png", "spaced": "Assets/Two Words.png", "longer": "Assets/A.png.bak2", "inside": "xAssets/D.png",
+             "byId": "{{c:N}}", "dashed": "{{d:D}}"}
+            """);
+        database.Refresh();
+        var uses = database.Find("Assets/Uses.json")!;
+        var expected = new[] { "Assets/A.png", "Assets/Two Words.png", "Assets/C.png", "Assets/D.png" }.Select(p => database.IdOf(p)!.Value).Order();
+        Assert.Equal(expected, uses.Dependencies);
+    }
+
+    [Fact]
+    public void Ids_AreFoundInEitherForm_EvenInsideLongerRuns()
+    {
+        var id = Guid.NewGuid();
+        Assert.Contains(id, AssetDatabase.GuidsIn($"x{id:N}y"));
+        Assert.Contains(id, AssetDatabase.GuidsIn($"\"{id:D}\""));
+        Assert.Contains(id, AssetDatabase.GuidsIn($"abcd{id:N}ef"));     // a longer run of hex digits
+        Assert.Contains(id, AssetDatabase.GuidsIn($"{id:N}".ToUpperInvariant()));
+        Assert.Empty(AssetDatabase.GuidsIn("1234-5678 not an id ----------------------------------------"));
+    }
 }

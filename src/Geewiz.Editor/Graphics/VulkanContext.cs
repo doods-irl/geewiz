@@ -16,8 +16,9 @@ internal sealed class MotionState
 /// <summary>A view's objects as last drawn (by the key the scene gives each, such as its renderer): their world matrices and the frame they were drawn in.</summary>
 internal sealed class ObjectMotion
 {
-    public readonly Dictionary<object, (Matrix4x4 World, long Frame)> Last = new(ReferenceEqualityComparer.Instance);
+    public readonly Dictionary<object, (Matrix4x4 World, long Frame, Mesh Mesh, int Version)> Last = new(ReferenceEqualityComparer.Instance);
     public long Frame;
+    public VkMotionInstance[] CrowdScratch = [];
 }
 
 internal sealed class ReflectionState
@@ -53,13 +54,29 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             source.CopyTo(data);
             return data;
         }
+        // Clustered light buffers (LightClusters), lent for one render: everything in them has been copied to the frame's memory by the time it ends.
+        static readonly Stack<uint[]> LightBuffers = new();
+        readonly List<uint[]> _lights = [];
+        public uint[] RentLights()
+        {
+            uint[]? buffer;
+            lock (LightBuffers) LightBuffers.TryPop(out buffer);
+            _lights.Add(buffer ??= new uint[LightClusters.Entries * 4]);
+            return buffer;
+        }
         public void Dispose()
         {
             foreach (var data in _rented) System.Buffers.ArrayPool<Matrix4x4>.Shared.Return(data);
             _rented.Clear();
+            lock (LightBuffers)
+                foreach (var buffer in _lights) if (LightBuffers.Count < 16) LightBuffers.Push(buffer);
+            _lights.Clear();
         }
     }
     internal InstanceScratch? Scratch { get; init; }
+
+    // Every view's clustered light buffer is this size, so one descriptor size fits all of them.
+    static VulkanContext() => VkSceneRenderer.LightClusterBytes = LightClusters.Bytes;
     public bool UsesSceneDepth => renderer != null;
     readonly List<VkDraw> _draws = [];
     readonly List<VkMaterialDraw> _materials = [];
@@ -113,7 +130,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         int w = Math.Max(64, width / divisor), h = Math.Max(64, height / divisor);
         // SceneRenderer calls back through this same context. Keep the main view and its
         // temporal state untouched, and share the already recorded shadow maps.
-        var mirror = new VulkanContext(w, h, renderer) { _clipHeight = clipHeight, _hdr = true };
+        var mirror = new VulkanContext(w, h, renderer) { _clipHeight = clipHeight, _hdr = true, Scratch = Scratch };
         mirror._maps.AddRange(_maps);
         mirror._pendingSizes = _pendingSizes;
         _capture = mirror;
@@ -243,10 +260,11 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         {
             InstanceOrigin = origin, InstanceCount = instanced ? worlds.Length : 0,
             CullProjection = shader.Blend == ShaderBlend.Opaque &&
-                (instanced ? shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
+                (instanced ? (mesh.IsSkinned && shader.Reference is "Lit" or "PBR" or "Character") || shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
                            : shader.Reference is "Terrain" or "TerrainLayers")
                 && ReferenceEquals(shader, Shaders.Find(shader.Reference)) ? view.RelativeVP : null,
             ReflectionSlot = template.ReflectionSlot,
+            Lights = template.Lights,
             Mirror = _usePlanar,
             Patch = new VkDrawPatch(instanced, view.Rebase(world), normal, view.LevelFade, own),
         });
@@ -256,7 +274,20 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     /// A material's uniforms as everything but the draw itself decides them (the view, lights, shadows, weather, fog, probes): filled once and shared by every draw
     /// that agrees on those, each draw then writing only its own part (<see cref="VkDrawPatch"/>) into a copy. Made again when the view or the context's state changes.
     /// </summary>
-    sealed record Template(byte[] Vertex, byte[] Fragment, int ReflectionSlot);
+    sealed record Template(byte[] Vertex, byte[] Fragment, int ReflectionSlot, uint[]? Lights = null);
+
+    uint[]? _lightsData;
+    (LocalLight[]? Locals, Vector3 Origin, Vector3 Camera, int Maps) _lightsKey;
+
+    /// <summary>The view's clustered lights (<see cref="LightClusters"/>), built once and shared while the lights, origin, camera and shadow maps stay the same.</summary>
+    uint[] LightsFor(Lighting lighting, Vector3 origin, Vector3 camera)
+    {
+        var key = (lighting.Locals, origin, camera, _maps.Count);
+        if (_lightsData is not null && ReferenceEquals(key.Locals, _lightsKey.Locals) && key.origin == _lightsKey.Origin && key.camera == _lightsKey.Camera && key.Count == _lightsKey.Maps)
+            return _lightsData;
+        _lightsKey = key;
+        return _lightsData = LightClusters.Build(lighting.Locals, origin, camera, l => _maps.Any(m => m.Slot == l.ShadowIndex) ? l.ShadowIndex : -1, Scratch?.RentLights());
+    }
 
     readonly Dictionary<(VkMaterial, bool, ProbeUse), Template> _templates = [];
     RenderView _templateView;
@@ -440,26 +471,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uSunDirection", V3(suns[i].Direction), i);
             Set("uSunColor", V3(suns[i].Color), i);
         }
-        var lights = lighting.Locals;
-        var lightCount = Math.Min(lights.Length, Shaders.MaxLocalLights);
-        Set("uLightCount", [lightCount]);
-        for (var i = 0; i < lightCount; i++)
-        {
-            var l = lights[i];
-            Set("uLightPosition", V3(l.Position - origin), i);
-            Set("uLocalColor", V3(l.Color), i);
-            Set("uSpotDirection", V3(l.Direction), i);
-            Set("uLightRange", [l.Range], i);
-            Set("uSpotCone", [l.CosOuter, l.CosInner], i);
-            if (l.EmitterRegions is { } regions)
-                for (var r = 0; r < regions.Length; r++) Set("uEmitterRegion", V4(regions[r]), i * regions.Length + r);
-            Set("uLightShape", [l.EmitterRegions is null ? (float)l.Shape : 5f, (l.TwoSided ? 1 : 0) + (l.Glowing ? 2 : 0)], i);
-            Set("uLightAxisX", V3(l.AxisX), i);
-            Set("uLightAxisY", V3(l.AxisY), i);
-            Set("uLightAxisZ", V3(l.AxisZ), i);
-            Set("uLightExtents", V3(l.Extents), i);
-            Set("uLightShadow", [receiveShadows && l.ShadowIndex >= 0 && _maps.Any(m => m.Slot == l.ShadowIndex) ? l.ShadowIndex : -1, l.ShadowStrength, l.ShadowSoftness, l.ShadowBias], i);
-        }
+        var clustered = material.HasLights ? LightsFor(lighting, origin, view.CameraPosition) : null;
         if (receiveShadows || DebugViews.Current == DebugView.LinearDepth) Set("uCameraForward", V3(RenderView.ForwardOf(view.ViewProjection)));
         if (DebugViews.Current == DebugView.GeometryLod) Set("uGeometryLevel", [view.DebugLevel]);
         Set("uDebugView", [(float)DebugViews.Current]);
@@ -489,7 +501,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uSsPrevious", M4(close.Previous));
         }
         int slot = shader.UsesReflections ? ReflectionUniforms(fragment, origin) : 0;
-        return new Template(vertex.Data, fragment.Data, slot);
+        return new Template(vertex.Data, fragment.Data, slot, clustered);
     }
 
     /// <summary>A surface's colour: its "Color" property, else its first colour property, else grey; colour properties are written as shown (sRGB), so made linear.</summary>
@@ -612,10 +624,36 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     {
         if (objects is null || _capture != null) return;
         var had = objects.Last.TryGetValue(key, out var last);
-        objects.Last[key] = (world, _motionFrame);
-        if (!had || last.Frame != _motionFrame - 1 || last.World == world) return;
+        objects.Last[key] = (world, _motionFrame,mesh,mesh.Version);
+        if (!had || last.Frame != _motionFrame - 1 || last.Mesh!=mesh) return;
+        bool posed=mesh.IsSkinned && last.Version!=mesh.Version;
+        if (!posed && last.World==world) return;
         var now = view.Rebase(world);
-        _moved.Add((new VkMotionDraw(mesh, now, view.Rebase(last.World) - now), view.RelativeVP));
+        _moved.Add((new VkMotionDraw(mesh, now, view.Rebase(last.World) - now)
+            { PreviousPose=posed ? last.Version : -1 }, view.RelativeVP));
+    }
+
+    public void DrawCrowdMotion(AnimatedCrowd crowd,Mesh mesh,ReadOnlySpan<Matrix4x4> worlds,in RenderView view)
+    {
+        if (objects==null || _capture!=null) return;
+        // Reuse staging storage across batches and frames. The recorded draw owns
+        // its final compact array until Vulkan has consumed the frame.
+        int count=0;
+        int previous=-1;
+        foreach (var world in worlds)
+        {
+            if (crowd.MotionKey(world,mesh) is not { } key) continue;
+            bool had=objects.Last.TryGetValue(key,out var last);
+            objects.Last[key]=(world,_motionFrame,mesh,mesh.Version);
+            if (!had || last.Frame!=_motionFrame-1 || last.Mesh!=mesh) continue;
+            if (mesh.IsSkinned && last.Version!=mesh.Version) previous=last.Version;
+            else if (world==last.World) continue;
+            if (count==objects.CrowdScratch.Length)
+                Array.Resize(ref objects.CrowdScratch,Math.Max(8,count*2));
+            objects.CrowdScratch[count++]=new(view.Rebase(world),view.Rebase(last.World));
+        }
+        if (count>0)
+            _moved.Add((new VkMotionDraw(mesh,default,default) { Instances=objects.CrowdScratch[..count],PreviousPose=previous },view.RelativeVP));
     }
 
     VkMotion? MotionFor()

@@ -516,6 +516,55 @@ public sealed class TerrainBeyond(Terrain terrain)
     {
         _selections++;
         if (_meshes.Count > 1200) foreach (var old in _meshes.Where(m => m.Value.Used < _selections - 64).Select(m => m.Key).ToList()) _meshes.Remove(old);
+        Collect(camera, nodes, visible);
+    }
+
+    // Squares out of view, built ahead on a worker one at a time, so that turning the camera finds them ready
+    // instead of building them all in that frame (Hillside: up to 80 ms of squares on a quarter turn).
+    Task<Mesh>? _ahead;
+    Node _aheadNode;
+    int _aheadSignature;
+    readonly List<Node> _around = [];
+
+    /// <summary>
+    /// Builds ahead, on a worker thread, the squares <see cref="Select"/> would pick around <paramref name="camera"/> in every direction that aren't built
+    /// yet: the nearest first, one at a time. Each is kept when done, unless the ground or settings changed meanwhile. Call once a frame after drawing.
+    /// Returns whether a square is being built.
+    /// </summary>
+    public bool PrepareAround(Vector3 camera)
+    {
+        CheckSignature();
+        AcceptPrepared();
+        if (_ahead is not null) return true;
+        _around.Clear();
+        Collect(camera, _around, null);
+        Node? nearest = null;
+        var best = float.MaxValue;
+        foreach (var node in _around)
+        {
+            if (_meshes.ContainsKey(node)) continue;
+            var (min, max) = Bounds(node);
+            var d = Vector3.DistanceSquared(Vector3.Clamp(camera, min, max), camera);
+            if (d < best) (best, nearest) = (d, node);
+        }
+        if (nearest is not { } next) return false;
+        (_aheadNode, _aheadSignature) = (next, _signature);
+        _ahead = Task.Run(() => Build(next));
+        return true;
+    }
+
+    internal bool IsBuilt(Node node) { CheckSignature(); return _meshes.ContainsKey(node); }
+
+    void CheckSignature()
+    {
+        var signature = System.HashCode.Combine(terrain.HeightVersion, Signature) | 1;
+        if (signature == _signature) return;
+        _signature = signature;
+        _meshes.Clear();
+    }
+
+    void Collect(Vector3 camera, List<Node> nodes, Func<Vector3, Vector3, bool>? visible)
+    {
         var size = Size;
         var reach = Reach;
         if (reach <= 0) return;
@@ -550,20 +599,31 @@ public sealed class TerrainBeyond(Terrain terrain)
                     if (cx != 0 || cz != 0) Visit(new Node(ring, cx, cz, 0, 0, 0));
     }
 
+    // A worker can finish between the previous draw's PrepareAround and this
+    // lookup. Publish before a cache miss causes a second synchronous build.
+    void AcceptPrepared()
+    {
+        if (_ahead is { IsCompleted: true } done)
+        {
+            if (done.IsCompletedSuccessfully && _aheadSignature == _signature && !_meshes.ContainsKey(_aheadNode)) _meshes[_aheadNode] = (done.Result, _selections);
+            else _ = done.Exception;   // (changed while it was built: dropped)
+            _ahead = null;
+        }
+    }
+
+    internal Task<Mesh>? PendingTile => _ahead;
+
     /// <summary>A square's ground as a mesh, made again only when the terrain or the settings changed.</summary>
     public Mesh NodeMesh(Node node)
     {
-        var signature = System.HashCode.Combine(terrain.HeightVersion, Signature) | 1;
-        if (signature != _signature)
-        {
-            _signature = signature;
-            _meshes.Clear();
-        }
+        CheckSignature();
+        if (_ahead!=null) AcceptPrepared();
         if (_meshes.TryGetValue(node, out var cached))
         {
             _meshes[node] = (cached.Mesh, _selections);
             return cached.Mesh;
         }
+        using var timing=Profiler.Scope("Terrain: build horizon tile");
         var mesh = Build(node);
         _meshes[node] = (mesh, _selections);
         return mesh;

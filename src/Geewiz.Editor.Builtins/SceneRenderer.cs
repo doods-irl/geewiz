@@ -16,6 +16,8 @@ public readonly record struct SceneView(Matrix4x4 ViewProjection, Vector4 Backgr
     /// <summary>For a view to work in (the Scene view): exposed from what it shows, these many stops brighter or darker, rather than as the game's camera would (null).</summary>
     public float? EditingExposure { get; init; }
     public Guid CameraId { get; init; }
+    /// <summary>Override shader time for deterministic captures and offline playback.</summary>
+    public float? ShaderTime { get; init; }
 
     /// <summary>A view from an eye position, given the rotation-only view (the eye at the origin) and the projection: exact whatever the eye's coordinates.</summary>
     public static SceneView From(Vector3 eye, Matrix4x4 eyeView, Matrix4x4 projection, Vector4 background, bool sky = true, bool fog = true, bool postProcessing = true,
@@ -88,7 +90,7 @@ public static class SceneRenderer
         PostSettings post;
         // A material debug view shows values as they are: no post-processing to change them.
         var showsData = DebugViews.ShowsData(DebugViews.Current);
-        using (Profiler.Scope("Render: Post settings")) post = view.PostProcessing && !showsData ? PostSettings.Blend(scene, cameraPosition, view.Antialiasing) : new PostSettings();
+        using (Profiler.Scope("Render: Post settings")) post = view.PostProcessing && !showsData ? PostSettings.Blend(scene, cameraPosition, view.Antialiasing, view.CameraId) : new PostSettings();
         if (DebugViews.Current is DebugView.ScreenOcclusion or DebugView.BentNormals)
         {
             post.ShowOcclusion = true;
@@ -128,7 +130,7 @@ public static class SceneRenderer
             vp *= shift;
             relative *= shift;
         }
-        var (drawn, solids) = DrawScene(context, scene, vp, view.Fog, hdr ? post : null, view.Eye, relative);
+        var (drawn, solids) = DrawScene(context, scene, vp, view.Fog, hdr ? post : null, view.Eye, relative, view.ShaderTime);
         if (hdr) context.PostProcess(post, drawn, solids);
     }
 
@@ -168,7 +170,7 @@ public static class SceneRenderer
 
     /// <summary>The scene's objects. With <paramref name="post"/>, drawn as light for post-processing to finish.</summary>
     static (RenderView View, OutlineObject[] Solids) DrawScene(IRenderContext context, Scene scene, Matrix4x4 viewProjection, bool fog, PostSettings? post,
-        Vector3? eye = null, Matrix4x4? eyeViewProjection = null)
+        Vector3? eye = null, Matrix4x4? eyeViewProjection = null, float? shaderTime = null)
     {
         Atmosphere.ApplySun(scene); // the sun follows the time of day, if the environment says so
         // Land carried on past a terrain is always seen: a view whose far plane would cut it off sees further.
@@ -178,12 +180,12 @@ public static class SceneRenderer
             (viewProjection, eyeViewProjection) = (viewProjection * further, turned * further);
         }
         var items = FrameItems.Take();
-        try { return DrawScene(context, scene, items, viewProjection, fog, post, eye, eyeViewProjection); }
+        try { return DrawScene(context, scene, items, viewProjection, fog, post, eye, eyeViewProjection, shaderTime); }
         finally { items.Release(); }
     }
 
     static (RenderView View, OutlineObject[] Solids) DrawScene(IRenderContext context, Scene scene, FrameItems items, Matrix4x4 viewProjection, bool fog, PostSettings? post,
-        Vector3? eye, Matrix4x4? eyeViewProjection)
+        Vector3? eye, Matrix4x4? eyeViewProjection, float? shaderTime)
     {
         var cameraPosition = eye ?? RenderView.CameraPositionOf(viewProjection);
         using (Profiler.Scope("Render: Gather")) items.Gather(scene, cameraPosition);   // what every pass below walks, worked out once (far objects as their coarser levels)
@@ -196,7 +198,7 @@ public static class SceneRenderer
         Lighting lighting;
         using (Profiler.Scope("Render: Lighting")) lighting = Lighting.From(scene, rawSky, cameraPosition);   // (lamps and other virtual lights near the camera are included)
         using (Profiler.Scope("Render: Local shadows")) RenderLocalShadows(context, scene, items, lighting, cameraPosition, origin);
-        var time = Seconds;
+        var time = shaderTime ?? Seconds;
         var under = Underwater.At(scene, cameraPosition) is { } state ? UnderwaterLook(state, lighting) : (UnderwaterFrame?)null;
         ShadowView? sunShadow;
         using (Profiler.Scope("Render: Sun shadows")) sunShadow = RenderShadows(context, scene, items, relativeViewProjection, cameraPosition, origin);
@@ -438,8 +440,11 @@ public static class SceneRenderer
         foreach (var (renderer, instances, shader) in copies.Where(c => c.Shader.Blend == ShaderBlend.Opaque))
             DrawCopies(context, renderer, instances, view, frustum, probes, skyCaptured, solids);
         using (Profiler.Scope("Objects: Vegetation"))
-            foreach (var (owner, source) in painted) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
+            foreach (var (owner, source) in painted) if (source is not AnimatedCrowd) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
         using (Profiler.Scope("Objects: Terrain")) TerrainRenderer.Draw(context, scene, view, probes, skyCaptured);
+        // Current-frame depth must include the landscape before testing the crowd.
+        using (Profiler.Scope("Objects: Crowds"))
+            foreach (var (owner, source) in painted) if (source is AnimatedCrowd) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
         foreach (var (owner, source) in painted) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: false);
         // See-through copies are drawn after the opaque things, but not sorted among themselves (there are too many to sort each frame).
         foreach (var (renderer, instances, shader) in copies.Where(c => c.Shader.Blend != ShaderBlend.Opaque))
@@ -471,10 +476,14 @@ public static class SceneRenderer
             var mask = solid ? MaskOf(layer.Settings) : null;
             if (mirrors) context.UsePlanar(true);
             // In the water's mirror image (drawn at half size and seen through ripples) the copies go coarser sooner, and switch level outright rather than fading across.
-            layer.Field.Dissolve = shader.Dissolves && !_mirroring ? 0.15f : 0;
+            layer.Field.FadeAtOrigin = shader.Reference=="Character";
+            float width = source is AnimatedCrowd actors ? Math.Clamp(actors.GeometryFade,0,.5f) : .15f;
+            layer.Field.Dissolve = shader.Dissolves && !_mirroring ? width : 0;
             layer.Field.LodScale = _mirroring ? MirrorLodScale : 1;
             foreach (var draw in layer.Field.Visible(frustum, view.CameraPosition, layer.DrawDistance, view.Origin))
             {
+                if (opaque && view.Hdr && !_mirroring && source is AnimatedCrowd crowd)
+                    context.DrawCrowdMotion(crowd,draw.Mesh,draw.Worlds.AsSpan(0,draw.Count),view);
                 DrawPass(context, draw.Mesh, layer.Settings, shader, default, view.AtLevel(draw.Level) with { LevelFade = draw.Fade }, layer.ReceiveShadows, draw.Worlds.AsSpan(0, draw.Count));
                 if (solid) solids!.Add(new InstancedSolid(draw.Mesh, draw.Worlds, draw.Count, mask));
             }
@@ -691,7 +700,7 @@ public static class SceneRenderer
             var (mesh, world) = (item.Mesh, item.World);
             // Things too far from the camera to cast a shadow into any cascade are not handed over (a big scene has thousands, almost all nowhere near).
             if (!InShadowReach(mesh.Bounds, world, cameraPosition, cutoff)) continue;
-            casters.Add(new ShadowCaster(mesh, world));
+            casters.Add(new ShadowCaster(mesh.ShadowMesh, world));
         }
         foreach (var source in items.Layers)
             foreach (var layer in source.InstanceLayers())
@@ -701,9 +710,9 @@ public static class SceneRenderer
                 // A layer of many small things (grass) casts only from near the camera: its own shadow distance, never beyond the light's.
                 var layerReach = layer.ShadowDistance > 0 ? Math.Min(reach, layer.ShadowDistance) : reach;
                 // (Shadows go coarser sooner than the copies seen: a shadow shows their outline, softened, not their detail.)
-                layer.Field.LodScale = ShadowLodScale;
+                layer.Field.LodScale = source is AnimatedCrowd { ReducedShadows:false } ? 1 : ShadowLodScale;
                 foreach (var draw in layer.Field.Near(cameraPosition, Math.Clamp(layerReach, 1f, 1000f), origin))
-                    casters.Add(new ShadowCaster(draw.Mesh, Matrix4x4.Identity, draw.Worlds, draw.Count, mask));
+                    casters.Add(new ShadowCaster(draw.Mesh.ShadowMesh, Matrix4x4.Identity, draw.Worlds, draw.Count, mask));
                 layer.Field.LodScale = 1;
             }
         TerrainRenderer.AddCasters(casters, scene, cameraPosition);
@@ -767,7 +776,7 @@ public static class SceneRenderer
                 if (!item.Renderer.CastShadows) continue;
                 if (item.Shader.Blend is ShaderBlend.Transparent or ShaderBlend.Additive or ShaderBlend.Multiply) continue;
                 if (item.Instances is { } instances) { fields.Add((item.Entity.Id, item.Renderer, instances)); continue; }
-                blockers.Add((item.Entity.Id, new ShadowCaster(item.Mesh, item.World)));
+                blockers.Add((item.Entity.Id, new ShadowCaster(item.Mesh.ShadowMesh, item.World)));
             }
         var paintedLayers = shadowed.Count == 0 ? [] : items.Layers;
         context.RenderLocalShadows(
@@ -789,7 +798,7 @@ public static class SceneRenderer
                     {
                         if (!layer.CastShadows || MaskOf(layer.Settings) is not null) continue;      // (cut-out leaves cast no shadow from point lights yet)
                         foreach (var near in layer.Field.NearCopy(l.Position, l.Range, origin, cameraPosition))
-                            placed.Add(new ShadowCaster(near.Mesh, Matrix4x4.Identity, near.Worlds, near.Count));
+                            placed.Add(new ShadowCaster(near.Mesh.ShadowMesh, Matrix4x4.Identity, near.Worlds, near.Count));
                     }
                 return placed.ToArray();
             })]);
@@ -1127,6 +1136,13 @@ public static class SceneRenderer
                     Arc(lines, Q, Vector3.UnitZ, Vector3.UnitY, r, top, 0, MathF.PI, color);
                     Arc(lines, Q, Vector3.UnitX, Vector3.UnitY, r, -top, MathF.PI, MathF.Tau, color);
                     Arc(lines, Q, Vector3.UnitZ, Vector3.UnitY, r, -top, MathF.PI, MathF.Tau, color);
+                    break;
+                }
+                case ColliderShape.Mesh:
+                case ColliderShape.ConvexHull:
+                {
+                    foreach (var (a,b) in collider.PreviewSegments())
+                        Line(lines,P(a*scale),P(b*scale),color);
                     break;
                 }
                 case ColliderShape.Cylinder:

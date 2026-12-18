@@ -120,18 +120,20 @@ public class RoadLightTests
     // ---------------------------------------------------------------- picking the few that are used
 
     [Fact]
-    public void AtNight_TheEightNearestLampsAreUsed_NearestFirst_AndNoneByDay()
+    public void AtNight_EveryLampInReach_IsUsed_NearestFirst_AndNoneByDay()
     {
         var (nightScene, _, _) = Lit(night: true);
         var camera = new Vector3(2, 2, -110);
         var lighting = Lighting.From(nightScene, false, camera);
-        Assert.InRange(lighting.Locals.Length, 7, Lighting.MaxLocalLights);                      // the eighth, right at the edge of the ones picked, may be faded to nothing
-        var distances = lighting.Locals.Select(l => Vector3.Distance(l.Position, camera)).ToArray();
-        Assert.True(distances.Max() < 70);                                                      // all near the camera, not spread along the road
         var all = new List<(VirtualLight Light, float Distance)>();
         ((IVirtualLights)nightScene.All().Select(e => e.Get<RoadProps>()).OfType<RoadProps>().Single()).Collect(camera, 400, all);
-        var nearest = all.OrderBy(a => a.Distance).Take(8).Select(a => a.Light.Position).ToHashSet();
-        Assert.All(lighting.Locals.Where(l => l.Color.Length() > 0.5f), l => Assert.Contains(l.Position, nearest));
+        // With clustered lights there is room for them all: every lamp still inside its fade distance, not just the nearest eight.
+        var inReach = all.Count(a => a.Distance < a.Light.FadeDistance * 0.95f);
+        Assert.True(inReach > 8, $"only {inReach} lamps in reach: the test needs more than the old eight");
+        Assert.InRange(lighting.Locals.Length, inReach, all.Count);
+        var distances = lighting.Locals.Select(l => Vector3.Distance(l.Position, camera)).ToArray();
+        Assert.Equal(distances.Order(), distances);                                              // nearest first
+        Assert.All(lighting.Locals, l => Assert.Contains(all, a => a.Light.Position == l.Position));
 
         var (dayScene, _, _) = Lit(night: false);
         Assert.Empty(Lighting.From(dayScene, false, camera).Locals);                              // daylight: the lamps are off
@@ -152,12 +154,13 @@ public class RoadLightTests
         var (scene, _, _) = Lit(night: true);
         for (var i = 0; i < 3; i++) Add(scene, "Bulb " + i, new Vector3(20 + i, 2, -100), new Light { Kind = LightType.Point, Intensity = 2, Shadows = ShadowMode.None });
         var lighting = Lighting.From(scene, false, new Vector3(2, 2, -110));
-        Assert.Equal(8, lighting.Locals.Length);
-        Assert.Equal(3, lighting.Locals.Count(l => l.Position.X >= 19.5f && l.Position.X <= 22.5f));      // the three bulbs came first
+        var lamps = lighting.Locals.Length - 3;
+        Assert.True(lamps > 0);
+        Assert.All(lighting.Locals.Take(3), l => Assert.InRange(l.Position.X, 19.5f, 22.5f));      // the three bulbs come first
         for (var i = 3; i < 9; i++) Add(scene, "Bulb " + i, new Vector3(30 + i, 2, -100), new Light { Kind = LightType.Point, Shadows = ShadowMode.None });
         lighting = Lighting.From(scene, false, new Vector3(2, 2, -110));
-        Assert.Equal(8, lighting.Locals.Length);
-        Assert.DoesNotContain(lighting.Locals, l => l.Position.Y > 5);                              // eight real lights fill all the places: no lamps
+        Assert.All(lighting.Locals.Take(9), l => Assert.Equal(2, l.Position.Y));                    // all nine real lights, still first
+        Assert.Equal(9 + lamps, lighting.Locals.Length);                                            // and no longer crowding the lamps out
     }
 
     [Fact]
@@ -227,8 +230,8 @@ public class RoadLightTests
         var (night, _, _) = Lit(night: true);
         var context = new RecordingContext();
         SceneRenderer.Render(context, night, new SceneView(Camera(new Vector3(8, 4, -100), new Vector3(0, 2, -150)), new Vector4(0, 0, 0, 1)));
-        Assert.InRange(context.LastView.Lighting.Locals.Length, 7, 8);
-        Assert.All(context.LastView.Lighting.Locals, l => Assert.InRange(l.Position.Z, -200f, 0f));
+        Assert.True(context.LastView.Lighting.Locals.Length > 8);                                   // more than the old eight, through the clustered lights
+        Assert.InRange(context.LastView.Lighting.Locals[0].Position.Z, -150f, -50f);                // the nearest first
         Assert.Contains(context.Instanced, d => d.Mesh.Name == "Lamp post");
 
         var (day, _, _) = Lit(night: false);

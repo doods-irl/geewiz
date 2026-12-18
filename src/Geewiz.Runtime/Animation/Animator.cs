@@ -88,6 +88,10 @@ public sealed class Animator : Component
     /// <summary>Move the object by the motion of the skeleton's root bone (a walk cycle that travels), instead of the animation staying in place.</summary>
     public bool ApplyRootMotion { get; set; }
 
+    /// <summary>Distance in metres beyond which pose sampling slows. Zero keeps full rate.</summary>
+    public float PoseLodDistance { get; set; }
+    PoseClock _clock;
+
     // ---------------------------------------------------------------- what scripts and the Inspector can see
 
     /// <summary>The model being animated (the one the object's MeshRenderer shows), or null.</summary>
@@ -149,6 +153,7 @@ public sealed class Animator : Component
         if (!Prepare()) return;
         var state = StateOrClip(name);
         if (state is null) return;
+        _clock = default;
         _current = new Playing(state) { Phase = Math.Clamp(normalizedTime, 0, 1) };
         _current.PreviousPhase = _current.Phase;
         _next = null;
@@ -296,6 +301,7 @@ public sealed class Animator : Component
                 _pose = new ModelPose(_rig);
                 _mixer = new PoseMixer(_rig);
                 _skin = SkinnedModel.For(Model);
+                _clock = default;
                 _mesh = _skin.CreateMesh();
             }
         }
@@ -353,12 +359,23 @@ public sealed class Animator : Component
     /// <summary>Every animator in the scene takes a step (after scripts have set their parameters).</summary>
     internal static void UpdateAll(Scene scene, float seconds)
     {
+        Vector3? eye = null;
+        bool looked = false;
+        Vector3? Eye()
+        {
+            if (!looked) eye = Camera.MainIn(scene)?.Entity?.Transform.WorldPosition();
+            looked = true;
+            return eye;
+        }
         foreach (var entity in scene.All().ToList())
         {
             if (!entity.IsActiveInHierarchy()) continue;
+            foreach (var component in entity.Components)
+                if (component is AnimatedCrowd { Enabled:true } crowd)
+                    crowd.Advance(seconds, crowd.PoseLodDistance > 0 ? Eye() : null);
             foreach (var animator in entity.Components.OfType<Animator>().Where(a => a.Enabled).ToList())
             {
-                try { animator.Tick(seconds); }
+                try { animator.Tick(seconds, animator.PoseLodDistance > 0 ? Eye() : null); }
                 catch (Exception e) when (animator._warned.Add("tick:" + e.Message))
                 {
                     Log.Error($"The animator on \"{entity.Name}\" threw (shown once): {e}");
@@ -367,7 +384,7 @@ public sealed class Animator : Component
         }
     }
 
-    void Tick(float seconds)
+    void Tick(float seconds, Vector3? eye)
     {
         if (!Prepare()) return;
         _previewing = false;
@@ -381,6 +398,8 @@ public sealed class Animator : Component
         var ragdoll = ragdollAny is { Enabled: true } ? ragdollAny : null;
         if (ragdollAny is not null && ragdoll is null) ragdollAny.Release();
         if (_current is null && ik is null && ragdoll is null) return;
+        float elapsed = Math.Abs(seconds);
+        var before = _current;
         seconds *= Speed;
 
         // Transitions: from the state playing, or from any; the first whose condition holds (and that has played long enough).
@@ -398,6 +417,12 @@ public sealed class Animator : Component
                 _next = null;
             }
         }
+
+        // State, transitions and events always advance. Never decimate gameplay motion or solvers.
+        float distance = eye.HasValue && Entity != null ? Vector3.DistanceSquared(eye.Value,Entity.Transform.WorldPosition()) : 0;
+        bool finished = _current is { State.Loop: false, Phase: >= 1, PreviousPhase: < 1 };
+        bool force = finished || before != _current || _next != null || ApplyRootMotion || ik != null || ragdoll != null;
+        if (!_clock.Due(elapsed, distance, PoseLodDistance, force, Entity?.Id.GetHashCode() ?? 0)) return;
 
         // Pose: every playing state's clips, weighted by how far the fade is.
         _mixer!.Clear();

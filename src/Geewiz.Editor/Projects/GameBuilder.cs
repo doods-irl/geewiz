@@ -35,7 +35,7 @@ public sealed class BuildSettings
 
 /// <summary>
 /// File > Build Game: a folder that runs the game full-window without the editor: a copy of the engine, a copy of the project
-/// (without editor scripts), and launchers. It needs the .NET runtime on the machine that plays it.
+/// (without editor scripts), and launchers. The editor bundles the host platform runtime and shader compiler.
 /// </summary>
 public static class GameBuilder
 {
@@ -49,36 +49,49 @@ public static class GameBuilder
     public static string SafeName(string name)
     {
         var cleaned = new string(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is '/' or '\\' ? ' ' : c).ToArray()).Trim();
-        return cleaned.Length == 0 ? "Game" : cleaned;
+        return cleaned is "" or "." or ".." ? "Game" : cleaned;
     }
 
     /// <summary>
     /// Makes <c>{outputRoot}/{name}/</c>: <c>Engine/</c>, <c>Game/</c>, launchers and a README. Returns that folder.
     /// <paramref name="engineDirectory"/> is the folder holding the running engine (default: where this program is).
     /// </summary>
-    public static string Build(string projectRoot, string name, string? startScene, string outputRoot, string? engineDirectory = null)
+    public static string Build(string projectRoot, string name, string? startScene, string outputRoot, string? engineDirectory = null, bool? selfContained = null)
     {
         name = SafeName(name);
         var engine = engineDirectory ?? AppContext.BaseDirectory;
         var folder = Path.GetFullPath(Path.Combine(outputRoot, name));
         if (IsInside(folder, Path.GetFullPath(projectRoot))) throw new InvalidOperationException("The build folder can't contain the project.");
 
-        if (Directory.Exists(folder))
+        if (Directory.Exists(folder) && !File.Exists(Path.Combine(folder, Marker)) && Directory.EnumerateFileSystemEntries(folder).Any())
+            throw new InvalidOperationException($"{folder} exists and isn't a Geewiz build, so it was left alone. Move or rename it.");
+
+        // Assemble beside the destination so a missing compiler or a failed copy preserves the last playable build.
+        string stage = Path.Combine(Path.GetDirectoryName(folder)!, ".build-" + Guid.NewGuid().ToString("N"));
+        string backup = stage + "-old";
+        Directory.CreateDirectory(stage);
+        try
         {
-            if (!File.Exists(Path.Combine(folder, Marker)) && Directory.EnumerateFileSystemEntries(folder).Any())
-                throw new InvalidOperationException($"{folder} exists and isn't a Geewiz build, so it was left alone. Move or rename it.");
-            Directory.Delete(folder, recursive: true);
+            File.WriteAllText(Path.Combine(stage, Marker), "A game built by Geewiz. Building again replaces this folder.\n");
+            CopyEngine(engine, Path.Combine(stage, "Engine"));
+            var game = Path.Combine(stage, "Game");
+            CopyProject(projectRoot, game);
+            new BuildSettings { StartScene = startScene }.Save(game);
+            if (selfContained ?? engineDirectory is null) StandalonePlayer.Pack(stage,name,"Geewiz.Editor.dll");
+            else WriteLaunchers(stage, name, (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll");
+            if (Directory.Exists(folder)) Directory.Move(folder,backup);
+            try { Directory.Move(stage,folder); }
+            catch
+            {
+                if (Directory.Exists(backup)) Directory.Move(backup,folder);
+                throw;
+            }
+            if (Directory.Exists(backup)) Directory.Delete(backup,true);
         }
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, Marker), "A game built by Geewiz. Building again replaces this folder.\n");
-
-        CopyEngine(engine, Path.Combine(folder, "Engine"));
-        var game = Path.Combine(folder, "Game");
-        CopyProject(projectRoot, game);
-        new BuildSettings { StartScene = startScene }.Save(game);
-
-        var dll = (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll";
-        WriteLaunchers(folder, name, dll);
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage,true);
+        }
         return folder;
     }
 
@@ -121,6 +134,8 @@ public static class GameBuilder
     {
         dotnet ??= Environment.ProcessPath is { } self && Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? self : "dotnet";
         var dll = (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll";
+        var host = StandalonePlayer.Host(folder);
+        if (File.Exists(host)) { dotnet = host; dll = "Geewiz.Editor.dll"; }
         return (dotnet, [Path.Combine(folder, "Engine", dll), "--player", Path.Combine(folder, "Game")]);
     }
 

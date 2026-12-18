@@ -80,12 +80,14 @@ public sealed class Weather : Component
     WeatherState _here;
     AirModel? _model;
     WeatherPreset _modelFrom;
+    int _modelSeed, _stormSeed;
+    bool _simulating;
     AirState _air;
     float _hour, _seaWind;
     bool _blowing;
 
     /// <summary>The air as the model has it, while <see cref="Simulated"/> weather runs.</summary>
-    [System.Text.Json.Serialization.JsonIgnore, Hide] public AirState? Air => Procedural && Simulated && _model is not null ? _air : null;
+    [System.Text.Json.Serialization.JsonIgnore, Hide] public AirState? Air => Procedural && Simulated && Override is null && _model is not null ? _air : null;
 
     /// <summary>Where in a passing weather system each preset starts the model.</summary>
     static int StageOf(WeatherPreset preset) => preset switch
@@ -93,14 +95,15 @@ public sealed class Weather : Component
         WeatherPreset.Clear => 0, WeatherPreset.Cloudy => 8, WeatherPreset.Overcast => 2, WeatherPreset.Rain => 3, _ => 5,
     };
 
-    void Simulate(float dt, EnvironmentSettings environment)
+    void Simulate(float dt, EnvironmentSettings environment, bool fixedTime)
     {
-        var starting = _model is null || _modelFrom != Preset;
+        var starting = _model is null || _modelFrom != Preset || _modelSeed != Seed;
+        _modelSeed = Seed;
         if (_model is null) _hour = environment.TimeOfDay;
         if (starting) (_model, _modelFrom) = (new AirModel(Seed, StageOf(Preset)), Preset);
         var hours = dt / 60 * MathF.Max(HoursPerMinute, 0);
         _model!.Advance(hours);
-        _hour = (_hour + hours) % 24;
+        _hour = fixedTime ? environment.TimeOfDay : (_hour + hours) % 24;
         environment.TimeOfDay = _hour;
         var next = _model.At(_hour, environment.DayOfYear, environment.Latitude, _air.Low + _air.Middle * 0.5f);
         if (!starting)
@@ -129,14 +132,29 @@ public sealed class Weather : Component
     /// The weather to have, set by an <see cref="EnvironmentDirector"/> (which does its own blending): while it is set, the preset, the changes and the air model wait, and
     /// this is the weather (storm cells still form from it when <see cref="Procedural"/> is on). Not saved.
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore, Hide] public WeatherState? Override { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore, Hide] public WeatherState? Override
+    {
+        get => _director is { Enabled:true, ControlWeather:true, Entity: { } owner } &&
+            owner.Scene!=null && owner.Scene==Entity?.Scene && owner.IsActiveInHierarchy() ? _directed : _manual;
+        set => _manual=value;
+    }
+
+    WeatherState? _manual, _directed;
+    EnvironmentDirector? _director;
+    internal void Direct(EnvironmentDirector source,WeatherState? state)
+    {
+        _director=state.HasValue ? source : null;
+        _directed=state;
+    }
 
     internal void Step(float dt)
     {
         if (Entity?.Scene is not { } scene) return;
         if (!_started) (_started, _heading, _from, _now, _eased) = (true, Preset, WeatherState.Of(Preset), WeatherState.Of(Preset), 1);
 
-        if (Override is null && Changing && (_held += dt) >= MathF.Max(HoldSeconds, 1))
+        var requested=Override;
+        bool simulated=Procedural && Simulated && requested is null;
+        if (!simulated && requested is null && Changing && (_held += dt) >= MathF.Max(HoldSeconds, 1))
         {
             _held = 0;
             var way = new Random(unchecked(Seed * 7919 + _changes++)).Next(2) == 0 ? -1 : 1;
@@ -146,14 +164,24 @@ public sealed class Weather : Component
         }
         if (Preset != _heading) (_from, _heading, _eased) = (_now, Preset, 0);
         _eased = TransitionSeconds <= 0 ? 1 : MathF.Min(_eased + dt / TransitionSeconds, 1);
-        _now = Override ?? WeatherState.Lerp(_from, WeatherState.Of(_heading), _eased * _eased * (3 - 2 * _eased));
+        _now = requested ?? WeatherState.Lerp(_from, WeatherState.Of(_heading), _eased * _eased * (3 - 2 * _eased));
 
         var environment = scene.Environment;
-        var simulated = Procedural && Simulated && Override is null;
-        var eye = Camera.Main?.Entity?.Transform.WorldPosition() ?? Vector3.Zero;
+        var director=EnvironmentDirector.Of(scene);
+        bool fixedClouds=director is { Current:not null, ControlClouds:true };
+        var camera=Camera.MainIn(scene);
+        var eye = camera?.Entity?.Transform.WorldPosition() ?? Vector3.Zero;
+        if (_simulating && !simulated)
+        {
+            environment.CloudDrift=null;
+            environment.CloudFair=null;
+            _blowing=false;
+        }
+        if (!_simulating && simulated) _hour=environment.TimeOfDay;
+        _simulating=simulated;
         if (simulated)
         {
-            Simulate(dt, environment);
+            Simulate(dt, environment, director is { Current:not null, ControlTimeOfDay:true });
             var showers = Math.Clamp(_air.Energy / 1500, 0, 1);
             _now = new WeatherState(_air.LayerRain * 0.7f, _air.WindSpeed / 10, Math.Clamp(0.25f + _air.WindSpeed / 30 + showers * 0.4f, 0, 1), _air.Low, 1);
             // North is -Z: air from the west blows towards +X. The sea's waves are made afresh for a new direction, so it is only told of a real shift.
@@ -166,7 +194,15 @@ public sealed class Weather : Component
         var wind = _now.Wind;
         if (Procedural)
         {
-            _storms ??= new StormField(Seed) { InitialWetness = Wetness };
+            if (_storms==null || _stormSeed!=Seed)
+            {
+                _storms=new StormField(Seed) { InitialWetness=Wetness };
+                _stormSeed=Seed;
+            }
+            // The previous director or air model may have supplied a solid
+            // cloud deck and continuous rainfall. Cell-only weather has neither.
+            _storms.Overcast=null;
+            _storms.SteadyRain=0;
             _storms.WettingRate = WettingRate;
             _storms.DryingRate = DryingRate;
             // The clouds turn smoothly, whatever the sea has been told.
@@ -184,12 +220,16 @@ public sealed class Weather : Component
                 _storms.SteadyRain = _air.LayerRain * 0.7f;
 
                 var depth = _air.CloudTop - _air.CloudBase;
-                environment.CloudLayering = Maths.MoveTowards(environment.CloudLayering, convective ? 0 : 1, dt * Pace / 600);
-                environment.CloudBase = _air.CloudBase;
-                environment.CloudThickness = Math.Clamp(MathF.Max(depth, 700), 700, 8000);
-                environment.CloudFair = convective ? Math.Clamp(MathF.Min(depth, 1800) / environment.CloudThickness, 0.2f, 1) : 1;
+                if (fixedClouds) environment.CloudFair=null;
+                else
+                {
+                    environment.CloudLayering = Maths.MoveTowards(environment.CloudLayering, convective ? 0 : 1, dt * Pace / 600);
+                    environment.CloudBase = _air.CloudBase;
+                    environment.CloudThickness = Math.Clamp(MathF.Max(depth, 700), 700, 8000);
+                    environment.CloudFair = convective ? Math.Clamp(MathF.Min(depth, 1800) / environment.CloudThickness, 0.2f, 1) : 1;
+                }
             }
-            if (Override is { } wanted)
+            if (requested is { } wanted)
             {
                 // A director's weather: the sky between the cells is as cloudy as it asks, and a whole-sky cover rains everywhere (heaped cloud rains from its cells).
                 _storms.Overcast = wanted.CloudCover;
@@ -203,6 +243,7 @@ public sealed class Weather : Component
             if (MathF.Abs(here.Wind - _seaWind) > 0.15f) _seaWind = here.Wind;
             wind = _seaWind;
         }
+        else _storms=null;
         _here = here;
         environment.Storms = Storms;
 
@@ -211,18 +252,39 @@ public sealed class Weather : Component
         // The scene’s own settings carry it to the plants, the sea and the sky.
         environment.WindStrength = wind;
         environment.WindGustiness = here.Gustiness;
-        environment.Clouds = true;
-        environment.CloudCoverage = here.CloudCover;
-        environment.CloudDensity = here.CloudDensity;
-        environment.CloudMiddle = simulated ? _air.Middle : Math.Clamp(_now.CloudCover * 0.6f, 0, 1);
-        environment.CloudHigh = simulated ? _air.High : Math.Clamp(0.25f + _now.CloudCover * 0.4f, 0, 1);
+        if (!fixedClouds)
+        {
+            environment.Clouds = true;
+            environment.CloudCoverage = here.CloudCover;
+            environment.CloudDensity = here.CloudDensity;
+            environment.CloudMiddle = simulated ? _air.Middle : Math.Clamp(_now.CloudCover * 0.6f, 0, 1);
+            environment.CloudHigh = simulated ? _air.High : Math.Clamp(0.25f + _now.CloudCover * 0.4f, 0, 1);
+        }
 
         if (Entity.Get<ParticleSystem>() is { } drops)
         {
             drops.Rate = MathF.Max(RainDrops, 0) * here.Rain;
-            if (Camera.Main is not null) Entity.Transform.Position = eye + new Vector3(0, 8, 0);
+            // Following a child camera would lift the entire rig every tick.
+            if (!drops.Enabled || camera==null) return;
+            for (var parent=camera.Entity; parent!=null; parent=parent.Parent)
+                if (parent==Entity) return;
+            Entity.Transform.SetWorldPosition(eye + new Vector3(0, 8, 0));
         }
     }
 
-    internal static void StepAll(Scene scene, float dt) => Of(scene)?.Step(dt);
+    internal static void StepAll(Scene scene, float dt)
+    {
+        var active=Of(scene);
+        if (scene.Environment.WeatherSource is { } previous && previous!=active)
+        {
+            if (previous.Entity?.Get<ParticleSystem>() is { } rain) rain.Rate=0;
+            scene.Environment.Storms=null;
+            scene.Environment.CloudDrift=null;
+            scene.Environment.CloudFair=null;
+            previous._simulating=false;
+            previous._storms=null;
+        }
+        scene.Environment.WeatherSource=active;
+        active?.Step(dt);
+    }
 }

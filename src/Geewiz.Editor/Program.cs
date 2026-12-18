@@ -18,6 +18,9 @@ catch (ArgumentException e)
     return 2;
 }
 
+// Steam, for games whose Project Settings > Platform say so (it needs Valve's steam_api in the project's Steam/ folder, and Steam running).
+Geewiz.Platform.Register(Geewiz.PlatformBackend.Steam, Geewiz.Editor.Host.Platforms.SteamPlatform.TryStart);
+
 using (var app = new EditorApp(options)) app.Run();
 if (DevReload.Requested) return DevReload.Relaunch(args); // the reload button built the latest changes: start again (after the window and GPU resources are gone)
 return 0;

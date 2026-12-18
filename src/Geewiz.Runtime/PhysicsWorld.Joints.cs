@@ -45,6 +45,11 @@ public sealed partial class PhysicsWorld
                     continue;
                 }
                 var connected = joint.ConnectedBody;
+                if (connected == entity)
+                {
+                    if (_warned.Add(joint)) Log.Warning($"The joint on {entity.Name} cannot connect a body to itself.");
+                    continue;
+                }
                 Item? b = null;
                 if (connected is not null && (!_items.TryGetValue(connected, out b) || !b.HasBody))
                 {

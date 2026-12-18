@@ -236,8 +236,7 @@ public sealed class MeshRenderer : Component, IShaderSettings
     public bool ReceiveShadows { get; set; } = true;
 
     /// <summary>
-    /// Draws coarser copies of the mesh when the object is far away (<see cref="Lods"/>), made automatically by simplifying it (or an authored model per level). Not for animated
-    /// models, which are drawn as they are posed.
+    /// Draws coarser copies of the mesh when the object is far away (<see cref="Lods"/>), made automatically by simplifying it (or an authored model per level). Animated models use generated bind-pose levels.
     /// </summary>
     public bool LevelsOfDetail { get; set; }
 
@@ -257,7 +256,8 @@ public sealed class MeshRenderer : Component, IShaderSettings
     public Mesh? MeshFor(Vector3 camera)
     {
         var mesh = Mesh();
-        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<Animator>() is { Enabled: true } || Entity.Get<SplineMesh>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
+        if (mesh.IsSkinned) mesh.ShadowProxy=null;
+        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
         var world = DrawMatrix();
         var distance = Vector3.Distance(camera, Vector3.Transform(mesh.Bounds.Center, world));
         bool Past(float limit, int level) => distance >= limit * (ShownLevel >= level ? 0.92f : 1f);     // a little nearer to come back down a level
@@ -266,6 +266,13 @@ public sealed class MeshRenderer : Component, IShaderSettings
         for (var i = 0; i < Lods.Count; i++) if (Past(MathF.Max(Lods[i].Distance, 0), i + 1)) chosen = i + 1;
         if (ShownLevel == -1 && CullDistance > 0 && distance >= CullDistance * 0.92f) return null;
         ShownLevel = chosen;
+        if (entity.Get<Animator>() is { Enabled:true })
+        {
+            var posed=chosen==0 ? mesh : mesh.PosedLevel(Lods[chosen-1].Detail);
+            var shadow=chosen<Lods.Count ? mesh.PosedLevel(Lods[chosen].Detail) : posed;
+            posed.ShadowProxy=shadow.TriangleCount<posed.TriangleCount ? shadow : null;
+            return posed;
+        }
         if (chosen == 0) return mesh;
         var lod = Lods[chosen - 1];
         if (!string.IsNullOrEmpty(lod.Model) && Models.Load(lod.Model) is { } authored)
@@ -813,7 +820,9 @@ public sealed class Entity
 
     public Component Add(Component component)
     {
-        if (Components.Any(c => c.GetType() == component.GetType()))
+        if (component.Entity is not null)
+            throw new InvalidOperationException("Remove the component from its current owner before adding it.");
+        if (component is not (Collider or Joint or MissingScript) && Components.Any(c => c.GetType() == component.GetType()))
             throw new InvalidOperationException($"{Name} already has a {component.GetType().Name}.");
         component.Entity = this;
         Components.Add(component);

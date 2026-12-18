@@ -16,7 +16,7 @@ namespace Geewiz.Scripting;
 /// <remarks>Thread-safe.</remarks>
 public sealed class ScriptAnalysis
 {
-    internal sealed record Source(SyntaxTree Tree, GameScriptSource.Prepared? Prepared);
+    internal sealed record Source(SyntaxTree Tree, GameScriptSource.Prepared? Prepared, string Original);
 
     readonly CSharpCompilation _compilation;
     readonly Dictionary<string, Source> _sources;
@@ -39,7 +39,7 @@ public sealed class ScriptAnalysis
             prepared = GameScriptSource.Prepare(path, text);
             code = prepared.Code;
         }
-        return (path, new Source(CSharpSyntaxTree.ParseText(SourceText.From(code), ScriptCompiler.AnalysisParseOptions, path), prepared));
+        return (path, new Source(CSharpSyntaxTree.ParseText(SourceText.From(code), ScriptCompiler.AnalysisParseOptions, path), prepared, text));
     }
 
     internal static ScriptAnalysis Create(CSharpCompilation compilation, IReadOnlyList<(string Path, Source Source)> sources, ScriptKind kind) =>
@@ -126,6 +126,19 @@ public sealed class ScriptAnalysis
             else
             {
                 AddSymbols(model.LookupSymbols(start), items);
+                if (token.Parent is ArgumentListSyntax args && args.Parent is InvocationExpressionSyntax invocation &&
+                    (token.IsKind(SyntaxKind.OpenParenToken) || token.IsKind(SyntaxKind.CommaToken)))
+                {
+                    var used = args.Arguments.Where(a => a.NameColon != null).Select(a => a.NameColon!.Name.Identifier.ValueText).ToHashSet();
+                    var positional = args.Arguments.Count(a => a.Span.End < start && a.NameColon == null && !a.IsMissing);
+                    var methods = model.GetMemberGroup(invocation.Expression).OfType<IMethodSymbol>();
+                    foreach (var p in methods.SelectMany(m => m.Parameters.Skip(positional)).DistinctBy(p => p.Name))
+                    {
+                        if (used.Contains(p.Name) || string.IsNullOrEmpty(p.Name)) continue;
+                        var name = SyntaxFacts.GetKeywordKind(p.Name) == SyntaxKind.None ? p.Name : "@" + p.Name;
+                        items.Add(new CompletionItem(p.Name + ":", CompletionKind.Variable, p.ToDisplayString(), name + ": ", Group: 0));
+                    }
+                }
                 items.AddRange(Keywords.Select(k => new CompletionItem(k, CompletionKind.Keyword, Group: 4)));
             }
         }
@@ -437,7 +450,103 @@ public sealed class ScriptAnalysis
         return new SignatureInfo(prefix, parameters, ")", XmlDocs.Summary(method));
     }
 
+    public IReadOnlyList<LiveError> Errors(string file)
+    {
+        if (!_sources.TryGetValue(Path.GetFullPath(file), out var source)) return [];
+        var result = new List<LiveError>();
+        var original = SourceText.From(source.Original);
+        foreach (var d in _compilation.GetSemanticModel(source.Tree).GetDiagnostics())
+        {
+            if (d.Severity != DiagnosticSeverity.Error || d.Location.SourceTree != source.Tree) continue;
+            var span = d.Location.GetMappedLineSpan();
+            var p = span.StartLinePosition;
+            int line = Math.Clamp(p.Line, 0, original.Lines.Count - 1);
+            int column = Math.Clamp(p.Character, 0, original.Lines[line].Span.Length);
+            result.Add(new(new(line, column), Math.Max(1, d.Location.SourceSpan.Length), $"{d.Id} · {d.GetMessage()}"));
+        }
+        return result.OrderBy(x => x.Start).ToArray();
+    }
+
+    public RenamePlan Rename(string file, TextPosition position, string name)
+    {
+        static RenamePlan Stop(string message) => new(message, []);
+        if (!SyntaxFacts.IsValidIdentifier(name) || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || name.StartsWith('@'))
+            return Stop("Enter a valid non-keyword C# identifier.");
+        if (!TryLocate(file, position.Line, position.Column, out var source, out var offset)) return Stop("Unknown script.");
+        var root = source.Tree.GetRoot();
+        var token = root.FindToken(offset);
+        if (!token.IsKind(SyntaxKind.IdentifierToken) && offset > 0) token = root.FindToken(offset - 1);
+        if (!token.IsKind(SyntaxKind.IdentifierToken) || token.Parent == null) return Stop("Place the caret on a symbol.");
+        ISymbol? Resolve(SemanticModel model, SyntaxNode node)
+        {
+            var s = model.GetDeclaredSymbol(node) ?? model.GetSymbolInfo(node).Symbol;
+            if (s is IMethodSymbol { ReducedFrom: { } method }) s = method;
+            return s?.OriginalDefinition;
+        }
+        var symbol = Resolve(_compilation.GetSemanticModel(source.Tree), token.Parent);
+        if (symbol == null || symbol.Name != token.ValueText || symbol.IsImplicitlyDeclared ||
+            !symbol.Locations.Any(l => l.IsInSource) || symbol.IsVirtual || symbol.IsOverride || symbol.IsAbstract ||
+            symbol is not (ILocalSymbol or IParameterSymbol or IFieldSymbol { DeclaredAccessibility: Accessibility.Private }
+                or IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction }))
+            return Stop("Choose a local, parameter, private field or ordinary non-virtual script method.");
+        if (symbol.Name == name) return Stop("Choose a different name.");
+        if (_compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+            return Stop("Fix compiler errors before renaming.");
+        var changes = new List<SourceEdit>();
+        var updated = this;
+        foreach (var (path, item) in _sources)
+        {
+            var model = _compilation.GetSemanticModel(item.Tree);
+            var original = SourceText.From(item.Original);
+            var edits = new List<TextChange>();
+            foreach (var t in item.Tree.GetRoot().DescendantTokens())
+            {
+                if (t.Parent == null || !t.IsKind(SyntaxKind.IdentifierToken)) continue;
+                if (t.ValueText != symbol.Name || !SymbolEqualityComparer.Default.Equals(symbol, Resolve(model,t.Parent))) continue;
+                if (model.LookupSymbols(t.SpanStart, name: name).Any()) return Stop($"'{name}' is already in scope.");
+                var p = t.GetLocation().GetMappedLineSpan().StartLinePosition;
+                if (p.Line >= original.Lines.Count) return Stop("Cannot rename generated code.");
+                var span = new TextSpan(original.Lines[p.Line].Start + p.Character, t.Span.Length);
+                if (span.End > original.Length || original.ToString(span) != t.Text) return Stop("Cannot map a generated reference.");
+                edits.Add(new TextChange(span, name));
+            }
+            if (edits.Count == 0) continue;
+            // Avoid silent captures such as a local hiding another member reference.
+            if (item.Tree.GetRoot().DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == name))
+                return Stop($"'{name}' already occurs in {Path.GetFileName(path)}. Choose an unused name.");
+            var after = original.WithChanges(edits).ToString();
+            changes.Add(new(path, item.Original, after, edits.Count));
+            updated = updated.WithText(path, after);
+        }
+        if (changes.Count == 0) return Stop("No editable references found.");
+        if (updated._compilation.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
+            return Stop(error.GetMessage());
+        return new($"{symbol.Name} → {name} · {changes.Sum(c => c.Count)} occurrences", changes);
+    }
+
     // ---------------------------------------------------------------- hover
+
+    public CodeLocation? Definition(string file, int line, int column)
+    {
+        if (!TryLocate(file, line, column, out var source, out var offset)) return null;
+        var root = source.Tree.GetRoot();
+        var token = root.FindToken(offset);
+        if (!token.IsKind(SyntaxKind.IdentifierToken) && offset > 0 && root.FindToken(offset - 1) is { } prior && prior.Span.End == offset)
+            token = prior;
+        if (!token.IsKind(SyntaxKind.IdentifierToken) || token.Parent == null) return null;
+        var model = _compilation.GetSemanticModel(source.Tree);
+        var binding = model.GetSymbolInfo(token.Parent);
+        // An incomplete call may still identify exactly one project declaration.
+        var symbol = binding.Symbol ?? model.GetDeclaredSymbol(token.Parent)
+            ?? (binding.CandidateSymbols.Length == 1 ? binding.CandidateSymbols[0] : null);
+        if (symbol is IMethodSymbol { IsImplicitlyDeclared: true, MethodKind: MethodKind.Constructor } ctor) symbol = ctor.ContainingType;
+        if (symbol?.OriginalDefinition.Locations.FirstOrDefault(l => l.IsInSource) is not { SourceTree: { } tree } location ||
+            !_sources.TryGetValue(tree.FilePath, out var target)) return null;
+        if (target.Prepared is { ClassFree: true } wrapped && location.SourceSpan.Start < wrapped.BodyStart)
+            return new CodeLocation(tree.FilePath, new TextPosition(0, 0));
+        var point = tree.GetMappedLineSpan(location.SourceSpan).StartLinePosition;
+        return new CodeLocation(tree.FilePath, new TextPosition(point.Line, point.Character));
+    }
 
     public QuickInfo? Hover(string file, int line, int column)
     {

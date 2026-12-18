@@ -113,13 +113,13 @@ public static class MeshRendererInspector
     static void DrawLevels(Gui gui, IEditorContext editor, MeshRenderer renderer, MemberEditor members, Dictionary<string, InspectorMember> all)
     {
         members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.LevelsOfDetail)]);
-        gui.Tooltip("Draw coarser copies of the mesh when it is far away, made by simplifying it. Not for animated models");
+        gui.Tooltip("Draw coarser copies of the mesh when it is far away, made by simplifying it. Animated models use generated detail levels");
         if (!renderer.LevelsOfDetail) return;
         members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.Lods)]);
         members.Draw(gui, editor, renderer, all[nameof(MeshRenderer.CullDistance)], min: 0, max: 5000);
         gui.Tooltip("Not drawn at all beyond this many metres (0: always drawn)");
         var mesh = renderer.Mesh();
-        var counts = renderer.Lods.Select(l => string.IsNullOrEmpty(l.Model) ? MeshLevels.Get(mesh, l.Detail)?.TriangleCount.ToString("N0") ?? "…" : "model").ToList();
+        var counts = renderer.Lods.Select(l => mesh.IsSkinned ? mesh.PosedLevel(l.Detail).TriangleCount.ToString("N0") : string.IsNullOrEmpty(l.Model) ? MeshLevels.Get(mesh, l.Detail)?.TriangleCount.ToString("N0") ?? "…" : "model").ToList();
         gui.Text($"Triangles: {mesh.TriangleCount:N0} → {string.Join(" → ", counts)}", TextTone.Muted);
     }
 

@@ -102,6 +102,7 @@ public static class HydraulicErosion
     {
         var way = Vector2.Zero;
         var (speed, load) = (1f, 0f);
+        Span<float> share = stackalloc float[16];
         for (var life = 0; life < 70; life++)
         {
             int x = (int)at.X, z = (int)at.Y;
@@ -138,7 +139,6 @@ public static class HydraulicErosion
                 load += take;
                 // Worn from a small patch round the drop, so it doesn't drill pits.
                 var total = 0f;
-                Span<float> share = stackalloc float[16];
                 for (var j = -1; j <= 2; j++)
                     for (var i = -1; i <= 2; i++)
                     {

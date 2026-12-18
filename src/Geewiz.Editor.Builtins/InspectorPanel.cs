@@ -29,6 +29,12 @@ public sealed record InspectorMember(string Name, Type Type, MemberInfo Member, 
     public float SpaceAbove { get; init; }
     public bool ReadOnly { get; init; }
     public int Lines { get; init; }
+    // [ShowIf], [HideIf], [EnableIf], [DisableIf], [OnChanged], [Required], [InfoBox], [Foldout]: see InspectorConditions.
+    public IReadOnlyList<InspectorConditionAttribute> Conditions { get; init; } = [];
+    public string? OnChanged { get; init; }
+    public RequiredAttribute? Required { get; init; }
+    public IReadOnlyList<InfoBoxAttribute> InfoBoxes { get; init; } = [];
+    public FoldoutAttribute? Foldout { get; init; }
 
     /// <summary>This member with what its attributes say.</summary>
     public InspectorMember WithAttributes()
@@ -46,6 +52,11 @@ public sealed record InspectorMember(string Name, Type Type, MemberInfo Member, 
             SpaceAbove = Member.GetCustomAttribute<SpaceAttribute>()?.Height ?? 0,
             ReadOnly = Member.IsDefined(typeof(ReadOnlyAttribute)),
             Lines = Member.GetCustomAttribute<MultilineAttribute>()?.Lines ?? 0,
+            Conditions = [.. Member.GetCustomAttributes<InspectorConditionAttribute>()],
+            OnChanged = Member.GetCustomAttribute<OnChangedAttribute>()?.Method,
+            Required = Member.GetCustomAttribute<RequiredAttribute>(),
+            InfoBoxes = [.. Member.GetCustomAttributes<InfoBoxAttribute>()],
+            Foldout = Member.GetCustomAttribute<FoldoutAttribute>(),
         };
     }
 
@@ -73,6 +84,7 @@ public static class ReflectionInspector
     static readonly HashSet<Type> Editable =
     [
         typeof(bool), typeof(int), typeof(float), typeof(double), typeof(string), typeof(Vector2), typeof(Vector3), typeof(Vector4),
+        typeof(Vector2Int), typeof(Vector3Int),
         typeof(Color), typeof(Entity), typeof(Curve), typeof(Gradient),
     ];
 
@@ -169,6 +181,9 @@ public enum FieldStyle
 /// </summary>
 public sealed partial class MemberEditor
 {
+    internal string ComponentSearch = "";
+    internal string PrefabFilter = "";
+
     // Value of each member when its edit gesture started. Keys hold the target weakly via its hash code
     // and the reference check below, so an unloaded extension's object is never kept alive.
     readonly Dictionary<(int Target, string Member), (WeakReference Target, object? Before)> _editStart = [];
@@ -176,8 +191,36 @@ public sealed partial class MemberEditor
     /// <summary>Forgets in-progress gestures (call when the inspected object changes).</summary>
     public void Reset()
     {
+        ComponentSearch = "";
         _editStart.Clear();
         _pairStart.Clear();
+        _peerStart.Clear();
+        PrefabPicks.Clear();
+        PrefabFilter = "";
+    }
+
+    /// <summary>The prefab changes ticked in the prefab bar's Changes list (keys as <see cref="Prefabs.Changes"/> gives them).</summary>
+    internal HashSet<string> PrefabPicks { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Multi-object editing: for an object being drawn (the active entity, its transform, one of its components), the same object on each other selected
+    /// entity (of the same type). An edit then goes to all of them, as one undo step, and a field whose values differ is marked ≠. Null: one object.
+    /// </summary>
+    public Func<object, IReadOnlyList<object>>? Peers { get; set; }
+
+    /// <summary>How many entities are selected (with <see cref="Peers"/>).</summary>
+    public int Selected { get; set; } = 1;
+
+    // The other objects' values when an edit gesture started, for the shared undo step.
+    readonly Dictionary<(int Target, string Member), List<(WeakReference Peer, object? Before)>> _peerStart = [];
+
+    /// <summary>Whether a simple value differs between the target and its peers (references and lists aren't compared).</summary>
+    static bool Mixed(object target, InspectorMember member, object? raw, IReadOnlyList<object> peers)
+    {
+        if (peers.Count == 0 || !(member.Type.IsValueType || member.Type == typeof(string))) return false;
+        foreach (var peer in peers)
+            if (!Equals(SafeValue(peer, member), raw)) return true;
+        return false;
     }
 
     /// <summary>Marks fields that differ from somewhere else (prefab overrides): drawn bold, with a right-click revert.</summary>
@@ -190,7 +233,9 @@ public sealed partial class MemberEditor
     /// <param name="min">With <paramref name="max"/>: number fields become sliders over that range.</param>
     public void Draw(Gui gui, IEditorContext editor, object target, InspectorMember member, string? label = null, float? min = null, float? max = null, FieldStyle style = FieldStyle.Auto, object? whenNull = null, CustomWidget? custom = null)
     {
-        if (label is not { } hidden || !hidden.StartsWith("##", StringComparison.Ordinal)) // a hidden label means a cell of a table: no heading there
+        if (!InspectorConditions.Shown(target, member.Conditions)) return;   // [ShowIf] / [HideIf]: not even its heading
+        var cell = label is { } hidden && hidden.StartsWith("##", StringComparison.Ordinal); // a hidden label means a cell of a table: no heading there
+        if (!cell)
         {
             for (var space = member.SpaceAbove; space > 0; space -= 8) gui.Space();
             if (member.Header is { } header)
@@ -198,25 +243,39 @@ public sealed partial class MemberEditor
                 gui.Space();
                 using (gui.Bold()) gui.Text(header);
             }
+            foreach (var box in member.InfoBoxes)
+                if (box.VisibleIf is not { } when || InspectorConditions.Holds(target, when, null, false))
+                    gui.Text(box.Text, box.Kind switch { InfoBoxKind.Warning => TextTone.Warning, InfoBoxKind.Error => TextTone.Error, _ => TextTone.Muted });
         }
         if (min is null && max is null) (min, max) = (member.SliderMin, member.SliderMax);
-        using var readOnly = gui.Disabled(member.ReadOnly);
+        using (gui.Disabled(member.ReadOnly || !InspectorConditions.Enabled(target, member.Conditions)))
+        {
+            var overridden = IsOverridden?.Invoke(target, member) == true;
+            if (!overridden)
+            {
+                DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
+                if (member.Tooltip is { } tip) gui.Tooltip(tip);
+            }
+            else
+            {
+                using (gui.Bold()) DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
+                if (member.Tooltip is { } tooltip) gui.Tooltip(tooltip);
+                gui.Tooltip("Changed from the prefab. Right-click to revert.");
+                if (Revert is { } revert && gui.ContextMenu($"##override:{member.Name}"))
+                {
+                    if (gui.MenuItem("Revert to Prefab")) revert(target, member);
+                    gui.EndContextMenu();
+                }
+            }
+        }
+        if (member.Required is { } required && InspectorConditions.IsEmpty(SafeValue(target, member)))
+            gui.Text(required.Message ?? $"{member.Label} is required.", TextTone.Warning);
+    }
 
-        var overridden = IsOverridden?.Invoke(target, member) == true;
-        if (!overridden)
-        {
-            DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
-            if (member.Tooltip is { } tip) gui.Tooltip(tip);
-            return;
-        }
-        using (gui.Bold()) DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
-        if (member.Tooltip is { } tooltip) gui.Tooltip(tooltip);
-        gui.Tooltip("Changed from the prefab. Right-click to revert.");
-        if (Revert is { } revert && gui.ContextMenu($"##override:{member.Name}"))
-        {
-            if (gui.MenuItem("Revert to Prefab")) revert(target, member);
-            gui.EndContextMenu();
-        }
+    static object? SafeValue(object target, InspectorMember member)
+    {
+        try { return member.GetValue(target); }
+        catch (Exception) { return null; }
     }
 
     void DrawField(Gui gui, IEditorContext editor, object target, InspectorMember member, string? label, float? min, float? max, FieldStyle style, object? whenNull, CustomWidget? custom)
@@ -234,6 +293,17 @@ public sealed partial class MemberEditor
         {
             gui.LabeledValue(label, $"<{(e.InnerException ?? e).GetType().Name}>");
             return;
+        }
+
+        // Several objects selected: the field shows the active one's value, marked ≠ where the others differ. The id after ### stays the same either
+        // way, so a drag that makes them equal doesn't end the edit.
+        var peers = member.Writable && Peers?.Invoke(target) is { Count: > 0 } found ? found : [];
+        if (peers.Count > 0 && member.Conditions.Count > 0)
+            peers = peers.Where(p => InspectorConditions.Shown(p, member.Conditions) && InspectorConditions.Enabled(p, member.Conditions)).ToArray();
+        if (peers.Count > 0 && !label.StartsWith("##", StringComparison.Ordinal))
+        {
+            var text = label.Split("##")[0];
+            label = $"{(Mixed(target, member, raw, peers) ? "≠ " : "")}{text}###{text}";
         }
 
         if (custom is null && member.Writable && DrawStructured(gui, editor, target, member, label, raw)) return;
@@ -259,6 +329,8 @@ public sealed partial class MemberEditor
             var t when t == typeof(string) => Edit(ref edited, (ref string v) => gui.TextField(label, ref v, 1024), ""),
             var t when t == typeof(Vector2) => Edit(ref edited, (ref Vector2 v) => gui.Vector2Field(label, ref v)),
             var t when t == typeof(Vector3) => Edit(ref edited, (ref Vector3 v) => gui.Vector3Field(label, ref v)),
+            var t when t == typeof(Vector2Int) => Edit(ref edited, (ref Vector2Int v) => gui.Vector2IntField(label, ref v)),
+            var t when t == typeof(Vector3Int) => Edit(ref edited, (ref Vector3Int v) => gui.Vector3IntField(label, ref v)),
             var t when t == typeof(Vector4) => Edit(ref edited, (ref Vector4 v) => gui.ColorField(label, ref v)), // usually a colour
             var t when t == typeof(Color) => EditColor(gui, label, ref edited),
             var t when t == typeof(Entity) => EditEntity(gui, editor, label, target, member, ref edited),
@@ -270,15 +342,46 @@ public sealed partial class MemberEditor
         };
 
         var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(target), member.Name);
-        if (gui.ItemActivated) _editStart[key] = (new WeakReference(target), raw);
-        else if (changed && !_editStart.ContainsKey(key)) _editStart[key] = (new WeakReference(target), raw); // widgets made of several items can't say when they were pressed
+        var starting = gui.ItemActivated || (changed && !_editStart.ContainsKey(key)); // widgets made of several items can't say when they were pressed
+        if (starting)
+        {
+            _editStart[key] = (new WeakReference(target), raw);
+            if (peers.Count > 0) _peerStart[key] = [.. peers.Select(p => (new WeakReference(p), SafeValue(p, member)))];
+        }
         if (changed && member.AtLeast is { } least) edited = AtLeastValue(edited, least);
-        if (changed) member.SetValue(target, edited);
+        if (changed)
+        {
+            member.SetValue(target, edited);
+            if (member.OnChanged is { } method) InspectorConditions.CallChanged(target, method, edited);
+            foreach (var peer in peers)
+            {
+                // A one-axis drag must not flatten the rest of a selection.
+                object? next = (raw, edited, SafeValue(peer, member)) switch
+                {
+                    (Vector3 a, Vector3 b, Vector3 p) => new Vector3(a.X == b.X ? p.X : b.X, a.Y == b.Y ? p.Y : b.Y, a.Z == b.Z ? p.Z : b.Z),
+                    (Vector2 a, Vector2 b, Vector2 p) => new Vector2(a.X == b.X ? p.X : b.X, a.Y == b.Y ? p.Y : b.Y),
+                    _ => edited
+                };
+                member.SetValue(peer, next);
+                if (member.OnChanged is { } peerMethod) InspectorConditions.CallChanged(peer, peerMethod, next);
+            }
+        }
         if (gui.ItemDeactivatedAfterEdit && _editStart.Remove(key, out var start) &&
-            ReferenceEquals(start.Target.Target, target) && !Equals(start.Before, edited))
+            ReferenceEquals(start.Target.Target, target))
         {
             var (before, after) = (start.Before, edited);
-            editor.Undo.Record(member.Setter is null
+            _peerStart.Remove(key, out var others);
+            var shared = others?.Select(o => (Peer: o.Peer.Target, o.Before)).Where(o => o.Peer != null)
+                .Select(o => (o.Peer, o.Before, After: SafeValue(o.Peer!, member))).ToList() ?? [];
+            if (Equals(before, after) && shared.All(o => Equals(o.Before, o.After))) return;
+            if (shared.Count > 0)
+            {
+                // One step for every selected object: redo sets them all, undo gives each its own value back.
+                editor.Undo.Record(new UndoableAction($"Change {member.Label} on {shared.Count + 1} objects",
+                    () => { member.SetValue(target, after); foreach (var o in shared) member.SetValue(o.Peer!, o.After); },
+                    () => { member.SetValue(target, before); foreach (var o in shared) member.SetValue(o.Peer!, o.Before); }));
+            }
+            else editor.Undo.Record(member.Setter is null
                 ? new MemberEdit(target, member.Member, before, after, $"Change {member.Label}")
                 : new UndoableAction($"Change {member.Label}", () => member.SetValue(target, after), () => member.SetValue(target, before)));
         }
@@ -296,9 +399,49 @@ public sealed partial class MemberEditor
     /// <summary>Draws every inspectable member of <paramref name="target"/> (optionally filtered).</summary>
     public void DrawAll(Gui gui, IEditorContext editor, object target, Func<InspectorMember, bool>? include = null)
     {
-        foreach (var member in ReflectionInspector.Members(target.GetType()))
-            if (include?.Invoke(member) ?? true)
+        var members = ReflectionInspector.Members(target.GetType()).Where(m => include?.Invoke(m) ?? true).ToList();
+        DrawMembers(gui, editor, target, members);
+        DrawButtons(gui, target);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="members"/> in order, except that those in a [Foldout] group are drawn together in a collapsible group, where the group's first
+    /// member is.
+    /// </summary>
+    public void DrawMembers(Gui gui, IEditorContext editor, object target, IReadOnlyList<InspectorMember> members)
+    {
+        HashSet<string>? groups = null;
+        foreach (var member in members)
+        {
+            if (member.Foldout is not { } foldout)
+            {
                 Draw(gui, editor, target, member);
+                continue;
+            }
+            if (!(groups ??= []).Add(foldout.Group)) continue;
+            var inGroup = members.Where(m => m.Foldout?.Group == foldout.Group).ToList();
+            if (!inGroup.Any(m => InspectorConditions.Shown(target, m.Conditions))) continue;
+            if (!gui.TreeNode($"{foldout.Group}##foldout", defaultOpen: !foldout.Closed)) continue;
+            foreach (var m in inGroup) Draw(gui, editor, target, m);
+            gui.TreePop();
+        }
+    }
+
+    /// <summary>The object's [Button] methods, as buttons: each runs its method when pressed (in the editor too). Not undoable.</summary>
+    public static void DrawButtons(Gui gui, object target)
+    {
+        var buttons = InspectorConditions.Buttons(target.GetType());
+        if (buttons.Count == 0) return;
+        gui.Space();
+        foreach (var (method, label) in buttons)
+        {
+            var conditions = method.GetCustomAttributes<InspectorConditionAttribute>().ToList();
+            if (!InspectorConditions.Shown(target, conditions)) continue;
+            using (gui.Disabled(!InspectorConditions.Enabled(target, conditions)))
+                if (gui.Button($"{label}##button:{method.Name}"))
+                    InspectorConditions.Run(target, method);
+            gui.Tooltip($"Runs {method.Name}(). What it changes can't be undone.");
+        }
     }
 
     // Value of a low/high pair when its edit gesture started.
@@ -486,7 +629,9 @@ public static class EntityInspector
     /// <summary>Component types the Add Component menu offers.</summary>
     public static readonly Type[] ComponentTypes =
         [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(ChaseCamera), typeof(EnvironmentDirector), typeof(Weather), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
-         typeof(Canvas), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle)];
+         typeof(Canvas), typeof(UILayoutGroup), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle),
+         typeof(UIMenu), typeof(UISettingBinding), typeof(LocalizedText), typeof(Timeline), typeof(Grid), typeof(Spline),
+         typeof(NetworkManager), typeof(NetworkObject), typeof(NetworkTransform), typeof(Car), typeof(Tyre), typeof(Bullet), typeof(Buoyant)];
 
     public static void Draw(Gui gui, IEditorContext editor, Entity entity, MemberEditor members) =>
         Draw(gui, editor, entity, members, TransformSpaceView.Local);
@@ -522,6 +667,13 @@ public static class EntityInspector
             if (component is PrefabInstance) continue; // shown as the prefab bar
             using var id = gui.Id(i);
             var title = component is MissingScript m ? $"{m.ScriptName} (missing script)" : component.GetType().Name;
+            if (component is Collider or Joint && entity.Components.Count(c => c.GetType() == component.GetType()) > 1)
+            {
+                var detail = component is Collider shape ? shape.Shape.ToString() : ((Joint)component).Kind.ToString();
+                title = $"{Slot(entity, component)} · {detail}";
+            }
+            if (members.Peers?.Invoke(component) is { } peers && peers.Count + 1 < members.Selected)
+                title += $" · on {peers.Count + 1} of {members.Selected}";   // edits reach only the selected objects that have it
             var enabled = component.Enabled;
             var menu = ComponentMenu.Outcome.None;
             var open = gui.Section($"{title}##component", ref enabled, out var closed, onHeader: () => menu = ComponentMenu.Draw(gui, editor, entity, component));
@@ -537,18 +689,35 @@ public static class EntityInspector
             if (ComponentTierBar.Draw(gui, editor, entity, component)) break;       // changed to another tier: the list changed, the rest draws next frame
             if (component is MissingScript missingScript)
             {
-                gui.Text($"\"{missingScript.ScriptName}\" isn't compiled: the file is missing, renamed, or has errors (see Console).", TextTone.Warning);
+                gui.Paragraph($"Could not load {missingScript.ScriptName}. Check for a missing file, a rename or compile errors.", TextTone.Warning);
                 gui.Text("Its saved values are kept and come back when it compiles.", TextTone.Muted);
+                if (editor.Panels.Descriptors.Any(p => p.Id == "geewiz.scripts") && gui.Button("Open script diagnostics"))
+                    editor.Panels.Open("geewiz.scripts");
             }
             else DrawBody(gui, editor, entity, component, members);
         }
 
-        var addable = AddableComponents(entity);
         gui.Space();
+        gui.SearchField("##componentSearch", ref members.ComponentSearch, "Find a component or script");
+        var query = members.ComponentSearch.Trim().Replace(" ", "");
+        var addable = AddableComponents(entity).Where(t => t.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (query.Length > 0 && addable.Length == 0)
+            gui.Text(entity.Components.Any(c => c.GetType().Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                ? "Already attached. Edit it above." : "No match. Check the name or script compilation.", TextTone.Muted);
+        if (query.Length > 0 && addable.Length == 1 && gui.Button($"Add {addable[0].Name}"))
+        {
+            editor.Scenes.AddComponent(entity, NewComponent(entity, addable[0]));
+            members.ComponentSearch = "";
+            return space;
+        }
         var choice = 0;
         gui.NextItemWidth(-1);
         if (gui.Dropdown("##addComponent", ref choice, ["Add Component...", .. addable.Select(t => t.IsSubclassOf(typeof(Script)) ? $"{t.Name}  (script)" : t.Name)]) && choice > 0)
+        {
             editor.Scenes.AddComponent(entity, NewComponent(entity, addable[choice - 1]));
+            members.ComponentSearch = "";
+        }
         gui.Tooltip("Or drag a component or script here from the Project panel");
         if (DroppedComponent(gui) is { } dropped) AddByName(editor, entity, dropped);
         if (IsDraggingComponent(gui)) gui.Text($"Drop on Add Component to add it to {entity.Name}.", TextTone.Success);
@@ -679,6 +848,75 @@ public static class EntityInspector
         }
         gui.Tooltip("Turn this copy into plain objects, no longer linked to the prefab");
         gui.Text(changes == 0 ? "Same as the prefab." : $"{changes} change{(changes == 1 ? "" : "s")} from the prefab (in bold below).", TextTone.Muted);
+        if (overrides.Count > 0) DrawPrefabChanges(gui, editor, entity, root, members, playing);
+    }
+
+    /// <summary>Each change this copy makes, against the prefab's value, to tick and apply or revert on its own.</summary>
+    static void DrawPrefabChanges(Gui gui, IEditorContext editor, Entity entity, Entity root, MemberEditor members, bool playing)
+    {
+        if (!gui.Section($"Compare prefab###prefabChanges", defaultOpen: false)) return;
+        var list = Prefabs.Changes(root);
+        members.PrefabPicks.IntersectWith(list.Select(c => c.Key));
+        gui.SearchField("##prefabFilter", ref members.PrefabFilter, "Filter by object or field");
+        var visible = list.Where(c => $"{c.Object} {c.Field}".Contains(members.PrefabFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+        gui.Text($"{visible.Count} of {list.Count} changes · {members.PrefabPicks.Count} selected");
+        if (gui.Button("Copy comparison"))
+            gui.SetClipboard(string.Join(Environment.NewLine, visible.Select(c => $"{c.Object} / {c.Field}  {c.Prefab} → {c.Mine}")));
+        using var indent = gui.Indent();
+        foreach (var change in visible)
+        {
+            using var id = gui.Id(change.Key);
+            var picked = members.PrefabPicks.Contains(change.Key);
+            if (gui.Toggle($"{change.Object} › {change.Field}##pick", ref picked))
+            {
+                if (picked) members.PrefabPicks.Add(change.Key);
+                else members.PrefabPicks.Remove(change.Key);
+            }
+            gui.Tooltip($"{change.Object} / {change.Field}");
+            using (gui.Table("##compare", 2, borders: true))
+            {
+                gui.NextCell();
+                gui.Text("Prefab", TextTone.Muted);
+                gui.NextCell();
+                gui.Text("This copy", TextTone.Accent);
+                foreach (var value in new[] { change.Prefab, change.Mine })
+                {
+                    gui.NextCell();
+                    gui.Paragraph(value.Length > 160 ? value[..157] + "…" : value);
+                    if (value.Length > 160) gui.Tooltip(value);
+                }
+            }
+            if (change.Placement) gui.Text("Placement stays local.", TextTone.Muted);
+        }
+        var picks = visible.Where(c => members.PrefabPicks.Contains(c.Key)).ToList();
+        if (picks.Count != members.PrefabPicks.Count) gui.Paragraph("Only visible selections will be applied or reverted.", TextTone.Warning);
+        using (gui.Disabled(playing))
+        {
+            if (gui.Button("All visible")) foreach (var c in visible) members.PrefabPicks.Add(c.Key);
+            gui.SameLine();
+            if (gui.Button("None")) members.PrefabPicks.Clear();
+        }
+        using (gui.Disabled(playing || !picks.Any(c => !c.Placement)))
+        {
+            if (gui.Button("Apply Selected"))
+            {
+                Prefabs.ApplyOnly(root, picks.Where(c => !c.Placement).Select(c => c.Key));
+                members.PrefabPicks.ExceptWith(picks.Where(c => !c.Placement).Select(c => c.Key));
+                editor.Scenes.MarkDirty();
+            }
+            gui.Tooltip("Save just the ticked changes into the prefab: every copy gets them, and the others stay this copy's own");
+        }
+        gui.SameLine();
+        using (gui.Disabled(playing || picks.Count == 0))
+        {
+            if (gui.Button("Revert Selected"))
+            {
+                Prefabs.RevertSelected(editor.Scenes.Active, root, picks.Select(c => c.Key));
+                members.PrefabPicks.Clear();
+                Reselect(editor, entity);
+            }
+            gui.Tooltip("Go back to the prefab's value for just the ticked changes");
+        }
     }
 
     /// <summary>Marks the member editor so fields this prefab instance changed are drawn bold, with a right-click revert.</summary>
@@ -709,6 +947,12 @@ public static class EntityInspector
     }
 
     /// <summary>Where a field lives in prefab overrides ("prefab entity id/components/Rigidbody/mass"), or null.</summary>
+    static string Slot(Entity entity, Component component)
+    {
+        var n = 1 + entity.Components.TakeWhile(c => c != component).Count(c => c.GetType() == component.GetType());
+        return n == 1 ? component.GetType().Name : $"{component.GetType().Name}#{n}";
+    }
+
     static string? OverrideKey(Entity entity, object target, InspectorMember member)
     {
         if (entity.PrefabId is not { } id) return null;
@@ -720,7 +964,7 @@ public static class EntityInspector
             Script script => $"components/Script:{script.GetType().Name}/fields/{member.Name}",
             MeshRenderer when member.Getter is not null => $"components/MeshRenderer/properties/{member.Name}",
             ShaderLayer => "components/MeshRenderer/layers",
-            Component component => $"components/{component.GetType().Name}/{Camel(member.Name)}",
+            Component component => $"components/{Slot(entity, component)}/{Camel(member.Name)}",
             _ => null,
         };
         return path is null ? null : $"{id}/{path}";
@@ -747,11 +991,34 @@ public static class EntityInspector
 
 }
 
+/// <summary>Multi-object editing: which object on another selected entity matches one drawn for the active entity.</summary>
+public static class MultiEdit
+{
+    /// <summary>
+    /// For <paramref name="drawn"/> (the active entity, its transform, or one of its components), the matching object on each of <paramref name="others"/>:
+    /// the entity, its transform, or its component of the same type in the same place among components of that type. Entities without one are left out.
+    /// </summary>
+    public static IReadOnlyList<object> Peers(Entity active, IReadOnlyList<Entity> others, object drawn)
+    {
+        if (ReferenceEquals(drawn, active)) return others;
+        if (ReferenceEquals(drawn, active.Transform)) return [.. others.Select(e => (object)e.Transform)];
+        if (ReferenceEquals(drawn, WorldTransformView.Of(active.Transform))) return [.. others.Select(e => (object)WorldTransformView.Of(e.Transform))];   // the Global tab
+        if (drawn is not Component component || component.Entity != active) return [];
+        var type = component.GetType();
+        var slot = active.Components.Where(c => c.GetType() == type).ToList().IndexOf(component);
+        var found = new List<object>();
+        foreach (var other in others)
+            if (other.Components.Where(c => c.GetType() == type).ElementAtOrDefault(slot) is { } match) found.Add(match);
+        return found;
+    }
+}
+
 /// <summary>Shows the selected object: entities get the entity inspector; IInspectable objects draw themselves; anything else lists its public members.</summary>
 [Panel("Inspector", Id = "geewiz.inspector", Zone = DockZone.Right, OpenByDefault = true, MenuOrder = 14)]
 public sealed class InspectorPanel : EditorPanel
 {
     readonly MemberEditor _members = new();
+    readonly SelectionTools _tools = new();
     WeakReference? _inspected;
     [Persist] TransformSpaceView _transformSpace;
 
@@ -766,7 +1033,18 @@ public sealed class InspectorPanel : EditorPanel
             return;
         }
 
-        if (selection.Objects.Count > 1)
+        var others = target is Entity active ? selection.Objects.OfType<Entity>().Where(e => e != active).ToList() : [];
+        _members.Peers = others.Count > 0 && target is Entity primary ? o => MultiEdit.Peers(primary, others, o) : null;
+        _members.Selected = others.Count + 1;
+        if (others.Count > 0)
+        {
+            gui.Text($"Editing {others.Count + 1} objects. Changes go to every selected object that has the field; ≠ marks values that differ (the active object's is shown).", TextTone.Muted);
+            if (Editor.PlayMode.State == PlayState.Editing && target is Entity anchor &&
+                gui.Section("Selection tools", defaultOpen: false))
+                _tools.Draw(gui, Editor, [.. others, anchor]);
+            gui.Separator();
+        }
+        else if (selection.Objects.Count > 1)
         {
             gui.Text($"{selection.Objects.Count} objects selected; showing the last one.", TextTone.Muted);
             gui.Separator();

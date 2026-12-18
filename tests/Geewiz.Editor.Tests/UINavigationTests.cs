@@ -374,4 +374,29 @@ public class UINavigationTests : IDisposable
         Press("Down"); // shows it
         Assert.Same(options, UINavigation.Focused);
     }
+
+    [Fact]
+    public void TheMap_ShowsWhereEachDirectionGoes_TheDeadEnds_AndTheFirstControl()
+    {
+        var (play, options, quit) = Column();
+        var volume = Add("Volume", new UISlider { Anchor = UIAnchor.Center, Offset = new Vector2(0, 200), Size = new Vector2(300, 30) });
+        var map = UINavigation.Map(_scene, Screen1080);
+        UIElement? Go(UIElement from, NavigationDirection way) => map.Links.Single(l => l.From == from && l.Direction == way).To;
+        Assert.Same(play, map.First);
+        Assert.Same(options, Go(play, NavigationDirection.Down));
+        Assert.Same(play, Go(options, NavigationDirection.Up));
+        Assert.Same(volume, Go(quit, NavigationDirection.Down));
+        Assert.Null(Go(play, NavigationDirection.Up));                        // a dead end at the top
+        Assert.Null(Go(play, NavigationDirection.Left));
+        Assert.True(map.Links.Single(l => l.From == volume && l.Direction == NavigationDirection.Left).Nudges);
+        Assert.Empty(map.Unreachable);
+    }
+
+    [Fact]
+    public void WithoutANavigableMenu_ThereIsNoMap()
+    {
+        _menu.Get<UIMenu>()!.Navigable = false;
+        Column();
+        Assert.Empty(UINavigation.Map(_scene, Screen1080).Links);
+    }
 }

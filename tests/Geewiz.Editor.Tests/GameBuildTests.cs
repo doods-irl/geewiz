@@ -7,6 +7,32 @@ namespace Geewiz.Editor.Tests;
 /// <summary>File > Build Game and the player that runs a built game.</summary>
 public class GameBuildTests
 {
+    [Fact]
+    public void StandaloneUsesPrivateHost()
+    {
+        var (dir,project,engine)=Setup();
+        using var cleanup=dir;
+        var path=GameBuilder.Build(project,"Test Player","Assets/Scenes/Main.scene",
+            Path.Combine(dir.Path,"Out"),engine,selfContained:true);
+        var command=GameBuilder.LaunchCommand(path);
+        Assert.True(File.Exists(command.File));
+        Assert.StartsWith(Path.Combine(path,"Runtime"),command.File);
+        Assert.True(Directory.Exists(Path.Combine(path,"Runtime","shared","Microsoft.NETCore.App")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(path,"Engine"),"glslangValidator*"));
+    }
+
+    [Fact]
+    public void MissingEnginePreservesPreviousBuild()
+    {
+        var (dir,project,engine)=Setup();
+        using var cleanup=dir;
+        var output=Path.Combine(dir.Path,"Output");
+        var path=GameBuilder.Build(project,"Player",null,output,engine);
+        Assert.Throws<DirectoryNotFoundException>(()=>GameBuilder.Build(project,"Player",null,output,Path.Combine(dir.Path,"missing")));
+        Assert.True(File.Exists(Path.Combine(path,"Game","project.json")));
+        Assert.Single(Directory.GetDirectories(output));
+    }
+
     static (TempDir Dir, string Project, string Engine) Setup()
     {
         var dir = new TempDir();

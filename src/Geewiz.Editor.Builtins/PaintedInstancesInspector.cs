@@ -167,7 +167,7 @@ public static class PaintedInstancesInspector
                 using var indent = gui.Indent();
                 var trees = new List<string> { "None (a mesh)" };
                 trees.AddRange(Trees.BuiltInNames);
-                trees.AddRange(Trees.ProjectTrees());
+                trees.AddRange(ProjectListing.Get(editor, "trees", () => Trees.ProjectTrees().ToList()));
                 var chosen = string.IsNullOrEmpty(brush.Tree) ? 0 : trees.FindIndex(t => string.Equals(t, brush.Tree, StringComparison.OrdinalIgnoreCase));
                 if (chosen < 0) { trees.Add(brush.Tree!); chosen = trees.Count - 1; }   // a tree that isn't in the list (a file that has gone): kept as it is
                 if (gui.Dropdown("Tree", ref chosen, trees.Select(t => t.Contains('/') ? Path.GetFileNameWithoutExtension(t) + "  (file)" : t).ToList()))

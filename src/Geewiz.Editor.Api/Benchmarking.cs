@@ -42,6 +42,35 @@ public static class Benchmarking
     static string _scene = "", _renderer = "";
     static readonly Stopwatch Clock = new();
     static bool _drawn;
+    // The interval delivered at callback N measures work at N-1. Keep a compact
+    // copy even when the profiler history wraps. Serialize only after timing.
+    readonly record struct Work(int Frame, double CpuMs, double PauseMs, long Bytes,
+        int Gen0, int Gen1, int Gen2, double WindowWait, double SlotWait, string? LargestLeaf, double LeafMs);
+    static readonly bool Trace = Environment.GetEnvironmentVariable("GEEWIZ_FRAME_TRACE")=="1";
+    static readonly List<(double Wall, Work Work)> Timeline = new(Trace ? MeasuredFrames : 0);
+    static Work _previous;
+    static TimeSpan _pause;
+
+    static void RecordWork(double cpuMs)
+    {
+        var now=GC.GetTotalPauseDuration();
+        var f=Profiler.Latest;
+        double window=0, slot=0, longest=0;
+        string? name=null;
+        if (f!=null)
+            for(int i=0;i<f.Samples.Count;i++)
+            {
+                var s=f.Samples[i];
+                if (s.Name=="Vulkan: Wait for the window") window+=s.DurationMs;
+                if (s.Name=="Vulkan: Wait for a frame slot") slot+=s.DurationMs;
+                if (s.DurationMs<=longest || (i+1<f.Samples.Count && f.Samples[i+1].Depth>s.Depth)) continue;
+                name=s.Name;
+                longest=s.DurationMs;
+            }
+        _previous=new(_frame-WarmupFrames,cpuMs,(now-_pause).TotalMilliseconds,f?.AllocBytes??0,
+            f?.Gen0??0,f?.Gen1??0,f?.Gen2??0,window,slot,name,longest);
+        _pause=now;
+    }
 
     /// <summary>The game's picture was drawn this frame (frames before the game is running don't count, even towards the warm-up).</summary>
     public static void Drawn() => _drawn = true;
@@ -79,12 +108,14 @@ public static class Benchmarking
         if (Measuring)
         {
             if (!Clock.IsRunning) Clock.Start();
+            if (Trace) Timeline.Add((wallMs,_previous));
             Wall.Add(wallMs);
             Cpu.Add(cpuMs);
             // Enumerating processes can take tens of milliseconds. Collect the results
             // after timing ends so monitoring does not stall every 120th frame.
             if ((_frame - WarmupFrames) % 120 == 0) EngineSamples.Add(Task.Run(OtherEngines));
         }
+        if (Trace) RecordWork(cpuMs);
         _frame++;
     }
 
@@ -157,6 +188,8 @@ public static class Benchmarking
         var result = Collect();
         Directory.CreateDirectory(Path.GetDirectoryName(Output!)!);
         File.WriteAllText(Output!, JsonSerializer.Serialize(result, Json) + "\n");
+        if (Trace) File.WriteAllText(Output!+".frames.json",JsonSerializer.Serialize(
+            Timeline.Select(t=>new { t.Wall, t.Work }),Json));
         // GEEWIZ_PROFILE_SAVE=path: the profiler's frames too, to see where the processor's time went.
         if (Environment.GetEnvironmentVariable("GEEWIZ_PROFILE_SAVE") is { Length: > 0 } profile) Profiler.Save(profile);
         return Line(result);

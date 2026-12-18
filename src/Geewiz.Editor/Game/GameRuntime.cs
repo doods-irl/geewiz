@@ -84,6 +84,23 @@ public sealed class GameRuntime
         }
     }
 
+    /// <summary>
+    /// What would go wrong as the game starts, said before it does: required fields left empty, scripts that aren't compiled, joints and bodies that
+    /// can't work (the checks Window > Project Check runs over the whole project).
+    /// </summary>
+    static void WarnBeforePlay(Scene scene)
+    {
+        var found = new List<string>();
+        foreach (var entity in scene.All())
+            foreach (var component in entity.Components)
+                foreach (var (severity, message) in Geewiz.Editor.Builtins.ComponentChecks.Problems(component))
+                    if (severity != Geewiz.Editor.Builtins.ProjectCheck.Severity.Info)
+                        found.Add($"{Geewiz.Editor.Builtins.ProjectCheck.PathOf(entity)} › {component.GetType().Name}: {message}");
+        const int Shown = 12;
+        foreach (var line in found.Take(Shown)) Log.Warning(line);
+        if (found.Count > Shown) Log.Warning($"…and {found.Count - Shown} more (Window > Project Check lists them all).");
+    }
+
     void Begin()
     {
         var scenes = _editor.Scenes;
@@ -93,6 +110,7 @@ public sealed class GameRuntime
         _dirtyBeforePlay = scenes.HasUnsavedChanges;
 
         var copy = SceneFile.Copy(scenes.Active);
+        WarnBeforePlay(copy);
         scenes.EnterPlay(copy);
         _editor.Selection.Select(selected.Select(copy.Find).OfType<Entity>().Cast<object>());
         _session = new GameSession(copy, Physics.Settings, _editor.Project.Root);
@@ -154,8 +172,42 @@ public sealed class GameRuntime
         }
         if (Cursor.Locked) (frame.MousePosition, frame.MouseOverGame) = (Screen.Size / 2, true);
         else (frame.MousePosition, frame.MouseOverGame) = Screen.FromWindow(window);
+        AddMouseFingers(frame);
         Input.Update(frame);
         ApplyCursor(frame.MouseOverGame);
+    }
+
+    bool _fingerDown;
+    readonly List<(int Id, Vector2 Where)> _fingers = [];
+
+    /// <summary>
+    /// The left button as a finger (Project Settings &gt; Input: Mouse As Touch), from a press over the game until it's let go. Alt adds a second finger
+    /// mirrored about the middle of the game (pinch: move towards or away from the middle; twist: circle round it); Alt+Shift puts it beside the first
+    /// (two-finger drag).
+    /// </summary>
+    void AddMouseFingers(InputFrame frame)
+    {
+        // Real fingers (an SDL window on a touchscreen) come first; SDL also turns them into mouse clicks, so then the mouse isn't a finger too.
+        WindowBackend.ReadFingers(_fingers);
+        if (_fingers.Count > 0 && ImGui.GetCurrentContext() != 0)
+        {
+            var window = ImGui.GetIO().DisplaySize;
+            foreach (var (id, where) in _fingers)
+            {
+                var (point, inside) = Screen.FromWindow(where * window);
+                if (inside || frame.Touches.Count > 0) frame.Touches.Add(new TouchContact(id, point));
+            }
+            _fingerDown = false;
+            return;
+        }
+        var held = frame.Value(InputControls.MouseLeft) >= 0.5f;
+        _fingerDown = held && !Cursor.Locked && Input.Settings.MouseAsTouch && (_fingerDown || frame.MouseOverGame);
+        if (!_fingerDown) return;
+        var at = frame.MousePosition;
+        frame.Touches.Add(new TouchContact(0, at));
+        if (frame.Value(nameof(Geewiz.Key.Alt)) < 0.5f) return;
+        var second = frame.Value(nameof(Geewiz.Key.Shift)) >= 0.5f ? at + new Vector2(Screen.Height * 0.08f, 0) : Screen.Size - at;
+        frame.Touches.Add(new TouchContact(1, second));
     }
 
     /// <summary>The mouse in editor-window coordinates (unbounded while the cursor is locked).</summary>

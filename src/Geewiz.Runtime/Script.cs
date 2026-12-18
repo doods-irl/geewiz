@@ -76,6 +76,26 @@ public abstract class Script : Component
         return entity;
     }
 
+    // ---------------------------------------------------------------- multiplayer (see Network)
+
+    /// <summary>Whether this machine is the server (or host). True when the game isn't networked.</summary>
+    protected bool IsServer => Network.ServerFor(this);
+
+    /// <summary>Whether this machine is a client (or host). True when the game isn't networked.</summary>
+    protected bool IsClient => Network.ClientFor(this);
+
+    /// <summary>Whether this machine owns this object (its NetworkObject's owner; the server for one nobody owns). True when the game isn't networked.</summary>
+    protected bool IsOwner => Network.OwnerFor(this);
+
+    /// <summary>Asks the server to run this script's [ServerRpc] method <paramref name="method"/> (use nameof) with these values; on the server it just runs.</summary>
+    protected void CallServer(string method, params object?[] args) => Network.CallServer(this, method, args);
+
+    /// <summary>On the server: runs this script's [ClientRpc] method on every client (and the host).</summary>
+    protected void CallClients(string method, params object?[] args) => Network.CallClients(this, method, args, ownerOnly: false);
+
+    /// <summary>On the server: runs this script's [ClientRpc] method only on the machine that owns the object.</summary>
+    protected void CallOwner(string method, params object?[] args) => Network.CallClients(this, method, args, ownerOnly: true);
+
     /// <summary>Starts a routine on its own, outside any slot (nothing stops it but itself, Stop() or its object going away).</summary>
     protected Routine Run(Routine routine)
     {
@@ -344,6 +364,20 @@ public static class Input
     /// <summary>The mouse is over the game (not elsewhere in the editor). Always true while the cursor is locked.</summary>
     public static bool MouseOverGame => Now.MouseOverGame;
 
+    // ---------------------------------------------------------------- touch (see also Gestures)
+
+    [ThreadStatic] static TouchTracker? _touches;
+    static TouchTracker TouchState => _touches ??= new TouchTracker();
+
+    /// <summary>The fingers on the screen, and any that lifted this frame (phase Ended), oldest first. The mouse counts as one unless turned off in Project Settings &gt; Input.</summary>
+    public static IReadOnlyList<Touch> Touches => TouchState.Touches;
+
+    /// <summary>How many fingers are on the screen (not counting ones that just lifted).</summary>
+    public static int TouchCount => TouchState.Touches.Count(t => t.IsDown);
+
+    /// <summary>The <paramref name="index"/>th finger on the screen (oldest first), as <see cref="Touches"/> without the lifted ones.</summary>
+    public static Touch GetTouch(int index) => TouchState.Touches.Where(t => t.IsDown).ElementAt(index);
+
     /// <summary>The mouse is over a UI button, slider or toggle: a click there is for the UI, not the game.</summary>
     public static bool PointerOverUI => UISystem.PointerOverUI;
 
@@ -367,6 +401,8 @@ public static class Input
         _before = Now;
         _now = frame;
         NoteDevice(frame, _before);
+        TouchState.Update(frame.Touches, Time.UnscaledElapsed);
+        Gestures.Update(TouchState.Touches, Time.UnscaledElapsed, Screen.Height / 1080f);
     }
 
     /// <summary>Remembers whether the player is on the keyboard and mouse or a gamepad, from what just went down or moved.</summary>
@@ -403,6 +439,8 @@ public static class Input
         _before = new InputFrame();
         _warned = null;
         _lastDevice = InputDevice.KeyboardMouse;
+        _touches = null;
+        Gestures.Reset();
         Gamepad.Reset();
     }
 }
@@ -425,7 +463,7 @@ public static class ScriptTypes
 {
     /// <summary>The scripts every project has (Spin, Bob, Follow...).</summary>
     public static IReadOnlyList<Type> BuiltIn { get; } =
-        [typeof(Spin), typeof(Bob), typeof(Follow), typeof(LookAt), typeof(MoveWithKeys), typeof(PaceAlong), typeof(Shover), typeof(Lifetime)];
+        [typeof(Spin), typeof(Bob), typeof(Follow), typeof(LookAt), typeof(MoveWithKeys), typeof(PaceAlong), typeof(Shover), typeof(Lifetime), typeof(DialogueBox)];
 
     static Dictionary<string, Type> _types = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
@@ -627,12 +665,14 @@ public sealed class ScriptRunner : IDisposable
         Cursor.Reset();
         ActiveScene = scene;
         TweenRunner.Active = _tweens;
+        Network.AutoStart(scene);   // a NetworkManager set to host, serve or join
     }
 
     public PhysicsWorld PhysicsWorld => _physics;
 
     public void Dispose()
     {
+        NetworkPeer.For(_scene)?.Dispose();   // stopping play leaves the network game
         if (ReferenceEquals(Physics.World, _physics)) Physics.World = null;
         if (ActiveScene == _scene) { NavMesh.Active = null; Debug.Clear(); }
         _physics.Dispose();
@@ -705,6 +745,9 @@ public sealed class ScriptRunner : IDisposable
         RoutineScheduler.Active = _routines;
         TweenRunner.Active = _tweens;
         ActiveScene = _scene;
+        var network = NetworkPeer.For(_scene);
+        using (Profiler.Scope("Network: Receive")) network?.Receive(Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds); // what other machines said, before scripts see the frame
+        Platform.Update(); // a store's callbacks (achievements stored, leaderboards answered)
         var scripts = ActiveScripts().ToList();
 
         using (Profiler.Scope("Scripts: Start"))
@@ -747,6 +790,7 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("Audio")) _audio.Update(_scene, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
 
         using (Profiler.Scope("Destroy")) FlushDestroyed();
+        using (Profiler.Scope("Network: Send")) network?.Send(Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds); // what changed, after it's all happened
         Profiler.Counter("Scripts Running", scripts.Count);
     }
 

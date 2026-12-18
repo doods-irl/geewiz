@@ -714,7 +714,20 @@ public class HillsideBenchmark
             var stability=Environment.GetEnvironmentVariable("GEEWIZ_STABILITY_CHECK")=="1";
             var calibration=Environment.GetEnvironmentVariable("GEEWIZ_CALIBRATION")=="1";
             var diagnostic=Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_VIEWS");
-            var shots=calibration
+            bool actors=Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_CROWD") is "1" or "2" or "3" or "4";
+            bool video=actors && Environment.GetEnvironmentVariable("GEEWIZ_CROWD_VIDEO")=="1";
+            bool roster=Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_CROWD")=="4";
+            var order=video ? new[]{roster ? "mixed" : "moving"} : roster
+                ? new[]{"moving","fade","mixed"}
+                : Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_CROWD")=="3"
+                ? new[]{"held","moving","frustum","depth"}
+                : Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_CROWD")=="2"
+                ? new[]{"lod","motion","geometry","full","wide","culled"}
+                : new[]{"individual","batch","lod"};
+            if (Environment.GetEnvironmentVariable("GEEWIZ_CROWD_REVERSE")=="1") Array.Reverse(order);
+            var shots=actors
+                ? order.Select(key=>(key,Views[0].X,Views[0].Z,Views[0].Look))
+                : calibration
                 ? (diagnostic?.Split(',',StringSplitOptions.RemoveEmptyEntries) ?? ["morning","noon","overcast","broken"])
                     // "broken@sun": that weather from the named view's place (the trail's otherwise).
                     .Select(key=>Views.FirstOrDefault(v=>v.Name==key.Split('@').ElementAtOrDefault(1)) is { Name: not null } at ? (key,at.X,at.Z,at.Look) : (key,Views[0].X,Views[0].Z,Views[0].Look))
@@ -795,6 +808,16 @@ public class HillsideBenchmark
                     sun.Entity!.Transform.Rotation=new(-16,206,0);
                 }
                 var eye=new Vector3(x,t.HeightAtLocal(x,z)+1.65f,z);
+                HillsideCrowd? crowd=null;
+                if (actors)
+                {
+                    loaded=SceneFile.Load(file);
+                    crowd=new();
+                    renderer.CrowdCullThreshold=name=="wide" ? int.MaxValue : 32;
+                    renderer.CrowdOcclusion=name=="depth";
+                    renderer.OcclusionThreshold=32;
+                    crowd.Populate(loaded,t,eye,name);
+                }
                 foreach (var g in loaded.Active<Grass>()) g.Warm(eye);
                 foreach (var cover in loaded.Active<GroundCover>()) cover.Warm(eye);
                 var view=SceneView.From(eye,Matrix4x4.CreateLookAt(Vector3.Zero,look,Vector3.UnitY),
@@ -806,14 +829,30 @@ public class HillsideBenchmark
                 var reflections=new ReflectionState();
                 var motion=new MotionState();
                 var objects=new ObjectMotion();
-                int frames=name is "automatic" or "histogram" ? 96 : stability ? 64 : name=="day" ? 320 : 24;
+                int frames=actors ? HillsideCrowd.Frames : name is "automatic" or "histogram" ? 96 : stability ? 64 : name=="day" ? 320 : 24;
+                using var film=video ? File.Create(Path.Combine(root,"walk.raw")) : null;
                 byte[]? previous=null;
                 for (int frame=0;frame<frames;frame++)
                 {
+                    if (actors && name is "held" or "moving" or "fade" or "mixed")
+                    {
+                        float u=Math.Max(0,frame-HillsideCrowd.Warmup)/179f;
+                        float px=x+.65f*MathF.Sin(2*MathF.PI*u), pz=z-6+9*u;
+                        eye=new(px,t.HeightAtLocal(px,pz)+1.65f,pz);
+                        view=SceneView.From(eye,Matrix4x4.CreateLookAt(Vector3.Zero,look,Vector3.UnitY),
+                            Matrix4x4.CreatePerspectiveFieldOfView(1.05f,1920f/1080,.08f,40000),new(.48f,.66f,.87f,1),antialiasing:Antialiasing.TAA);
+                    }
+                    crowd?.Begin(frame,renderer,eye);
                     temporal.Begin();
-                    var ctx=new VulkanContext(1920,1080,renderer,clouds,temporal,screen,reflections,motion,objects);
+                    var ctx=new VulkanContext(1920,1080,renderer,clouds,temporal,screen,reflections,motion,name=="lod" ? null : objects);
+                    if (actors) view=view with { ShaderTime=frame/60f };
                     SceneRenderer.Render(ctx,loaded,view);
-                    renderer.Draw(target,ctx.Frame());
+                    var renderFrame=ctx.Frame();
+                    crowd?.SceneReady();
+                    renderer.Draw(target,renderFrame);
+                    if (film!=null && frame>=HillsideCrowd.Warmup && frame%2==0)
+                        film.Write(renderer.ReadBack(target));
+                    if (!video) crowd?.End(frame,renderer,root,name,renderFrame);
                     if (frame==frames-1 || ((stability || name=="day") && frame>=16))
                     {
                         var rgba=renderer.ReadBack(target);
@@ -837,6 +876,6 @@ public class HillsideBenchmark
                 }
             }
         }
-        finally { Textures.ProjectRoot=old; Models.ProjectRoot=oldModels; Shaders.ProjectRoot=oldShaders; }
+        finally { Textures.RemoveEmbedded(HillsideCrowd.Palette); Textures.ProjectRoot=old; Models.ProjectRoot=oldModels; Shaders.ProjectRoot=oldShaders; }
     }
 }

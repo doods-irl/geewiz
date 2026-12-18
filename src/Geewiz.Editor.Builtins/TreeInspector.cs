@@ -21,7 +21,7 @@ public static class TreeInspector
         }
 
         // ---- where it comes from
-        var options = Trees.BuiltInNames.Concat(Trees.ProjectTrees()).ToList();
+        var options = Trees.BuiltInNames.Concat(ProjectListing.Get(editor, "trees", () => Trees.ProjectTrees().ToList())).ToList();
         var labels = options.Select(o => o.Contains('/') ? Path.GetFileNameWithoutExtension(o) + "  (file)" : o).ToList();
         var from = tree.Source is null ? -1 : options.FindIndex(o => string.Equals(o, tree.Source, StringComparison.OrdinalIgnoreCase));
         if (from < 0) labels.Insert(0, "Custom");                    // made by hand (or from a file that has gone)

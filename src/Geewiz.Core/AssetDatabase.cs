@@ -75,7 +75,7 @@ public sealed class AssetDatabase
 
         // Resolve the old, human-readable paths once and persist stable ids beside the asset. Existing project
         // formats remain readable; importers can migrate individual fields to ids over time.
-        var paths = _byPath.Keys.OrderByDescending(p => p.Length).ToArray();
+        var paths = new PathIndex(_byPath.Keys);
         foreach (var current in _byPath.Values.ToArray())
         {
             var full = Full(current.Path);
@@ -134,26 +134,72 @@ public sealed class AssetDatabase
     public static bool IsMeta(string path) => path.EndsWith(MetaExtension, StringComparison.OrdinalIgnoreCase);
     public static string MetaPath(string assetPath) => assetPath + MetaExtension;
 
-    List<Guid> ReadDependencies(string file, string ownPath, IReadOnlyList<string> candidates)
+    /// <summary>Every asset's project path, for finding them in a file's text without trying each one against it.</summary>
+    sealed class PathIndex
+    {
+        public readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Lookup;
+        public readonly int[] Lengths; // the lengths paths have, shortest first
+
+        public PathIndex(IEnumerable<string> paths)
+        {
+            var set = new HashSet<string>(paths, StringComparer.Ordinal);
+            Lookup = set.GetAlternateLookup<ReadOnlySpan<char>>();
+            Lengths = [.. set.Select(p => p.Length).Distinct().Order()];
+        }
+    }
+
+    /// <summary>
+    /// The assets a text file mentions, by project path (standing on its own: not part of a longer path or name) or by id (32 hex
+    /// digits, or the dashed form). One pass over the text: each place a path could start ("Assets/") is looked up at each length
+    /// paths have, and each run of hex digits is read for ids, instead of trying every asset against the text.
+    /// </summary>
+    List<Guid> ReadDependencies(string file, string ownPath, PathIndex paths)
     {
         string text;
         try { text = File.ReadAllText(file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
 
         var ids = new HashSet<Guid>();
-        foreach (var path in candidates)
+        for (var at = text.IndexOf("Assets/", StringComparison.Ordinal); at >= 0; at = text.IndexOf("Assets/", at + 1, StringComparison.Ordinal))
         {
-            if (path.Equals(ownPath, StringComparison.OrdinalIgnoreCase) || !_byPath.TryGetValue(path, out var target)) continue;
-            if (ContainsPath(text, path) || ContainsGuid(text, target.Id)) ids.Add(target.Id);
+            if (at > 0 && IsPathChar(text[at - 1])) continue;
+            foreach (var length in paths.Lengths)
+            {
+                if (at + length > text.Length) break;
+                if (at + length < text.Length && IsPathChar(text[at + length])) continue;
+                if (paths.Lookup.TryGetValue(text.AsSpan(at, length), out var path) && !path.Equals(ownPath, StringComparison.OrdinalIgnoreCase)
+                    && _byPath.TryGetValue(path, out var target))
+                    ids.Add(target.Id);
+            }
         }
+        foreach (var id in GuidsIn(text))
+            if (_byId.TryGetValue(id, out var target) && !target.Path.Equals(ownPath, StringComparison.OrdinalIgnoreCase)) ids.Add(id);
         return [.. ids.Order()];
     }
 
-    static bool ContainsPath(string text, string path) =>
-        Regex.IsMatch(text, $@"(?<![A-Za-z0-9_./-]){Regex.Escape(path)}(?![A-Za-z0-9_./-])", RegexOptions.CultureInvariant);
+    /// <summary>What may sit right next to a path in text without being part of it (a path is only found standing on its own).</summary>
+    static bool IsPathChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '/' or '-';
 
-    static bool ContainsGuid(string text, Guid id) =>
-        text.Contains(id.ToString("N"), StringComparison.OrdinalIgnoreCase) || text.Contains(id.ToString("D"), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Every id written in the text, as 32 hex digits or in the dashed form, anywhere (inside longer runs too).</summary>
+    public static HashSet<Guid> GuidsIn(string text)
+    {
+        var found = new HashSet<Guid>();
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (!(char.IsAsciiHexDigit(text[i]) || text[i] == '-')) { i++; continue; }
+            var start = i;
+            while (i < text.Length && (char.IsAsciiHexDigit(text[i]) || text[i] == '-')) i++;
+            var run = text.AsSpan(start, i - start);
+            if (run.Length < 32) continue;
+            for (var k = 0; k + 32 <= run.Length; k++)
+                if (Guid.TryParseExact(run.Slice(k, 32), "N", out var id)) found.Add(id);
+            for (var k = 0; k + 36 <= run.Length; k++)
+                if (run[k + 8] == '-' && run[k + 13] == '-' && run[k + 18] == '-' && run[k + 23] == '-' && Guid.TryParseExact(run.Slice(k, 36), "D", out var id))
+                    found.Add(id);
+        }
+        return found;
+    }
 
     MetaFile? ReadMeta(string asset)
     {

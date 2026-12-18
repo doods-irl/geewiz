@@ -9,6 +9,7 @@ namespace Geewiz.Editor.Host;
 /// <item><c>--player</c>: run the project as a game (what built games use).</item>
 /// <item><c>--exec id[,id...]</c>: run commands; repeat the flag for later steps (each ~10 frames apart).</item>
 /// <item><c>--capture FILE.bmp</c>: after the steps, save a screenshot of the editor and exit.</item>
+/// <item><c>--window sdl|glfw</c>: which library makes the window (SDL reads touchscreen fingers; GLFW is the default).</item>
 /// </list>
 /// </summary>
 public sealed record EditorOptions
@@ -22,6 +23,9 @@ public sealed record EditorOptions
     public List<string[]> ExecSteps { get; init; } = [];
     public List<string> Extensions { get; init; } = [];
     public string? ProjectPath { get; init; }
+
+    /// <summary>"sdl" or "glfw" (--window), or null for GEEWIZ_WINDOW or the default.</summary>
+    public string? WindowBackend { get; init; }
 
     /// <summary>Run as a game: no editor chrome, just the game filling the window, started at once. What File > Build Game's launchers use.</summary>
     public bool Player { get; init; }
@@ -49,6 +53,9 @@ public sealed record EditorOptions
                     break;
                 case "--player":
                     options = options with { Player = true };
+                    break;
+                case "--window":
+                    options = options with { WindowBackend = Value() };
                     break;
                 case "--extension":
                     options.Extensions.Add(Path.GetFullPath(Value()));

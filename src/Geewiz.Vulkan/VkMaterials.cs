@@ -20,6 +20,9 @@ public sealed class VkMaterialDraw(VkMaterial material, Mesh mesh, byte[]? verte
     public Matrix4x4? CullProjection { get; init; }
     public int ReflectionSlot { get; init; }
 
+    /// <summary>The view's clustered lights (see the editor's LightClusters), shared by every draw of the view; null: none.</summary>
+    public uint[]? Lights { get; init; }
+
     /// <summary>Whether this draw reads the water's mirror image (in the slot screen-space reflections otherwise use).</summary>
     public bool Mirror { get; init; }
 
@@ -91,11 +94,11 @@ public readonly record struct VkMaterialSampler(SpirvSampler Sampler, int Proper
 /// <summary>
 /// One of the engine's surface shaders, made for Vulkan: the same GLSL the OpenGL renderer compiles, compiled to SPIR-V under glslang's relaxed Vulkan rules (the loose
 /// uniforms become one block a stage), its bindings and locations made to agree, and a pipeline with the shader's blending and culling.
-/// Set 0: binding 0 the vertex stage's uniforms, 1 the fragment stage's, then the textures.
+/// Set 0: binding 0 the vertex stage's uniforms, 1 the fragment stage's, 2 the clustered lights (a storage buffer, where a stage reads them), then the textures.
 /// </summary>
 public sealed unsafe class VkMaterial : IDisposable
 {
-    public const int VertexBlockBinding = 0, FragmentBlockBinding = 1;
+    public const int VertexBlockBinding = 0, FragmentBlockBinding = 1, LightsBinding = 2;
 
     readonly VkGpu _gpu;
     public Shader Shader { get; }
@@ -110,7 +113,11 @@ public sealed unsafe class VkMaterial : IDisposable
         bool depthMask = false)
     {
         (_gpu, Shader) = (gpu, shader);
-        Vertex = new SpirvModule(VkShaderCompiler.Compile(vertex ?? Shaders.VertexSourceFor(shader), "vert"));
+        // A cut-out drawn depth first (Shaders.CutoutPrepass) must land on exactly the same depth both times: its position is invariant.
+        bool prepass = vertex == null && fragment == null && !depthOnly && !dualOutput && !particles && !depthMask && Shaders.CutoutPrepass(shader);
+        var vertexSource = vertex ?? Shaders.VertexSourceFor(shader);
+        if (prepass) vertexSource = Invariant(vertexSource);
+        Vertex = new SpirvModule(VkShaderCompiler.Compile(vertexSource, "vert"));
         Fragment = new SpirvModule(VkShaderCompiler.Compile(fragment ?? Shaders.FragmentSource(shader), "frag"));
 
         // The fragment stage's inputs meet the vertex stage's outputs by name (each stage was located on its own).
@@ -121,8 +128,10 @@ public sealed unsafe class VkMaterial : IDisposable
         // One binding for each texture name, the same in both stages.
         Vertex.BindBlock(VertexBlockBinding);
         Fragment.BindBlock(FragmentBlockBinding);
+        Vertex.BindStorage(LightsBinding);
+        Fragment.BindStorage(LightsBinding);
         var byName = new Dictionary<string, SpirvSampler>();
-        var next = 2;
+        var next = 3;
         foreach (var module in new[] { Vertex, Fragment })
             foreach (var sampler in module.Samplers.ToList())
             {
@@ -139,6 +148,7 @@ public sealed unsafe class VkMaterial : IDisposable
         // The blocks are found by offset when bound (dynamic), so draws sharing a material and its pictures share one descriptor set.
         if (Vertex.HasBlock) bindings.Add(new DescriptorSetLayoutBinding { Binding = VertexBlockBinding, DescriptorType = DescriptorType.UniformBufferDynamic, DescriptorCount = 1, StageFlags = all });
         if (Fragment.HasBlock) bindings.Add(new DescriptorSetLayoutBinding { Binding = FragmentBlockBinding, DescriptorType = DescriptorType.UniformBufferDynamic, DescriptorCount = 1, StageFlags = all });
+        if (HasLights) bindings.Add(new DescriptorSetLayoutBinding { Binding = LightsBinding, DescriptorType = DescriptorType.StorageBufferDynamic, DescriptorCount = 1, StageFlags = all });
         VertexSlots = new VkDrawSlots(Vertex, shader);
         FragmentSlots = new VkDrawSlots(Fragment, shader);
         foreach (var s in Samplers)
@@ -157,6 +167,46 @@ public sealed unsafe class VkMaterial : IDisposable
         VkGpu.Check(vk.CreatePipelineLayout(gpu.Device, &layoutInfo, null, &pipelineLayout), "creating a material's pipeline layout");
         Layout = pipelineLayout;
         Pipeline = CreatePipeline(pass, depthOnly, vertex != null && !depthOnly && !particles && !depthMask, dualOutput, particles, depthMask);
+        if (prepass) MakePrepass(pass);
+    }
+
+    /// <summary>
+    /// For a cut-out drawn in two steps (<see cref="Shaders.CutoutPrepass"/>): its depth alone, then its colour without writing depth (only the nearest
+    /// pixels, found by the first, pass the test). Zero handles otherwise; draws then use <see cref="Pipeline"/>.
+    /// </summary>
+    internal Pipeline DepthPrepass, AfterPrepass;
+    internal bool HasPrepass => DepthPrepass.Handle != 0;
+
+    /// <summary>Off with GEEWIZ_DISABLE_CUTOUT_PREPASS=1 (to compare).</summary>
+    internal static readonly bool PrepassAllowed = Environment.GetEnvironmentVariable("GEEWIZ_DISABLE_CUTOUT_PREPASS") != "1";
+
+    static string Invariant(string source)
+    {
+        int line = source.IndexOf('\n');
+        return line < 0 ? source : source[..(line + 1)] + "invariant gl_Position;\n" + source[(line + 1)..];
+    }
+
+    void MakePrepass(RenderPass pass)
+    {
+        if (!PrepassAllowed) return;
+        var depth = new SpirvModule(VkShaderCompiler.Compile(Shaders.DepthFragmentSource(Shader), "frag"));
+        // The two share a descriptor set, so their uniforms must sit where the colour's do (the same code, less one write, keeps them all).
+        if (depth.BlockSize != Fragment.BlockSize || depth.Members.Count != Fragment.Members.Count
+            || depth.Members.Any(m => !Fragment.Members.TryGetValue(m.Key, out var c) || c.Offset != m.Value.Offset)) return;
+        var outputs = Vertex.Outputs;
+        foreach (var (name, _) in depth.Inputs)
+            if (outputs.TryGetValue(name, out var location)) depth.LocateInput(name, location);
+        if (depth.HasBlock) depth.BindBlock(FragmentBlockBinding);
+        if (depth.HasStorage && !HasLights) return;
+        depth.BindStorage(LightsBinding);
+        foreach (var sampler in depth.Samplers.ToList())
+        {
+            int known = Samplers.ToList().FindIndex(s => s.Sampler.Name == sampler.Name);
+            if (known < 0) return;
+            depth.BindSampler(sampler.Name, Samplers[known].Sampler.Binding);
+        }
+        DepthPrepass = CreatePipeline(pass, false, false, false, fragmentCode: depth.Code, colourWrites: false, depthWrites: true);
+        AfterPrepass = CreatePipeline(pass, false, false, false, depthWrites: false);
     }
 
     /// <summary>Fresh uniform blocks to fill for a draw.</summary>
@@ -172,14 +222,18 @@ public sealed unsafe class VkMaterial : IDisposable
     internal byte[] EmptyFragment => _emptyFragment ??= new byte[Math.Max(Fragment.BlockSize, 16)];
 
     /// <summary>How many dynamic uniform blocks a descriptor set of this material has (each needs an offset when bound).</summary>
-    public uint DynamicBlocks => (Vertex.HasBlock ? 1u : 0) + (Fragment.HasBlock ? 1u : 0);
+    public uint DynamicBlocks => (Vertex.HasBlock ? 1u : 0) + (Fragment.HasBlock ? 1u : 0) + (HasLights ? 1u : 0);
+
+    /// <summary>Whether a stage reads the clustered lights (binding <see cref="LightsBinding"/>, bound with an offset like the blocks).</summary>
+    public bool HasLights => Vertex.HasStorage || Fragment.HasStorage;
     public SpirvBlockWriter FragmentWriter() => new(Fragment);
 
-    Pipeline CreatePipeline(RenderPass pass, bool depthOnly, bool fullscreen, bool dualOutput, bool particles = false, bool depthMask = false)
+    Pipeline CreatePipeline(RenderPass pass, bool depthOnly, bool fullscreen, bool dualOutput, bool particles = false, bool depthMask = false,
+        byte[]? fragmentCode = null, bool colourWrites = true, bool? depthWrites = null)
     {
         var vk = _gpu.Vk;
         var vertex = Module(Vertex.Code);
-        var fragment = Module(Fragment.Code);
+        var fragment = Module(fragmentCode ?? Fragment.Code);
         var entry = (byte*)SilkMarshal.StringToPtr("main");
         try
         {
@@ -233,7 +287,7 @@ public sealed unsafe class VkMaterial : IDisposable
             var opaque = Shader.Blend == ShaderBlend.Opaque;
             var depthState = new PipelineDepthStencilStateCreateInfo
             {
-                SType = StructureType.PipelineDepthStencilStateCreateInfo, DepthTestEnable = !fullscreen, DepthWriteEnable = opaque && !fullscreen, DepthCompareOp = CompareOp.LessOrEqual,
+                SType = StructureType.PipelineDepthStencilStateCreateInfo, DepthTestEnable = !fullscreen, DepthWriteEnable = (depthWrites ?? opaque) && !fullscreen, DepthCompareOp = CompareOp.LessOrEqual,
             };
             var (source, destination) = Shader.Blend switch
             {
@@ -247,7 +301,7 @@ public sealed unsafe class VkMaterial : IDisposable
                 BlendEnable = !opaque, SrcColorBlendFactor = source, DstColorBlendFactor = destination, ColorBlendOp = BlendOp.Add,
                 SrcAlphaBlendFactor = source, DstAlphaBlendFactor = destination, AlphaBlendOp = BlendOp.Add,
                 // A depth-only draw in a colour pass (the water sheets) writes no colour.
-                ColorWriteMask = depthMask ? 0 : ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit | ColorComponentFlags.ABit,
+                ColorWriteMask = depthMask || !colourWrites ? 0 : ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit | ColorComponentFlags.ABit,
             };
             var attachments = stackalloc PipelineColorBlendAttachmentState[2] { blendAttachment, blendAttachment };
             var blend = new PipelineColorBlendStateCreateInfo { SType = StructureType.PipelineColorBlendStateCreateInfo, AttachmentCount = depthOnly ? 0u : dualOutput ? 2u : 1u, PAttachments = attachments };
@@ -285,6 +339,8 @@ public sealed unsafe class VkMaterial : IDisposable
         var vk = _gpu.Vk;
         if (_gpu.Device.Handle == 0) return;
         vk.DestroyPipeline(_gpu.Device, Pipeline, null);
+        if (DepthPrepass.Handle != 0) vk.DestroyPipeline(_gpu.Device, DepthPrepass, null);
+        if (AfterPrepass.Handle != 0) vk.DestroyPipeline(_gpu.Device, AfterPrepass, null);
         vk.DestroyPipelineLayout(_gpu.Device, Layout, null);
         vk.DestroyDescriptorSetLayout(_gpu.Device, SetLayout, null);
     }
@@ -310,7 +366,13 @@ public static class VkShaderCompiler
         File.WriteAllText(input, source);
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("glslangValidator", [.. Flags.Split(' '), "-o", output, input]) { RedirectStandardOutput = true, UseShellExecute = false })
+            var tool = Path.Combine(AppContext.BaseDirectory,OperatingSystem.IsWindows() ? "glslangValidator.exe" : "glslangValidator");
+            var local = File.Exists(tool);
+            var start = new ProcessStartInfo(local ? tool : "glslangValidator", [.. Flags.Split(' '), "-o", output, input])
+                { RedirectStandardOutput = true, UseShellExecute = false };
+            if (local && OperatingSystem.IsLinux())
+                start.Environment["LD_LIBRARY_PATH"] = AppContext.BaseDirectory;
+            using var process = Process.Start(start)
                 ?? throw new InvalidOperationException("Vulkan: glslangValidator couldn't be started.");
             var errors = process.StandardOutput.ReadToEnd();
             process.WaitForExit();

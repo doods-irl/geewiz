@@ -50,12 +50,15 @@ sealed class ScriptCodeIntelligence(ScriptHost host) : ICodeIntelligence
                 _last = null;
                 _root = host.ProjectRoot;
             }
-            if (_last is { } last && last.Path == path && last.Text == text) return last.Analysis;
             if (host.FindUnit(path) is not { } unit) return null;
 
             var files = unit.Files;
             if (!_groups.TryGetValue(unit, out var entry) || entry.Compiled != unit.LastCompiled || entry.Files != files.Count)
+            {
+                _last = null;
                 _groups[unit] = entry = new Entry(host.CompilerFor(unit.Kind).Analyze(files), unit.LastCompiled, files.Count);
+            }
+            if (_last is { } last && last.Path == path && last.Text == text) return last.Analysis;
 
             var analysis = entry.Analysis.WithText(path, text);
             _last = (path, text, analysis);
@@ -63,7 +66,14 @@ sealed class ScriptCodeIntelligence(ScriptHost host) : ICodeIntelligence
         }
     }
 
-    static (int Line, int Column) At(TextPosition position) => (position.Line, position.Column);
+    public IReadOnlyList<LiveError> Errors(string path, string text) =>
+        AnalysisFor(path, text)?.Errors(path) ?? [];
+
+    public RenamePlan Rename(string path, string text, TextPosition position, string name) =>
+        AnalysisFor(path, text)?.Rename(path, position, name) ?? new("File outside the project scripts.", []);
+
+    public CodeLocation? Definition(string path, string text, TextPosition position) =>
+        AnalysisFor(path, text)?.Definition(path, position.Line, position.Column);
 
     public CompletionList? Complete(string path, string text, TextPosition position) =>
         AnalysisFor(path, text)?.Complete(path, position.Line, position.Column);

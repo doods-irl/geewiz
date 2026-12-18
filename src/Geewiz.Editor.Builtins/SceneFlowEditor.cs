@@ -22,6 +22,9 @@ public static class SceneFlowEditor
             FlowNodeKind.Entry => target.Kind == FlowNodeKind.Scene ? null : "The game starts in a scene",
             FlowNodeKind.Scene when from.PortId == "menu" => "A scene shows its start menu by itself: tick Shown at start on the menu",
             FlowNodeKind.Scene => target.Kind == FlowNodeKind.Scene ? null : from.PortId == "next" ? "A scene can go to another scene" : "A loading screen loads a scene",
+            FlowNodeKind.Menu when from.PortId == "back" =>
+                target.Kind == FlowNodeKind.Menu && source.ScenePath == target.ScenePath && source.Id != target.Id
+                    ? null : "Back must lead to another menu in this scene",
             FlowNodeKind.Menu when target.Kind == FlowNodeKind.Menu => target.ScenePath == source.ScenePath ? null : "A button can only show a menu of its own scene",
             FlowNodeKind.Menu => target.Kind == FlowNodeKind.Scene ? null : "A button shows a menu or goes to a scene",
             _ => "These can't be joined",
@@ -64,6 +67,11 @@ public static class SceneFlowEditor
                 return null;
             }
 
+            case FlowNodeKind.Menu when link.FromPort == "back" && from.MenuEntity is { } menu:
+                var destination = model.Scene(to.ScenePath!)?.Menus.FirstOrDefault(m => m.EntityId == to.MenuEntity);
+                if (destination == null) return "Menu no longer available";
+                SetBack(editor, from.ScenePath!, menu, destination.Id);
+                return null;
             case FlowNodeKind.Menu when link.FromPort.StartsWith("button:", StringComparison.Ordinal):
             {
                 if (!Guid.TryParse(link.FromPort["button:".Length..], out var buttonId)) return "That button isn't there any more.";
@@ -110,6 +118,9 @@ public static class SceneFlowEditor
                     if (entity.Components.Count == 0 && entity.Children.Count == 0 && entity.Name.StartsWith("Go to ", StringComparison.Ordinal)) scene.Detach(entity);
                 });
                 break;
+            case FlowLinkKind.MenuBack when source is { ScenePath: { } path, Entity: { } menu }:
+                SetBack(editor, path, menu, "");
+                break;
             case FlowLinkKind.ButtonMenu or FlowLinkKind.ButtonScene or FlowLinkKind.ButtonRoute when source is { ScenePath: { } path, Entity: { } buttonId }:
                 EditButton(editor, path, buttonId, b => { b.MenuTarget = ""; b.SceneTarget = ""; b.TransitionId = ""; b.LoadingScene = ""; });
                 break;
@@ -123,6 +134,17 @@ public static class SceneFlowEditor
     }
 
     /// <summary>Whether a link can be removed here (links the view works out itself can't).</summary>
+    static void SetBack(IEditorContext editor, string path, Guid id, string value)
+    {
+        if (editor.Scenes.Path == path && editor.Scenes.Active.Find(id)?.Get<UIMenu>() is { } menu)
+        {
+            var old = menu.BackMenu;
+            void Set(string target) { menu.BackMenu = target; SceneFlowCache.Invalidate(); }
+            editor.Undo.Execute("Change Back destination", () => Set(value), () => Set(old));
+        }
+        else Edit(editor, path, scene => { if (scene.Find(id)?.Get<UIMenu>() is { } item) item.BackMenu = value; });
+    }
+
     public static bool CanDisconnect(FlowLink link) => link.Kind is not (FlowLinkKind.MenuAtStart or FlowLinkKind.LoadingPassThrough);
 
     // ---------------------------------------------------------------- making things
@@ -236,7 +258,14 @@ public static class SceneFlowEditor
         {
             if (scene.Find(menuEntity) is not { } entity || entity.Get<UIMenu>() is not { } menu) return;
             var old = menu.Id;
-            foreach (var button in scene.All().Select(e => e.Get<UIButton>()).OfType<UIButton>().Where(b => string.Equals(b.MenuTarget, old, StringComparison.OrdinalIgnoreCase)))
+            if (scene.All().Any(e => e.Get<UIMenu>() is { } other && other != menu && string.Equals(other.Id, newId, StringComparison.OrdinalIgnoreCase)))
+            {
+                Log.Warning($"A menu named {newId} already exists.");
+                return;
+            }
+            foreach (var item in scene.All().Select(e => e.Get<UIMenu>()).OfType<UIMenu>())
+                if (!string.IsNullOrWhiteSpace(old) && string.Equals(item.BackMenu, old, StringComparison.OrdinalIgnoreCase)) item.BackMenu = newId;
+            foreach (var button in scene.All().Select(e => e.Get<UIButton>()).OfType<UIButton>().Where(b => !string.IsNullOrWhiteSpace(old) && string.Equals(b.MenuTarget, old, StringComparison.OrdinalIgnoreCase)))
                 button.MenuTarget = newId;
             menu.Id = newId;
             entity.Name = newId;

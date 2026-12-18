@@ -11,7 +11,7 @@ public class ShaderParsingTests
     [Fact]
     public void BuiltInShaders_AllParse()
     {
-        Assert.Equal(["Lit", "Foliage", "Bark", "Leaves", "Billboard", "Grass", "Flower", "Cover", "Detail", "Building", "Water", "River", "Flood", "Road", "Lamp", "Bedrock", "Terrain", "TerrainLayers", "PBR", "Unlit", "Transparent", "Cel", "Toon", "Fresnel", "Rim Glow", "Additive Glow", "Checker", "Normals", "Screen Outline", "Pixelate", "Posterize", "Dither", "CRT", "Night Vision"], Shaders.BuiltIns.Select(s => s.Name));
+        Assert.Equal(["Lit", "Foliage", "Bark", "Leaves", "Billboard", "Grass", "Flower", "Cover", "Detail", "Building", "Water", "River", "Flood", "Road", "Lamp", "Bedrock", "Terrain", "TerrainLayers", "Character", "PBR", "Unlit", "Transparent", "Cel", "Toon", "Fresnel", "Rim Glow", "Additive Glow", "Checker", "Normals", "Screen Outline", "Pixelate", "Posterize", "Dither", "CRT", "Night Vision"], Shaders.BuiltIns.Select(s => s.Name));
         Assert.All(Shaders.BuiltIns, s => Assert.Null(s.Error));
         Assert.All(Shaders.BuiltIns, s => Assert.True(s.IsBuiltIn));
         Assert.Equal(ShaderBlend.Transparent, Shaders.Find("Transparent")!.Blend);

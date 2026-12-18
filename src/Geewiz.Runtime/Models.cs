@@ -8,7 +8,10 @@ namespace Geewiz;
 /// part, or the model when <see cref="Parent"/> is -1), its material's colour, and its material's image (a path for
 /// <see cref="Textures"/>, if one was found). Empty parts (groups) have no mesh.
 /// </summary>
-public sealed record ModelPart(string Name, Mesh? Mesh, Matrix4x4 Local, int Parent, Vector4 Color, string? Texture = null, int Skin = -1);
+public sealed record ModelPart(string Name, Mesh? Mesh, Matrix4x4 Local, int Parent, Vector4 Color, string? Texture = null, int Skin = -1)
+{
+    public string? NormalMap { get; init; }
+}
 
 /// <summary>A 3D model file (FBX, OBJ, glTF or GLB) read into parts, in metres with Y up.</summary>
 public sealed class Model

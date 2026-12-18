@@ -26,7 +26,8 @@ public static class ComponentTierBar
         editor.Undo.Execute($"Change {own.Family} to {target.Tier}",
             () =>
             {
-                conversion = ComponentFamilies.Convert(entity, component, target.Type);
+                if (conversion is null) conversion = ComponentFamilies.Convert(entity, component, target.Type);
+                else entity.Replace(component, conversion.Result);
                 editor.Scenes.MarkDirty();
             },
             () =>

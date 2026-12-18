@@ -132,6 +132,53 @@ public class ImportAndConsoleTests
         Assert.Contains(message, all.Clipboard);
         Assert.NotEqual(0, id);
     }
+
+    [Fact]
+    public void Console_DrawsOnlyTheRowsOnScreen()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
+        Log.Clear();
+        for (var i = 0; i < 1000; i++) Log.Info($"Line {i:0000}");
+        var panel = editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.console") ?? editor.Panels.Open("geewiz.console");
+
+        panel.OnGui(new FakeGui { VisibleHeight = 200 }); // learns the row height
+        var gui = new FakeGui { VisibleHeight = 200 };
+        panel.OnGui(gui);
+        var rows = gui.Drawn.Count(d => d.Contains("Line "));
+        Assert.InRange(rows, 1, 20);
+        Assert.Contains(gui.Drawn, d => d.Contains("Line 0000"));
+        Assert.True(gui.CursorY >= 1000 * 20, $"{gui.CursorY}"); // the rest still take their room
+
+        var filtered = new FakeGui();
+        panel.OnGui(new FakeGui());
+        typeof(ConsolePanel).GetField("_filter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, "Line 0999");
+        panel.OnGui(filtered);
+        Assert.Single(filtered.Drawn, d => d.Contains("Line "));
+        Log.Clear();
+    }
+
+    [Fact]
+    public void Collapse_ShowsARepeatedMessageOnce_WithItsCount()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
+        Log.Clear();
+        for (var i = 0; i < 5; i++) Log.Warning("Again and again");
+        Log.Info("Once");
+        var panel = editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.console") ?? editor.Panels.Open("geewiz.console");
+
+        var all = new FakeGui();
+        panel.OnGui(all);
+        Assert.Equal(5, all.Drawn.Count(d => d.Contains("Again and again")));
+
+        typeof(ConsolePanel).GetField("_collapse", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, true);
+        var collapsed = new FakeGui();
+        panel.OnGui(collapsed);
+        Assert.Single(collapsed.Drawn, d => d.Contains("Again and again") && d.EndsWith("×5"));
+        Assert.Single(collapsed.Drawn, d => d.Contains("Once") && !d.Contains('×'));
+        Log.Clear();
+    }
 }
 
 public class DragCursorTests

@@ -28,7 +28,7 @@ static class EdgeCollapse
     }
 
     /// <summary>The mesh reduced to at most <paramref name="target"/> triangles, or null when it can't get there without folding the surface over.</summary>
-    public static Mesh? Reduce(Mesh mesh, int target)
+    public static Mesh? Reduce(Mesh mesh, int target, Action<int[]>? retained=null)
     {
         var vertexCount = mesh.Positions.Count;
         var positions = mesh.Positions;
@@ -152,7 +152,20 @@ static class EdgeCollapse
             }
             var q = quadric[u];
             q.Add(quadric[v]);
-            return q.At(to) + SeamCost(u, v);
+            // Thin limbs can be almost planar in bind pose. Penalise a collapse
+            // across a joint even if the static surface error is tiny.
+            double bend=0;
+            if (mesh.Skin is { } skin)
+            {
+                int a=4*members[u][0], b=4*members[v][0];
+                float overlap=0;
+                for (int i=a;i<a+4;i++)
+                    for (int j=b;j<b+4;j++)
+                        if (skin.Joints[i]==skin.Joints[j])
+                            overlap+=Math.Min(skin.Weights[i],skin.Weights[j]);
+                bend=Vector3.DistanceSquared(place[u],to)*size*size*.001*Math.Max(0,1-overlap);
+            }
+            return q.At(to) + SeamCost(u, v) + bend;
         }
 
         var neighbours = new HashSet<int>();
@@ -228,6 +241,28 @@ static class EdgeCollapse
         for (var t = 0; t < triangles; t++)
             if (alive[t]) indices.AddRange([Use(corners[t * 3]), Use(corners[t * 3 + 1]), Use(corners[t * 3 + 2])]);
         if (indices.Count == 0) return null;
-        return new Mesh(mesh.Name + " (simplified)", [.. outPositions], [.. outNormals], [.. indices], uvs is null ? null : [.. outUVs]);
+        // Collapses always retain an original corner. Carry that exact corner's joint
+        // influences, seam data and blend shapes through the same first-use remap.
+        var source = new int[remap.Count];
+        foreach (var (original, compact) in remap) source[compact] = original;
+        retained?.Invoke(source);
+        MeshSkin? skin = null;
+        if (mesh.Skin is { } binding)
+        {
+            int[] joints = new int[source.Length*4];
+            float[] weights = new float[joints.Length];
+            for (int i=0;i<source.Length;i++)
+            {
+                Array.Copy(binding.Joints,4*source[i],joints,4*i,4);
+                Array.Copy(binding.Weights,4*source[i],weights,4*i,4);
+            }
+            skin = new(joints,weights);
+        }
+        Vector3[] Remap(Vector3[] input) => Array.ConvertAll(source,i=>input[i]);
+        return new Mesh(mesh.Name + " (simplified)", [.. outPositions], [.. outNormals], [.. indices], uvs is null ? null : [.. outUVs],skin)
+        {
+            Morphs = [.. mesh.Morphs.Select(m=>m with {
+                Positions=Remap(m.Positions), Normals=m.Normals is null ? null : Remap(m.Normals) })]
+        };
     }
 }

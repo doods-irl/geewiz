@@ -2,7 +2,5 @@
   "guid": "b4d1ee0de18c4aec9c3c56d003c99ef9",
   "importer": "scene",
   "settings": {},
-  "dependencies": [
-    "6be276bf6cd34ef0a0e9390b6633f8f2"
-  ]
+  "dependencies": []
 }

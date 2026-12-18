@@ -19,6 +19,8 @@ sealed class AboutPanel : EditorPanel
 [Panel("Undo History", Id = "geewiz.undoHistory", Zone = DockZone.Right, OpenByDefault = true, MenuOrder = 101)]
 sealed class UndoHistoryPanel : EditorPanel
 {
+    float _rowHeight;
+
     protected internal override void OnGui(Gui gui)
     {
         var undo = Editor.Undo;
@@ -33,17 +35,29 @@ sealed class UndoHistoryPanel : EditorPanel
 
         if (gui.Selectable("<initial state>", undoCount == 0)) target = -1;
 
-        for (var i = 0; i < undoCount; i++)
-            if (gui.Selectable($"{undo.UndoEntries[i].Name}##u{i}", i == undoCount - 1)) target = i;
-
-        for (var i = 0; i < undo.RedoEntries.Count; i++)
+        // Up to 500 entries: only the rows on screen are drawn, the rest are gaps of the same height.
+        var gap = 0f;
+        var total = undoCount + undo.RedoEntries.Count;
+        for (var i = 0; i < total; i++)
         {
-            // Redo entries are greyed out but still clickable.
-            ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
-            var clicked = gui.Selectable($"{undo.RedoEntries[i].Name}##r{i}", false);
-            ImGui.PopStyleColor();
-            if (clicked) target = undoCount + i;
+            if (_rowHeight > 0 && !gui.IsVisible(gap, _rowHeight)) { gap += _rowHeight; continue; }
+            if (gap > 0) { gui.Gap(gap); gap = 0; }
+            var top = gui.CursorY;
+            if (i < undoCount)
+            {
+                if (gui.Selectable($"{undo.UndoEntries[i].Name}##u{i}", i == undoCount - 1)) target = i;
+            }
+            else
+            {
+                // Redo entries are greyed out but still clickable.
+                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                var clicked = gui.Selectable($"{undo.RedoEntries[i - undoCount].Name}##r{i - undoCount}", false);
+                ImGui.PopStyleColor();
+                if (clicked) target = i;
+            }
+            if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
         }
+        if (gap > 0) gui.Gap(gap);
 
         if (target == -2) return;
         while (undo.UndoEntries.Count - 1 > target && undo.Undo()) { }

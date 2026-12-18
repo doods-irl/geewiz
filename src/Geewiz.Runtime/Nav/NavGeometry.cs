@@ -93,6 +93,7 @@ public static class NavGeometry
     static void Add(List<Vector3> vertices, List<int> triangles, Collider collider, Matrix4x4 matrix, NavArea? area)
     {
         var (points, faces) = Shape(collider);
+        if (points.Count==0) return;
         var middle = Vector3.Transform(Vector3.Zero, matrix);
         var world = points.Select(p => Vector3.Transform(p, matrix)).ToArray();
         if (area is { } box && !box.Overlaps(world.Aggregate(Vector3.Min), world.Aggregate(Vector3.Max))) return;
@@ -101,7 +102,7 @@ public static class NavGeometry
             var (a, b, c) = (world[faces[i]], world[faces[i + 1]], world[faces[i + 2]]);
             var normal = Vector3.Cross(b - a, c - a);
             if (normal.LengthSquared() < 1e-12f) continue;
-            if (Vector3.Dot(normal, (a + b + c) / 3 - middle) < 0) (b, c) = (c, b);
+            if (collider.UsesMesh ? matrix.GetDeterminant()<0 : Vector3.Dot(normal, (a + b + c) / 3 - middle) < 0) (b, c) = (c, b);
             AddTriangle(vertices, triangles, a, b, c);
         }
     }
@@ -111,6 +112,19 @@ public static class NavGeometry
     {
         switch (collider.Shape)
         {
+            case ColliderShape.Mesh:
+            case ColliderShape.ConvexHull:
+            {
+                if (collider.Geometry() is not { Valid:true } geometry) return ([],[]);
+                var indices=new List<int>(geometry.Triangles.Count*3);
+                foreach(var t in geometry.Triangles)
+                {
+                    indices.Add((int)t.I1);
+                    indices.Add((int)t.I2);
+                    indices.Add((int)t.I3);
+                }
+                return ([.. geometry.Points],indices);
+            }
             case ColliderShape.Box:
             {
                 var half = collider.Size / 2;

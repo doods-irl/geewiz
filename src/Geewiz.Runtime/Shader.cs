@@ -88,7 +88,7 @@ public sealed class Shader
     public bool UsesReflections => Surface.Contains("PBR(", StringComparison.Ordinal) || Surface.Contains("SkyReflection(", StringComparison.Ordinal);
 
     /// <summary>The shader drops some of its pixels itself, so the engine may use that to dissolve it between levels of detail without taking early depth testing from any other.</summary>
-    public bool Dissolves => Surface.Contains("discard", StringComparison.Ordinal);
+    public bool Dissolves => Reference=="Character" || Surface.Contains("discard", StringComparison.Ordinal);
 
     public ShaderProperty? Find(string name) => Properties.FirstOrDefault(p => p.Name == name);
 }
@@ -156,8 +156,69 @@ public static partial class Shaders
         }
         """;
 
-    /// <summary>Point and spot lights a shader sees at once (the rest are left out).</summary>
-    public const int MaxLocalLights = 8;
+    /// <summary>Point, spot, area and mesh lights a view takes (through the clustered light buffer: see the editor's LightClusters).</summary>
+    public const int MaxLocalLights = 256;
+
+    /// <summary>Local lights the volumetric fog lights itself with (the nearest).</summary>
+    public const int MaxFogLights = 8;
+
+    /// <summary>
+    /// The clustered lights (see the editor's LightClusters for the layout): one storage buffer of every local light and a camera-centred grid of
+    /// light lists. GwFindLights picks this pixel's list (the finest cascade it is in: its cell's lights, then that cascade's lights that cover it all);
+    /// GwCount and GwLightAt walk it; the GwLight functions read a light.
+    /// </summary>
+    public const string ClusterBuffer = """
+        layout(std430) readonly buffer GwLightData { uvec4 gwData[]; };
+        // Words GLSL 4 took as keywords that 3.30 code (the engine's own, and shaders people write) may use as names.
+        #define patch gw_patch
+        #define sample gw_sample
+        #define subroutine gw_subroutine
+        #define precise gw_precise
+        #define coherent gw_coherent
+        #define volatile gw_volatile
+        #define restrict gw_restrict
+        #define readonly gw_readonly
+        #define writeonly gw_writeonly
+        #define buffer gw_buffer
+        #define shared gw_shared
+        #define resource gw_resource
+        """;
+
+    public const string ClusterCode = """
+        vec4 GwF(int e) { return uintBitsToFloat(gwData[e]); }
+        int gwLightBase(int i) { return int(gwData[4].x) + i * int(gwData[0].w); }
+        vec3 GwLightPosition(int i) { return GwF(gwLightBase(i)).xyz; }
+        float GwLightRange(int i) { return GwF(gwLightBase(i)).w; }
+        vec3 GwLightColor(int i) { return GwF(gwLightBase(i) + 1).xyz; }
+        vec2 GwLightShape(int i) { return vec2(GwF(gwLightBase(i) + 1).w, GwF(gwLightBase(i) + 2).w); }
+        vec3 GwSpotDirection(int i) { return GwF(gwLightBase(i) + 2).xyz; }
+        vec2 GwSpotCone(int i) { return GwF(gwLightBase(i) + 3).xy; }
+        vec3 GwLightAxis(int i, int axis) { return GwF(gwLightBase(i) + 4 + axis).xyz; }
+        vec3 GwLightExtents(int i) { return GwF(gwLightBase(i) + 7).xyz; }
+        vec4 GwLightShadow(int i) { return GwF(gwLightBase(i) + 8); }
+        vec4 GwEmitterRegion(int i, int r) { return GwF(gwLightBase(i) + 9 + r); }
+        uint gwUint(int at) { return gwData[at >> 2][at & 3]; }
+        int gwBroadStart, gwBroadCount, gwCellStart, gwCellCount;
+        void GwFindLights()
+        {
+            gwBroadCount = 0; gwCellCount = 0;
+            int cells = int(gwData[0].y);
+            for (int level = 0; level < int(gwData[0].z); level++)
+            {
+                vec4 corner = GwF(1 + level);
+                vec3 c = (vRelativePosition - corner.xyz) / corner.w;
+                if (any(lessThan(c, vec3(0.0))) || any(greaterThanEqual(c, vec3(float(cells))))) continue;
+                ivec3 at = ivec3(c);
+                uint broad = gwData[5][level];
+                uint cell = gwUint(int(gwData[4].y) * 4 + ((level * cells + at.z) * cells + at.y) * cells + at.x);
+                gwBroadStart = int(broad >> 8u); gwBroadCount = int(broad & 255u);
+                gwCellStart = int(cell >> 8u); gwCellCount = int(cell & 255u);
+                return;
+            }
+        }
+        int GwCount() { return gwBroadCount + gwCellCount; }
+        int GwLightAt(int k) { return int(gwUint(int(gwData[4].z) * 4 + (k < gwBroadCount ? gwBroadStart + k : gwCellStart + k - gwBroadCount))); }
+        """;
     public const int MeshLightRegions = 4;
 
     /// <summary>Directional lights a shader sees besides the main one (which has the shadows).</summary>
@@ -189,10 +250,12 @@ public static partial class Shaders
                 else if (view == 12)
                 {
                     float count = 0.0;
-                    for (int i = 0; i < uLightCount; i++)
+                    GwFindLights();
+                    for (int k = 0; k < GwCount(); k++)
                     {
+                        int i = GwLightAt(k);
                         vec3 l;
-                        if (dot(LocalLight(i, l), vec3(1.0)) > 1e-4 || (IsShapeLight(i) && length(NearestOnLight(i) - vRelativePosition) < uLightRange[i])) count += 1.0;
+                        if (dot(LocalLight(i, l), vec3(1.0)) > 1e-4 || (IsShapeLight(i) && length(NearestOnLight(i) - vRelativePosition) < GwLightRange(i))) count += 1.0;
                     }
                     shown = count < 0.5 ? vec3(0.06) : count < 1.5 ? vec3(0.15, 0.35, 0.95) : count < 2.5 ? vec3(0.2, 0.8, 0.3) : count < 3.5 ? vec3(0.95, 0.85, 0.2) : vec3(0.95, 0.25, 0.2);
                 }
@@ -256,6 +319,13 @@ public static partial class Shaders
                     float toSun = -log(max(CloudSunTransmission(WorldPosition, LightDirection, uCloudShadow, 4), 1e-4));
                     float toEye = -log(max(1.0 - CloudInFront().a, 1e-4));
                     shown = vec3(clamp(toSun / 3.0, 0.0, 1.0), 0.0, clamp(toEye / 3.0, 0.0, 1.0));
+                }
+                // Offline path tracer capture. Radial range in 1/512 m units
+                // across RG (zero reserved for sky), solar visibility in B.
+                else if (view == 42)
+                {
+                    float z = clamp(round(length(vRelativePosition-uCameraRelative)*512.0),1.0,65535.0);
+                    shown = vec3(floor(z/256.0)/255.0,mod(z,256.0)/255.0,Shadow);
                 }
                 else if (view == 41)
                 {
@@ -983,10 +1053,27 @@ public static partial class Shaders
         return s.ToString();
     }
 
-    public static string FragmentSource(Shader shader)
+    /// <summary>
+    /// Whether <paramref name="shader"/> is drawn in two steps: first its depth alone, with only the code that decides which pixels are kept (the cut-out
+    /// and the fades), then its colour where that depth is nearest. Alpha-tested foliage crossing itself many times over would otherwise light each covered
+    /// leaf in full before the one in front replaced it. For the opaque shaders that light after their cut-out (they call <c>ShadeAfterCutout()</c>).
+    /// </summary>
+    public static bool CutoutPrepass(Shader shader) =>
+        shader.Blend == ShaderBlend.Opaque && shader.Surface.Contains("ShadeAfterCutout();", StringComparison.Ordinal);
+
+    /// <summary>
+    /// <see cref="FragmentSource(Shader)"/> without its colour written: the same code and uniforms (so it shares the material's layout), from which the
+    /// driver keeps only what decides whether a pixel is discarded.
+    /// </summary>
+    public static string DepthFragmentSource(Shader shader) => FragmentSource(shader, colour: false);
+
+    public static string FragmentSource(Shader shader) => FragmentSource(shader, colour: true);
+
+    static string FragmentSource(Shader shader, bool colour)
     {
         var s = new StringBuilder();
-        s.AppendLine("#version 330 core");
+        s.AppendLine("#version 430 core"); // 4.30 for the clustered lights' storage buffer (otherwise the same as the 3.30 the other stages use)
+        s.AppendLine(ClusterBuffer);
         if (shader.Name == "River") s.AppendLine("in vec4 vChannel;");
         s.AppendLine("in vec3 vNormal; in vec3 vWorldPosition; in vec3 vRelativePosition; in vec3 vLocalPosition; in vec2 vUV; flat in vec4 vInstance;");
         // Textures: the image (t_Name) and its tiling and offset (p_Name, like other settings).
@@ -1001,11 +1088,8 @@ public static partial class Shaders
         s.AppendLine("uniform float uWetness; uniform float uRainCover; uniform mat4 uRainMatrix; // how wet open surfaces are, and the view from above that says what is open");
         s.AppendLine("uniform float uTerrainShadows; uniform vec4 uTerrainShadowRect[3]; uniform vec4 uTerrainShadowRange[3]; uniform vec4 uTerrainShadowGrid[3]; uniform sampler2DShadow uTerrainDepth;");
         s.AppendLine($"uniform int uSunCount; uniform vec3 uSunDirection[{MaxExtraSuns}]; uniform vec3 uSunColor[{MaxExtraSuns}];");
-        s.AppendLine($"uniform int uLightCount; uniform vec3 uLightPosition[{MaxLocalLights}]; uniform vec3 uLocalColor[{MaxLocalLights}];");
-        s.AppendLine($"uniform float uLightRange[{MaxLocalLights}]; uniform vec3 uSpotDirection[{MaxLocalLights}]; uniform vec2 uSpotCone[{MaxLocalLights}];");
-        s.AppendLine($"uniform vec4 uEmitterRegion[{MaxLocalLights * MeshLightRegions * 2}]; const int RegionCount = {MeshLightRegions};");
-        s.AppendLine($"uniform vec2 uLightShape[{MaxLocalLights}]; uniform vec3 uLightAxisX[{MaxLocalLights}]; uniform vec3 uLightAxisY[{MaxLocalLights}];");
-        s.AppendLine($"uniform vec3 uLightAxisZ[{MaxLocalLights}]; uniform vec3 uLightExtents[{MaxLocalLights}]; uniform vec4 uLightShadow[{MaxLocalLights}];");
+        s.AppendLine($"const int RegionCount = {MeshLightRegions};");
+        s.AppendLine(ClusterCode);
         s.AppendLine(CloudShaderCode.Uniforms);
         s.AppendLine("uniform float uCloudShadow;");
         s.AppendLine("uniform float uPlanarOn; uniform vec2 uPlanarClip; // a mirrored view for water: whether this draw reads it; while it is drawn, nothing below the water (x on, y the height)");
@@ -1458,17 +1542,17 @@ public static partial class Shaders
             // A point, spot, area or mesh light's shadow here: 1 lit, 0 shadowed. Softened by the light's size.
             float LocalShadow(int i)
             {
-                vec4 s = uLightShadow[i]; // index, strength, softness (light size), bias
+                vec4 s = GwLightShadow(i); // index, strength, softness (light size), bias
                 if (s.x < -0.5 || uReceiveShadows < 0.5) return 1.0;
                 int index = int(s.x + 0.5);
                 // Pushed off the surface, more with distance (a shadow-map pixel covers more there), and more
                 // at glancing angles, so surfaces don't shadow themselves in rings.
-                vec3 toPoint = vRelativePosition - uLightPosition[i]; // lights, the camera and probes are given relative to the render origin, like vRelativePosition
+                vec3 toPoint = vRelativePosition - GwLightPosition(i); // lights, the camera and probes are given relative to the render origin, like vRelativePosition
                 float rawDistance = length(toPoint);
                 float glancing = 1.0 - abs(dot(Normal, toPoint / max(rawDistance, 0.0001)));
                 vec3 direction = toPoint + Normal * (0.02 + rawDistance * (0.006 + 0.02 * glancing));
                 float distance = length(direction);
-                float reference = (distance - s.w - rawDistance * 0.01) / uLightRange[i];
+                float reference = (distance - s.w - rawDistance * 0.01) / GwLightRange(i);
                 float lit;
                 if (s.z <= 0.0) lit = SampleLocalShadow(index, direction, reference);
                 else
@@ -1476,7 +1560,7 @@ public static partial class Shaders
                     vec3 d = direction / max(distance, 0.0001);
                     vec3 t1 = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
                     vec3 t2 = cross(d, t1);
-                    float radius = s.z * 0.35 * clamp(0.3 + distance / uLightRange[i], 0.3, 1.3);
+                    float radius = s.z * 0.35 * clamp(0.3 + distance / GwLightRange(i), 0.3, 1.3);
                     if (uLocalDepthOn > 0.5)
                     {
                         // As a light of this size casts it: first, how far the things in the way are (the average of those nearer the light than this point, over a disc the
@@ -1492,7 +1576,7 @@ public static partial class Shaders
                             if (d < reference) { blockers += d; found += 1.0; }
                         }
                         if (found < 0.5) return 1.0;                             // nothing in the way anywhere the light is: fully lit
-                        float blocker = blockers / found * uLightRange[i];
+                        float blocker = blockers / found * GwLightRange(i);
                         float penumbra = s.z * max(distance - blocker, 0.0) / max(blocker, 0.05);
                         radius = clamp(penumbra * 0.5, 0.004 * distance, s.z * 1.5);
                     }
@@ -1515,11 +1599,11 @@ public static partial class Shaders
             // The point on light i's shape nearest this point: the light's centre, or on its rectangle, sphere, box or capsule.
             vec3 NearestOnLight(int i)
             {
-                int shape = int(uLightShape[i].x + 0.5);
-                if (shape == 0) return uLightPosition[i];
-                vec3 rel = vRelativePosition - uLightPosition[i];
-                vec3 local = vec3(dot(rel, uLightAxisX[i]), dot(rel, uLightAxisY[i]), dot(rel, uLightAxisZ[i]));
-                vec3 e = uLightExtents[i];
+                int shape = int(GwLightShape(i).x + 0.5);
+                if (shape == 0) return GwLightPosition(i);
+                vec3 rel = vRelativePosition - GwLightPosition(i);
+                vec3 local = vec3(dot(rel, GwLightAxis(i, 0)), dot(rel, GwLightAxis(i, 1)), dot(rel, GwLightAxis(i, 2)));
+                vec3 e = GwLightExtents(i);
                 vec3 q;
                 if (shape == 1) q = vec3(clamp(local.x, -e.x, e.x), clamp(local.y, -e.y, e.y), 0.0);
                 else if (shape == 2) q = length(local) > e.x ? normalize(local) * e.x : local;
@@ -1530,7 +1614,7 @@ public static partial class Shaders
                     vec3 out_ = local - axis;
                     q = axis + (length(out_) > e.x ? normalize(out_) * e.x : out_);
                 }
-                return uLightPosition[i] + uLightAxisX[i] * q.x + uLightAxisY[i] * q.y + uLightAxisZ[i] * q.z;
+                return GwLightPosition(i) + GwLightAxis(i, 0) * q.x + GwLightAxis(i, 1) * q.y + GwLightAxis(i, 2) * q.z;
             }
             // Point, spot, area and mesh lights' light falling here (linear colour), fading out by their range, cone and shadows.
             // One point, spot, area or mesh light: the light arriving here (after its range, cone and shadow) and the direction to it.
@@ -1539,16 +1623,16 @@ public static partial class Shaders
                 vec3 toLight = NearestOnLight(i) - vRelativePosition;
                 float d = length(toLight);
                 l = d > 0.0001 ? toLight / d : Normal; // inside the light: lit from everywhere
-                float fade = clamp(1.0 - (d * d) / (uLightRange[i] * uLightRange[i]), 0.0, 1.0);
+                float fade = clamp(1.0 - (d * d) / (GwLightRange(i) * GwLightRange(i)), 0.0, 1.0);
                 fade *= fade;
                 // A lamp's light spreads out as it goes: a quarter as bright twice as far (its intensity is how bright it is a metre away). The range only brings it
                 // smoothly down to nothing at the end. (Area lights keep their own falloff.)
-                if (int(uLightShape[i].x + 0.5) == 0) fade /= max(d * d, 0.01);
-                if (uSpotCone[i].x > -0.5) fade *= smoothstep(uSpotCone[i].x, uSpotCone[i].y, dot(-l, uSpotDirection[i]));
+                if (int(GwLightShape(i).x + 0.5) == 0) fade /= max(d * d, 0.01);
+                if (GwSpotCone(i).x > -0.5) fade *= smoothstep(GwSpotCone(i).x, GwSpotCone(i).y, dot(-l, GwSpotDirection(i)));
                 // An area light shines from its front (its −Z side) only.
-                if (int(uLightShape[i].x + 0.5) == 1 && mod(uLightShape[i].y, 2.0) < 0.5) fade *= clamp(dot(-uLightAxisZ[i], -l) * 4.0, 0.0, 1.0);
+                if (int(GwLightShape(i).x + 0.5) == 1 && mod(GwLightShape(i).y, 2.0) < 0.5) fade *= clamp(dot(-GwLightAxis(i, 2), -l) * 4.0, 0.0, 1.0);
                 if (fade <= 0.0) return vec3(0.0);
-                return uLocalColor[i] * fade * LocalShadow(i);
+                return GwLightColor(i) * fade * LocalShadow(i);
             }
             vec3 GgxHighlight(vec3 l, vec3 f0, float alpha);
             vec3 ShapeLight(int i, vec3 f0, float alpha, out vec3 spec);
@@ -1556,8 +1640,10 @@ public static partial class Shaders
             vec3 OtherLights()
             {
                 vec3 sum = vec3(0.0);
-                for (int i = 0; i < uLightCount; i++)
+                GwFindLights();
+                for (int k = 0; k < GwCount(); k++)
                 {
+                    int i = GwLightAt(k);
                     vec3 l, spec;
                     if (IsShapeLight(i)) sum += ShapeLight(i, vec3(0.04), 0.5, spec);
                     else sum += LocalLight(i, l) * max(dot(Normal, l), 0.0);
@@ -1813,13 +1899,13 @@ public static partial class Shaders
                 spec = vec3(0.0);
                 vec3 nearest = NearestOnLight(i) - vRelativePosition;
                 float nd = length(nearest);
-                float fade = clamp(1.0 - (nd * nd) / (uLightRange[i] * uLightRange[i]), 0.0, 1.0);
+                float fade = clamp(1.0 - (nd * nd) / (GwLightRange(i) * GwLightRange(i)), 0.0, 1.0);
                 fade *= fade;
                 if (fade <= 0.0) return vec3(0.0);
-                int shape = int(uLightShape[i].x + 0.5);
-                vec3 c = uLightPosition[i] - vRelativePosition;
-                vec3 X = uLightAxisX[i], Y = uLightAxisY[i], Z = uLightAxisZ[i];
-                vec3 e = uLightExtents[i];
+                int shape = int(GwLightShape(i).x + 0.5);
+                vec3 c = GwLightPosition(i) - vRelativePosition;
+                vec3 X = GwLightAxis(i, 0), Y = GwLightAxis(i, 1), Z = GwLightAxis(i, 2);
+                vec3 e = GwLightExtents(i);
                 // Cull emitters entirely behind the surface before integration and PCF.
                 float reach = shape == 2 ? e.x : shape == 4 ? e.x + e.y : length(e);
                 if (dot(c, Normal) <= -reach) return vec3(0.0);
@@ -1852,10 +1938,9 @@ public static partial class Shaders
                     // the area-weighted centroid of its actual triangles.
                     for (int k = 0; k < RegionCount; ++k)
                     {
-                        int at = (i * RegionCount + k) * 2;
-                        vec4 region = uEmitterRegion[at];
+                        vec4 region = GwEmitterRegion(i, k * 2);
                         if (region.w <= 0.0) continue;
-                        vec4 axis = uEmitterRegion[at + 1];
+                        vec4 axis = GwEmitterRegion(i, k * 2 + 1);
                         vec3 centre = c + X * region.x + Y * region.y + Z * region.z;
                         vec3 n = X * axis.x + Y * axis.y + Z * axis.z;
                         float dist = max(length(centre), 1e-4);
@@ -1931,11 +2016,11 @@ public static partial class Shaders
                     spec = ShapeHighlight(onIt, solid, sqrt(solid * d * d / 3.14159265), length(onIt), f0, alpha);
                 }
                 if (share <= 0.0) { spec = vec3(0.0); return vec3(0.0); }
-                vec3 light = uLocalColor[i] * fade * LocalShadow(i);
+                vec3 light = GwLightColor(i) * fade * LocalShadow(i);
                 spec *= light;
                 return light * share;
             }
-            bool IsShapeLight(int i) { return uLightShape[i].y > 1.5; }
+            bool IsShapeLight(int i) { return GwLightShape(i).y > 1.5; }
             // How wet the surface here is: rain reaches what the view from above can see, and settles on what faces up more than on walls.
             float Wetness()
             {
@@ -1985,8 +2070,10 @@ public static partial class Shaders
                     diffuse += uSunColor[i] * max(dot(Normal, toSun), 0.0);
                     specular += uSunColor[i] * GgxHighlight(toSun, f0, alpha);
                 }
-                for (int i = 0; i < uLightCount; i++)
+                GwFindLights();
+                for (int k = 0; k < GwCount(); k++)
                 {
+                    int i = GwLightAt(k);
                     if (IsShapeLight(i))
                     {
                         vec3 spec;
@@ -2141,8 +2228,9 @@ public static partial class Shaders
         // Dissolving between two levels of detail (see InstanceField.Dissolve): this one keeps the pixels the other drops. After surface(), which may need the screen's derivatives.
         if (shader.Dissolves)
         {
-            s.AppendLine("    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, uLevelFade.y, length(vRelativePosition - uCameraRelative))) discard;");
-            s.AppendLine("    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep(uLevelFade.z, uLevelFade.w, length(vRelativePosition - uCameraRelative))) discard;");
+            string distance = shader.Reference=="Character" ? "vInstance.w" : "length(vRelativePosition - uCameraRelative)";
+            s.AppendLine($"    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, uLevelFade.y, {distance})) discard;");
+            s.AppendLine($"    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep(uLevelFade.z, uLevelFade.w, {distance})) discard;");
         }
         // Which material this is, for the Material ID view: a stable number from the shader's name (not string.GetHashCode, which changes between runs).
         var key = shader.Name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
@@ -2184,7 +2272,7 @@ public static partial class Shaders
             """);
         // Light itself for post-processing to finish (HDR), or encoded as shown.
         s.AppendLine("    color.rgb = uHdr > 0.5 ? seen : ToSrgb(seen);");
-        s.AppendLine("    fragColor = color;");
+        if (colour) s.AppendLine("    fragColor = color;");
         s.AppendLine("}");
         if (lateLighting)
         {

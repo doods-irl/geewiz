@@ -81,6 +81,9 @@ public static class Wait
 
     /// <summary>While <paramref name="condition"/> is true.</summary>
     public static WaitAwaiter While(Func<bool> condition) => new(WaitKind.Condition, 0, () => !condition());
+
+    /// <summary>Until a task (a leaderboard's answer, a file read) has finished; then read its <c>Result</c>.</summary>
+    public static WaitAwaiter For(Task task) => Until(() => task.IsCompleted);
 }
 
 public enum WaitKind { Frame, Until, Condition }

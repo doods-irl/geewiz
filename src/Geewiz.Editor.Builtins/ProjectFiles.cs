@@ -108,6 +108,34 @@ public static partial class ProjectFiles
         return path;
     }
 
+    /// <summary>A starter dialogue: two speakers, a choice, a variable and a jump, to edit.</summary>
+    public const string DialogueTemplate = """
+        title: Start
+        ---
+        // Lines are "Speaker: text". Rich text tags work: <wave>, <shake>, <color=orange>.
+        Guide: Hello! You must be new here.
+        -> Who are you?
+            Guide: Just someone who knows the way.
+        -> Where am I?
+            Guide: Somewhere <wave>nice</wave>.
+            <<set $askedWhere to true>>
+        <<jump Goodbye>>
+        ===
+        title: Goodbye
+        ---
+        Guide: Good luck out there.
+        Guide: I'll be here if you need me. <<if $askedWhere>>
+        ===
+        """;
+
+    public static string NewDialogue(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var path = UniquePath(folder, "New Dialogue", Dialogue.Extension);
+        File.WriteAllText(path, DialogueTemplate + "\n");
+        return path;
+    }
+
     public static string NewScene(string folder)
     {
         var path = UniquePath(folder, "New Scene", SceneFile.Extension);

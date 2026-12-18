@@ -56,6 +56,22 @@ public class PrefabTests : IDisposable
         return (scene, enemy);
     }
 
+    [Fact]
+    public void SecondShapeOverrideAndThirdShapeAdditionSurviveReload()
+    {
+        var scene = new Scene();
+        var body = scene.Create("Body");
+        body.Add<Collider>().Radius = 1;
+        body.Add<Collider>().Radius = 2;
+        Prefabs.Create(body, Path);
+        body.Components.OfType<Collider>().Last().Radius = 3;
+        body.Add<Collider>().Radius = 4;
+        var file = System.IO.Path.Combine(_dir.Path, "compound.scene");
+        SceneFile.Save(scene, file);
+        var loaded = SceneFile.Load(file).Roots.Single();
+        Assert.Equal(new[] { 1f, 3f, 4f }, loaded.Components.OfType<Collider>().Select(c => c.Radius));
+    }
+
     static (JsonObject Root, int Version) Load() => Prefabs.Load(Path)!.Value;
 
     [Fact]
@@ -154,6 +170,41 @@ public class PrefabTests : IDisposable
     }
 
     [Fact]
+    public void Changes_ListEachFieldAgainstThePrefab_AndMarkPlacement()
+    {
+        var (scene, _) = MakePrefab();
+        var copy = Prefabs.Instantiate(Path)!;
+        scene.Attach(copy, null);
+        copy.Transform.Position = new Vector3(3, 0, 0);
+        copy.Get<Rigidbody>()!.Mass = 9;
+        copy.Children.Single().Name = "Lens";
+
+        var changes = Prefabs.Changes(copy);
+        var mass = changes.Single(c => c.Field == "components/Rigidbody/mass");
+        Assert.Equal(("Enemy", "9", "2", false), (mass.Object, mass.Mine, mass.Prefab, mass.Placement));
+        Assert.Contains(changes, c => c.Object == "Lens" && c.Field == "name" && c.Mine == "\"Lens\"" && c.Prefab == "\"Eye\"");
+        Assert.True(changes.Single(c => c.Field == "transform/position").Placement);
+    }
+
+    [Fact]
+    public void ApplyOnly_SavesJustTheChosenChanges_AndKeepsTheRestAsThisCopysOwn()
+    {
+        var (scene, _) = MakePrefab();
+        var copy = Prefabs.Instantiate(Path)!;
+        scene.Attach(copy, null);
+        copy.Get<Rigidbody>()!.Mass = 9;
+        copy.Name = "Boss";
+
+        Prefabs.ApplyOnly(copy, [$"{copy.PrefabId}/components/Rigidbody/mass"]);
+
+        var fresh = Prefabs.Instantiate(Path)!;
+        Assert.Equal((9f, "Enemy"), (fresh.Get<Rigidbody>()!.Mass, fresh.Name));   // the mass went into the prefab, the name didn't
+        var left = Prefabs.Changes(copy);
+        Assert.DoesNotContain(left, c => c.Field == "components/Rigidbody/mass");
+        Assert.Contains(left, c => c.Field == "name" && c.Mine == "\"Boss\"");
+    }
+
+    [Fact]
     public void Revert_DropsOverrides_ButKeepsPlacement()
     {
         var (scene, _) = MakePrefab();
@@ -209,6 +260,25 @@ public class PrefabTests : IDisposable
         MakePrefab();
         Assert.Equal(Path, Prefabs.FindByName("Enemy"));
         Assert.Null(Prefabs.FindByName("Dragon"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyingVariantKeepsInheritance(bool selective)
+    {
+        var (_, enemy) = MakePrefab();
+        var variant = Prefabs.Instantiate(Path)!;
+        const string file = "Assets/Prefabs/Variant.prefab";
+        Prefabs.CreateVariant(variant, file);
+        variant.Get<Rigidbody>()!.Mass = 10;
+        if (selective) Prefabs.ApplyOnly(variant, [$"{variant.PrefabId}/components/Rigidbody/mass"]);
+        else Prefabs.Apply(variant);
+        enemy.Name = "Updated base";
+        Prefabs.Apply(enemy);
+        var copy = Prefabs.Instantiate(file)!;
+        Assert.Equal("Updated base", copy.Name);
+        Assert.Equal(10, copy.Get<Rigidbody>()!.Mass);
     }
 
     [Fact]

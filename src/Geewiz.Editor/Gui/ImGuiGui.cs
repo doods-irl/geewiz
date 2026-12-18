@@ -234,27 +234,41 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     /// A row of drag fields side by side (X, Y, Z), each its own widget, so the one being dragged is the one that lights up
     /// and hides the pointer.
     /// </summary>
-    bool DragComponents(string label, Span<float> values, float dragSpeed)
+    bool DragComponents(string label, Span<float> values, float dragSpeed) => DragComponents(label, values, null, dragSpeed);
+
+    bool DragComponents(string label, Span<int> values) => DragComponents(label, default, values, 0.1f);
+
+    /// <summary>A row of fields, one per component of a vector (floats, or whole numbers when <paramref name="whole"/> is given).</summary>
+    bool DragComponents(string label, Span<float> floats, Span<int> whole, float dragSpeed)
     {
+        var count = whole.Length > 0 ? whole.Length : floats.Length;
         var id = Left(label);
         var hash = id.IndexOf("##", StringComparison.Ordinal);
         var visible = hash > 0 ? id[..hash] : ""; // a label still to draw (when labels aren't on the left)
         var total = ImGui.CalcItemWidth();
         var spacing = ImGui.GetStyle().ItemInnerSpacing.X;
-        var each = MathF.Max(8, (total - spacing * (values.Length - 1)) / values.Length);
+        var each = MathF.Max(8, (total - spacing * (count - 1)) / count);
         var changed = false;
         var finished = false;
         ImGui.PushID(id);
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < count; i++)
         {
             if (i > 0) ImGui.SameLine(0, spacing);
             ImGui.PushID(i);
             ImGui.SetNextItemWidth(each);
-            var value = values[i];
-            if (ImGui.DragFloat("##v", ref value, dragSpeed)) { values[i] = value; changed = true; }
+            if (whole.Length > 0)
+            {
+                var number = whole[i];
+                if (ImGui.DragInt("##v", ref number)) { whole[i] = number; changed = true; }
+            }
+            else
+            {
+                var value = floats[i];
+                if (ImGui.DragFloat("##v", ref value, dragSpeed)) { floats[i] = value; changed = true; }
+            }
             AfterDrag(false);
             finished |= ImGui.IsItemDeactivatedAfterEdit();
-            if (values.Length <= 3) TintAxis(i); // X red, Y green, Z blue: which one is which, at a glance
+            if (count <= 3) TintAxis(i); // X red, Y green, Z blue: which one is which, at a glance
             _rowLastId = ImGui.GetItemID();
             ImGui.PopID();
         }
@@ -283,6 +297,22 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         Span<float> parts = [value.X, value.Y];
         if (!DragComponents(label, parts, dragSpeed)) return false;
         value = new Vector2(parts[0], parts[1]);
+        return true;
+    }
+
+    public override bool Vector2IntField(string label, ref Vector2Int value)
+    {
+        Span<int> parts = [value.X, value.Y];
+        if (!DragComponents(label, parts)) return false;
+        value = new Vector2Int(parts[0], parts[1]);
+        return true;
+    }
+
+    public override bool Vector3IntField(string label, ref Vector3Int value)
+    {
+        Span<int> parts = [value.X, value.Y, value.Z];
+        if (!DragComponents(label, parts)) return false;
+        value = new Vector3Int(parts[0], parts[1], parts[2]);
         return true;
     }
 
@@ -1195,7 +1225,7 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
             Scroll: hovered ? io.MouseWheel : 0,
             Modifiers: modifiers,
             Clicked: clicked,
-            Origin: origin);
+            Origin: origin) { ScrollH = hovered ? io.MouseWheelH : 0 };
     }
 
     // ---------------------------------------------------------------- layout
@@ -1277,6 +1307,10 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     // ---------------------------------------------------------------- viewport overlay
 
     Vector2 _overlayOrigin, _overlayMax;
+
+    public override void PushOverlayClip(Vector2 min,Vector2 max) =>
+        ImGui.GetWindowDrawList().PushClipRect(_overlayOrigin+min,_overlayOrigin+max,true);
+    public override void PopOverlayClip() => ImGui.GetWindowDrawList().PopClipRect();
 
     ImDrawListPtr BeginOverlay()
     {
@@ -1408,6 +1442,23 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override void SetNextOpen(bool open) => ImGui.SetNextItemOpen(open);
 
+    public override bool IsVisible(float below, float height)
+    {
+        var at = ImGui.GetCursorScreenPos() + new Vector2(0, below);
+        return ImGui.IsRectVisible(at, at + new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), MathF.Max(1, height)));
+    }
+
+    public override void Gap(float height)
+    {
+        // A dummy advances by its height plus the item spacing; take the spacing back off so the gap is exact.
+        var spacing = ImGui.GetStyle().ItemSpacing.Y;
+        if (height > spacing) ImGui.Dummy(new Vector2(0, height - spacing));
+    }
+
+    public override float CursorY => ImGui.GetCursorPosY();
+
+    public override void ScrollTo(float y) => ImGui.SetScrollY(MathF.Max(0, y - ImGui.GetWindowHeight() * 0.4f));
+
     /// <summary>Dev/test: the first context menu with this id opens by itself (beside its item), so a capture can show it.</summary>
     static readonly string? OpenMenu = Environment.GetEnvironmentVariable("GEEWIZ_OPEN_MENU");
     static bool _menuOpened;
@@ -1463,6 +1514,12 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         if (typing && imguiKey is not (ImGuiKey.Enter or ImGuiKey.Escape)) return false;
         return ImGui.IsKeyPressed(imguiKey, false) || (imguiKey == ImGuiKey.Enter && ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false));
     }
+    public override bool KeyRepeated(string key)
+    {
+        if (!Enum.TryParse<ImGuiKey>(key, out var imguiKey) || ImGui.GetIO().WantTextInput) return false;
+        return ImGui.IsKeyPressed(imguiKey, true);
+    }
+
     public override void NextItemWidth(float width)
     {
         ImGui.SetNextItemWidth(width);
@@ -1532,14 +1589,14 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         [.. (Environment.GetEnvironmentVariable("GEEWIZ_EXPAND") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     /// <summary>Dev/test: the section named in GEEWIZ_SCROLL_TO is scrolled to the top of its window once, so a capture can show what's far down.</summary>
-    static readonly string? ScrollTo = Environment.GetEnvironmentVariable("GEEWIZ_SCROLL_TO");
+    static readonly string? ScrollToSection = Environment.GetEnvironmentVariable("GEEWIZ_SCROLL_TO");
     static bool _scrolled;
 
     public override bool Section(string label, bool defaultOpen = true)
     {
         if (CollapsedByDefault.Contains(label)) defaultOpen = false;
         else if (ExpandedByDefault.Contains(label)) defaultOpen = true;
-        if (ScrollTo == label && !_scrolled && ImGui.GetFrameCount() > 20)
+        if (ScrollToSection == label && !_scrolled && ImGui.GetFrameCount() > 20)
         {
             ImGui.SetScrollHereY(0);
             _scrolled = true;

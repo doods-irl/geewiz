@@ -90,6 +90,7 @@ public static class SceneCommands
         new("Audio", "Audio Source", e => CreateAudioSource(e)),
         .. Enum.GetValues<ParticlePreset>().Select(p => new Creator("Effects", $"{p} Particles", e => CreateParticles(e, p))),
         new("UI", "Canvas", e => CreateCanvas(e)),
+        new("UI", "Layout Group", e => CreateUI<UILayoutGroup>(e, "Layout Group", new Vector2(480, 320))),
         new("UI", "Panel", e => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400))),
         new("UI", "Text", e => CreateUI<UIText>(e, "Text", new Vector2(500, 80))),
         new("UI", "Button", e => CreateUI<UIButton>(e, "Button", new Vector2(320, 80))),
@@ -118,6 +119,7 @@ public static class SceneCommands
     static void DirectionalLight(IEditorContext editor) => CreateDirectionalLight(editor);
 
     [MenuItem("GameObject/UI/Canvas", Order = 300)] static void UICanvas(IEditorContext e) => CreateCanvas(e);
+    [MenuItem("GameObject/UI/Layout Group", Order = 309)] static void LayoutGroup(IEditorContext e) => CreateUI<UILayoutGroup>(e, "Layout Group", new Vector2(480, 320));
     [MenuItem("GameObject/UI/Panel", Order = 301)] static void UIPanel(IEditorContext e) => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400));
     [MenuItem("GameObject/UI/Text", Order = 302)] static void UIText(IEditorContext e) => CreateUI<UIText>(e, "Text", new Vector2(500, 80));
     [MenuItem("GameObject/UI/Button", Order = 303)] static void UIButton(IEditorContext e) => CreateUI<UIButton>(e, "Button", new Vector2(320, 80));
@@ -789,13 +791,24 @@ public sealed class HierarchyPanel : EditorPanel
         gui.Tooltip("Window > Scene Settings: the scene's kind, and loading screen options");
         gui.Tooltip(scenes.Path is { } path ? $"{path}{(scenes.HasUnsavedChanges ? " (not saved: Cmd+S)" : "")}" : "Not saved yet (Cmd+S saves it in Assets/Scenes)");
 
+        gui.NextItemWidth(-1);
+        gui.SearchField("##search", ref _search, "Search  (t:Light finds a component)", 128);
+        gui.Tooltip("Shows every object whose name has these words in it, wherever it is, with where it sits. \"t:\" finds objects with a component: \"t:Light\", \"t:Rigidbody\". Escape clears it.");
+        if (_search.Length > 0 && gui.KeyPressed("Escape")) _search = "";
+        NoticeSelection();
+        if (_renaming is not null && Editor.Selection.Active != _renaming) _renaming = null; // picked something else: the rename is dropped
+
         using (gui.ScrollArea("##entities"))
         {
             if (scene.Roots.Count == 0) gui.Text("The scene is empty. Use Create... above or the GameObject menu, or drag a prefab here.", TextTone.Muted);
-            foreach (var root in scene.Roots.ToList()) DrawEntity(gui, root);
+            _gap = 0;
+            if (_search.Trim().Length > 0) DrawMatches(gui, scene);
+            else DrawRows(gui, scene.Roots);
+            if (_gap > 0) gui.Gap(_gap);
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
         _drawing.Clear();
+        if (IsFocused) Navigate(gui);
         // Dropped on empty space: a prefab is placed at the top level; an object moves to the top level.
         if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, position: SceneViewPanel.Pivot);
         if (PrefabCommands.DroppedEntity(gui, Editor) is { } entity) Editor.Scenes.SetParent(Dragging(entity), parent: null);
@@ -833,6 +846,7 @@ public sealed class HierarchyPanel : EditorPanel
         if (!gui.ContextMenu("##rowMenu")) return;
         if (!Editor.Selection.Contains(entity)) Editor.Selection.Select(entity);
         var selected = Editor.Selection.Objects.OfType<Entity>().ToList();
+        if (gui.MenuItem("Rename", shortcut: "F2")) StartRename(entity);
         if (gui.MenuItem("Create Empty Child")) Editor.Scenes.CreateEntity("Entity", entity);
         if (gui.MenuItem("Duplicate", shortcut: "Cmd+D")) Editor.Scenes.Duplicate(selected);
         if (gui.MenuItem("Delete", shortcut: "Cmd+Backspace")) Editor.Scenes.Delete(selected);
@@ -841,29 +855,198 @@ public sealed class HierarchyPanel : EditorPanel
         gui.EndContextMenu();
     }
 
+    /// <summary>
+    /// One row and, if it's open, its children. Rows off screen are only counted, not drawn: runs of them become
+    /// one gap of the same height, so a scene of thousands of objects costs what the rows on screen cost.
+    /// </summary>
     void DrawEntity(Gui gui, Entity entity)
     {
-        using var id = gui.Id(entity.Id.ToString());
-        var label = entity.IsActiveInHierarchy() ? entity.Name : $"{entity.Name} (inactive)";
-        // Prefab instances are blue, like in Unity.
-        var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
-        var open = gui.TreeNode(label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: entity.Children.Count == 0, tone);
-        gui.DragSource(PrefabCommands.EntityDragKind, entity.Id.ToString(), entity.Name);
-        if (gui.DropTarget(PrefabCommands.EntityDragKind, out var placement) is { } dragged) DropOnRow(dragged, entity, placement);
-        if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, parent: entity);
-        RowMenu(gui, entity);
-        if (EntityInspector.DroppedComponent(gui) is { } component && EntityInspector.AddByName(Editor, entity, component))
-            Editor.Selection.Select(entity); // show what was added
-
-        if (gui.ItemDoubleClicked) Frame(entity);
-        else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+        var leaf = entity.Children.Count == 0;
+        var open = !leaf && !_closed.Contains(entity.Id);
         _drawing.Add(entity);
-        DrawActiveToggle(gui, entity);
+        if (entity == _reveal)
+        {
+            // Selected somewhere else (the Scene view, a search): bring its row into view.
+            if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight)) gui.ScrollTo(gui.CursorY + _gap);
+            _reveal = null;
+        }
+        if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight))
+        {
+            _gap += _rowHeight;
+            if (!open) return;
+            using (gui.Indent()) DrawRows(gui, entity.Children);
+            return;
+        }
+        if (_gap > 0) { gui.Gap(_gap); _gap = 0; }
 
-        if (!open) return;
-        foreach (var child in entity.Children.ToList()) DrawEntity(gui, child);
-        gui.TreePop();
+        var top = gui.CursorY;
+        using (gui.Id(entity.Id.ToString()))
+        {
+            var label = entity.IsActiveInHierarchy() ? entity.Name : $"{entity.Name} (inactive)";
+            // Prefab instances are blue, like in Unity.
+            var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
+            if (!leaf) gui.SetNextOpen(open);
+            var renaming = entity == _renaming;
+            var nowOpen = gui.TreeNode(renaming ? "##renaming" : label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
+            if (renaming) DrawRename(gui, entity);
+            if (!leaf && nowOpen != open) { if (nowOpen) _closed.Remove(entity.Id); else _closed.Add(entity.Id); }
+            open = nowOpen;
+            gui.DragSource(PrefabCommands.EntityDragKind, entity.Id.ToString(), entity.Name);
+            if (gui.DropTarget(PrefabCommands.EntityDragKind, out var placement) is { } dragged) DropOnRow(dragged, entity, placement);
+            if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, parent: entity);
+            RowMenu(gui, entity);
+            if (EntityInspector.DroppedComponent(gui) is { } component && EntityInspector.AddByName(Editor, entity, component))
+                Editor.Selection.Select(entity); // show what was added
+
+            if (gui.ItemDoubleClicked) Frame(entity);
+            else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+            DrawActiveToggle(gui, entity);
+            if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
+
+            if (!open) return;
+            DrawRows(gui, entity.Children);
+            gui.TreePop();
+        }
     }
+
+    /// <summary>
+    /// The rows of a list of objects, by index rather than over a copy (no allocation), stopping at the count it
+    /// started with: a row's menu or a drop can add or remove objects mid-draw, and they show properly next frame.
+    /// </summary>
+    void DrawRows(Gui gui, List<Entity> list)
+    {
+        var count = list.Count;
+        for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i]);
+    }
+
+    /// <summary>
+    /// The arrow keys, while the Hierarchy has the keyboard: Up and Down move the selection a row (held, they keep going); Right unfolds
+    /// the selected object, or goes to its first child if it's open; Left folds it, or goes to its parent.
+    /// </summary>
+    void Navigate(Gui gui)
+    {
+        if (Editor.Selection.Active is not Entity active || _renaming is not null) return;
+        if (gui.KeyPressed("F2")) { StartRename(active); return; }
+        var row = _rows.IndexOf(active);
+        if (row < 0) return;
+        if (gui.KeyRepeated("DownArrow") && row + 1 < _rows.Count) Pick(_rows[row + 1]);
+        else if (gui.KeyRepeated("UpArrow") && row > 0) Pick(_rows[row - 1]);
+        else if (_search.Trim().Length > 0) return; // the rest is about the tree
+        else if (gui.KeyRepeated("RightArrow") && active.Children.Count > 0)
+        {
+            if (!_closed.Remove(active.Id)) Pick(active.Children[0]);
+        }
+        else if (gui.KeyRepeated("LeftArrow"))
+        {
+            if (active.Children.Count > 0 && _closed.Add(active.Id)) { }
+            else if (active.Parent is { } parent) Pick(parent);
+        }
+    }
+
+    Entity? _renaming;
+    string _newName = "";
+    bool _focusRename;
+
+    /// <summary>Renaming in the row itself (F2, or Rename in the row's menu): Enter or clicking away keeps the name, Escape doesn't.</summary>
+    void StartRename(Entity entity)
+    {
+        (_renaming, _newName, _focusRename) = (entity, entity.Name, true);
+        _reveal = entity;
+    }
+
+    void DrawRename(Gui gui, Entity entity)
+    {
+        gui.SameLine();
+        if (_focusRename) { gui.FocusNext(); _focusRename = false; }
+        gui.NextItemWidth(MathF.Max(80, gui.AvailableWidth - 34));
+        gui.TextField("##newName", ref _newName, 128);
+        var done = gui.ItemDeactivatedAfterEdit || gui.KeyPressed("Enter");
+        if (gui.KeyPressed("Escape")) { _renaming = null; return; }
+        if (!done) return;
+        _renaming = null;
+        var name = _newName.Trim();
+        if (name.Length == 0 || name == entity.Name) return;
+        var before = entity.Name;
+        Editor.Undo.Execute("Rename", () => { entity.Name = name; Editor.Scenes.MarkDirty(); }, () => { entity.Name = before; Editor.Scenes.MarkDirty(); });
+    }
+
+    void Pick(Entity entity)
+    {
+        _clicked = entity;
+        _anchor = entity;
+        Editor.Selection.Select(entity);
+        _reveal = entity; // keep it on screen
+    }
+
+    string _search = "";
+    Entity? _reveal, _lastActive, _clicked;
+
+    /// <summary>
+    /// When the selection changes to an object picked anywhere but here (the Scene view, a search result, a script), unfold the rows
+    /// above it and scroll to it, so the Hierarchy always shows what's selected.
+    /// </summary>
+    void NoticeSelection()
+    {
+        var active = Editor.Selection.Active as Entity;
+        if (active == _lastActive) return;
+        _lastActive = active;
+        if (active is null || active == _clicked) return;
+        for (var parent = active.Parent; parent is not null; parent = parent.Parent) _closed.Remove(parent.Id);
+        _reveal = active;
+    }
+
+    /// <summary>Search results: every object matching all the words, as a flat list with where each one sits.</summary>
+    void DrawMatches(Gui gui, Scene scene)
+    {
+        var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var found = 0;
+        foreach (var entity in scene.All())
+        {
+            if (!Matches(entity, words)) continue;
+            found++;
+            _drawing.Add(entity);
+            if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight)) { _gap += _rowHeight; continue; }
+            if (_gap > 0) { gui.Gap(_gap); _gap = 0; }
+            using var id = gui.Id(entity.Id.ToString());
+            var top = gui.CursorY;
+            var path = entity.Parent is null ? "" : $"   ·  {PathOf(entity.Parent)}";
+            var tone = entity.IsActiveInHierarchy() ? TextTone.Normal : TextTone.Muted;
+            gui.TreeNode($"{entity.Name}{path}", selected: Editor.Selection.Contains(entity), leaf: true, tone: tone);
+            if (gui.ItemDoubleClicked) Frame(entity);
+            else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+            RowMenu(gui, entity);
+            gui.TreePop();
+            if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
+        }
+        if (found == 0) gui.Text($"Nothing called \"{_search.Trim()}\".", TextTone.Muted);
+    }
+
+    /// <summary>Whether every word is in the object's name, or for "t:Word", in the name of one of its components.</summary>
+    public static bool Matches(Entity entity, string[] words)
+    {
+        foreach (var word in words)
+        {
+            if (word.StartsWith("t:", StringComparison.OrdinalIgnoreCase) && word.Length > 2)
+            {
+                var type = word[2..];
+                if (!entity.Components.Any(c => c.GetType().Name.Contains(type, StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            else if (!entity.Name.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    static string PathOf(Entity entity)
+    {
+        var names = new List<string>();
+        for (var e = entity; e is not null && names.Count < 6; e = e.Parent) names.Add(e.Name);
+        names.Reverse();
+        return string.Join(" › ", names);
+    }
+
+    /// <summary>Objects whose rows are folded (everything starts open).</summary>
+    readonly HashSet<Guid> _closed = [];
+    float _rowHeight, _gap;
 
     readonly List<Entity> _drawing = [];
     List<Entity> _rows = [];
@@ -886,6 +1069,7 @@ public sealed class HierarchyPanel : EditorPanel
             Editor.Selection.Select(kept.Concat(between.Cast<object>()).ToList());
             return;                                              // the anchor stays, so another Shift-click re-stretches from it
         }
+        _clicked = entity; // picked here: it's already in view
         if (modifiers.HasFlag(KeyModifiers.Primary)) Editor.Selection.Toggle(entity);
         else Editor.Selection.Select(entity);
         _anchor = entity;

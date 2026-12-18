@@ -37,7 +37,7 @@ internal sealed partial class VulkanContext
         for (int i = 0; i < faces.Length; i++)
         {
             var (look,up) = CubeDirections[i];
-            var face = new VulkanContext(size,size,renderer) { _cubeFace = true, _hdr = true, _pendingSizes = _pendingSizes };
+            var face = new VulkanContext(size,size,renderer) { _cubeFace = true, _hdr = true, _pendingSizes = _pendingSizes, Scratch = Scratch };
             face._maps.AddRange(_maps);
             _capture = face;
             try { drawFace(Matrix4x4.CreateLookAt(position,position+look,up) * projection); }

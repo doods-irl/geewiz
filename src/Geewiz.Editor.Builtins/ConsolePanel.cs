@@ -9,10 +9,10 @@ public sealed record FileLink(string File, int Line, int Column);
 public static partial class ConsoleLinks
 {
     // Compiler diagnostics: /path/File.cs(12,5)   Stack traces: in /path/File.cs:line 12
-    [GeneratedRegex(@"(?<file>(?:[A-Za-z]:)?[\\/][^\s:()""]+?\.cs)\((?<line>\d+),(?<col>\d+)\)")]
+    [GeneratedRegex(@"(?<file>(?:[A-Za-z]:)?[\\/][^\r\n:""]+?\.cs)\((?<line>\d+),(?<col>\d+)\)")]
     private static partial Regex DiagnosticPattern();
 
-    [GeneratedRegex(@" in (?<file>(?:[A-Za-z]:)?[\\/][^\s:""]+?\.cs):line (?<line>\d+)")]
+    [GeneratedRegex(@" in (?<file>(?:[A-Za-z]:)?[\\/][^\r\n:""]+?\.cs):line (?<line>\d+)")]
     private static partial Regex StackFramePattern();
 
     /// <summary>Source locations mentioned in a log message, in order, without duplicates.</summary>
@@ -20,9 +20,10 @@ public static partial class ConsoleLinks
     {
         var links = new List<FileLink>();
         foreach (Match m in DiagnosticPattern().Matches(text))
-            Add(new FileLink(m.Groups["file"].Value, int.Parse(m.Groups["line"].Value), int.Parse(m.Groups["col"].Value)));
+            if (int.TryParse(m.Groups["line"].Value, out var line) && int.TryParse(m.Groups["col"].Value, out var column))
+                Add(new FileLink(m.Groups["file"].Value, line, column));
         foreach (Match m in StackFramePattern().Matches(text))
-            Add(new FileLink(m.Groups["file"].Value, int.Parse(m.Groups["line"].Value), 1));
+            if (int.TryParse(m.Groups["line"].Value, out var frameLine)) Add(new FileLink(m.Groups["file"].Value, frameLine, 1));
         return links;
 
         void Add(FileLink link)
@@ -62,6 +63,7 @@ public sealed class ConsolePanel : EditorPanel
     [Persist] bool _showWarnings = true;
     [Persist] bool _showErrors = true;
     [Persist] string _filter = "";
+    [Persist] bool _collapse;
 
     readonly List<LogEntry> _entries = [];
     long _version = -1;
@@ -75,13 +77,7 @@ public sealed class ConsolePanel : EditorPanel
             _version = Log.Version;
         }
 
-        int info = 0, warnings = 0, errors = 0;
-        foreach (var entry in _entries)
-        {
-            if (entry.Level == LogLevel.Info) info++;
-            else if (entry.Level == LogLevel.Warning) warnings++;
-            else errors++;
-        }
+        var (info, warnings, errors) = Count();
 
         if (gui.Button("Clear")) Log.Clear();
         gui.SameLine();
@@ -94,21 +90,39 @@ public sealed class ConsolePanel : EditorPanel
         gui.SameLine();
         gui.Toggle($"Errors {errors}##errors", ref _showErrors);
         gui.SameLine();
+        gui.Toggle("Collapse", ref _collapse);
+        gui.Tooltip("Show a message repeated word for word once, at its latest, with how many times it came");
+        gui.SameLine();
         gui.NextItemWidth(-60);
         gui.TextField("Filter", ref _filter, 128);
 
+        var shown = Shown();
         LogEntry? selected = null;
-        foreach (var entry in _entries)
-            if (entry.Id == _selectedId) selected = entry;
+        if (_selectedId >= 0)
+            foreach (var entry in _entries)
+                if (entry.Id == _selectedId) selected = entry;
 
         var detailsHeight = selected is null ? 0 : MathF.Min(180, gui.AvailableSize.Y * 0.45f);
         using (gui.ScrollArea("##log", selected is null ? 0 : gui.AvailableSize.Y - detailsHeight, stickToBottom: true))
         {
-            foreach (var entry in _entries)
+            // Only the rows on screen are drawn; the rest are gaps of the same height (the log holds up to 5,000 lines).
+            var gap = 0f;
+            var drew = false;
+            for (var i = 0; i < shown.Count; i++)
             {
-                if (!IsShown(entry)) continue;
+                var entry = shown[i];
+                if (_rowHeight > 0 && !gui.IsVisible(gap, _rowHeight))
+                {
+                    if (drew) { gap += (shown.Count - i) * _rowHeight; break; } // past the bottom: the rest at once
+                    gap += _rowHeight;
+                    continue;
+                }
+                if (gap > 0) { gui.Gap(gap); gap = 0; }
+                drew = true;
+                var top = gui.CursorY;
                 var tone = entry.Level switch { LogLevel.Error => TextTone.Error, LogLevel.Warning => TextTone.Warning, _ => TextTone.Normal };
-                if (gui.Selectable($"{entry.Time:HH:mm:ss}  {FirstLine(entry.Message)}##{entry.Id}", entry.Id == _selectedId, tone))
+                var repeats = _collapse && _repeats.TryGetValue(entry.Id, out var n) && n > 1 ? $"   ×{n}" : "";
+                if (gui.Selectable($"{entry.Time:HH:mm:ss}  {FirstLine(entry.Message)}{repeats}##{entry.Id}", entry.Id == _selectedId, tone))
                     _selectedId = entry.Id == _selectedId ? -1 : entry.Id;
                 if (gui.ContextMenu($"##row{entry.Id}"))
                 {
@@ -116,10 +130,64 @@ public sealed class ConsolePanel : EditorPanel
                     if (gui.MenuItem("Copy Message")) gui.SetClipboard(entry.Message);
                     gui.EndContextMenu();
                 }
+                if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
             }
+            if (gap > 0) gui.Gap(gap);
         }
 
         if (selected is { } details) DrawDetails(gui, details);
+    }
+
+    float _rowHeight;
+    readonly List<LogEntry> _shown = [];
+    (long Version, string Filter, bool Info, bool Warnings, bool Errors, bool Collapse) _shownKey = (-1, "", false, false, false, false);
+    readonly Dictionary<long, int> _repeats = [];
+    (long Version, int Info, int Warnings, int Errors) _counts = (-1, 0, 0, 0);
+
+    /// <summary>The entries that pass the level toggles and the filter, worked out again only when one of those or the log changes.</summary>
+    List<LogEntry> Shown()
+    {
+        var key = (_version, _filter, _showInfo, _showWarnings, _showErrors, _collapse);
+        if (_shownKey == key) return _shown;
+        _shownKey = key;
+        _shown.Clear();
+        _repeats.Clear();
+        if (!_collapse)
+        {
+            foreach (var entry in _entries)
+                if (IsShown(entry)) _shown.Add(entry);
+            return _shown;
+        }
+        // Collapsed: each distinct message once, where it last came, with how many times.
+        var latest = new Dictionary<(LogLevel, string), (LogEntry Entry, int Count)>();
+        foreach (var entry in _entries)
+        {
+            if (!IsShown(entry)) continue;
+            var count = latest.TryGetValue((entry.Level, entry.Message), out var seen) ? seen.Count + 1 : 1;
+            latest[(entry.Level, entry.Message)] = (entry, count);
+        }
+        foreach (var (entry, count) in latest.Values.OrderBy(v => v.Entry.Id))
+        {
+            _shown.Add(entry);
+            _repeats[entry.Id] = count;
+        }
+        return _shown;
+    }
+
+    (int Info, int Warnings, int Errors) Count()
+    {
+        if (_counts.Version != _version)
+        {
+            int info = 0, warnings = 0, errors = 0;
+            foreach (var entry in _entries)
+            {
+                if (entry.Level == LogLevel.Info) info++;
+                else if (entry.Level == LogLevel.Warning) warnings++;
+                else errors++;
+            }
+            _counts = (_version, info, warnings, errors);
+        }
+        return (_counts.Info, _counts.Warnings, _counts.Errors);
     }
 
     bool IsShown(LogEntry entry)

@@ -17,6 +17,13 @@ sealed class ScriptsPanel(ScriptHost scripts, Action<string> runCommand) : Edito
     [Persist] string _newName = "";
     [Persist] int _newTemplate;
     string? _createError;
+    string _filter = "";
+    bool _errorsOnly;
+
+    bool Matches(ScriptDiagnostic diagnostic) =>
+        (!_errorsOnly || diagnostic.Severity == ScriptSeverity.Error) &&
+        (_filter.Length == 0 || diagnostic.ToString().Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+         diagnostic.File?.Contains(_filter, StringComparison.OrdinalIgnoreCase) == true);
 
     public static PanelDescriptor CreateDescriptor(ScriptHost scripts, Action<string> runCommand) => new()
     {
@@ -37,8 +44,24 @@ sealed class ScriptsPanel(ScriptHost scripts, Action<string> runCommand) : Edito
         DrawNewScript(gui);
         gui.Separator();
 
+        if (scripts.Units.Any(unit => unit.Diagnostics.Count > 0))
+        {
+            if (scripts.Units.SelectMany(u => u.Diagnostics).FirstOrDefault(d => d.Severity == ScriptSeverity.Error && d.File != null && Matches(d)) is { } first)
+            {
+                if (gui.Button($"Open first error · {Path.GetFileName(first.File)} ({first.Line}, {first.Column})"))
+                    OpenInEditor(first.File!, first.Line, first.Column);
+                gui.Tooltip(first.Message);
+            }
+            gui.SearchField("##diagnostics", ref _filter, "Filter by file, error code or message");
+            gui.Toggle("Errors only", ref _errorsOnly);
+            gui.SameLine();
+            if (gui.Button("Copy diagnostics"))
+                gui.SetClipboard(string.Join(Environment.NewLine, scripts.Units.SelectMany(u => u.Diagnostics)
+                    .Where(Matches).Select(d => d.File == null ? d.ToString() : $"{d.File}({d.Line},{d.Column}) {d.Id} {d.Message}")));
+        }
+
         using var scroll = gui.ScrollArea("##units");
-        foreach (var unit in scripts.Units)
+        foreach (var unit in scripts.Units.OrderByDescending(u => u.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error)))
         {
             using var id = gui.Id(unit.Folder);
             DrawUnit(gui, unit);
@@ -58,7 +81,7 @@ sealed class ScriptsPanel(ScriptHost scripts, Action<string> runCommand) : Edito
         gui.Text($"Project: {Editor.Project.Location ?? root}");
         gui.Text("Game scripts anywhere in Assets/ compile when you save; add them to objects from the Inspector.", TextTone.Muted);
         gui.Text("Editor scripts in Assets/Editor/ extend the editor. Each subfolder there is its own assembly.", TextTone.Muted);
-        if (gui.Button("Show Scripts in Finder")) CodeEditorLauncher.Reveal(scripts.EditorFolder!);
+        if (gui.Button("Show scripts folder")) CodeEditorLauncher.Reveal(scripts.EditorFolder!);
         gui.SameLine();
         if (gui.Button("Recompile All")) scripts.RecompileAll();
 
@@ -129,13 +152,14 @@ sealed class ScriptsPanel(ScriptHost scripts, Action<string> runCommand) : Edito
         for (var i = 0; i < unit.Diagnostics.Count; i++)
         {
             var diagnostic = unit.Diagnostics[i];
+            if (!Matches(diagnostic)) continue;
             var color = diagnostic.Severity == ScriptSeverity.Error ? new Vector4(1f, 0.45f, 0.4f, 1f) : new Vector4(0.95f, 0.75f, 0.3f, 1f);
             ImGui.PushStyleColor(ImGuiCol.Text, color);
             var clicked = gui.Selectable($"{diagnostic}##d{i}", false);
             ImGui.PopStyleColor();
             if (diagnostic.File is not null)
             {
-                gui.Tooltip("Open in your code editor");
+                gui.Tooltip($"{diagnostic.File} ({diagnostic.Line}, {diagnostic.Column})\n{diagnostic.Message}");
                 if (clicked) OpenInEditor(diagnostic.File, diagnostic.Line, diagnostic.Column);
             }
         }

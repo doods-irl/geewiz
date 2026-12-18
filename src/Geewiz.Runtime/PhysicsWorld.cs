@@ -213,7 +213,7 @@ public sealed partial class PhysicsWorld : IDisposable
     static Signature? SignatureOf(Entity entity)
     {
         if (!entity.IsActiveInHierarchy()) return null;
-        var colliders = entity.Components.OfType<Collider>().Where(c => c.Enabled).ToList();
+        var colliders = entity.Components.OfType<Collider>().Where(c => c.Enabled && (!c.UsesMesh || c.Geometry() is { Valid:true })).ToList();
         var body = entity.Get<Rigidbody>() is { Enabled: true } r ? r : null;
         if (colliders.Count == 0 && body is null)
         {
@@ -227,9 +227,9 @@ public sealed partial class PhysicsWorld : IDisposable
                 $"terrain{terrain.Size}{terrain.Resolution}{terrainPosition}{terrainRotation}");
         }
 
-        var kind = body is null ? "static" : body.IsKinematic ? "kinematic" : colliders.Count == 0 ? "ghost" : "dynamic";
+        var kind = body is null ? "static" : colliders.Count == 0 ? "ghost" : body.IsKinematic ? "kinematic" : "dynamic";
         var shapes = string.Join(";", colliders.Select(c =>
-            $"{c.Shape}{c.Size}{c.Radius},{c.Height},{c.Direction}{c.Center}{c.IsTrigger}{c.Friction}{c.Bounciness}"));
+            $"{c.Shape}{c.Size}{c.Radius},{c.Height},{c.Direction}{c.Center}{c.IsTrigger}{c.Friction}{c.Bounciness}/{(c.UsesMesh ? RuntimeHelpers.GetHashCode(c.Geometry()!) : 0)}"));
         Matrix4x4.Decompose(entity.Transform.WorldMatrix(), out var scale, out _, out _);
         scale = new Vector3(MathF.Round(MathF.Abs(scale.X), 4), MathF.Round(MathF.Abs(scale.Y), 4), MathF.Round(MathF.Abs(scale.Z), 4));
         return new Signature(kind, body?.Mass ?? 0, body?.FreezeRotation ?? false, scale, shapes);
@@ -248,7 +248,7 @@ public sealed partial class PhysicsWorld : IDisposable
         Remove(item);
         item.Signature = signature;
         var entity = item.Entity;
-        var colliders = entity.Components.OfType<Collider>().Where(c => c.Enabled).ToList();
+        var colliders = entity.Components.OfType<Collider>().Where(c => c.Enabled && (!c.UsesMesh || c.Geometry() is { Valid:true })).ToList();
         item.Rigidbody = entity.Get<Rigidbody>() is { Enabled: true } r ? r : null;
         item.Kinematic = signature.Kind == "kinematic";
         item.Ghost = signature.Kind == "ghost";
@@ -364,6 +364,9 @@ public sealed partial class PhysicsWorld : IDisposable
         var (along, across) = AxisScales(c, scale);
         switch (c.Shape)
         {
+            case ColliderShape.Mesh:
+            case ColliderShape.ConvexHull:
+                return c.Geometry()!.Create(scale);
             case ColliderShape.Box:
             {
                 var half = new Vector3(MathF.Max(Min, c.Size.X * scale.X) / 2, MathF.Max(Min, c.Size.Y * scale.Y) / 2, MathF.Max(Min, c.Size.Z * scale.Z) / 2);

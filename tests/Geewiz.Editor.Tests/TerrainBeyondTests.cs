@@ -254,4 +254,40 @@ public class TerrainBeyondTests
         terrain.ContinueBeyondEdges = true;
         Assert.True(SceneRenderer.LandReach(scene, Vector3.Zero) > 28000);
     }
+
+    [Fact]
+    public async Task HorizonTileIsReadyBeforeNextPrefetch()
+    {
+        var land=Hills().Beyond;
+        var camera=Vector3.Zero;
+        var nodes=new List<TerrainBeyond.Node>();
+        land.Select(camera,nodes);
+        Assert.True(land.PrepareAround(camera));
+        var ready=await land.PendingTile!.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Contains(nodes,n=>ReferenceEquals(land.NodeMesh(n),ready));
+        Assert.Null(land.PendingTile);
+    }
+
+    [Fact]
+    public void HorizonOutOfView_IsBuiltAhead_OnAWorker()
+    {
+        var t=Hills();
+        var camera=new Vector3(0,120,0);
+        var nodes=new List<TerrainBeyond.Node>();
+        t.Beyond.Select(camera,nodes,(min,max)=>max.Z>camera.Z);
+        foreach (var node in nodes) t.Beyond.NodeMesh(node);
+        var all=new List<TerrainBeyond.Node>();
+        t.Beyond.Select(camera,all);
+        Assert.Contains(all,n=>!t.Beyond.IsBuilt(n));
+        var deadline=DateTime.UtcNow.AddSeconds(120);
+        while (t.Beyond.PrepareAround(camera))
+        {
+            Assert.True(DateTime.UtcNow<deadline,"the horizon never finished building");
+            Thread.Sleep(1);
+        }
+        Assert.All(all,n=>Assert.True(t.Beyond.IsBuilt(n),$"{n} wasn't built ahead"));
+        // A change to the settings drops what was built, ahead or not.
+        t.BeyondDistance=10000;
+        Assert.Contains(all,n=>!t.Beyond.IsBuilt(n));
+    }
 }

@@ -25,6 +25,15 @@ public static class ColliderInspector
         Field(nameof(Collider.Center));
         switch (collider.Shape)
         {
+            case ColliderShape.Mesh:
+            case ColliderShape.ConvexHull:
+                Field(nameof(Collider.Model));
+                Field(nameof(Collider.ModelPart));
+                if (collider.Shape==ColliderShape.ConvexHull || collider.MeshOnDynamicBody)
+                    Field(nameof(Collider.HullVertexLimit),4,256);
+                if (collider.MeshOnDynamicBody) gui.Callout("Moving bodies use a convex hull.", TextTone.Warning);
+                if (!collider.HasCollisionGeometry()) gui.Callout("No usable geometry. Choose a model or add a MeshRenderer. Hulls need volume.",TextTone.Warning);
+                break;
             case ColliderShape.Box:
                 Field(nameof(Collider.Size));
                 break;
@@ -38,6 +47,9 @@ public static class ColliderInspector
                 break;
         }
         Field(nameof(Collider.IsTrigger));
+        if (collider.Enabled && collider.Entity is { } owner &&
+            owner.Components.OfType<Collider>().Any(c => c.Enabled && c.IsTrigger != collider.IsTrigger))
+            gui.Callout("A trigger makes this entire compound body a sensor. Put the trigger on a separate object to keep solid collisions.", TextTone.Warning);
         Field(nameof(Collider.Friction), 0, 1);
         Field(nameof(Collider.Bounciness), 0, 1);
     }

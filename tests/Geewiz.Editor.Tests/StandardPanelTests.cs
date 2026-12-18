@@ -216,6 +216,14 @@ public class SceneViewTests
 public class ConsoleTests
 {
     [Fact]
+    public void ScriptLinksKeepSpacesAndParenthesesAndIgnoreBadLineNumbers()
+    {
+        var diagnostics = "/projects/Demo (2)/Game Script.cs(18,4): error CS1234\n in C:\\Demo Folder\\Script.cs:line 2";
+        Assert.Equal([new FileLink("/projects/Demo (2)/Game Script.cs", 18, 4), new FileLink(@"C:\Demo Folder\Script.cs", 2, 1)], ConsoleLinks.Parse(diagnostics));
+        Assert.Empty(ConsoleLinks.Parse("/game/A.cs(99999999999999,1)"));
+    }
+
+    [Fact]
     public void FindsCompilerAndStackTraceLocations()
     {
         var text = """
@@ -489,7 +497,7 @@ public class StandardPanelsTests
         var extension = new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
 
         Assert.Empty(extension.Errors);
-        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.pick.water", "geewiz.profiler", "geewiz.project", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.shadergraph", "geewiz.terrain.map", "geewiz.terrain.tools", "geewiz.universe", "geewiz.universeeditor"], extension.Panels);
+        Assert.Equal(["geewiz.code", "geewiz.console", "geewiz.environment", "geewiz.findInFiles", "geewiz.game", "geewiz.hierarchy", "geewiz.inspector", "geewiz.pick.water", "geewiz.profiler", "geewiz.project", "geewiz.projectCheck", "geewiz.projectSettings", "geewiz.runtimeConsole", "geewiz.scene", "geewiz.sceneFlow", "geewiz.sceneSettings", "geewiz.shadergraph", "geewiz.shortcuts", "geewiz.terrain.map", "geewiz.terrain.tools", "geewiz.universe", "geewiz.universeeditor"], extension.Panels);
 
         Log.Error("an error for the console to show");
         editor.PlayMode.Play();

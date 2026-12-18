@@ -46,14 +46,21 @@ public static class UIDiagrams
         if (canvas is null) return null;
         chain.Reverse(); // from just under the canvas down to the element's own object
 
+        static (Vector2,Vector2) Rect(UIElement child,Vector2 p,Vector2 s)
+        {
+            if (child.Entity?.Parent?.Components.OfType<UIElement>().FirstOrDefault(c=>c.Enabled) is UILayoutGroup group)
+                foreach (var slot in group.Arrange(p,s,1,preview:true))
+                    if (slot.Child.Entity==child.Entity) return (slot.Position,slot.Size);
+            return UISystem.Place(child,p,s,1);
+        }
         var screen = ReferenceScreen(canvas);
         var (position, size) = (Vector2.Zero, screen);
         for (var i = 0; i < chain.Count - 1; i++)
             if (chain[i].Components.OfType<UIElement>().FirstOrDefault(c => c.Enabled) is { } up)
-                (position, size) = UISystem.Place(up, position, size, 1);
+                (position, size) = Rect(up, position, size);
         var parent = new UIRect(position, size);
 
-        var (ownPosition, ownSize) = UISystem.Place(element, position, size, 1);
+        var (ownPosition, ownSize) = Rect(element, position, size);
         var own = new UIRect(ownPosition, ownSize);
 
         var siblings = new List<UIRect>();
@@ -61,7 +68,7 @@ public static class UIDiagrams
             if (sibling != entity && sibling.Active)
                 foreach (var other in sibling.Components.OfType<UIElement>().Where(c => c.Enabled))
                 {
-                    var (p, s) = UISystem.Place(other, position, size, 1);
+                    var (p, s) = Rect(other, position, size);
                     siblings.Add(new UIRect(p, s));
                 }
 
@@ -70,7 +77,7 @@ public static class UIDiagrams
             if (child.Active)
                 foreach (var other in child.Components.OfType<UIElement>().Where(c => c.Enabled))
                 {
-                    var (p, s) = UISystem.Place(other, ownPosition, ownSize, 1);
+                    var (p, s) = Rect(other, ownPosition, ownSize);
                     children.Add(new UIRect(p, s));
                 }
         return new UILayoutPreview(screen, parent, own, siblings, children);
@@ -185,6 +192,34 @@ public static class UIInspector
 
         switch (element)
         {
+            case UILayoutGroup group:
+                Field(nameof(UILayoutGroup.Mode), style: FieldStyle.Segmented);
+                Field(nameof(UILayoutGroup.Padding),0,500);
+                Field(nameof(UILayoutGroup.Spacing),0,500);
+                if (group.Mode==UILayoutMode.Grid)
+                {
+                    Field(nameof(UILayoutGroup.Columns),1,64);
+                    Field(nameof(UILayoutGroup.RowHeight),1,1000);
+                }
+                else if (group.Scrollable && group.Virtualize)
+                    Field(nameof(UILayoutGroup.RowHeight),1,1000);
+                else
+                {
+                    Field(nameof(UILayoutGroup.Alignment));
+                    Field(nameof(UILayoutGroup.EqualSize));
+                }
+                Field(nameof(UILayoutGroup.Scrollable));
+                if (group.Scrollable)
+                {
+                    Field(nameof(UILayoutGroup.WheelStep),1,500);
+                    Field(nameof(UILayoutGroup.Virtualize));
+                    if (group.Virtualize) gui.Text("Fixed slots by child index. Row Height sets slot length.");
+                    else if (group.EqualSize && group.Mode!=UILayoutMode.Grid)
+                        gui.Text("Turn off Equal Size to let rows overflow.");
+                }
+                else Field(nameof(UILayoutGroup.ClipChildren));
+                gui.Text("Child order follows the hierarchy.");
+                break;
             case UIPanel panel:
                 Field(nameof(UIPanel.Color));
                 Field(nameof(UIPanel.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
@@ -197,6 +232,15 @@ public static class UIInspector
                 Field(nameof(UIText.Color));
                 DrawAlignment(gui, editor, text);
                 Field(nameof(UIText.Wrap));
+                gui.Text("Tags: <b> <u> <s> <color=red> <size=150%> <mark=#ff06> <wave> <shake> <rainbow> <pulse>");
+                Field(nameof(UIText.RevealSpeed), 0, 120, "Reveal (letters/s)");
+                if (text.RevealSpeed > 0)
+                {
+                    Field(nameof(UIText.RevealEffect), style: FieldStyle.Segmented);
+                    Field(nameof(UIText.PauseAtPunctuation));
+                    gui.Text("Types out when the text changes. <pause=0.5> waits, <speed=2> hurries.");
+                    if (gui.Button("Replay")) text.RestartReveal();
+                }
                 break;
             case UIButton button:
                 Field(nameof(UIButton.Text));
@@ -355,9 +399,53 @@ public static class UIInspector
 
     // ---------------------------------------------------------------- button
 
+    static void MenuPicker(Gui gui, IEditorContext editor, Component owner, InspectorMember field, MemberEditor members, string label)
+    {
+        var ids = (owner.Entity?.Scene ?? editor.Scenes.Active).All().Select(e => e.Get<UIMenu>())
+            .Where(m => m is { Enabled: true } && !string.IsNullOrWhiteSpace(m.Id))
+            .Select(m => m!.Id).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        members.Draw(gui, editor, owner, field, label, custom: (ref object? value) =>
+        {
+            var current = value as string ?? "";
+            var selected = ids.FindIndex(id => string.Equals(id, current, StringComparison.OrdinalIgnoreCase)) + 1;
+            var options = new List<string> { "(none)" };
+            options.AddRange(ids);
+            if (selected == 0 && current.Length > 0)
+            {
+                selected = options.Count;
+                options.Add($"{current} (missing)");
+            }
+            if (!gui.Dropdown(label, ref selected, options) || selected > ids.Count) return false;
+            value = selected == 0 ? "" : ids[selected - 1];
+            return true;
+        });
+    }
+
+    [ComponentInspector(typeof(UIMenu))]
+    public static void DrawMenu(Gui gui, IEditorContext editor, UIMenu menu, MemberEditor members)
+    {
+        var fields = ReflectionInspector.Members(typeof(UIMenu)).ToDictionary(m => m.Name);
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.Id)], "Menu ID");
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.StartVisible)], "Show at start");
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.Navigable)], "Navigation");
+        gui.Tooltip("Allow keyboard and gamepad navigation in this menu.");
+        if (menu.Navigable) MenuPicker(gui, editor, menu, fields[nameof(UIMenu.BackMenu)], members, "Escape / Back");
+        foreach (var (_, message) in ComponentChecks.Problems(menu)) gui.Paragraph(message, TextTone.Warning);
+    }
+
     static void DrawOnClick(Gui gui, IEditorContext editor, UIButton button, MemberEditor members, Dictionary<string, InspectorMember> all)
     {
         if (!gui.Section("On Click")) return;
+        MenuPicker(gui, editor, button, all[nameof(UIButton.MenuTarget)], members, "Show menu");
+        if (string.IsNullOrWhiteSpace(button.MenuTarget))
+        {
+            members.Draw(gui, editor, button, all[nameof(UIButton.SceneTarget)], "Open scene");
+            members.Draw(gui, editor, button, all[nameof(UIButton.LoadingScene)], "Loading scene");
+            if (string.IsNullOrWhiteSpace(button.SceneTarget))
+                members.Draw(gui, editor, button, all[nameof(UIButton.TransitionId)], "Route");
+        }
+        else if (!string.IsNullOrWhiteSpace(button.SceneTarget) || !string.IsNullOrWhiteSpace(button.TransitionId))
+            gui.Paragraph("Clear Show menu to use the saved scene or route instead.", TextTone.Warning);
         members.Draw(gui, editor, button, all[nameof(UIButton.Target)], "Target");
         gui.Tooltip("Whose scripts get the call. Empty: this object");
         var methods = UIDiagrams.ButtonMethods(button);

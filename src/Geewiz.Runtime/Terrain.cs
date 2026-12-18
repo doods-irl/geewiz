@@ -1086,6 +1086,46 @@ public sealed partial class Terrain : Component
     {
         _selections++;
         if (_meshes.Count > 2500) TrimMeshes();
+        Collect(camera, nodes, visible, minLevel, maxDistance);
+    }
+
+    // Ground out of view, built ahead on a worker one node at a time, so that turning the camera finds it ready
+    // instead of building it all in that frame (Hillside: tens of milliseconds on a quarter turn).
+    Task<Mesh>? _ahead;
+    (int Level, int X, int Z) _aheadKey;
+    int _aheadVersion;
+    readonly List<TerrainNode> _around = [];
+
+    /// <summary>
+    /// Builds ahead, on a worker thread, the nodes <see cref="SelectNodes"/> would pick around <paramref name="camera"/> in every direction that aren't built
+    /// yet: the nearest first, one at a time. Each is kept when done, unless the ground changed meanwhile. Call once a frame after drawing.
+    /// Returns whether a node is being built.
+    /// </summary>
+    public bool PrepareAround(Vector3 camera, int minLevel = 0, float maxDistance = 0)
+    {
+        AcceptPrepared();
+        if (_ahead is not null) return true;
+        _around.Clear();
+        Collect(camera, _around, null, minLevel, maxDistance);
+        TerrainNode? nearest = null;
+        var best = float.MaxValue;
+        foreach (var node in _around)
+        {
+            if (_meshes.ContainsKey((node.Level, node.X, node.Z))) continue;
+            var (min, max) = NodeBounds(node);
+            var d = Vector3.DistanceSquared(Vector3.Clamp(camera, min, max), camera);
+            if (d < best) (best, nearest) = (d, node);
+        }
+        if (nearest is not { } next) return false;
+        (_aheadKey, _aheadVersion) = ((next.Level, next.X, next.Z), _version);
+        _ahead = Task.Run(() => BuildNode(next));
+        return true;
+    }
+
+    internal bool IsBuilt(TerrainNode node) => _meshes.ContainsKey((node.Level, node.X, node.Z));
+
+    void Collect(Vector3 camera, List<TerrainNode> nodes, Func<Vector3, Vector3, bool>? visible, int minLevel, float maxDistance)
+    {
         var across = ChunksAcross;
         var width = ChunkCells * MathF.Max(CellSize.X, CellSize.Y);
         var ratio = DetailDistance / 2;
@@ -1137,15 +1177,31 @@ public sealed partial class Terrain : Component
     /// <summary>The chunk at (<paramref name="cx"/>, <paramref name="cz"/>) at full detail.</summary>
     public Mesh ChunkMesh(int cx, int cz) => NodeMesh(new TerrainNode(0, cx, cz));
 
+    // A worker can finish between the previous draw's PrepareAround and this
+    // lookup. Publish before a cache miss causes a second synchronous build.
+    void AcceptPrepared()
+    {
+        if (_ahead is { IsCompleted: true } done)
+        {
+            if (done.IsCompletedSuccessfully && _aheadVersion == _version && !_meshes.ContainsKey(_aheadKey)) _meshes[_aheadKey] = (done.Result, _selections);
+            else _ = done.Exception;   // (the ground changed while it was built: dropped)
+            _ahead = null;
+        }
+    }
+
+    internal Task<Mesh>? PendingTile => _ahead;
+
     /// <summary>A node's ground as a mesh, rebuilt only when the ground under it changed. Skirts hang from its edges so neighbours at other levels leave no cracks.</summary>
     public Mesh NodeMesh(TerrainNode node)
     {
         var key = (node.Level, node.X, node.Z);
+        if (_ahead!=null) AcceptPrepared();
         if (_meshes.TryGetValue(key, out var cached))
         {
             _meshes[key] = (cached.Mesh, _selections);
             return cached.Mesh;
         }
+        using var timing=Profiler.Scope("Terrain: build local tile");
         var mesh = BuildNode(node);
         _meshes[key] = (mesh, _selections);
         return mesh;

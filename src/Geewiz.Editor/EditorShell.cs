@@ -37,6 +37,8 @@ public sealed class EditorShell
     public void RequestClose() => CloseRequested = true;
     bool _devKeyUp; // for the --exec key command
     ImGuiKey? _devKey;
+    ImGuiKey[] _devMods = []; // held with it: "key:Ctrl+Shift+F"
+
 
     /// <summary>The pointer scripted runs (--exec mouse:x:y, down, up, wheel:n) steer.</summary>
     internal DevPointer Pointer { get; init; } = new();
@@ -89,6 +91,7 @@ public sealed class EditorShell
             new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location, typeof(EditorPanel).Assembly.Location, typeof(Builtins.MemberEditor).Assembly.Location]),
             new ScriptCompiler([typeof(Log).Assembly.Location, typeof(Scene).Assembly.Location], ScriptKind.Game) { Debuggable = !options.Player });
         Text.CodeIntelligence.Provider = _scripts.CodeIntelligence;
+        Text.CodeOutline.Provider = (language, text) => language == Text.CodeLanguage.CSharp ? ScriptOutline.Of(text) : [];
         _game = new Game.GameRuntime(_editor, _scripts, keyboard, input);
         _prefabs = new Game.PrefabSync(_editor);
         _projects = new ProjectController(_editor, _scripts, window, options.SettingsDirectory, _gui);
@@ -113,6 +116,9 @@ public sealed class EditorShell
                 if (ScriptDebugger.Stop is { } stop) _editor.Project.OpenInCodeEditor(stop.Point.File, stop.Point.Line);
             };
 
+        // The code editor's text size is kept between sessions.
+        EditorFonts.CodeSize = _editor.Preferences.Get(CodeSizePreference, EditorFonts.MonoSize);
+        EditorFonts.CodeSizeChanged += size => _editor.Preferences.Set(CodeSizePreference, size);
         RegisterBuiltinCommands();
         // The standard panels are an extension assembly built only against the public API.
         _extensions.LoadBuiltin(typeof(Builtins.SceneViewPanel).Assembly, "Geewiz Standard Panels");
@@ -134,6 +140,34 @@ public sealed class EditorShell
 
     /// <summary>True while scripts are waiting to compile or compiling (used to time --exec and --capture).</summary>
     public bool IsSettling => WaitingForPlayer || _scripts.IsBusy;
+
+    /// <summary>Preference: how many frames a second the editor draws once nobody has touched it for a moment (0: always full speed).</summary>
+    public const string IdleFpsPreference = "geewiz.editor.idleFps";
+
+    /// <summary>Preference: the code editor's text size.</summary>
+    public const string CodeSizePreference = "geewiz.code.fontSize";
+    public const int DefaultIdleFps = 30;
+
+    int _idleFps = DefaultIdleFps;
+    long _idleFpsReadAt;
+
+    /// <summary>The frame rate to fall back to while idle, or 0 for none (read from the preferences at most once a second).</summary>
+    public int IdleFramesPerSecond
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now - _idleFpsReadAt > 1000)
+            {
+                _idleFpsReadAt = now;
+                _idleFps = Math.Max(0, _editor.Preferences.Get(IdleFpsPreference, DefaultIdleFps));
+            }
+            return _idleFps;
+        }
+    }
+
+    /// <summary>Whether the editor may slow down when idle: not while a game runs, scripts build or the debugger has stopped one.</summary>
+    public bool MayIdle => _editor.PlayMode.State == PlayState.Editing && !IsSettling && !ScriptDebugger.IsPaused;
     readonly LandscapePreview? _landscapePreview =
         Environment.GetEnvironmentVariable("GEEWIZ_LANDSCAPE_PREVIEW") == "1" ? new() : null;
     internal bool WaitingForPlayer => _options.Player && !_playerStarted;
@@ -164,6 +198,32 @@ public sealed class EditorShell
         _editor.Events.RaiseQuitting();
         _scripts.Dispose();
         _projects.Shutdown(); // packs a .geewiz project back into its file
+        _recovery?.Finish();  // everything saved: the recovery copies go
+        // The recovery window is about this session's leftovers: it isn't kept in the saved layout.
+        if (_editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.recovery") is { } recoveryPanel) _editor.Panels.Close(recoveryPanel);
+    }
+
+    /// <summary>Copies of unsaved work, against crashes (not in a built game).</summary>
+    Services.Recovery? _recovery;
+    string? _recoveryRoot;
+
+    /// <summary>Once a frame: keeps the recovery copies up to date, and when a project opens, offers what an earlier session left unsaved.</summary>
+    void TickRecovery()
+    {
+        if (_options.Player) return;
+        if (_recovery is null && _editor.Scenes is Services.SceneService scenes)
+            Panels.RecoveryPanel.Service = _recovery = new Services.Recovery(_editor, scenes);
+        if (_recovery is null) return;
+        if (_editor.Project.Root != _recoveryRoot)
+        {
+            _recoveryRoot = _editor.Project.Root;
+            if (_recoveryRoot is { } root && Services.Recovery.LeftOver(root).Count > 0)
+            {
+                Log.Warning("An earlier session left unsaved work in this project: see File > Recover Unsaved Work.");
+                _editor.Panels.Open("geewiz.recovery");
+            }
+        }
+        _recovery.Tick();
     }
 
     public IEditorContext Editor => _editor;
@@ -173,8 +233,18 @@ public sealed class EditorShell
     public void ApplyDevInput()
     {
         var io = ImGui.GetIO();
-        if (_devKeyUp && _devKey is { } release) { io.AddKeyEvent(release, false); _devKey = null; _devKeyUp = false; }
-        else if (_devKey is { } tap) { io.AddKeyEvent(tap, true); _devKeyUp = true; }
+        if (_devKeyUp && _devKey is { } release)
+        {
+            io.AddKeyEvent(release, false);
+            foreach (var mod in _devMods) io.AddKeyEvent(mod, false);
+            _devKey = null; _devKeyUp = false; _devMods = [];
+        }
+        else if (_devKey is { } tap)
+        {
+            foreach (var mod in _devMods) io.AddKeyEvent(mod, true);
+            io.AddKeyEvent(tap, true);
+            _devKeyUp = true;
+        }
         CodeEditorWidget.DevPointer = Pointer.Position; // hovering in the code editor follows the same pointer
     }
 
@@ -275,6 +345,12 @@ public sealed class EditorShell
         }
         // Pointer and keys for captures: "mouse:x:y" moves the pointer there and keeps it there, "down" and "up" press and let go of the left button
         // ("rdown"/"rup": the right), "wheel:-1" scrolls, "pad:Gamepad A" / "padup:Gamepad A" hold and release a control on a pretend gamepad, "padstick:0:1" holds its left stick, "key:Delete" taps a key (Delete, F, Escape, A).
+        // "wait:300" pauses that long (ms) before the next step, for work that finishes on another thread (a search, a bake).
+        if (commandId.StartsWith("wait:", StringComparison.Ordinal) && int.TryParse(commandId["wait:".Length..], out var waitMs))
+        {
+            Thread.Sleep(Math.Clamp(waitMs, 0, 10_000));
+            return;
+        }
         if (commandId.StartsWith("mouse:", StringComparison.Ordinal))
         {
             var xy = commandId["mouse:".Length..].Split(':');
@@ -297,7 +373,19 @@ public sealed class EditorShell
         }
         if (commandId.StartsWith("padup:", StringComparison.Ordinal)) { _game.DevControls.Remove(commandId["padup:".Length..]); return; }
         if (commandId.StartsWith("wheel:", StringComparison.Ordinal)) { (Pointer.Wheel, Pointer.WheelFrames) = (float.Parse(commandId["wheel:".Length..]), 1); return; }
-        if (commandId.StartsWith("key:", StringComparison.Ordinal) && Enum.TryParse<ImGuiKey>(commandId["key:".Length..], out var tapped)) { _devKey = tapped; return; }
+        if (commandId.StartsWith("key:", StringComparison.Ordinal))
+        {
+            // "key:Ctrl+Shift+F" holds the modifiers while it taps the last key.
+            var names = commandId["key:".Length..].Split('+');
+            var mods = names[..^1].Select(m => m.ToLowerInvariant() switch
+            {
+                "ctrl" => ImGuiKey.ModCtrl, "shift" => ImGuiKey.ModShift, "alt" => ImGuiKey.ModAlt, "cmd" or "super" => ImGuiKey.ModSuper,
+                _ => ImGuiKey.None,
+            }).ToArray();
+            if (Enum.TryParse<ImGuiKey>(names[^1], out var tapped) && !mods.Contains(ImGuiKey.None)) { _devKey = tapped; _devMods = mods; }
+            else Log.Warning($"--exec {commandId}: not a key.");
+            return;
+        }
         // Dev hook: "bake-nav" does what Bake does on every NavMeshSurface in the open scene (for captures).
         if (commandId == "bake-nav")
         {
@@ -420,6 +508,7 @@ public sealed class EditorShell
     public void Draw()
     {
         _gui.EndFrame();
+        TickRecovery();
         if (_pendingState is { } state)
         {
             _pendingState = null;
@@ -692,6 +781,19 @@ public sealed class EditorShell
             Shortcut = Shortcut.Parse("Cmd+Shift+P"), ShowInPalette = false, Execute = _palette.Open,
         });
 
+        commands.Register(new EditorCommand
+        {
+            Id = "editor.savePowerWhenIdle", Label = "Editor: Save Power When Idle", MenuPath = "Window/Save Power When Idle", MenuOrder = 2,
+            IsChecked = () => IdleFramesPerSecond > 0,
+            Execute = () =>
+            {
+                _editor.Preferences.Set(IdleFpsPreference, IdleFramesPerSecond > 0 ? 0 : DefaultIdleFps);
+                _idleFpsReadAt = 0;
+                Log.Info(IdleFramesPerSecond > 0
+                    ? $"The editor draws {IdleFramesPerSecond} frames a second when you haven't touched it for a moment (outside Play mode)."
+                    : "The editor draws at full speed all the time.");
+            },
+        });
         commands.Register(new EditorCommand
         {
             Id = "layout.reset", Label = "Layout: Reset to Default", MenuPath = "Window/Layout/Reset to Default",

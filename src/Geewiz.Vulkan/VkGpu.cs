@@ -32,6 +32,9 @@ public sealed unsafe partial class VkGpu : IDisposable
     /// <summary>Vulkan physical device UUID for explicit device selection.</summary>
     public byte[] DeviceUuid { get; private set; } = [];
 
+    /// <summary>What a storage buffer's offset must be a multiple of on this device.</summary>
+    public ulong StorageAlignment { get; private set; } = 256;
+
 
     VkGpu() { }
 
@@ -209,7 +212,8 @@ public sealed unsafe partial class VkGpu : IDisposable
             var id = new PhysicalDeviceIDProperties { SType = StructureType.PhysicalDeviceIDProperties };
             var props = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &id };
             Vk.GetPhysicalDeviceProperties2(d, &props);
-            return (Device: d, Name: SilkMarshal.PtrToString((nint)props.Properties.DeviceName) ?? "?", props.Properties.DeviceType, Uuid: new ReadOnlySpan<byte>(id.DeviceUuid, 16).ToArray());
+            return (Device: d, Name: SilkMarshal.PtrToString((nint)props.Properties.DeviceName) ?? "?", props.Properties.DeviceType, Uuid: new ReadOnlySpan<byte>(id.DeviceUuid, 16).ToArray(),
+                Storage: props.Properties.Limits.MinStorageBufferOffsetAlignment);
         }).ToList();
         // A graphics-only family cannot drive a window. Try the next GPU when
         // the preferred device has no queue capable of both operations.
@@ -231,7 +235,7 @@ public sealed unsafe partial class VkGpu : IDisposable
                     if (_surfaceExtension.GetPhysicalDeviceSurfaceSupport(candidate.Device, i, Surface, &presents) != Result.Success || !presents) continue;
                 }
                 SupportsCompute = (queueProps[i].QueueFlags & QueueFlags.ComputeBit) != 0;
-                (Physical, DeviceName, DeviceUuid, Family) = (candidate.Device, candidate.Name, candidate.Uuid, i);
+                (Physical, DeviceName, DeviceUuid, Family, StorageAlignment) = (candidate.Device, candidate.Name, candidate.Uuid, i, Math.Max(candidate.Storage, 1ul));
                 break;
             }
             if (Physical.Handle != 0) break;

@@ -142,6 +142,24 @@ public abstract class Gui
 
     public abstract bool Vector3Field(string label, ref Vector3 value, float dragSpeed = 0.1f);
 
+    /// <summary>Two whole numbers side by side, X and Y: drag to change, or double-click to type.</summary>
+    public virtual bool Vector2IntField(string label, ref Vector2Int value)
+    {
+        Vector2 v = value;
+        if (!Vector2Field(label, ref v, 0.25f) || Vector2Int.Round(v) == value) return false;
+        value = Vector2Int.Round(v);
+        return true;
+    }
+
+    /// <summary>Three whole numbers side by side, X, Y and Z: drag to change, or double-click to type.</summary>
+    public virtual bool Vector3IntField(string label, ref Vector3Int value)
+    {
+        Vector3 v = value;
+        if (!Vector3Field(label, ref v, 0.25f) || Vector3Int.Round(v) == value) return false;
+        value = Vector3Int.Round(v);
+        return true;
+    }
+
     /// <summary>RGBA, each component 0..1. <paramref name="swatchOnly"/> shows just the colour square (click to edit).</summary>
     public abstract bool ColorField(string label, ref Vector4 rgba, bool swatchOnly = false);
 
@@ -269,6 +287,9 @@ public abstract class Gui
     // (logical pixels from the image's top-left), clipped to it and never hidden by the 3D scene.
     // Used for handles and annotations: antialiased, constant thickness, always on top.
 
+    public virtual void PushOverlayClip(Vector2 min,Vector2 max) { }
+    public virtual void PopOverlayClip() { }
+
     public abstract void OverlayLine(Vector2 from, Vector2 to, Vector4 color, float thickness = 1.5f);
 
     public abstract void OverlayPolyline(ReadOnlySpan<Vector2> points, Vector4 color, bool closed = false, float thickness = 1.5f);
@@ -317,6 +338,22 @@ public abstract class Gui
 
     /// <summary>Opens (or closes) the next <see cref="TreeNode"/>, e.g. to reveal a folder the user navigated into.</summary>
     public abstract void SetNextOpen(bool open);
+
+    /// <summary>
+    /// Whether the band from <paramref name="below"/> to <paramref name="below"/> + <paramref name="height"/> under
+    /// where the next item goes would be on screen (inside its scroll area). Long lists use it, with
+    /// <see cref="Gap"/>, to draw only the rows that show. Always true unless the interface can tell.
+    /// </summary>
+    public virtual bool IsVisible(float below, float height) => true;
+
+    /// <summary>Leaves empty space this tall where the next item goes (the rows of a long list that aren't on screen).</summary>
+    public virtual void Gap(float height) { }
+
+    /// <summary>How far down its panel or scroll area the next item goes; the difference across a row is that row's height.</summary>
+    public virtual float CursorY => 0;
+
+    /// <summary>Scrolls the scroll area being drawn so that <paramref name="y"/> (a <see cref="CursorY"/> value) is in view, a little above the middle.</summary>
+    public virtual void ScrollTo(float y) { }
 
     /// <summary>Moves to the next cell of the current <see cref="Table"/>.</summary>
     public abstract void NextCell();
@@ -460,6 +497,9 @@ public abstract class Gui
     /// Ignored while typing in a text field, except Enter and Escape.
     /// </summary>
     public abstract bool KeyPressed(string key);
+
+    /// <summary>Like <see cref="KeyPressed"/>, but true again every so often while the key is held (for moving through a list).</summary>
+    public virtual bool KeyRepeated(string key) => KeyPressed(key);
 
     /// <summary>
     /// The movement keys held for a view being flown through: x right (D) less left (A), y up (E) less down (Q), z forward (W) less back (S). Zero unless

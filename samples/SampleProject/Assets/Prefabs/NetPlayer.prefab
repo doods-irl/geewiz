@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "root": {
+    "id": "86a9eba5-f497-5e19-8136-9a54ddaaa456",
+    "name": "NetPlayer",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 1,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Capsule",
+        "castShadows": true,
+        "receiveShadows": true,
+        "shader": "Lit",
+        "properties": {
+          "Color": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "type": "NetworkObject"
+      },
+      {
+        "type": "NetworkTransform",
+        "clientAuthority": true,
+        "syncScale": false,
+        "interpolate": true,
+        "bufferUpdates": 2.5
+      },
+      {
+        "type": "Script",
+        "script": "NetPlayer",
+        "fields": {
+          "speed": 4,
+          "colour": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          }
+        }
+      }
+    ],
+    "children": []
+  }
+}

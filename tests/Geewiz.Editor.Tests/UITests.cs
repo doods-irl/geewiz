@@ -17,6 +17,10 @@ sealed class RecordingPainter : IUIPainter
 {
     public readonly List<string> Texts = [];
     public int Rects;
+    public int Depth;
+    public readonly List<(Vector2 Min,Vector2 Max)> Clips=[];
+    public void PushClip(Vector2 min,Vector2 max) { Depth++; Clips.Add((min,max)); }
+    public void PopClip() => Depth--;
     public void Rect(Vector2 min, Vector2 max, Vector4 color, float cornerRadius) => Rects++;
     public void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness) => Rects++;
     public void Text(Vector2 position, string text, float size, Vector4 color) => Texts.Add(text);
@@ -41,6 +45,143 @@ public class UITests
         entity.Add(element);
         scene.Attach(entity, parent);
         return element;
+    }
+
+    [Theory]
+    [InlineData(UILayoutMode.Vertical,1)]
+    [InlineData(UILayoutMode.Horizontal,1)]
+    [InlineData(UILayoutMode.Grid,3)]
+    public void VirtualRowsReuseControlsAndOnlyBindTheWindow(UILayoutMode mode,int columns)
+    {
+        UISystem.Reset();
+        var (scene,canvas)=SceneWithCanvas(200);
+        var screen=new Vector2(400,400);
+        var group=AddElement(scene,canvas,"list",new UILayoutGroup { Anchor=UIAnchor.TopLeft, Mode=mode,
+            Size=new(100,100),Padding=0,Spacing=0,RowHeight=20,Columns=columns });
+        for (int i=0;i<8*columns;i++) AddElement(scene,group.Entity!,"row",new UIButton());
+        int binds=0;
+        group.SetVirtualItems(30000,(control,i)=> { ((UIButton)control).Text=i.ToString(); binds++; });
+        UIButton[] Layout()=>UISystem.Layout(scene,screen).Single().Elements.OfType<UIButton>().ToArray();
+        Assert.Equal(6*columns,Layout().Length);
+        Assert.Equal("0",Layout()[0].Text);
+        Assert.Equal(6*columns,binds);
+        group.ScrollOffset=20;
+        Assert.Equal(7*columns,Layout().Length);
+        Assert.Equal(7*columns,binds);
+        group.ScrollOffset=float.MaxValue;
+        Assert.Equal("29999",Layout()[^1].Text);
+        Assert.Equal(30000/columns*20-100,group.MaxScroll);
+        group.SetVirtualItems(0,(_,_)=>Assert.Fail());
+        Assert.Empty(Layout());
+        Assert.Equal(0,group.ScrollOffset);
+    }
+
+    [Fact]
+    public void RecycledButtonCannotClickTheNextItem()
+    {
+        UISystem.Reset();
+        var (scene,canvas)=SceneWithCanvas(200);
+        var screen=new Vector2(200,200);
+        var group=AddElement(scene,canvas,"list",new UILayoutGroup { Anchor=UIAnchor.TopLeft,
+            Size=new(100,100),Padding=0,Spacing=0,RowHeight=20 });
+        for(int i=0;i<8;i++) AddElement(scene,group.Entity!,"row",new UIButton { Method="StartGame",Target=canvas });
+        var script=new MenuScript();
+        canvas.Add(script);
+        group.SetVirtualItems(100,(row,i)=>((UIButton)row).Text=i.ToString());
+        var cursor=new Vector2(5,5);
+        UISystem.HandlePointer(scene,screen,cursor,true);
+        group.ScrollOffset=160;
+        UISystem.HandlePointer(scene,screen,cursor,false);
+        Assert.Equal(0,script.Starts);
+        UISystem.HandlePointer(scene,screen,cursor,true);
+        UISystem.HandlePointer(scene,screen,cursor,false);
+        Assert.Equal(1,script.Starts);
+    }
+
+    [Fact]
+    public void ScrollingClipsControlsAndHandlesWheelFocusAndThumb()
+    {
+        UISystem.Reset();
+        var (scene,canvas)=SceneWithCanvas(200);
+        var screen=new Vector2(600,400);
+        var list=AddElement(scene,canvas,"List",new UILayoutGroup { Anchor=UIAnchor.TopLeft,Size=new(150,100),
+            Padding=0,Spacing=0,Scrollable=true,WheelStep=50 });
+        var buttons=Enumerable.Range(0,5).Select(i=>AddElement(scene,list.Entity!,"Item"+i,
+            new UIButton { Text="Item"+i,Size=new(100,50) })).ToArray();
+        var painter=new RecordingPainter();
+        UISystem.Draw(scene,screen,painter);
+        Assert.Equal(0,painter.Depth);
+        Assert.Contains((Vector2.Zero,new Vector2(276,200)),painter.Clips);
+        Assert.DoesNotContain("Item2",painter.Texts);
+        Assert.False(buttons[2].Contains(new(20,250)));
+        Assert.True(UISystem.HandlePointer(scene,screen,new(20,50),false,-1));
+        Assert.Equal(50,list.ScrollOffset);
+        Assert.True(buttons[1].Contains(new(20,50)));
+        UISystem.Reveal(buttons[4]);
+        Assert.Equal(150,list.ScrollOffset);
+        UISystem.HandlePointer(scene,screen,new(290,170),true);
+        UISystem.HandlePointer(scene,screen,new(290,0),true);
+        UISystem.HandlePointer(scene,screen,new(290,0),false);
+        Assert.Equal(0,list.ScrollOffset);
+        Assert.False(buttons[0].Clicked);
+        UISystem.Reset();
+    }
+
+    [Fact]
+    public void NestedScrollHandsOffAtEdgesAndHorizontalListsClip()
+    {
+        UISystem.Reset();
+        var (scene,canvas)=SceneWithCanvas(200);
+        var screen=new Vector2(300,200);
+        var outer=AddElement(scene,canvas,"outer",new UILayoutGroup { Anchor=UIAnchor.TopLeft,Size=new(150,100),
+            Padding=0,Spacing=0,Scrollable=true });
+        var row=AddElement(scene,outer.Entity!,"inner",new UILayoutGroup { Mode=UILayoutMode.Horizontal,
+            Size=new(100,150),Padding=0,Spacing=0,Scrollable=true });
+        AddElement(scene,row.Entity!,"a",new UIButton { Size=new(120,50) });
+        var b=AddElement(scene,row.Entity!,"b",new UIButton { Size=new(120,50) });
+        UISystem.HandlePointer(scene,screen,new(20,50),false,0,-4);
+        Assert.Equal(102,row.ScrollOffset);
+        Assert.False(b.Contains(new(40,115)));
+        Assert.Equal(0,outer.ScrollOffset);
+        UISystem.HandlePointer(scene,screen,new(20,50),false,-1);
+        Assert.Equal(48,outer.ScrollOffset);
+        row.Scrollable=false;
+        row.ClipChildren=true;
+        UISystem.Layout(scene,screen);
+        Assert.Equal(0,row.ScrollOffset);
+        Assert.False(b.Contains(new(155,40)));
+        UISystem.Reset();
+    }
+
+    [Fact]
+    public void ContainersScaleNestAndReflowWithoutChangingAuthoredSizes()
+    {
+        var (scene,canvas)=SceneWithCanvas(500);
+        var group=AddElement(scene,canvas,"menu",new UILayoutGroup { Anchor=UIAnchor.TopLeft,Size=new(300,200),Padding=10,Spacing=10 });
+        var a=AddElement(scene,group.Entity!,"a",new UIButton { Size=new(60,30) });
+        var b=AddElement(scene,group.Entity!,"b",new UILayoutGroup { Mode=UILayoutMode.Grid,Size=new(70,80),Columns=2,Padding=0,Spacing=0 });
+        AddElement(scene,b.Entity!,"one",new UIText());
+        var two=AddElement(scene,b.Entity!,"two",new UIButton());
+        void Layout()=>UISystem.Layout(scene,new(1200,1000));
+        Layout();
+        Assert.Equal(new Vector2(300,100),two.ScreenPosition);
+        Assert.True(two.Contains(new(320,110)));
+        Assert.Equal(new Vector2(60,30),a.Size);
+        group.Mode=UILayoutMode.Horizontal;
+        group.EqualSize=true;
+        Layout();
+        Assert.Equal(new Vector2(310,20),b.ScreenPosition);
+        a.Enabled=false;
+        Layout();
+        Assert.Equal(new Vector2(20,20),b.ScreenPosition);
+        Assert.Equal(new Vector2(560,360),b.ScreenSize);
+        using var dir=new TempDir();
+        var file=Path.Combine(dir.Path,"containers.scene");
+        SceneFile.Save(scene,file);
+        var saved=SceneFile.Load(file);
+        Assert.Equal(2,saved.Active<UILayoutGroup>().Count());
+        UISystem.Layout(saved,new(1200,1000));
+        Assert.Equal(two.ScreenPosition,saved.All().Single(e=>e.Name=="two").Get<UIButton>()!.ScreenPosition);
     }
 
     [Fact]

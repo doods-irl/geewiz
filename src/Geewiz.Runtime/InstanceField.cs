@@ -43,11 +43,13 @@ public class InstanceField
     public void Clear() => (_sorted, _cells, _lods, _lodSignature) = ([], [], [], 0);
 
     /// <summary>Sorts copies into cells, for a mesh of this size.</summary>
-    public void Build(IReadOnlyList<Matrix4x4> copies, Mesh mesh)
+    public void Build(IReadOnlyList<Matrix4x4> copies, Mesh mesh) => Build(copies,mesh.Bounds);
+
+    internal void Build(IReadOnlyList<Matrix4x4> copies, BoundingBox bounds)
     {
         // The radius each copy needs, from the mesh's own size and the copy's scale.
-        var halfDiagonal = (mesh.Bounds.Size * 0.5f).Length();
-        var centre = mesh.Bounds.Center;
+        var halfDiagonal = (bounds.Size * 0.5f).Length();
+        var centre = bounds.Center;
         var keyed = new (int X, int Z, Matrix4x4 World, Vector3 Min, Vector3 Max)[copies.Count];
         for (var i = 0; i < copies.Count; i++)
         {
@@ -130,6 +132,7 @@ public class InstanceField
     /// (0: a hard switch). Only for a shader that can discard (see <see cref="Shader.Dissolves"/>). Shadows always switch hard.
     /// </summary>
     public float Dissolve { get; set; }
+    public bool FadeAtOrigin { get; set; }
 
     // Half the width of the band at the switch to a level: none next to a level that draws nothing, and never into the next band.
     float HalfBand(int level)
@@ -233,10 +236,14 @@ public class InstanceField
 
     InstanceDraw[] Finish(Buckets b, (Mesh Mesh, float From)[] lods, bool count)
     {
-        var draws = new List<InstanceDraw>(lods.Length);
+        int n = 0;
+        for (int level = 0; level < lods.Length; level++)
+            if (b.Counts[level] > 0 && !ReferenceEquals(lods[level].Mesh, TreeBillboard.Nothing)) n++;
+        var draws = b.Draws.Length == n ? b.Draws : new InstanceDraw[n];
+        int next = 0;
         for (var level = 0; level < lods.Length; level++)
-            if (b.Counts[level] > 0 && !ReferenceEquals(lods[level].Mesh, TreeBillboard.Nothing)) draws.Add(new InstanceDraw(lods[level].Mesh, b.Arrays[level], b.Counts[level], level, count && Dissolve > 0 ? FadeOf(level) : default));   // (a level that is "nothing" is not drawn)
-        return [.. draws];
+            if (b.Counts[level] > 0 && !ReferenceEquals(lods[level].Mesh, TreeBillboard.Nothing)) draws[next++] = new InstanceDraw(lods[level].Mesh, b.Arrays[level], b.Counts[level], level, count && Dissolve > 0 ? FadeOf(level) : default);   // (a level that is "nothing" is not drawn)
+        return draws;
     }
 
     // ---------------------------------------------------------------- what the renderer asks for
@@ -253,7 +260,8 @@ public class InstanceField
         _mainBuckets.Draws = Finish(_mainBuckets, _lods, true);
         DrawnLast = 0;
         TrianglesLast = 0;
-        DrawnByLevel = new int[_lods.Length];
+        if (DrawnByLevel.Length != _lods.Length) DrawnByLevel = new int[_lods.Length];
+        else Array.Clear(DrawnByLevel);
         foreach (var d in _mainBuckets.Draws)
         {
             DrawnLast += d.Count;
@@ -294,7 +302,7 @@ public class InstanceField
         buckets.Reset(_lods.Length);
         var limit = radius > 0 ? radius * radius : float.MaxValue;
         bool fade = useFrustum && Dissolve > 0 && _lods.Length > 1;
-        float reach = fade ? _lods[0].Mesh.Bounds.Size.Length() * .5f : 0;
+        float reach = fade && !FadeAtOrigin ? _lods[0].Mesh.Bounds.Size.Length() * .5f : 0;
         float margin = fade ? reach * 3 + _lods[^1].From * Dissolve * .5f : 0;
         bool endsEmpty = ReferenceEquals(_lods[^1].Mesh, TreeBillboard.Nothing);
         foreach (var cell in _cells)
@@ -303,6 +311,18 @@ public class InstanceField
             if (radius > 0 && Vector3.DistanceSquared(Vector3.Clamp(selectPoint, cell.Min, cell.Max), selectPoint) > limit) continue;
 
             if (_lods.Length == 1) { buckets.AddRange(0, _sorted, cell.Start, cell.Count, origin); continue; }
+            // A character's authored pivot can lie outside its animated bounds.
+            // Cull by those bounds, but match the shader's pivot distance exactly.
+            if (FadeAtOrigin && useFrustum)
+            {
+                for (int i=cell.Start;i<cell.Start+cell.Count;i++)
+                {
+                    var world=_sorted[i];
+                    if (fade) AddDissolving(buckets,world,lodPoint,0,origin);
+                    else buckets.Add(LevelAt(Vector3.DistanceSquared(lodPoint,world.Translation)),world,origin);
+                }
+                continue;
+            }
             // Which levels the cell reaches: from its nearest point to its furthest. One level: the whole cell goes in at once.
             var nearest = Vector3.DistanceSquared(Vector3.Clamp(lodPoint, cell.Min, cell.Max), lodPoint);
             // Past the billboard hand-over the trunk and leaf fields have no

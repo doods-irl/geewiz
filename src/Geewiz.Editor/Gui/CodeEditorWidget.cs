@@ -50,6 +50,9 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     const int TabWidth = CodeDocument.IndentSize;
 
     CodeDocument? _document;
+
+    /// <summary>The last whole line copied or cut with nothing selected: pasting exactly that goes above the current line. Shared by every editor.</summary>
+    static string? _copiedLine;
     int _highlightedVersion = -1;
     List<Token>[] _tokens = [];
     int[] _indentLevels = [];
@@ -68,6 +71,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         {
             _document = document;
             _highlightedVersion = -1;
+            _highlight = new HighlightCache();
+            _pieces = [];
             _assist.Reset();
         }
         if (_highlightedVersion != document.Version) Rehighlight(document);
@@ -77,15 +82,24 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         if (size.X <= 0) size.X = available.X;
         if (size.Y <= 0) size.Y = available.Y;
 
-        EditorFonts.PushMono();
+        EditorFonts.PushMono(EditorFonts.CodeSize);
         var charWidth = ImGui.CalcTextSize("M").X;
         var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
         var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
 
+        if (document.ChangedOnDisk) size.Y -= DrawDiskWarning(id, document, size.X);
+        var barHeight = DrawBar(id, document, size.X);
+        if (barHeight > 0) size.Y = MathF.Max(lineHeight * 2, size.Y - barHeight - ImGui.GetStyle().ItemSpacing.Y);
+        if (document.FocusRequested) { _focusText = true; document.FocusRequested = false; }
+        if (_focusText) { ImGui.SetNextWindowFocus(); _focusText = false; }
+
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Background);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        // While Ctrl is held the wheel zooms instead of scrolling.
+        var zooming = ImGui.GetIO().KeyCtrl;
         ImGui.BeginChild(id, size, ImGuiChildFlags.None,
-            ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.NoNavInputs | ImGuiWindowFlags.NoMove);
+            ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.NoNavInputs | ImGuiWindowFlags.NoMove | (zooming ? ImGuiWindowFlags.NoScrollWithMouse : 0));
+        if (zooming && ImGui.IsWindowHovered() && ImGui.GetIO().MouseWheel is var wheel and not 0) EditorFonts.StepCodeSize(wheel > 0 ? 1 : -1);
 
         var focused = ImGui.IsWindowFocused();
         var origin = ImGui.GetWindowPos();
@@ -119,24 +133,67 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
     void Rehighlight(CodeDocument document)
     {
-        _tokens = SyntaxHighlighter.Highlight(document.Language, document.Lines);
+        // Only the lines from the first changed one are highlighted again (see HighlightCache); the rest keep their tokens and pieces.
+        var oldPieces = _pieces;
+        _tokens = _highlight.Update(document.Language, document.Lines);
+        var (first, kept) = _highlight.Changed;
+        _pieces = new (int, TokenKind, string)[_tokens.Length][];
+        if (oldPieces.Length > 0)
+        {
+            Array.Copy(oldPieces, _pieces, Math.Min(first, Math.Min(oldPieces.Length, _pieces.Length)));
+            if (kept > 0 && kept <= oldPieces.Length) Array.Copy(oldPieces, oldPieces.Length - kept, _pieces, _pieces.Length - kept, kept);
+        }
         _highlightedVersion = document.Version;
-        _widestLine = document.Lines.Count == 0 ? 0 : document.Lines.Max(l => VisualColumn(l, l.Length));
 
-        // Indent guides: empty lines borrow the smaller indentation of their neighbours.
+        // Widest line, and indent guides (empty lines borrow the smaller indentation of their neighbours), without allocating per line.
         var lines = document.Lines;
-        _indentLevels = new int[lines.Count];
-        for (var i = 0; i < lines.Count; i++)
-            _indentLevels[i] = lines[i].Trim().Length == 0 ? -1 : VisualColumn(lines[i], CodeDocument.Indentation(lines[i]).Length) / TabWidth;
+        _widestLine = 0;
+        if (_indentLevels.Length != lines.Count) _indentLevels = new int[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
-            if (_indentLevels[i] >= 0) continue;
-            int before = 0, after = 0;
-            for (var j = i - 1; j >= 0; j--) if (_indentLevels[j] >= 0) { before = _indentLevels[j]; break; }
-            for (var j = i + 1; j < lines.Count; j++) if (_indentLevels[j] >= 0) { after = _indentLevels[j]; break; }
-            _indentLevels[i] = -1 - Math.Min(before, after); // negative marks "borrowed"
+            var line = lines[i];
+            _widestLine = Math.Max(_widestLine, line.Contains('\t') ? VisualColumn(line, line.Length) : line.Length);
+            var indent = 0;
+            while (indent < line.Length && line[indent] is ' ' or '\t') indent++;
+            _indentLevels[i] = indent == line.Length ? -1 : VisualColumn(line, indent) / TabWidth;
+        }
+        // Two passes: the indentation of the last non-blank line above, then of the next one below.
+        var above = new int[lines.Count];
+        for (int i = 0, last = 0; i < lines.Count; i++)
+        {
+            if (_indentLevels[i] >= 0) last = _indentLevels[i];
+            above[i] = last;
+        }
+        for (int i = lines.Count - 1, next = 0; i >= 0; i--)
+        {
+            if (_indentLevels[i] >= 0) { next = _indentLevels[i]; continue; }
+            _indentLevels[i] = -1 - Math.Min(above[i], next); // negative marks "borrowed"
         }
     }
+
+    HighlightCache _highlight = new();
+
+    /// <summary>
+    /// A line's coloured pieces, tabs expanded, with their screen columns: cut once per edit and only for lines that
+    /// get drawn, so scrolling and idle frames don't allocate.
+    /// </summary>
+    (int Column, TokenKind Kind, string Piece)[] Pieces(int line, string text)
+    {
+        if (_pieces.Length != _tokens.Length) _pieces = new (int, TokenKind, string)[_tokens.Length][];
+        if (_pieces[line] is { } cached) return cached;
+        var list = new List<(int, TokenKind, string)>(_tokens[line].Count);
+        foreach (var token in _tokens[line])
+        {
+            if (token.Length <= 0 || token.Start >= text.Length) continue;
+            var piece = text.Substring(token.Start, Math.Min(token.Length, text.Length - token.Start));
+            if (piece.Contains('\t')) piece = piece.Replace("\t", new string(' ', TabWidth));
+            if (piece.Trim().Length == 0) continue; // spaces draw nothing
+            list.Add((VisualColumn(text, token.Start), token.Kind, piece));
+        }
+        return _pieces[line] = [.. list];
+    }
+
+    (int Column, TokenKind Kind, string Piece)[]?[] _pieces = [];
 
     /// <summary>Screen column of a character index, expanding tabs.</summary>
     static int VisualColumn(string line, int column)
@@ -173,6 +230,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
         // Text area, clipped so it never draws over the gutter.
         draw.PushClipRect(origin with { X = origin.X + gutterWidth }, origin + viewSize, true);
+        DrawHighlights(draw, document, first, last, origin, scroll, textLeft, charWidth, lineHeight);
         for (var line = first; line <= last; line++)
         {
             var y = origin.Y + line * lineHeight - scroll.Y;
@@ -199,13 +257,28 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
                 draw.AddLine(new Vector2(x, y), new Vector2(x, y + lineHeight), ImGui.GetColorU32(IndentGuide));
             }
 
-            foreach (var token in _tokens[line])
+            foreach (var (column, kind, piece) in Pieces(line, text))
+                draw.AddText(new Vector2(textLeft + column * charWidth, y + textTop), ImGui.GetColorU32(TokenColors[kind]), piece);
+        }
+
+        foreach (var error in document.Errors)
+        {
+            int row = error.Start.Line;
+            if (row < first || row > last) continue;
+            var text = lines[row];
+            int column = Math.Min(text.Length, error.Start.Column);
+            float x = textLeft + VisualColumn(text, column) * charWidth;
+            float end = textLeft + VisualColumn(text, Math.Min(text.Length, column + error.Length)) * charWidth;
+            float y = origin.Y + (row + 1) * lineHeight - scroll.Y - 2;
+            end = MathF.Max(x + charWidth, end);
+            var red = ImGui.GetColorU32(new Vector4(1, .32f, .32f, 1));
+            for (float p = Math.Max(x, origin.X); p < Math.Min(end, origin.X + viewSize.X); p += 6)
             {
-                if (token.Length <= 0 || token.Start >= text.Length) continue;
-                var piece = text.Substring(token.Start, Math.Min(token.Length, text.Length - token.Start)).Replace("\t", new string(' ', TabWidth));
-                var x = textLeft + VisualColumn(text, token.Start) * charWidth;
-                draw.AddText(new Vector2(x, y + textTop), ImGui.GetColorU32(TokenColors[token.Kind]), piece);
+                draw.AddLine(new(p,y), new(p+3,y-2), red);
+                draw.AddLine(new(p+3,y-2), new(p+6,y), red);
             }
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new(x,y-lineHeight+2),new(end,y+2)))
+                ImGui.SetTooltip(error.Message);
         }
 
         // Caret: solid while typing, blinking when idle (VS Code's rhythm).
@@ -370,16 +443,32 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var escape = Pressed(ImGuiKey.Escape);
         var handledByList = listKey is { } key && !primary && _assist.HandleKey(document, key)
             || escape && _assist.HandleKey(document, AssistKey.Escape);
+        document.RenameRequested = ImGui.IsKeyPressed(ImGuiKey.F2, false);
+        document.DefinitionRequested = ImGui.IsKeyPressed(ImGuiKey.F12, false);
         var invoke = io.KeyCtrl && Pressed(ImGuiKey.Space);
         char? typedChar = null;
 
         if (handledByList || invoke) { }
+        else if (HandleEditingKeys(document, primary, shift, io.KeyAlt)) { }
         else if (primary && Pressed(ImGuiKey.Z)) { if (shift) document.Redo(); else document.Undo(); }
         else if (primary && Pressed(ImGuiKey.Y)) document.Redo();
         else if (primary && Pressed(ImGuiKey.A)) document.SelectAll();
-        else if (primary && Pressed(ImGuiKey.C)) { if (document.HasSelection) setClipboard(document.SelectedText); }
-        else if (primary && Pressed(ImGuiKey.X)) { if (document.HasSelection) { setClipboard(document.SelectedText); document.Backspace(); } }
-        else if (primary && Pressed(ImGuiKey.V)) { var text = getClipboard(); if (text.Length > 0) document.Paste(text); }
+        // With nothing selected, copy and cut take the whole line, and pasting it puts it above the current line (as in VS Code).
+        else if (primary && Pressed(ImGuiKey.C)) { if (document.HasSelection) setClipboard(document.SelectedText); else setClipboard(_copiedLine = document.CurrentLineText()); }
+        else if (primary && Pressed(ImGuiKey.X))
+        {
+            if (document.HasSelection) { setClipboard(document.SelectedText); document.Backspace(); }
+            else { setClipboard(_copiedLine = document.CurrentLineText()); document.CutLine(); }
+        }
+        else if (primary && Pressed(ImGuiKey.V))
+        {
+            var text = getClipboard();
+            if (text.Length > 0 && !document.HasSelection && text == _copiedLine) document.PasteLine(text);
+            else if (text.Length > 0) document.Paste(text);
+        }
+        else if (primary && Pressed(ImGuiKey.L)) document.SelectLine();
+        else if (primary && Pressed(ImGuiKey.RightBracket) && !shift) document.IndentLines();
+        else if (primary && Pressed(ImGuiKey.LeftBracket) && !shift) document.Outdent();
         else if (primary && Pressed(ImGuiKey.S)) onSave?.Invoke();
         else if (primary && Pressed(ImGuiKey.Slash)) document.ToggleLineComment();
         else if (Pressed(ImGuiKey.LeftArrow)) document.Move(primary && _mac ? CursorMove.LineStart : wordModifier ? CursorMove.WordLeft : CursorMove.Left, shift);
@@ -403,7 +492,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             for (var i = 0; i < queue.Size; i++)
             {
                 var c = (char)queue[i];
-                if (c >= ' ' && c != 127) { document.Type(c.ToString()); typedChar = c; }
+                if (c >= ' ' && c != 127) { document.TypeCharacter(c); typedChar = c; }
             }
         }
         _assist.Update(document, typedChar, invoke);

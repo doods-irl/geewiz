@@ -13,17 +13,54 @@ namespace Geewiz.Scripting;
 /// </summary>
 sealed class ScriptInstrumenter(SemanticModel model, SyntaxTree tree, List<DebugPoint> points) : CSharpSyntaxRewriter
 {
-    /// <summary>Instruments every tree of <paramref name="compilation"/> except those named in <paramref name="skip"/>; fills <paramref name="points"/>.</summary>
+    /// <summary>
+    /// Instruments every tree of <paramref name="compilation"/> except those named in <paramref name="skip"/>; fills <paramref name="points"/>.
+    /// Files are instrumented at the same time on several threads, each numbering its hooks from 0; then each file's numbers are moved
+    /// up past the files before it, so the ids run 0, 1, 2... across the whole build, as the debugger expects.
+    /// </summary>
     public static CSharpCompilation Apply(CSharpCompilation compilation, ICollection<string> skip, List<DebugPoint> points)
     {
-        foreach (var tree in compilation.SyntaxTrees.ToList())
+        var trees = compilation.SyntaxTrees.Where(t => !skip.Contains(t.FilePath)).ToArray();
+        var done = new (CSharpSyntaxNode Root, List<DebugPoint> Points)[trees.Length];
+        try
         {
-            if (skip.Contains(tree.FilePath)) continue;
-            var rewriter = new ScriptInstrumenter(compilation.GetSemanticModel(tree), tree, points);
-            var root = (CSharpSyntaxNode)rewriter.Visit(tree.GetRoot())!;
+            Parallel.For(0, trees.Length, i =>
+            {
+                var own = new List<DebugPoint>();
+                var rewriter = new ScriptInstrumenter(compilation.GetSemanticModel(trees[i]), trees[i], own);
+                done[i] = ((CSharpSyntaxNode)rewriter.Visit(trees[i].GetRoot())!, own);
+            });
+        }
+        catch (AggregateException e) when (e.InnerExceptions.Count > 0)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw(); // as if it had happened here
+        }
+
+        for (var i = 0; i < trees.Length; i++)
+        {
+            var (root, own) = done[i];
+            var offset = points.Count;
+            if (offset > 0) root = (CSharpSyntaxNode)new Renumber(offset).Visit(root)!;
+            foreach (var point in own) points.Add(point with { Id = point.Id + offset });
+            var tree = trees[i];
             compilation = compilation.ReplaceSyntaxTree(tree, CSharpSyntaxTree.Create(root, (CSharpParseOptions)tree.Options, tree.FilePath, tree.Encoding));
         }
         return compilation;
+    }
+
+    /// <summary>Adds <paramref name="offset"/> to the number in every <c>DebugHook.On(n)</c> and <c>DebugHook.Hit(n, ...)</c> of a file.</summary>
+    sealed class Renumber(int offset) : CSharpSyntaxRewriter
+    {
+        public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
+        {
+            var visited = (InvocationExpressionSyntax)base.VisitInvocationExpression(node)!;
+            if (visited.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "On" or "Hit", Expression: var target }
+                || target.ToString() != "global::Geewiz.DebugHook"
+                || visited.ArgumentList.Arguments.FirstOrDefault()?.Expression is not LiteralExpressionSyntax { Token.Value: int id } literal)
+                return visited;
+            var moved = SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(id + offset)).WithTriviaFrom(literal);
+            return visited.ReplaceNode(literal, moved);
+        }
     }
 
     // ---------------------------------------------------------------- where hooks go
@@ -184,21 +221,60 @@ sealed class ScriptInstrumenter(SemanticModel model, SyntaxTree tree, List<Debug
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { /* odd place: parameters only */ }
         }
 
-        foreach (var symbol in model.LookupSymbols(at.SpanStart))
+        // Locals: those the flow analysis says have a value here (and consts), still in scope at this point. Asking by name keeps this
+        // quick: looking up everything visible would list every type and namespace too, for every statement.
+        var locals = new List<ILocalSymbol>();
+        if (assigned is not null)
         {
-            switch (symbol)
+            foreach (var symbol in assigned)
+                if (symbol is ILocalSymbol local) locals.Add(local);
+            foreach (var constant in ConstantsBefore(at)) locals.Add(constant);
+        }
+        foreach (var local in locals.Distinct<ILocalSymbol>(SymbolEqualityComparer.Default).OrderBy(l => l.Locations.FirstOrDefault()?.SourceSpan.Start ?? 0))
+        {
+            if (local.IsRef || !Handable(local.Type) || local.Name.StartsWith('<') || local.Name == "_") continue;
+            if (!local.Locations.Any(l => l.IsInSource && l.SourceSpan.End <= at.SpanStart)) continue;
+            if (!InScope(local, at)) continue;
+            names.Add(local.Name);
+        }
+
+        // Parameters of the functions around this point, innermost first (a lambda's, its method's).
+        foreach (var function in at.Ancestors())
+        {
+            if (function is TypeDeclarationSyntax) break;
+            var symbol = function switch
             {
-                case ILocalSymbol { IsRef: false } local when Handable(local.Type) && !local.Name.StartsWith('<') && local.Name != "_"
-                    && local.Locations.Any(l => l.IsInSource && l.SourceSpan.End <= at.SpanStart)
-                    && assigned is not null && (assigned.Contains(local) || local.IsConst):
-                    names.Add(local.Name);
-                    break;
-                case IParameterSymbol { RefKind: RefKind.None, IsThis: false } parameter when Handable(parameter.Type) && parameter.Name.Length > 0:
+                AnonymousFunctionExpressionSyntax lambda => model.GetSymbolInfo(lambda).Symbol as IMethodSymbol,
+                LocalFunctionStatementSyntax or BaseMethodDeclarationSyntax or AccessorDeclarationSyntax => model.GetDeclaredSymbol(function) as IMethodSymbol,
+                _ => null,
+            };
+            if (symbol is null) continue;
+            foreach (var parameter in symbol.Parameters)
+                if (parameter is { RefKind: RefKind.None, IsThis: false } && Handable(parameter.Type) && parameter.Name.Length > 0 && InScope(parameter, at))
                     names.Add(parameter.Name);
-                    break;
-            }
         }
         return names.Distinct();
+    }
+
+    /// <summary>Whether <paramref name="symbol"/> is what its name means at <paramref name="at"/> (not out of scope, nor hidden by another of the same name).</summary>
+    bool InScope(ISymbol symbol, SyntaxNode at)
+    {
+        foreach (var found in model.LookupSymbols(at.SpanStart, name: symbol.Name))
+            if (SymbolEqualityComparer.Default.Equals(found, symbol)) return true;
+        return false;
+    }
+
+    /// <summary>Local consts declared before <paramref name="at"/> in the blocks around it (flow analysis doesn't list them: they're not variables).</summary>
+    IEnumerable<ILocalSymbol> ConstantsBefore(SyntaxNode at)
+    {
+        foreach (var block in at.Ancestors().OfType<BlockSyntax>())
+            foreach (var statement in block.Statements)
+            {
+                if (statement.SpanStart >= at.SpanStart) break;
+                if (statement is LocalDeclarationStatementSyntax { IsConst: true } declaration)
+                    foreach (var variable in declaration.Declaration.Variables)
+                        if (model.GetDeclaredSymbol(variable) is ILocalSymbol constant) yield return constant;
+            }
     }
 
     static bool Handable(ITypeSymbol type) =>

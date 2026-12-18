@@ -72,15 +72,20 @@ public static class LayoutRenderer
 
         var context = new Context(gui, editor, entity, script, members, source.File);
         DrawItems(context, layout.Items);
+        DrawUnlisted(gui, editor, script, layout, members);
+        MemberEditor.DrawButtons(gui, script);   // [Button] methods, under everything
+    }
 
-        if (source.HideUnlisted) return;
+    static void DrawUnlisted(Gui gui, IEditorContext editor, Script script, ResolvedLayout layout, MemberEditor members)
+    {
+        if (layout.Source.HideUnlisted) return;
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         CollectFields(layout.Items, listed);
         var unlisted = ReflectionInspector.Members(script.GetType()).Where(m => !listed.Contains(m.Name)).ToList();
         if (unlisted.Count == 0) return;
         using var id = gui.Id("unlisted");
         if (layout.Items.Count > 0) gui.Separator();
-        foreach (var member in unlisted) members.Draw(gui, editor, script, member);
+        members.DrawMembers(gui, editor, script, unlisted);
     }
 
     sealed record Context(Gui Gui, IEditorContext Editor, Entity Entity, Script Script, MemberEditor Members, string File);

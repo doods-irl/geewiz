@@ -465,13 +465,19 @@ public sealed class PostSettings
 
     /// <summary>Blends the scene's volumes for a camera at <paramref name="cameraPosition"/>, lowest priority first.</summary>
     public static PostSettings Blend(Scene scene, Vector3 cameraPosition, Antialiasing antialiasing = Antialiasing.None)
+        => Blend(scene,cameraPosition,antialiasing,Guid.Empty);
+
+    /// <summary>Resolve all lens effects from the camera rendering this view,
+    /// including the selected camera preview. Unbound views use the main camera.</summary>
+    public static PostSettings Blend(Scene scene, Vector3 cameraPosition, Antialiasing antialiasing, Guid cameraId)
     {
+        var camera=(cameraId==Guid.Empty ? null : scene.Find(cameraId)?.Get<Camera>()) ?? Camera.MainIn(scene);
         var result = new PostSettings
         {
-            Antialiasing = antialiasing, Lens = scene.Active<Camera>().FirstOrDefault(c => c.Enabled && c.PhysicalLens)?.Lens, Overlay = Camera.MainIn(scene)?.Overlay,
-            CameraGrade = Camera.MainIn(scene)?.Grade,
+            Antialiasing = antialiasing, Lens = camera?.Lens, Overlay = camera?.Overlay,
+            CameraGrade = camera?.Grade,
             Flares = LensEffects.Flares(scene),
-            ScreenShaders = ScreenPass.For(Camera.MainIn(scene)),
+            ScreenShaders = ScreenPass.For(camera),
             FogVolumes = FogVolume.Near(scene, cameraPosition),
         };
         var volumes = scene.Active<Volume>().Where(v => v.Enabled)

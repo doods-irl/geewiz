@@ -26,7 +26,8 @@ public sealed class SpirvModule
     const int OpName = 5, OpMemberName = 6, OpTypeBool = 20, OpTypeInt = 21, OpTypeFloat = 22, OpTypeVector = 23, OpTypeMatrix = 24, OpTypeImage = 25,
         OpTypeSampledImage = 27, OpTypeArray = 28, OpTypeStruct = 30, OpTypePointer = 32, OpConstant = 43, OpVariable = 59, OpDecorate = 71, OpMemberDecorate = 72;
     const int DecorationArrayStride = 6, DecorationMatrixStride = 7, DecorationLocation = 30, DecorationBinding = 33, DecorationDescriptorSet = 34, DecorationOffset = 35;
-    const int StorageUniformConstant = 0, StorageInput = 1, StorageUniform = 2, StorageOutput = 3;
+    const int StorageUniformConstant = 0, StorageInput = 1, StorageUniform = 2, StorageOutput = 3, StorageBuffer = 12;
+    const int DecorationBufferBlock = 3;
 
     readonly uint[] _words;
     readonly Dictionary<uint, string> _names = [];
@@ -37,12 +38,17 @@ public sealed class SpirvModule
     readonly Dictionary<uint, int> _arrayStrides = [];
     readonly Dictionary<(uint, uint), int> _offsets = [], _matrixStrides = [];
     readonly List<(uint Id, uint Type, int Storage)> _variables = [];
+    readonly HashSet<uint> _bufferBlocks = [];
 
     /// <summary>The default uniform block's members by name (none when the stage reads no loose uniforms), its size, and the variable that holds it.</summary>
     public IReadOnlyDictionary<string, SpirvMember> Members { get; private set; } = new Dictionary<string, SpirvMember>();
     public int BlockSize { get; private set; }
     uint _blockVariable;
     public bool HasBlock => _blockVariable != 0;
+
+    /// <summary>Whether the stage reads a storage buffer (the clustered lights: see Shaders.ClusterCode). One at most.</summary>
+    public bool HasStorage => _storageVariable != 0;
+    uint _storageVariable;
 
     public IReadOnlyList<SpirvSampler> Samplers { get; private set; } = [];
     readonly Dictionary<string, uint> _samplerIds = [];
@@ -111,6 +117,7 @@ public sealed class SpirvModule
                         case DecorationDescriptorSet: _setWord[target] = at + 3; break;
                         case DecorationLocation: _locationWord[target] = at + 3; break;
                         case DecorationArrayStride: _arrayStrides[target] = (int)_words[at + 3]; break;
+                        case DecorationBufferBlock: _bufferBlocks.Add(target); break;
                     }
                     break;
                 case OpMemberDecorate:
@@ -126,7 +133,13 @@ public sealed class SpirvModule
         foreach (var (id, pointer, storage) in _variables)
         {
             var pointee = _types[pointer][3];
-            if (storage == StorageUniform && _types[pointee][0] == OpTypeStruct)
+            if (storage == StorageBuffer || storage == StorageUniform && _bufferBlocks.Contains(pointee))
+            {
+                // A storage buffer (SPIR-V 1.0 says so with BufferBlock on a uniform; later versions with its own storage class).
+                if (_storageVariable != 0) throw new InvalidOperationException("The shader declares more than one storage buffer: not supported yet.");
+                _storageVariable = id;
+            }
+            else if (storage == StorageUniform && _types[pointee][0] == OpTypeStruct)
             {
                 if (_blockVariable != 0) throw new InvalidOperationException("The shader declares a uniform block of its own: not supported yet.");
                 _blockVariable = id;
@@ -198,6 +211,13 @@ public sealed class SpirvModule
     {
         if (_blockVariable == 0) return;
         Rebind(_blockVariable, binding);
+    }
+
+    /// <summary>Puts the storage buffer at <paramref name="binding"/> of set 0.</summary>
+    public void BindStorage(int binding)
+    {
+        if (_storageVariable == 0) return;
+        Rebind(_storageVariable, binding);
     }
 
     /// <summary>Puts the texture <paramref name="name"/> at <paramref name="binding"/> of set 0.</summary>

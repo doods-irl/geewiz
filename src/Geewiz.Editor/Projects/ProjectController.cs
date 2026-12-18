@@ -93,12 +93,14 @@ public sealed class ProjectController
         Textures.ProjectRoot = session.Root;
         AudioClips.ProjectRoot = session.Root;
         HtnDomains.ProjectRoot = session.Root;
+        Dialogue.ProjectRoot = session.Root;
         DataAssets.ProjectRoot = session.Root;
         DataAssets.Clear();
         Breakpoints.ProjectRoot = session.Root;
         AnimatorControllers.ProjectRoot = session.Root;
         AnimatorControllers.Clear();
         HtnDomains.Clear();
+        Dialogue.Clear();
         Models.Clear();
         Textures.Clear();
         AudioClips.Clear();
@@ -106,6 +108,9 @@ public sealed class ProjectController
         Physics.Settings = PhysicsSettings.Load(session.Root);
         GraphicsSettings.Current = GraphicsSettings.Load(session.Root);
         Input.Settings = InputSettings.Load(session.Root);
+        PlatformSettings.Current = PlatformSettings.Load(session.Root);
+        Platforms.SteamPlatform.ProjectRoot = session.Root;
+        Platform.Use(null);   // made again from this project's settings when first used
         SynchronizeAssets(session.Root);
         _assetMonitor = new AssetChangeMonitor(session.Root, () => SynchronizeAssets(session.Root));
         _scripts.OpenProject(session.Root);
@@ -134,12 +139,14 @@ public sealed class ProjectController
         Textures.ProjectRoot = null;
         AudioClips.ProjectRoot = null;
         HtnDomains.ProjectRoot = null;
+        Dialogue.ProjectRoot = null;
         DataAssets.ProjectRoot = null;
         DataAssets.Clear();
         Breakpoints.ProjectRoot = null;
         AnimatorControllers.ProjectRoot = null;
         AnimatorControllers.Clear();
         HtnDomains.Clear();
+        Dialogue.Clear();
         Models.Clear();
         Textures.Clear();
         AudioClips.Clear();
@@ -173,6 +180,7 @@ public sealed class ProjectController
 
     static void SynchronizeAssets(string root)
     {
+        Builtins.ProjectListing.Refresh(); // files came, went or changed: lists of them are made again
         try
         {
             var results = new AssetPipeline(new AssetDatabase(root)).ImportAll();
@@ -216,12 +224,12 @@ public sealed class ProjectController
         var outputRoot = Path.Combine(project.IsArchive ? Path.GetDirectoryName(project.Location)! : project.Location, "Builds");
         try
         {
-            var folder = GameBuilder.Build(root, project.Name, start, outputRoot);
+            var folder = GameBuilder.Build(root, project.Name, start, outputRoot, selfContained: true);
             Log.Info($"Built {project.Name}{(start is null ? "" : $" (starts in {Path.GetFileName(start)})")}: {folder}");
             if (run) GameBuilder.Run(folder);
             else
             {
-                Log.Info("Double-click its Play launcher to run it (it needs the .NET 10 runtime), or use File > Build and Run Game.");
+                Log.Info("Double-click its Play launcher on this platform or use File > Build and Run Game. The runtime is included.");
                 _editor.Project.Reveal(folder);
             }
         }

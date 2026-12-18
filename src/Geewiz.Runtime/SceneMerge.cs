@@ -262,10 +262,23 @@ public static class SceneMerge
     static JsonNode MergeComponents(JsonArray b, JsonArray o, JsonArray t, string path, List<string> conflicts, bool hasBase)
     {
         static string Key(JsonNode? c) => c is JsonObject x ? $"{x["type"]?.GetValue<string>()}:{x["script"]?.GetValue<string>()}" : "?";
-        static Dictionary<string, JsonNode?> Index(JsonArray a) { var d = new Dictionary<string, JsonNode?>(); foreach (var c in a) d[Key(c)] = c; return d; }
+        // The component list can contain multiple shapes and constraints.
+        // Match their occurrence within each kind, as prefab overrides do.
+        static Dictionary<string, JsonNode?> Index(JsonArray a)
+        {
+            var entries = new Dictionary<string, JsonNode?>();
+            var counts = new Dictionary<string, int>();
+            foreach (var component in a)
+            {
+                var key = Key(component);
+                var n = counts.GetValueOrDefault(key) + 1;
+                counts[key] = n;
+                entries.Add(n == 1 ? key : $"{key}#{n}", component);
+            }
+            return entries;
+        }
         var (bi, oi, ti) = (Index(b), Index(o), Index(t));
-        var order = o.Select(Key).ToList();
-        foreach (var key in t.Select(Key)) if (!order.Contains(key)) order.Add(key);
+        var order = oi.Keys.Union(ti.Keys);
 
         var result = new JsonArray();
         foreach (var key in order)

@@ -19,7 +19,7 @@ public enum CursorMove { Left, Right, Up, Down, WordLeft, WordRight, LineStart, 
 /// saving that keeps the file's line endings. Editing operations follow VS Code's defaults
 /// (4-space indentation, auto-indent on Enter, Cmd/Ctrl+/ line comments).
 /// </summary>
-public sealed class CodeDocument
+public sealed partial class CodeDocument
 {
     public const int IndentSize = 4;
     const int MaxUndo = 500;
@@ -41,6 +41,7 @@ public sealed class CodeDocument
         Language = path is null ? CodeLanguage.PlainText : CodeLanguages.FromPath(path);
         SetText(text, resetHistory: true);
         _savedText = Text;
+        _dirtyVersion = -1;
     }
 
     /// <summary>Opens a file. Throws if it can't be read.</summary>
@@ -58,6 +59,9 @@ public sealed class CodeDocument
 
     /// <summary>Changes on every edit (renderers use it to know when to re-highlight).</summary>
     public int Version { get; private set; }
+    public IReadOnlyList<LiveError> Errors { get; set; } = [];
+    public bool RenameRequested { get; set; }
+    public bool DefinitionRequested { get; set; }
 
     public TextPosition Cursor { get; private set; }
 
@@ -67,8 +71,37 @@ public sealed class CodeDocument
     /// <summary>Set when the cursor moved and the view should scroll to show it; the view clears it.</summary>
     public bool ScrollToCursorRequested { get; set; }
 
-    public string Text => string.Join("\n", _lines);
-    public bool IsDirty => Text != _savedText;
+    /// <summary>The whole text, lines joined with "\n". Built once per <see cref="Version"/>, so reading it every frame is cheap.</summary>
+    public string Text
+    {
+        get
+        {
+            if (_textVersion != Version || _text is null)
+            {
+                _text = string.Join("\n", _lines);
+                _textVersion = Version;
+            }
+            return _text;
+        }
+    }
+
+    /// <summary>Whether the text differs from what was last loaded or saved (undoing back to it counts as clean).</summary>
+    public bool IsDirty
+    {
+        get
+        {
+            if (_dirtyVersion != Version)
+            {
+                _dirty = Text != _savedText;
+                _dirtyVersion = Version;
+            }
+            return _dirty;
+        }
+    }
+
+    string? _text;
+    int _textVersion = -1, _dirtyVersion = -1;
+    bool _dirty;
     public bool HasSelection => Anchor is { } a && a != Cursor;
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
@@ -104,7 +137,9 @@ public sealed class CodeDocument
             File.WriteAllText(temp, string.Join(_newline, _lines), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(temp, Path, overwrite: true);
             _savedText = Text;
+            _dirtyVersion = -1;
             _diskWriteTime = File.GetLastWriteTimeUtc(Path);
+            KeepMine(); // saved over whatever changed on disk
             Version++;
             return true;
         }
@@ -121,7 +156,12 @@ public sealed class CodeDocument
     /// </summary>
     public bool ReloadIfChangedOnDisk()
     {
-        if (Path is null || IsDirty || !File.Exists(Path)) return false;
+        if (Path is null || !File.Exists(Path)) return false;
+        if (IsDirty)
+        {
+            NoticeChangeUnderEdits();
+            return false;
+        }
         var written = File.GetLastWriteTimeUtc(Path);
         if (written == _diskWriteTime) return false;
         _diskWriteTime = written;
@@ -134,6 +174,7 @@ public sealed class CodeDocument
         var cursor = Cursor;
         SetText(text, resetHistory: true);
         _savedText = Text;
+        _dirtyVersion = -1;
         Cursor = Clamp(cursor);
         return true;
     }
@@ -149,6 +190,7 @@ public sealed class CodeDocument
         var cursor = Cursor;
         SetText(text, resetHistory: false);
         _savedText = Text;
+        _dirtyVersion = -1;
         _diskWriteTime = File.GetLastWriteTimeUtc(Path);
         Cursor = Clamp(cursor);
         return true;
@@ -378,6 +420,7 @@ public sealed class CodeDocument
 
     public void Backspace(bool word = false)
     {
+        if (!word && DeleteEmptyPair()) return;
         if (!HasSelection)
         {
             if (Cursor == new TextPosition(0, 0)) return;

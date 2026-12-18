@@ -207,11 +207,12 @@ public sealed class SceneFlowPanel : EditorPanel
         .. model.Links.Select(link => new GraphLink(link.Id, link.FromNode, link.FromPort, link.ToNode, link.ToPort)
         {
             Label = link.Label,
+            RouteBelow = link.Kind == FlowLinkKind.MenuBack,
             Color = link.Broken ? new Vector4(.95f, .4f, .38f, 1) : link.Kind == FlowLinkKind.Start ? new Vector4(.92f, .4f, .72f, 1)
                 : link.ThroughLoading || link.Kind is FlowLinkKind.LoadingRoute or FlowLinkKind.LoadingTarget or FlowLinkKind.LoadingPassThrough ? ScenePresentation.Color(SceneKind.Loading)
                 : link.Kind == FlowLinkKind.MenuAtStart ? new Vector4(.55f, .6f, .68f, .6f)
                 : link.Kind is FlowLinkKind.ButtonMenu or FlowLinkKind.ButtonScene ? new Vector4(.72f, .56f, 1f, 1) : null,
-            Dashed = link.Broken || link.ThroughLoading || link.Kind == FlowLinkKind.MenuAtStart,
+            Dashed = link.Broken || link.ThroughLoading || link.Kind is FlowLinkKind.MenuAtStart or FlowLinkKind.MenuBack,
             Deletable = SceneFlowEditor.CanDisconnect(link),
         }),
     ];

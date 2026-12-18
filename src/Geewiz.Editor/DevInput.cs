@@ -60,6 +60,9 @@ sealed class DevMouse(IMouse inner, DevPointer pointer) : IMouse
         set => inner.Position = value;
     }
 
+    /// <summary>The scripted wheel turn this frame (0 when none).</summary>
+    public float DevWheel => pointer.Wheel;
+
     public bool IsButtonPressed(MouseButton button) => pointer.Position is null
         ? inner.IsButtonPressed(button)
         : button switch { MouseButton.Left => pointer.Left, MouseButton.Right => pointer.Right, MouseButton.Middle => pointer.Middle, _ => false };
