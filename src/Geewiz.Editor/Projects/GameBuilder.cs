@@ -56,7 +56,9 @@ public static class GameBuilder
     /// Makes <c>{outputRoot}/{name}/</c>: <c>Engine/</c>, <c>Game/</c>, launchers and a README. Returns that folder.
     /// <paramref name="engineDirectory"/> is the folder holding the running engine (default: where this program is).
     /// </summary>
-    public static string Build(string projectRoot, string name, string? startScene, string outputRoot, string? engineDirectory = null, bool? selfContained = null)
+    /// <param name="prepareEngine">Run on the build's Engine folder before it's moved into place (Build Game puts the precompiled shaders there).</param>
+    public static string Build(string projectRoot, string name, string? startScene, string outputRoot, string? engineDirectory = null, bool? selfContained = null,
+        Action<string>? prepareEngine = null)
     {
         name = SafeName(name);
         var engine = engineDirectory ?? AppContext.BaseDirectory;
@@ -77,6 +79,7 @@ public static class GameBuilder
             var game = Path.Combine(stage, "Game");
             CopyProject(projectRoot, game);
             new BuildSettings { StartScene = startScene }.Save(game);
+            prepareEngine?.Invoke(Path.Combine(stage, "Engine"));
             if (selfContained ?? engineDirectory is null) StandalonePlayer.Pack(stage,name,"Geewiz.Editor.dll");
             else WriteLaunchers(stage, name, (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll");
             if (Directory.Exists(folder)) Directory.Move(folder,backup);

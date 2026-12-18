@@ -184,7 +184,7 @@ public sealed unsafe class VkMaterial : IDisposable
     /// The GLSL a scene material made from <paramref name="shader"/> compiles (vertex, fragment, and the depth-only fragment of a cut-out's
     /// prepass), so they can be compiled ahead of making it. Must match what the constructor compiles for a plain scene material.
     /// </summary>
-    internal static IEnumerable<(string Source, string Stage)> StagesOf(Shader shader)
+    public static IEnumerable<(string Source, string Stage)> StagesOf(Shader shader)
     {
         var prepass = Shaders.CutoutPrepass(shader);
         var vertex = Shaders.VertexSourceFor(shader);
@@ -374,14 +374,51 @@ public static class VkShaderCompiler
     /// <summary>How many shaders are being compiled in the background right now (for the editor's status line).</summary>
     public static int Compiling => Running.Count;
 
+    /// <summary>
+    /// Shaders compiled ahead of time and shipped with a built game (Engine/Shaders, made by Build Game): read from there first, so a
+    /// player's first run doesn't stop to compile what the developer's machine already did.
+    /// </summary>
+    public static string ShippedFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "Shaders");
+
+    /// <summary>The name a compiled shader is kept under: a hash of the compiler flags, the stage and the source.</summary>
+    public static string FileName(string source, string stage) =>
+        $"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Flags}\n{stage}\n{source}")))[..32]}.{stage}.spv";
+
     static string CachedPath(string source, string stage)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Flags}\n{stage}\n{source}")))[..32];
-        return Path.Combine(Cache, $"{hash}.{stage}.spv");
+        var name = FileName(source, stage);
+        var shipped = Path.Combine(ShippedFolder, name);
+        return File.Exists(shipped) ? shipped : Path.Combine(Cache, name);
     }
 
-    /// <summary>Whether this shader is already compiled (on disk), so <see cref="Compile"/> won't start the compiler.</summary>
+    /// <summary>Whether this shader is already compiled (shipped or on disk), so <see cref="Compile"/> won't start the compiler.</summary>
     public static bool IsCompiled(string source, string stage) => File.Exists(CachedPath(source, stage));
+
+    static readonly HashSet<string> UsedFiles = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The file of every compiled shader this program has used so far (compiled, or read from a cache): what Build Game ships with a game,
+    /// after drawing each of its scenes, so shaders the editor made before the build (its sky, its interface) aren't missed.
+    /// </summary>
+    public static IReadOnlyList<string> Used
+    {
+        get { lock (UsedFiles) return [.. UsedFiles]; }
+    }
+
+    /// <summary>Where a compiled shader is kept, by its file name (shipped first, then this machine's cache), or null if it's in neither.</summary>
+    public static string? Find(string fileName)
+    {
+        if (fileName.Contains('/') || fileName.Contains('\\')) return null;
+        var shipped = Path.Combine(ShippedFolder, fileName);
+        if (File.Exists(shipped)) return shipped;
+        var cached = Path.Combine(Cache, fileName);
+        return File.Exists(cached) ? cached : null;
+    }
+
+    static void Note(string path)
+    {
+        lock (UsedFiles) UsedFiles.Add(path);
+    }
 
     /// <summary>
     /// Starts compiling in the background (several at once run side by side, one compiler process each); a shader already compiled, or
@@ -390,10 +427,19 @@ public static class VkShaderCompiler
     public static Task<byte[]> CompileAsync(string source, string stage)
     {
         var cached = CachedPath(source, stage);
-        if (File.Exists(cached)) return Task.FromResult(File.ReadAllBytes(cached));
+        if (File.Exists(cached))
+        {
+            Note(cached);
+            return Task.FromResult(File.ReadAllBytes(cached));
+        }
         return Running.GetOrAdd(cached, path => Task.Run(() =>
         {
-            try { return CompileNow(source, stage, path); }
+            try
+            {
+                var code = CompileNow(source, stage, path);
+                Note(path);
+                return code;
+            }
             finally { Running.TryRemove(path, out _); }
         }));
     }
@@ -403,6 +449,12 @@ public static class VkShaderCompiler
     static byte[] CompileNow(string source, string stage, string cached)
     {
         if (File.Exists(cached)) return File.ReadAllBytes(cached);
+        // Dev: GEEWIZ_SHADER_SOURCES=folder keeps the GLSL of every shader compiled, to see what a run had to compile.
+        if (Environment.GetEnvironmentVariable("GEEWIZ_SHADER_SOURCES") is { Length: > 0 } sources)
+        {
+            Directory.CreateDirectory(sources);
+            File.WriteAllText(Path.Combine(sources, Path.GetFileNameWithoutExtension(cached) + ".glsl"), source);
+        }
         Directory.CreateDirectory(Cache);
         // Unique names: two editors, or two compiles of one source, never share a scratch file.
         var input = Path.Combine(Cache, $"{Path.GetFileNameWithoutExtension(cached)}.{Environment.ProcessId}.{Guid.NewGuid():N}.{stage}");

@@ -224,7 +224,8 @@ public sealed class ProjectController
         var outputRoot = Path.Combine(project.IsArchive ? Path.GetDirectoryName(project.Location)! : project.Location, "Builds");
         try
         {
-            var folder = GameBuilder.Build(root, project.Name, start, outputRoot, selfContained: true);
+            var folder = GameBuilder.Build(root, project.Name, start, outputRoot, selfContained: true,
+                prepareEngine: engine => ShaderPrecompiler.Run(_editor, root, Path.Combine(engine, "Shaders")));
             Log.Info($"Built {project.Name}{(start is null ? "" : $" (starts in {Path.GetFileName(start)})")}: {folder}");
             if (run) GameBuilder.Run(folder);
             else

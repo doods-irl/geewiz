@@ -197,6 +197,7 @@ public sealed class EditorShell
     {
         _editor.Events.RaiseQuitting();
         _scripts.Dispose();
+        if (!_options.Player && _editor.Project.Root is { } shaderRoot) ShaderPrecompiler.Remember(shaderRoot); // so the next Build Game ships what this session used
         _projects.Shutdown(); // packs a .geewiz project back into its file
         _recovery?.Finish();  // everything saved: the recovery copies go
         // The recovery window is about this session's leftovers: it isn't kept in the saved layout.

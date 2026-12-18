@@ -39,4 +39,49 @@ public class ShaderCompileTests
         Assert.Contains("didn't compile", error.Message);
         Assert.False(VkShaderCompiler.IsCompiled(broken, "frag"));
     }
+
+    [Fact]
+    public void AShippedShader_IsUsedWithoutCompiling()
+    {
+        var shipped = Path.Combine(Path.GetTempPath(), "geewiz-shipped-" + Guid.NewGuid().ToString("N"));
+        var old = VkShaderCompiler.ShippedFolder;
+        try
+        {
+            Directory.CreateDirectory(shipped);
+            VkShaderCompiler.ShippedFolder = shipped;
+            var source = $"#version 450\n// {Guid.NewGuid()}\nthis wouldn't compile\n";
+            byte[] fake = [3, 2, 35, 7, 1, 2, 3, 4];
+            File.WriteAllBytes(Path.Combine(shipped, VkShaderCompiler.FileName(source, "frag")), fake);
+            Assert.True(VkShaderCompiler.IsCompiled(source, "frag"));
+            Assert.Equal(fake, VkShaderCompiler.Compile(source, "frag")); // read, never handed to the compiler
+            Assert.Equal(Path.Combine(shipped, VkShaderCompiler.FileName(source, "frag")), VkShaderCompiler.Find(VkShaderCompiler.FileName(source, "frag")));
+            Assert.Contains(VkShaderCompiler.Used, f => f.StartsWith(shipped, StringComparison.Ordinal));
+            Assert.Null(VkShaderCompiler.Find("../escape.spv"));
+        }
+        finally
+        {
+            VkShaderCompiler.ShippedFolder = old;
+            Directory.Delete(shipped, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheProjectsUseList_KeepsWhatStillExists()
+    {
+        if (!HasCompiler()) return;
+        var root = Path.Combine(Path.GetTempPath(), "geewiz-use-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Library"));
+            var source = $"#version 450\n// {Guid.NewGuid()}\nvoid main() {{ }}\n";
+            VkShaderCompiler.Compile(source, "vert");
+            File.WriteAllLines(Path.Combine(root, "Library", "ShaderUse.txt"), ["0000000000000000000000000000DEAD.frag.spv"]); // gone since
+            var files = Host.ShaderPrecompiler.Remember(root);
+            var names = File.ReadAllLines(Path.Combine(root, "Library", "ShaderUse.txt"));
+            Assert.Contains(VkShaderCompiler.FileName(source, "vert"), names);
+            Assert.DoesNotContain("0000000000000000000000000000DEAD.frag.spv", names);
+            Assert.All(files, f => Assert.True(File.Exists(f)));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

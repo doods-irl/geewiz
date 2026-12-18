@@ -32,6 +32,12 @@ public sealed unsafe partial class VkSceneRenderer
     struct MotionConstants { public Matrix4x4 View; public uint Deformed; }
     public int DeformationMotionDraws { get; private set; }
 
+    /// <summary>
+    /// The engine's own shaders that a still picture of a scene never needs, so drawing one doesn't compile them: the motion of objects
+    /// moving between frames, and characters' skinning on the card (both used while playing). Build Game compiles these for the game.
+    /// </summary>
+    public static IEnumerable<(string Source, string Stage)> ShadersForMovement() => [(MotionVertex, "vert"), (MotionFragment, "frag"), (SkinSource, "comp")];
+
     const string MotionVertex = """
         #version 450
         layout(location = 0) in vec3 aPosition;
