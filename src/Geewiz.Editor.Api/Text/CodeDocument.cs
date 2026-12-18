@@ -24,7 +24,50 @@ public sealed partial class CodeDocument
     public const int IndentSize = 4;
     const int MaxUndo = 500;
 
-    sealed record Snapshot(string Text, TextPosition Cursor, TextPosition? Anchor);
+    /// <summary>
+    /// A state to go back (or forward) to. The newest on a stack keeps its whole text; when another goes on top of it, it keeps only how it
+    /// differs from that one (where, what it had there, how long the other's text there is), so 500 steps of a big file cost what was
+    /// changed, not 500 copies of the file.
+    /// </summary>
+    sealed class Snapshot(string text, TextPosition cursor, TextPosition? anchor)
+    {
+        string? _full = text;
+        int _start, _length;
+        string _removed = "";
+        public TextPosition Cursor { get; } = cursor;
+        public TextPosition? Anchor { get; } = anchor;
+
+        /// <summary>Its text, given the text of the state next to it on the stack (the one it was made smaller against).</summary>
+        public string TextFrom(string next) => _full ?? string.Concat(next.AsSpan(0, _start), _removed, next.AsSpan(_start + _length));
+
+        /// <summary>Keeps only how this differs from <paramref name="next"/>: the common start and end are dropped.</summary>
+        public void Shrink(string next)
+        {
+            if (_full is not { } full) return;
+            var most = Math.Min(full.Length, next.Length);
+            var start = full.AsSpan(0, most).CommonPrefixLength(next.AsSpan(0, most));
+            var end = 0;
+            while (end < most - start && full[^(end + 1)] == next[^(end + 1)]) end++;
+            (_start, _removed, _length, _full) = (start, full[start..^end], next.Length - start - end, null);
+        }
+    }
+
+    /// <summary>Puts the current state on a stack (made smaller: the one under it keeps only its differences from it).</summary>
+    void Push(List<Snapshot> stack)
+    {
+        var text = Text;
+        if (stack.Count > 0) stack[^1].Shrink(text);
+        stack.Add(new Snapshot(text, Cursor, Anchor));
+    }
+
+    /// <summary>Takes the top state off a stack (its text worked out from the current one).</summary>
+    Snapshot Pop(List<Snapshot> stack, out string text)
+    {
+        var top = stack[^1];
+        stack.RemoveAt(stack.Count - 1);
+        text = top.TextFrom(Text);
+        return top;
+    }
 
     readonly List<string> _lines = [""];
     readonly List<Snapshot> _undo = [];
@@ -326,7 +369,7 @@ public sealed partial class CodeDocument
             _lastTyping = now;
             return;
         }
-        _undo.Add(new Snapshot(Text, Cursor, Anchor));
+        Push(_undo);
         if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
         _redo.Clear();
         _mergeTyping = typing;
@@ -532,23 +575,23 @@ public sealed partial class CodeDocument
     public void Undo()
     {
         if (_undo.Count == 0) return;
-        _redo.Add(new Snapshot(Text, Cursor, Anchor));
-        Restore(_undo[^1]);
-        _undo.RemoveAt(_undo.Count - 1);
+        var back = Pop(_undo, out var text);
+        Push(_redo);
+        Restore(back, text);
     }
 
     public void Redo()
     {
         if (_redo.Count == 0) return;
-        _undo.Add(new Snapshot(Text, Cursor, Anchor));
-        Restore(_redo[^1]);
-        _redo.RemoveAt(_redo.Count - 1);
+        var forward = Pop(_redo, out var text);
+        Push(_undo);
+        Restore(forward, text);
     }
 
-    void Restore(Snapshot snapshot)
+    void Restore(Snapshot snapshot, string text)
     {
         var newline = _newline;
-        SetText(snapshot.Text, resetHistory: false);
+        SetText(text, resetHistory: false);
         _newline = newline;
         Cursor = Clamp(snapshot.Cursor);
         Anchor = snapshot.Anchor is { } a ? Clamp(a) : null;

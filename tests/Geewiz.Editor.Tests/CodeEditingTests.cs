@@ -385,3 +385,82 @@ public class LineClipboardTests
         Assert.Equal("x = 1;", doc.Text);
     }
 }
+
+public class UndoStorageTests
+{
+    [Fact]
+    public void UndoAndRedo_GiveBackEveryState_ThroughRandomEdits()
+    {
+        var random = new Random(11);
+        var doc = new CodeDocument(string.Join("\n", Enumerable.Range(0, 40).Select(i => $"line {i} of the file"))) { Language = CodeLanguage.CSharp };
+        var states = new List<string> { doc.Text };
+        for (var round = 0; round < 6; round++)
+        {
+            for (var step = 0; step < 60; step++)
+            {
+                // Every step a real change that is exactly one undo step: an insert, a replacement or a deletion, on one line or several.
+                var line = random.Next(doc.LineCount);
+                doc.SetCursor(new Text.TextPosition(line, random.Next(doc.Lines[line].Length + 1)));
+                var selected = random.Next(3) == 0;
+                if (selected)
+                {
+                    var to = random.Next(doc.LineCount);
+                    doc.SetCursor(new Text.TextPosition(to, random.Next(doc.Lines[to].Length + 1)), extendSelection: true);
+                    selected = doc.HasSelection;
+                }
+                var text = (random.Next(3), selected) switch
+                {
+                    (0, true) => "",                                  // delete the selection
+                    (1, _) => $"multi {round}-{step}\nline\n",
+                    _ => $"[{round}-{step}]",
+                };
+                doc.Paste(text);
+                states.Add(doc.Text);
+            }
+            // Back part of the way, checking each state, then on with new edits (the redo branch is dropped).
+            var back = random.Next(5, 30);
+            for (var i = 0; i < back && states.Count > 1; i++)
+            {
+                doc.Undo();
+                states.RemoveAt(states.Count - 1);
+                Assert.Equal(states[^1], doc.Text);
+            }
+        }
+        // All the way back, then all the way forward again.
+        var forward = new List<string> { doc.Text };
+        while (doc.CanUndo)
+        {
+            doc.Undo();
+            forward.Add(doc.Text);
+        }
+        Assert.Equal(states[0], doc.Text);
+        forward.Reverse();
+        foreach (var expected in forward.Skip(1))
+        {
+            doc.Redo();
+            Assert.Equal(expected, doc.Text);
+        }
+        // (The last round's steps back can still be redone: nothing was edited after them.)
+        Assert.True(doc.CanRedo);
+    }
+
+    [Fact]
+    public void ABigFilesHistory_KeepsTheChanges_NotCopiesOfTheFile()
+    {
+        var text = string.Join("\n", Enumerable.Range(0, 6000).Select(i => $"    var value{i} = Compute({i}) * {i};"));
+        GC.Collect();
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var doc = new CodeDocument(text) { Language = CodeLanguage.CSharp };
+        for (var i = 0; i < 400; i++)
+        {
+            doc.SetCursor(new Text.TextPosition(i * 10, 4));
+            doc.Paste("x"); // each its own step
+        }
+        var after = GC.GetTotalMemory(forceFullCollection: true);
+        GC.KeepAlive(doc);
+        // 400 copies of a 230 KB file would be about 180 MB (as UTF-16); the changes are a few bytes each.
+        Assert.True(after - before < 20_000_000, $"history used {(after - before) / 1_000_000} MB");
+        for (var i = 0; i < 400; i++) doc.Undo();
+        Assert.Equal(text, doc.Text);
+    }
+}
