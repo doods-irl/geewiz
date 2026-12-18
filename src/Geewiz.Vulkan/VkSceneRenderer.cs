@@ -1075,12 +1075,42 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     {
         if (!_materials.TryGetValue(shader, out var made))
         {
+            // Compiling a shader runs a compiler process (a few hundred milliseconds each): in the interactive editor that happens in the
+            // background, all of a scene's at once, and the draws wait (they're skipped) instead of the whole editor stopping for seconds.
+            if (CompileInBackground && !Compiled(shader))
+            {
+                error = null;
+                return null;
+            }
             try { made = (new VkMaterial(_gpu, _pass, shader), null); }
             catch (InvalidOperationException e) { made = (null, e.Message); }
             _materials[shader] = made;
         }
         error = made.Error;
         return made.Material;
+    }
+
+    /// <summary>
+    /// Compile scene shaders in the background and skip their draws until they're ready (the interactive editor). Off by default: a capture,
+    /// a test or a game draws everything in its first frame, waiting for the compiler if it must.
+    /// </summary>
+    public static bool CompileInBackground { get; set; }
+
+    readonly Dictionary<Shader, Task> _compiling = [];
+
+    /// <summary>Whether the shader's stages are compiled; if not, starts compiling them (once) and says no until they are.</summary>
+    bool Compiled(Shader shader)
+    {
+        if (_compiling.TryGetValue(shader, out var running))
+        {
+            if (!running.IsCompleted) return false;
+            _compiling.Remove(shader);
+            return true; // done (a failure shows when the material is made: it compiles again and reports the error)
+        }
+        var stages = VkMaterial.StagesOf(shader).ToList();
+        if (stages.All(s => VkShaderCompiler.IsCompiled(s.Source, s.Stage))) return true;
+        _compiling[shader] = Task.WhenAll(stages.Select(s => VkShaderCompiler.CompileAsync(s.Source, s.Stage)));
+        return false;
     }
 
     /// <summary>A descriptor set and the offsets of its uniform blocks in the frame's memory, to bind it with (<see cref="BindSet"/>).</summary>

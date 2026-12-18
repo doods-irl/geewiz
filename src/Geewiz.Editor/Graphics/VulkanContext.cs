@@ -220,6 +220,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         if (mesh.Indices.Count == 0 || worlds.Length == 0) return;
         if (renderer.Material(shader, out var error) is not { } material)
         {
+            if (error is null) return; // still compiling in the background: drawn once it's ready
             lock (_reported)
                 if (_reported.Add(shader.Reference)) Log.Warning($"Vulkan: {shader.Name} can't be drawn yet: {error}");
             return;

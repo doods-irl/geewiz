@@ -180,6 +180,19 @@ public sealed unsafe class VkMaterial : IDisposable
     /// <summary>Off with GEEWIZ_DISABLE_CUTOUT_PREPASS=1 (to compare).</summary>
     internal static readonly bool PrepassAllowed = Environment.GetEnvironmentVariable("GEEWIZ_DISABLE_CUTOUT_PREPASS") != "1";
 
+    /// <summary>
+    /// The GLSL a scene material made from <paramref name="shader"/> compiles (vertex, fragment, and the depth-only fragment of a cut-out's
+    /// prepass), so they can be compiled ahead of making it. Must match what the constructor compiles for a plain scene material.
+    /// </summary>
+    internal static IEnumerable<(string Source, string Stage)> StagesOf(Shader shader)
+    {
+        var prepass = Shaders.CutoutPrepass(shader);
+        var vertex = Shaders.VertexSourceFor(shader);
+        yield return (prepass ? Invariant(vertex) : vertex, "vert");
+        yield return (Shaders.FragmentSource(shader), "frag");
+        if (prepass && PrepassAllowed) yield return (Shaders.DepthFragmentSource(shader), "frag");
+    }
+
     static string Invariant(string source)
     {
         int line = source.IndexOf('\n');
@@ -355,13 +368,44 @@ public static class VkShaderCompiler
     static readonly string Cache = Path.Combine(Environment.GetEnvironmentVariable("XDG_CACHE_HOME") is { Length: > 0 } xdg ? xdg : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache"), "geewiz", "spirv");
     const string Flags = "-R -V --amb --aml";
 
-    public static byte[] Compile(string source, string stage)
+    /// <summary>Compiles running now, by cache file: a second request for the same shader waits for the first instead of compiling it again.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<byte[]>> Running = new();
+
+    /// <summary>How many shaders are being compiled in the background right now (for the editor's status line).</summary>
+    public static int Compiling => Running.Count;
+
+    static string CachedPath(string source, string stage)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Flags}\n{stage}\n{source}")))[..32];
-        var cached = Path.Combine(Cache, $"{hash}.{stage}.spv");
+        return Path.Combine(Cache, $"{hash}.{stage}.spv");
+    }
+
+    /// <summary>Whether this shader is already compiled (on disk), so <see cref="Compile"/> won't start the compiler.</summary>
+    public static bool IsCompiled(string source, string stage) => File.Exists(CachedPath(source, stage));
+
+    /// <summary>
+    /// Starts compiling in the background (several at once run side by side, one compiler process each); a shader already compiled, or
+    /// already compiling, isn't started again. The task's exception is the compile error.
+    /// </summary>
+    public static Task<byte[]> CompileAsync(string source, string stage)
+    {
+        var cached = CachedPath(source, stage);
+        if (File.Exists(cached)) return Task.FromResult(File.ReadAllBytes(cached));
+        return Running.GetOrAdd(cached, path => Task.Run(() =>
+        {
+            try { return CompileNow(source, stage, path); }
+            finally { Running.TryRemove(path, out _); }
+        }));
+    }
+
+    public static byte[] Compile(string source, string stage) => CompileAsync(source, stage).GetAwaiter().GetResult();
+
+    static byte[] CompileNow(string source, string stage, string cached)
+    {
         if (File.Exists(cached)) return File.ReadAllBytes(cached);
         Directory.CreateDirectory(Cache);
-        var input = Path.Combine(Cache, $"{hash}.{Environment.ProcessId}.{stage}");
+        // Unique names: two editors, or two compiles of one source, never share a scratch file.
+        var input = Path.Combine(Cache, $"{Path.GetFileNameWithoutExtension(cached)}.{Environment.ProcessId}.{Guid.NewGuid():N}.{stage}");
         var output = input + ".spv";
         File.WriteAllText(input, source);
         try

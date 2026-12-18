@@ -731,6 +731,15 @@ public sealed class EditorShell
                 else ImGui.TextDisabled("Scripts compiled");
             }
 
+            // Shaders compiling in the background: the objects that use them appear when they're done.
+            if (Geewiz.Vulkan.VkShaderCompiler.Compiling is var shaders and > 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("·");
+                ImGui.SameLine();
+                ImGui.TextColored(new Vector4(0.95f, 0.75f, 0.3f, 1f), $"Compiling {shaders} shader{(shaders == 1 ? "" : "s")}...");
+            }
+
             var fps = $"{ImGui.GetIO().Framerate:F0} fps";
             ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.CalcTextSize(fps).X - 10);
             ImGui.TextDisabled(fps);

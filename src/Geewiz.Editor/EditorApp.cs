@@ -84,6 +84,10 @@ public sealed class EditorApp : IDisposable
         // Scripts stopped at a breakpoint keep the editor alive through this loop.
         ScriptDebugger.MainThreadId = Environment.CurrentManagedThreadId;
         if (!_options.Player) ScriptDebugger.PauseLoop = RunWhilePaused;
+        // Shaders compile in the background in the interactive editor (objects appear when theirs are ready, instead of the editor freezing
+        // for seconds); a capture, benchmark, scripted run or game draws complete frames. GEEWIZ_BACKGROUND_SHADERS=1 forces it on, to check it.
+        VkSceneRenderer.CompileInBackground = Environment.GetEnvironmentVariable("GEEWIZ_BACKGROUND_SHADERS") == "1"
+            || !Hidden && !_options.Player && !Benchmarking.Active && _options.ExecSteps.Count == 0 && _options.CapturePath is null;
     }
 
     bool _justResumed;
