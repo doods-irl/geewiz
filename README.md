@@ -13,7 +13,7 @@ dotnet run --project src/Geewiz.Editor
 dotnet test
 ```
 
-The renderer's tests draw with Vulkan and pass without checking anything on a machine that has no Vulkan device. On a machine that must have one (your own, or a CI runner with a GPU), set `GEEWIZ_REQUIRE_VULKAN=1` so a missing device fails them instead.
+Every pull request and push to `main` is built and tested on GitHub (`.github/workflows/ci.yml`, Ubuntu, no GPU). Tests that need the sample's licensed models or baked lighting, which aren't in the repository, are skipped there and on any fresh clone. The renderer's tests draw with Vulkan and pass without checking anything on a machine that has no Vulkan device. On a machine that must have one (your own, or a CI runner with a GPU), set `GEEWIZ_REQUIRE_VULKAN=1` so a missing device fails them instead.
 
 With the sample project (its scripts compile inside the editor):
 
