@@ -127,6 +127,49 @@ public sealed partial class CodeDocument
         Changed();
     }
 
+    /// <summary>
+    /// Selects the current line whole, with its line break (Ctrl+L); again extends the selection by the next line.
+    /// </summary>
+    public void SelectLine()
+    {
+        var (first, last) = HasSelection ? SelectedLineRange() : (Cursor.Line, Cursor.Line - 1);
+        var start = HasSelection ? new TextPosition(first, 0) : new TextPosition(Cursor.Line, 0);
+        var endLine = HasSelection ? last + 1 : Cursor.Line;
+        var end = endLine + 1 < _lines.Count ? new TextPosition(endLine + 1, 0) : new TextPosition(_lines.Count - 1, _lines[^1].Length);
+        Anchor = start;
+        Cursor = end;
+        ScrollToCursorRequested = true;
+    }
+
+    /// <summary>Indents the current or selected lines one level, wherever the cursor is in them (Ctrl+]).</summary>
+    public void IndentLines()
+    {
+        Checkpoint();
+        ForSelectedLines(i => _lines[i] = _lines[i].Length > 0 ? new string(' ', IndentSize) + _lines[i] : _lines[i], IndentSize);
+        Changed();
+    }
+
+    /// <summary>The current line with its line break: what Copy and Cut take when nothing is selected (as in VS Code).</summary>
+    public string CurrentLineText() => _lines[Cursor.Line] + "\n";
+
+    /// <summary>Cut with nothing selected: removes the current line whole (one undo step).</summary>
+    public void CutLine() => DeleteLines();
+
+    /// <summary>
+    /// Pastes a whole line (copied or cut with nothing selected) above the current line instead of into the middle of it, as VS Code
+    /// does, leaving the cursor where it was in its line.
+    /// </summary>
+    public void PasteLine(string line)
+    {
+        Checkpoint();
+        var text = line.EndsWith('\n') ? line[..^1] : line;
+        var pieces = text.Replace("\r\n", "\n").Split('\n');
+        _lines.InsertRange(Cursor.Line, pieces);
+        Anchor = null;
+        Cursor = Cursor with { Line = Cursor.Line + pieces.Length };
+        Changed();
+    }
+
     void ShiftCursor(int lines)
     {
         Cursor = Clamp(Cursor with { Line = Cursor.Line + lines });

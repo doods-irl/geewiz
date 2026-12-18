@@ -50,6 +50,9 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     const int TabWidth = CodeDocument.IndentSize;
 
     CodeDocument? _document;
+
+    /// <summary>The last whole line copied or cut with nothing selected: pasting exactly that goes above the current line. Shared by every editor.</summary>
+    static string? _copiedLine;
     int _highlightedVersion = -1;
     List<Token>[] _tokens = [];
     int[] _indentLevels = [];
@@ -428,9 +431,22 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         else if (primary && Pressed(ImGuiKey.Z)) { if (shift) document.Redo(); else document.Undo(); }
         else if (primary && Pressed(ImGuiKey.Y)) document.Redo();
         else if (primary && Pressed(ImGuiKey.A)) document.SelectAll();
-        else if (primary && Pressed(ImGuiKey.C)) { if (document.HasSelection) setClipboard(document.SelectedText); }
-        else if (primary && Pressed(ImGuiKey.X)) { if (document.HasSelection) { setClipboard(document.SelectedText); document.Backspace(); } }
-        else if (primary && Pressed(ImGuiKey.V)) { var text = getClipboard(); if (text.Length > 0) document.Paste(text); }
+        // With nothing selected, copy and cut take the whole line, and pasting it puts it above the current line (as in VS Code).
+        else if (primary && Pressed(ImGuiKey.C)) { if (document.HasSelection) setClipboard(document.SelectedText); else setClipboard(_copiedLine = document.CurrentLineText()); }
+        else if (primary && Pressed(ImGuiKey.X))
+        {
+            if (document.HasSelection) { setClipboard(document.SelectedText); document.Backspace(); }
+            else { setClipboard(_copiedLine = document.CurrentLineText()); document.CutLine(); }
+        }
+        else if (primary && Pressed(ImGuiKey.V))
+        {
+            var text = getClipboard();
+            if (text.Length > 0 && !document.HasSelection && text == _copiedLine) document.PasteLine(text);
+            else if (text.Length > 0) document.Paste(text);
+        }
+        else if (primary && Pressed(ImGuiKey.L)) document.SelectLine();
+        else if (primary && Pressed(ImGuiKey.RightBracket) && !shift) document.IndentLines();
+        else if (primary && Pressed(ImGuiKey.LeftBracket) && !shift) document.Outdent();
         else if (primary && Pressed(ImGuiKey.S)) onSave?.Invoke();
         else if (primary && Pressed(ImGuiKey.Slash)) document.ToggleLineComment();
         else if (Pressed(ImGuiKey.LeftArrow)) document.Move(primary && _mac ? CursorMove.LineStart : wordModifier ? CursorMove.WordLeft : CursorMove.Left, shift);

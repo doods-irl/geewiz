@@ -336,3 +336,52 @@ public sealed class DiskChangeTests : IDisposable
         Assert.False(doc.ChangedOnDisk);
     }
 }
+
+public class LineClipboardTests
+{
+    static CodeDocument Doc(string text, int line = 0, int column = 0)
+    {
+        var document = new CodeDocument(text) { Language = CodeLanguage.CSharp };
+        document.SetCursor(new TextPosition(line, column));
+        return document;
+    }
+
+    [Fact]
+    public void CutAndPasteAWholeLine_MovesItAboveTheCursorsLine()
+    {
+        var doc = Doc("a\nb\nc", 0, 0);
+        var line = doc.CurrentLineText();
+        Assert.Equal("a\n", line);
+        doc.CutLine();
+        Assert.Equal("b\nc", doc.Text);
+        doc.SetCursor(new TextPosition(1, 1));
+        doc.PasteLine(line);
+        Assert.Equal("b\na\nc", doc.Text);
+        Assert.Equal(new TextPosition(2, 1), doc.Cursor);
+        doc.Undo();
+        Assert.Equal("b\nc", doc.Text);
+    }
+
+    [Fact]
+    public void SelectLine_TakesTheLine_ThenTheNext()
+    {
+        var doc = Doc("one\ntwo\nthree", 0, 1);
+        doc.SelectLine();
+        Assert.Equal("one\n", doc.SelectedText);
+        doc.SelectLine();
+        Assert.Equal("one\ntwo\n", doc.SelectedText);
+        doc.SelectLine();
+        Assert.Equal("one\ntwo\nthree", doc.SelectedText);
+    }
+
+    [Fact]
+    public void IndentLines_IndentsWherever_TheCursorIs()
+    {
+        var doc = Doc("x = 1;", 0, 3);
+        doc.IndentLines();
+        Assert.Equal("    x = 1;", doc.Text);
+        Assert.Equal(new TextPosition(0, 7), doc.Cursor);
+        doc.Outdent();
+        Assert.Equal("x = 1;", doc.Text);
+    }
+}
