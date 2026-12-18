@@ -14,6 +14,8 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
     string _query = "";
     int _selected;
     List<string> _assets = [];
+    List<PaletteResult>? _results;
+    string _resultsFor = "";
 
     public void Open() => _openRequested = true;
 
@@ -25,6 +27,7 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
             _query = "";
             _selected = 0;
             _assets = PaletteSearch.AssetsIn(projectRoot());
+            _results = null;
             ImGui.OpenPopup(PopupId);
         }
 
@@ -40,7 +43,9 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
         var submitted = ImGui.InputTextWithHint("##query", "Type a command or asset…  (> commands only)", ref _query, 128, ImGuiInputTextFlags.EnterReturnsTrue);
         if (ImGui.IsItemEdited()) _selected = 0;
 
-        var results = PaletteSearch.Filter(commands.All, _assets, _query);
+        // Scored again only when the query changes (every command and every asset in the project, which adds up per frame).
+        if (_results is null || _resultsFor != _query) (_results, _resultsFor) = (PaletteSearch.Filter(commands.All, _assets, _query), _query);
+        var results = _results;
         if (results.Count > 0)
         {
             if (ImGui.IsKeyPressed(ImGuiKey.DownArrow)) _selected = (_selected + 1) % results.Count;
