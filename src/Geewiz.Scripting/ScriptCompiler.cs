@@ -36,6 +36,9 @@ public sealed record CompileResult(
     IReadOnlyList<LayoutSource>? Layouts = null, IReadOnlyList<DebugPoint>? DebugPoints = null)
 {
     public int ErrorCount => Diagnostics.Count(d => d.Severity == ScriptSeverity.Error);
+
+    /// <summary>True when the build was loaded from the compile cache (the scripts hadn't changed), not compiled.</summary>
+    public bool FromCache { get; init; }
 }
 
 /// <summary>
@@ -103,13 +106,14 @@ public sealed class ScriptCompiler
     static readonly EmitOptions EmitOptions = new(debugInformationFormat: DebugInformationFormat.PortablePdb);
 
     readonly Lazy<ImmutableArray<MetadataReference>> _references;
+    readonly string[] _apiPaths;
     readonly Lazy<ImmutableArray<MetadataReference>> _analysisReferences;
 
     /// <param name="apiAssemblyPaths">Engine assemblies scripts may use, e.g. Geewiz.Runtime.dll (and Geewiz.Editor.Api.dll for editor scripts).</param>
     public ScriptCompiler(IEnumerable<string> apiAssemblyPaths, ScriptKind kind = ScriptKind.Editor)
     {
         _kind = kind;
-        var apiPaths = apiAssemblyPaths.ToArray();
+        var apiPaths = _apiPaths = apiAssemblyPaths.ToArray();
         _sees = apiPaths.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _references = new Lazy<ImmutableArray<MetadataReference>>(() => BuildReferences(apiPaths));
         _analysisReferences = new Lazy<ImmutableArray<MetadataReference>>(() => BuildAnalysisReferences(apiPaths));
@@ -139,8 +143,23 @@ public sealed class ScriptCompiler
         return ScriptAnalysis.Create(compilation, sources, _kind);
     }
 
+    /// <summary>
+    /// Compiles <paramref name="files"/>, or with <paramref name="cacheFolder"/>, loads the build kept there if nothing that goes into it
+    /// has changed (and keeps a successful new one). Unreadable files are reported as errors, not thrown.
+    /// </summary>
+    public CompileResult Compile(string assemblyName, IReadOnlyList<string> files, CancellationToken cancellation = default, string? cacheFolder = null)
+    {
+        if (cacheFolder is null) return Compile(assemblyName, files, cancellation);
+        var stopwatch = Stopwatch.StartNew();
+        var key = CompileCache.Key(assemblyName, _kind, Debuggable, GlobalUsingsSource(), files, _apiPaths);
+        if (key is not null && CompileCache.Load(cacheFolder, assemblyName, key) is { } cached) return cached with { Duration = stopwatch.Elapsed };
+        var result = Compile(assemblyName, files, cancellation);
+        if (key is not null) CompileCache.Save(cacheFolder, assemblyName, key, result);
+        return result;
+    }
+
     /// <summary>Compiles <paramref name="files"/>. Unreadable files are reported as errors, not thrown.</summary>
-    public CompileResult Compile(string assemblyName, IReadOnlyList<string> files, CancellationToken cancellation = default)
+    public CompileResult Compile(string assemblyName, IReadOnlyList<string> files, CancellationToken cancellation)
     {
         var stopwatch = Stopwatch.StartNew();
         var diagnostics = new List<ScriptDiagnostic>();
