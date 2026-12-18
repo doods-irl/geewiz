@@ -8,6 +8,9 @@ public readonly record struct FindOptions(bool MatchCase = false, bool WholeWord
 /// <summary>One match of a search: where it starts and ends (both on the same line).</summary>
 public readonly record struct TextRange(TextPosition Start, TextPosition End);
 
+/// <summary>Something the code editor's keys ask of the window the document is shown in (its tabs).</summary>
+public enum CodeWindowRequest { None, NextTab, PreviousTab, CloseTab, ReopenTab }
+
 // Line commands, bracket pairs, and find and replace (the parts of VS Code and Rider people reach for most).
 public sealed partial class CodeDocument
 {
@@ -56,6 +59,30 @@ public sealed partial class CodeDocument
 
     /// <summary>Keeps the edits; the next save writes them over the file's new contents.</summary>
     public void KeepMine() => (ChangedOnDisk, DiskText) = (false, null);
+
+    /// <summary>
+    /// Set by the editor's keys for the window showing the document to act on (Ctrl+Tab, Ctrl+Shift+Tab, Cmd/Ctrl+W, Cmd/Ctrl+Shift+T):
+    /// the editor has the keyboard, so the window can't see them itself. The window clears it.
+    /// </summary>
+    public CodeWindowRequest WindowRequest { get; set; }
+
+    /// <summary>
+    /// Selects the next error after the cursor (or the previous one before it), going round the end of the file: F8 and Shift+F8. False
+    /// when there are none. <paramref name="errors"/> are where they are (any order).
+    /// </summary>
+    public bool SelectNextError(IReadOnlyList<LiveError> errors, bool forward = true)
+    {
+        if (errors.Count == 0) return false;
+        var ordered = errors.OrderBy(e => e.Start).ToList();
+        var from = HasSelection ? (forward ? Selection.Start : Selection.Start) : Cursor;
+        var next = forward
+            ? ordered.FirstOrDefault(e => e.Start > from) ?? ordered[0]
+            : ordered.LastOrDefault(e => e.Start < from) ?? ordered[^1];
+        var start = Clamp(next.Start);
+        SetCursor(start);
+        SetCursor(Clamp(start with { Column = start.Column + Math.Max(next.Length, 1) }), extendSelection: true);
+        return true;
+    }
 
     /// <summary>Set to give the keyboard to this document's editor the next time it's drawn (opening a file at a line does); the view clears it.</summary>
     public bool FocusRequested { get; set; }

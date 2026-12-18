@@ -383,6 +383,11 @@ sealed partial class CodeEditorWidget
         if (primary && (_mac ? alt && Pressed(ImGuiKey.F) : Pressed(ImGuiKey.H))) { OpenBar(document, BarMode.Replace); return true; }
         if (primary && !shift && Pressed(ImGuiKey.F)) { OpenBar(document, BarMode.Find); return true; }
         if (primary && Pressed(ImGuiKey.G)) { OpenBar(document, BarMode.GoToLine); return true; }
+        // The window's tabs (VS Code's keys; Ctrl+Tab is Ctrl on a Mac too).
+        if (ImGui.GetIO().KeyCtrl && Pressed(ImGuiKey.Tab)) { document.WindowRequest = shift ? CodeWindowRequest.PreviousTab : CodeWindowRequest.NextTab; return true; }
+        if (primary && !shift && Pressed(ImGuiKey.W)) { document.WindowRequest = CodeWindowRequest.CloseTab; return true; }
+        if (primary && shift && Pressed(ImGuiKey.T)) { document.WindowRequest = CodeWindowRequest.ReopenTab; return true; }
+        if (Pressed(ImGuiKey.F8)) { document.SelectNextError(document.Errors, forward: !shift); return true; }
         if (primary && shift && Pressed(ImGuiKey.O)) { OpenBar(document, BarMode.Symbols); return true; }
         if (primary && (Pressed(ImGuiKey.Equal) || Pressed(ImGuiKey.KeypadAdd))) { EditorFonts.StepCodeSize(1); return true; }
         if (primary && (Pressed(ImGuiKey.Minus) || Pressed(ImGuiKey.KeypadSubtract))) { EditorFonts.StepCodeSize(-1); return true; }

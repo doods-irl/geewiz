@@ -464,3 +464,22 @@ public class UndoStorageTests
         Assert.Equal(text, doc.Text);
     }
 }
+
+public class ErrorStepTests
+{
+    [Fact]
+    public void F8_GoesToTheNextError_AndRoundTheEnd()
+    {
+        var doc = new CodeDocument("a\nb bad\nc\nd worse\n") { Language = CodeLanguage.CSharp };
+        LiveError[] errors = [new(new TextPosition(3, 2), 5, "second"), new(new TextPosition(1, 2), 3, "first")];
+        Assert.True(doc.SelectNextError(errors));
+        Assert.Equal("bad", doc.SelectedText);
+        doc.SelectNextError(errors);
+        Assert.Equal("worse", doc.SelectedText);
+        doc.SelectNextError(errors);                 // round to the first
+        Assert.Equal("bad", doc.SelectedText);
+        doc.SelectNextError(errors, forward: false); // Shift+F8: back round to the last
+        Assert.Equal("worse", doc.SelectedText);
+        Assert.False(doc.SelectNextError([]));
+    }
+}

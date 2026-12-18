@@ -1271,6 +1271,8 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
                     ImGui.EndTabItem();
                 }
                 if (tab.Tooltip is { } tip && ImGui.IsItemHovered()) ImGui.SetTooltip(tip.Replace("%", "%%"));
+                // A middle click closes a tab the way its × does (the owner can still ask about unsaved changes).
+                if (closable && ImGui.IsItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Middle)) open = false;
                 if (!open) closed = i;
             }
             ImGui.EndTabBar();

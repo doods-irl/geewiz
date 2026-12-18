@@ -198,6 +198,47 @@ public sealed class CodePanel : EditorPanel
         }
         document.DefinitionRequested = false;
         DrawStatusBar(gui, document, statusHeight);
+        HandleWindowRequest(document);
+    }
+
+    /// <summary>The files closed in this window, newest last: Cmd/Ctrl+Shift+T opens them again.</summary>
+    readonly List<string> _closedFiles = [];
+
+    /// <summary>The tab keys the editor passed on (it has the keyboard): switch tab, close it, reopen the last closed.</summary>
+    void HandleWindowRequest(CodeDocument document)
+    {
+        var request = document.WindowRequest;
+        document.WindowRequest = CodeWindowRequest.None;
+        switch (request)
+        {
+            case CodeWindowRequest.NextTab when _files.Count > 1:
+                _selected = (_selected + 1) % _files.Count;
+                Focus();
+                break;
+            case CodeWindowRequest.PreviousTab when _files.Count > 1:
+                _selected = (_selected - 1 + _files.Count) % _files.Count;
+                Focus();
+                break;
+            case CodeWindowRequest.CloseTab:
+                RequestClose(_selected, document);
+                break;
+            case CodeWindowRequest.ReopenTab:
+                while (_closedFiles.Count > 0)
+                {
+                    var path = _closedFiles[^1];
+                    _closedFiles.RemoveAt(_closedFiles.Count - 1);
+                    if (!File.Exists(path)) continue;
+                    Show(path);
+                    break;
+                }
+                break;
+        }
+    }
+
+    /// <summary>The selected tab's text gets the keyboard (after switching tabs from the keyboard).</summary>
+    void Focus()
+    {
+        if (_selected < _files.Count && CodeDocuments.Get(_files[_selected]) is { } shown) shown.FocusRequested = true;
     }
 
     string Breadcrumb(string path)
@@ -217,6 +258,15 @@ public sealed class CodePanel : EditorPanel
                       (document.HasSelection ? $" ({document.SelectedText.Length} selected)" : "") +
                       $"     Spaces: {CodeDocument.IndentSize}     UTF-8     {document.LineEndings}     {CodeLanguages.DisplayName(document.Language)}";
         gui.Text($"     {details}");
+        // The file's errors as you type: how many (F8 goes to the next), and what the one under the cursor says.
+        if (document.Errors.Count > 0)
+        {
+            gui.SameLine();
+            var here = document.Errors.FirstOrDefault(e => e.Start.Line == document.Cursor.Line
+                && document.Cursor.Column >= e.Start.Column && document.Cursor.Column <= e.Start.Column + Math.Max(e.Length, 1));
+            var count = $"     {document.Errors.Count} error{(document.Errors.Count == 1 ? "" : "s")} (F8)";
+            gui.Text(here is null ? count : $"{count}:  {here.Message}");
+        }
     }
 
     void RequestClose(int index, CodeDocument? document)
@@ -256,6 +306,8 @@ public sealed class CodePanel : EditorPanel
         if (index < 0 || index >= _files.Count) return;
         var path = _files[index];
         _files.RemoveAt(index);
+        _closedFiles.Remove(path);
+        _closedFiles.Add(path);
         if (CodeDocuments.Get(path) is { } document) CodeDocuments.Forget(document);
         if (_selected >= index && _selected > 0) _selected--;
         _confirmClose = -1;
