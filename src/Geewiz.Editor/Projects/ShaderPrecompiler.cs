@@ -27,21 +27,81 @@ public static class ShaderPrecompiler
         var clock = Stopwatch.StartNew();
         var background = VkSceneRenderer.CompileInBackground;
         VkSceneRenderer.CompileInBackground = false; // a scene drawn here must compile everything it uses, now
-        var scenes = 0;
+        var record = BuildRecord.Load(projectRoot);
+        var global = GlobalFingerprint(projectRoot);
+        // Drawn last time with the same engine and settings, and every shader it shipped still compiled here: only new or changed scenes are drawn.
+        var incremental = record.Global == global && record.Files.All(name => VkShaderCompiler.Find(name) is not null);
+        if (!incremental) record = new BuildRecord { Global = global };
+        int drawn = 0, skipped = 0;
         try
         {
             CompileLibrary();
-            scenes = DrawScenes(editor, projectRoot);
+            (drawn, skipped) = DrawScenes(editor, projectRoot, record);
         }
         finally { VkSceneRenderer.CompileInBackground = background; }
 
         // Everything this editor has used (the library and the scenes just drawn, and what it made before: its sky, interface, shadows),
-        // and what earlier sessions of this project used (playing it in the editor included).
+        // and what earlier sessions and builds of this project used (playing it in the editor included).
         var files = Remember(projectRoot);
         Directory.CreateDirectory(shippedFolder);
         foreach (var file in files)
             File.Copy(file, Path.Combine(shippedFolder, Path.GetFileName(file)), overwrite: true);
-        Log.Info($"Precompiled {files.Count} shaders for the game ({scenes} scenes drawn) in {clock.Elapsed.TotalSeconds:F1} s.");
+        record.Files = [.. files.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+        record.Save(projectRoot);
+        Log.Info($"Precompiled {files.Count} shaders for the game ({drawn} scene{(drawn == 1 ? "" : "s")} drawn{(skipped > 0 ? $", {skipped} unchanged since the last build" : "")}) in {clock.Elapsed.TotalSeconds:F1} s.");
+    }
+
+    /// <summary>What the last build drew (Library/ShaderBuild.json): the fingerprint of what all scenes depend on, each scene's own, and the shaders it shipped.</summary>
+    sealed class BuildRecord
+    {
+        public string Global { get; set; } = "";
+        public Dictionary<string, string> Scenes { get; set; } = [];
+        public List<string> Files { get; set; } = [];
+
+        static string PathIn(string root) => Path.Combine(root, "Library", "ShaderBuild.json");
+
+        public static BuildRecord Load(string root)
+        {
+            try { return File.Exists(PathIn(root)) ? System.Text.Json.JsonSerializer.Deserialize<BuildRecord>(File.ReadAllText(PathIn(root))) ?? new() : new(); }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return new(); }
+        }
+
+        public void Save(string root)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PathIn(root))!);
+                File.WriteAllText(PathIn(root), System.Text.Json.JsonSerializer.Serialize(this));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// What every scene's shaders depend on besides the scene itself: the engine (its assemblies, by size and time), the project's
+    /// settings, and its prefabs (a scene can place them).
+    /// </summary>
+    static string GlobalFingerprint(string projectRoot)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        void Add(string text) => hash.AppendData(System.Text.Encoding.UTF8.GetBytes(text + "\0"));
+        foreach (var assembly in new[] { typeof(VkShaderCompiler), typeof(Scene), typeof(SceneRenderer), typeof(ShaderPrecompiler) }.Select(t => t.Assembly.Location))
+        {
+            var info = new FileInfo(assembly);
+            Add($"{Path.GetFileName(assembly)}|{info.Length}|{info.LastWriteTimeUtc.Ticks}");
+        }
+        foreach (var file in Files(Path.Combine(projectRoot, "ProjectSettings"), "*.json").Concat(Files(Path.Combine(projectRoot, "Assets"), "*" + Prefabs.Extension)))
+            Add($"{Path.GetRelativePath(projectRoot, file)}|{FileFingerprint(file)}");
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    static IEnumerable<string> Files(string folder, string pattern) =>
+        Directory.Exists(folder) ? Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
+
+    static string FileFingerprint(string file)
+    {
+        using var stream = File.OpenRead(file);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
     }
 
     /// <summary>Where a project keeps the names of the compiled shaders its sessions have used.</summary>
@@ -91,17 +151,25 @@ public static class ShaderPrecompiler
         }
     }
 
-    /// <summary>Draws each scene of the game once from its camera. Returns how many were drawn.</summary>
-    static int DrawScenes(IEditorContext editor, string projectRoot)
+    /// <summary>
+    /// Draws each scene of the game once from its camera, except those the last build drew as they are now (by <paramref name="record"/>,
+    /// which is brought up to date). Returns how many were drawn and how many were unchanged.
+    /// </summary>
+    static (int Drawn, int Skipped) DrawScenes(IEditorContext editor, string projectRoot, BuildRecord record)
     {
         var assets = Path.Combine(projectRoot, "Assets");
-        if (!Directory.Exists(assets)) return 0;
+        if (!Directory.Exists(assets)) return (0, 0);
         var drawn = 0;
+        var skipped = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         using var target = editor.Graphics.CreateGameTexture();
         foreach (var file in Directory.EnumerateFiles(assets, "*" + SceneFile.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var relative = Path.GetRelativePath(projectRoot, file).Replace('\\', '/');
             if (relative.StartsWith("Assets/Editor/", StringComparison.Ordinal) || Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal)) continue;
+            seen.Add(relative);
+            var fingerprint = FileFingerprint(file);
+            if (record.Scenes.GetValueOrDefault(relative) == fingerprint) { skipped++; continue; }
             try
             {
                 var scene = SceneFile.Load(file);
@@ -122,12 +190,14 @@ public static class ShaderPrecompiler
                             sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
                     });
                 drawn++;
+                record.Scenes[relative] = fingerprint;
             }
             catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
             {
                 Log.Warning($"Precompiling shaders: {relative} couldn't be drawn ({e.Message}); the game compiles what it needs when it opens it.");
             }
         }
-        return drawn;
+        foreach (var gone in record.Scenes.Keys.Where(k => !seen.Contains(k)).ToList()) record.Scenes.Remove(gone);
+        return (drawn, skipped);
     }
 }

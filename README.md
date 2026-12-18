@@ -944,7 +944,7 @@ The settings are in `ProjectSettings/Physics.json`, written to merge well: `"lay
   - draws each scene once offscreen from its camera, with its particles running and the camera moving, and keeps the engine shaders that draw compiled (sky, fog, post-processing, outlines, particles);
   - adds the engine's movement shaders (motion and skinning);
   - adds every shader you used while working on the project, kept in `Library/ShaderUse.txt` (Play mode included).
-  Anything still missing is compiled on the player's machine when first needed, as before. Run as a fresh player, every one of the sample's 52 scenes started without compiling a shader. The step takes about 13 s per build once your machine has compiled the shaders (longer the first time).
+  Anything still missing is compiled on the player's machine when first needed, as before. Run as a fresh player, every one of the sample's 52 scenes started without compiling a shader. Only scenes that changed since the last build are drawn again (by a fingerprint of each, kept in `Library/ShaderBuild.json`); a change to the engine, the project's settings or its prefabs draws them all. So the step takes about 13 s for the sample's first build (longer if your machine hasn't compiled its shaders yet) and 0.1 s for a rebuild where no scene changed. Copying the game itself is quick (about 0.2 s for the sample's 513 MB on an NVMe drive).
 - Building again replaces the previous build of the same name, but never a folder it didn't make.
 - The player is the editor program run with `--player GAME_FOLDER`: it keeps its own settings (`Geewiz/Player` in your settings folder) and never saves a workspace or scenes.
 
