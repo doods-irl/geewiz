@@ -237,7 +237,16 @@ public sealed partial class Terrain : Component
     /// <summary>A copy of the scene (Play mode, duplicating) shares this terrain's ground, tile for tile, until either side changes it, so unsaved edits come along.</summary>
     protected internal override void CopiedFrom(Component source)
     {
-        if (source is Terrain original && original.UsesFiles) _data = original.Data.Fork();
+        if (source is not Terrain original) return;
+        if (original.UsesFiles) _data = original.Data.Fork();
+        // The same ground: the chunks the original has built are this one's too (its own table of them, so a change on either side
+        // drops only its own), instead of being built again for Play mode's first frame.
+        if (original.Resolution == Resolution && original.Size == Size)
+        {
+            foreach (var (key, built) in original._meshes) _meshes[key] = built;
+            _chunkVersions = [.. original._chunkVersions];
+            (_allChunks, _selections) = (original._allChunks, original._selections);
+        }
     }
 
     /// <summary>Counts every change to any terrain, so what stands on the land can notice one at once.</summary>

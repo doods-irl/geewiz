@@ -165,6 +165,12 @@ public sealed class WaterBody : Water
 
     int _ownSignature;
 
+    /// <inheritdoc/>
+    protected override void CopiedFromWater(Water original)
+    {
+        if (original is WaterBody body) (_basin, _ownSignature) = (body._basin, body._ownSignature);
+    }
+
     // ---------------------------------------------------------------- the depth picture
 
     /// <inheritdoc/>

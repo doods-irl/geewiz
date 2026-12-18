@@ -35,6 +35,28 @@ public class WaterBodyTests : IDisposable
     static WaterBody Calm(Vector3 box, float fill = 1) => new() { Box = box, Fill = fill, WaveHeight = 0, Model = WaveModel.Gerstner, UseWind = false };
 
     [Fact]
+    public void APlayModeCopy_StartsWithItsOriginalsPictures_AndMakesItsOwnOnlyWhenItChanges()
+    {
+        var scene = new Scene();
+        Add(scene, "Ground", Vector3.Zero, Land(Bowl));
+        Add(scene, "Lake", new Vector3(0, 0, 0), Calm(new Vector3(60, 6, 60)));
+        var original = scene.All().Select(e => e.Get<WaterBody>()).OfType<WaterBody>().Single();
+        var depth = original.DepthPicture!;
+        var before = (byte[])depth.Pixels.Clone();
+
+        var copy = SceneFile.Copy(scene).All().Select(e => e.Get<WaterBody>()).OfType<WaterBody>().Single();
+        Assert.Same(depth, copy.DepthPicture);    // not sampled again
+        Assert.Same(original.MapsPicture, copy.MapsPicture);
+        Assert.Equal(original.DepthAt(Vector3.Zero), copy.DepthAt(Vector3.Zero), 3);
+
+        copy.Fill = 0.5f;                          // changed while playing
+        Thread.Sleep(120);                         // (the picture is looked at again at most ten times a second)
+        Assert.NotSame(depth, copy.DepthPicture);  // its own now
+        Assert.Equal(before, depth.Pixels);        // and the original's untouched
+        Assert.Same(depth, original.DepthPicture);
+    }
+
+    [Fact]
     public void TheSurfaceIsTheBoxsTop_AndFillLowersIt()
     {
         var scene = new Scene();

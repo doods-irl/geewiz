@@ -423,6 +423,25 @@ public class Water : Component, IInstanceLayers, IWaterSurface
     Texture? _maps;
     string? _mapsKey;
 
+    /// <summary>The pictures (and the coast's wash) are the original's, this being a copy for Play mode: never written into, replaced if they need making again.</summary>
+    bool _sharedPictures;
+    bool _adoptSignature;
+
+    /// <summary>
+    /// A copy for Play mode starts with the depth and look pictures its original already made, instead of sampling the ground again (about
+    /// three quarters of a second for a dozen lakes). Anything that changes while playing makes it build its own.
+    /// </summary>
+    protected internal override void CopiedFrom(Component source)
+    {
+        if (source is not Water original || original._depth is null || original._maps is null) return;
+        (_depth, _depthKey, _maps, _mapsKey, _mapRect, _coast) = (original._depth, original._depthKey, original._maps, original._mapsKey, original._mapRect, original._coast);
+        (_sharedPictures, _adoptSignature) = (true, true);
+        CopiedFromWater(original);
+    }
+
+    /// <summary>What a kind of water carries over from its original besides the pictures (see <see cref="CopiedFrom"/>).</summary>
+    protected virtual void CopiedFromWater(Water original) { }
+
     /// <summary>
     /// The pictures of what is under and in the water, over the same area as the depth picture: the colour of the ground (from the terrain's paint; alpha says where there is ground),
     /// and the <see cref="WaterZone"/>s (their colour, with how murky they make the water in alpha).
@@ -542,8 +561,19 @@ public class Water : Component, IInstanceLayers, IWaterSurface
                 if (entity.IsActiveInHierarchy() && entity.Get<WaterZone>() is { } zone) h.Add(zone.Signature());
             }
         var signature = h.ToHashCode() | 1;
+        if (_adoptSignature)
+        {
+            // A copy for Play mode, made a moment ago from water whose pictures were made: they are this water's as it is now.
+            _adoptSignature = false;
+            if (_depth is not null) { _depthSignature = signature; return; }
+        }
         if (_depth is not null && signature == _depthSignature) return;
         _depthSignature = signature;
+        if (_sharedPictures)
+        {
+            // Changed since it was copied: it makes pictures of its own (the original's are left exactly as they are, and stay registered).
+            (_depth, _depthKey, _maps, _mapsKey, _coast, _sharedPictures) = (null, null, null, null, null, false);
+        }
         BuildDepth();
     }
 
