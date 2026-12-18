@@ -300,6 +300,9 @@ sealed partial class CodeEditorWidget
         if (primary && (_mac ? alt && Pressed(ImGuiKey.F) : Pressed(ImGuiKey.H))) { OpenBar(document, BarMode.Replace); return true; }
         if (primary && !shift && Pressed(ImGuiKey.F)) { OpenBar(document, BarMode.Find); return true; }
         if (primary && Pressed(ImGuiKey.G)) { OpenBar(document, BarMode.GoToLine); return true; }
+        if (primary && (Pressed(ImGuiKey.Equal) || Pressed(ImGuiKey.KeypadAdd))) { EditorFonts.StepCodeSize(1); return true; }
+        if (primary && (Pressed(ImGuiKey.Minus) || Pressed(ImGuiKey.KeypadSubtract))) { EditorFonts.StepCodeSize(-1); return true; }
+        if (primary && (Pressed(ImGuiKey._0) || Pressed(ImGuiKey.Keypad0))) { EditorFonts.CodeSize = EditorFonts.MonoSize; return true; }
         if (Pressed(ImGuiKey.F3))
         {
             if (primary || _query.Length == 0) { var seed = document.SearchSeed(); if (seed.Length > 0) _query = seed; }

@@ -79,7 +79,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         if (size.X <= 0) size.X = available.X;
         if (size.Y <= 0) size.Y = available.Y;
 
-        EditorFonts.PushMono();
+        EditorFonts.PushMono(EditorFonts.CodeSize);
         var charWidth = ImGui.CalcTextSize("M").X;
         var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
         var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
@@ -91,8 +91,11 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Background);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        // While Ctrl is held the wheel zooms instead of scrolling.
+        var zooming = ImGui.GetIO().KeyCtrl;
         ImGui.BeginChild(id, size, ImGuiChildFlags.None,
-            ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.NoNavInputs | ImGuiWindowFlags.NoMove);
+            ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.NoNavInputs | ImGuiWindowFlags.NoMove | (zooming ? ImGuiWindowFlags.NoScrollWithMouse : 0));
+        if (zooming && ImGui.IsWindowHovered() && ImGui.GetIO().MouseWheel is var wheel and not 0) EditorFonts.StepCodeSize(wheel > 0 ? 1 : -1);
 
         var focused = ImGui.IsWindowFocused();
         var origin = ImGui.GetWindowPos();

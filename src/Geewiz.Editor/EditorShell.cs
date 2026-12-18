@@ -115,6 +115,9 @@ public sealed class EditorShell
                 if (ScriptDebugger.Stop is { } stop) _editor.Project.OpenInCodeEditor(stop.Point.File, stop.Point.Line);
             };
 
+        // The code editor's text size is kept between sessions.
+        EditorFonts.CodeSize = _editor.Preferences.Get(CodeSizePreference, EditorFonts.MonoSize);
+        EditorFonts.CodeSizeChanged += size => _editor.Preferences.Set(CodeSizePreference, size);
         RegisterBuiltinCommands();
         // The standard panels are an extension assembly built only against the public API.
         _extensions.LoadBuiltin(typeof(Builtins.SceneViewPanel).Assembly, "Geewiz Standard Panels");
@@ -139,6 +142,9 @@ public sealed class EditorShell
 
     /// <summary>Preference: how many frames a second the editor draws once nobody has touched it for a moment (0: always full speed).</summary>
     public const string IdleFpsPreference = "geewiz.editor.idleFps";
+
+    /// <summary>Preference: the code editor's text size.</summary>
+    public const string CodeSizePreference = "geewiz.code.fontSize";
     public const int DefaultIdleFps = 30;
 
     int _idleFps = DefaultIdleFps;

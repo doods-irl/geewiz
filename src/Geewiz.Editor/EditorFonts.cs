@@ -26,6 +26,34 @@ public static unsafe class EditorFonts
     /// <summary>The code font: the platform's VS Code default (Menlo, Consolas) or ImGui's built-in monospace font.</summary>
     public static ImFontPtr Mono { get; private set; }
 
+    /// <summary>The sizes the code font is loaded at (each crisp), for zooming the code editor.</summary>
+    public static readonly float[] MonoSizes = [10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
+    static ImFontPtr[] _monoFonts = [];
+
+    /// <summary>The code editor's text size (Cmd/Ctrl+= and Cmd/Ctrl+-, or Ctrl+wheel; Cmd/Ctrl+0 resets); one of <see cref="MonoSizes"/>.</summary>
+    public static float CodeSize
+    {
+        get => _codeSize;
+        set
+        {
+            var size = MonoSizes.MinBy(s => MathF.Abs(s - value));
+            if (size == _codeSize) return;
+            _codeSize = size;
+            CodeSizeChanged?.Invoke(size);
+        }
+    }
+    static float _codeSize = MonoSize;
+
+    /// <summary>Raised when <see cref="CodeSize"/> changes (the editor keeps it as a preference).</summary>
+    public static event Action<float>? CodeSizeChanged;
+
+    /// <summary>One size step up (+1) or down (-1) from the current code size.</summary>
+    public static void StepCodeSize(int steps)
+    {
+        var i = Array.IndexOf(MonoSizes, _codeSize);
+        CodeSize = MonoSizes[Math.Clamp((i < 0 ? Array.IndexOf(MonoSizes, MonoSize) : i) + steps, 0, MonoSizes.Length - 1)];
+    }
+
     /// <summary>Large text for game UI (drawn at any size; rasterized big so headings stay crisp).</summary>
     public static ImFontPtr Game { get; private set; }
 
@@ -70,7 +98,8 @@ public static unsafe class EditorFonts
             if (MonoFontPath() is { } mono)
             {
                 config.OversampleH = 1; // a monospace grid doesn't benefit from horizontal oversampling
-                Mono = io.Fonts.AddFontFromFileTTF(mono, MonoSize * scale, config, (nint)GlyphRanges);
+                _monoFonts = [.. MonoSizes.Select(size => io.Fonts.AddFontFromFileTTF(mono, size * scale, config, (nint)GlyphRanges))];
+                Mono = _monoFonts[Array.IndexOf(MonoSizes, MonoSize)];
             }
             else
             {
@@ -102,6 +131,14 @@ public static unsafe class EditorFonts
     public static void PushMono()
     {
         if (_monoLoaded) ImGui.PushFont(Mono);
+    }
+
+    /// <summary>The code font at (the nearest loaded size to) <paramref name="size"/>.</summary>
+    public static void PushMono(float size)
+    {
+        if (!_monoLoaded) return;
+        var i = Array.IndexOf(MonoSizes, MonoSizes.MinBy(s => MathF.Abs(s - size)));
+        ImGui.PushFont(_monoFonts.Length == MonoSizes.Length ? _monoFonts[i] : Mono);
     }
 
     public static void PopMono()
