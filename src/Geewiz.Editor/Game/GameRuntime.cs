@@ -84,6 +84,23 @@ public sealed class GameRuntime
         }
     }
 
+    /// <summary>
+    /// What would go wrong as the game starts, said before it does: required fields left empty, scripts that aren't compiled, joints and bodies that
+    /// can't work (the checks Window > Project Check runs over the whole project).
+    /// </summary>
+    static void WarnBeforePlay(Scene scene)
+    {
+        var found = new List<string>();
+        foreach (var entity in scene.All())
+            foreach (var component in entity.Components)
+                foreach (var (severity, message) in Geewiz.Editor.Builtins.ComponentChecks.Problems(component))
+                    if (severity != Geewiz.Editor.Builtins.ProjectCheck.Severity.Info)
+                        found.Add($"{Geewiz.Editor.Builtins.ProjectCheck.PathOf(entity)} › {component.GetType().Name}: {message}");
+        const int Shown = 12;
+        foreach (var line in found.Take(Shown)) Log.Warning(line);
+        if (found.Count > Shown) Log.Warning($"…and {found.Count - Shown} more (Window > Project Check lists them all).");
+    }
+
     void Begin()
     {
         var scenes = _editor.Scenes;
@@ -93,6 +110,7 @@ public sealed class GameRuntime
         _dirtyBeforePlay = scenes.HasUnsavedChanges;
 
         var copy = SceneFile.Copy(scenes.Active);
+        WarnBeforePlay(copy);
         scenes.EnterPlay(copy);
         _editor.Selection.Select(selected.Select(copy.Find).OfType<Entity>().Cast<object>());
         _session = new GameSession(copy, Physics.Settings, _editor.Project.Root);

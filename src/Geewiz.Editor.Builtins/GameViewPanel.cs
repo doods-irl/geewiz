@@ -83,6 +83,7 @@ public sealed class GameViewPanel : EditorPanel
     }
 
     [Persist] bool _showDebug = true;
+    [Persist] bool _showNavigation;
 
     /// <summary>
     /// The size to draw a picture <paramref name="height"/> pixels tall at, for a view of <paramref name="display"/> device pixels: smooth, exactly that tall and as wide as the
@@ -120,6 +121,9 @@ public sealed class GameViewPanel : EditorPanel
             gui.Dropdown("##resolution", ref _preset, GameViewPreset.DisplayNames);
             gui.SameLine();
             gui.Toggle("Debug", ref _showDebug);
+            gui.SameLine();
+            gui.Toggle("Navigation", ref _showNavigation);
+            gui.Tooltip("How a gamepad moves round the menus showing: an arrow for each direction from each control, the first highlighted control ringed, red stubs where a direction leads nowhere, and controls a gamepad can't reach outlined in red");
             gui.SameLine();
             gui.NextItemWidth(130);
             gui.Dropdown("##show", ref _debugView, DebugViews.Names);
@@ -213,12 +217,51 @@ public sealed class GameViewPanel : EditorPanel
             }
             if (Game.Fade > 0) gui.OverlayRect(System.Numerics.Vector2.Zero, shown, new System.Numerics.Vector4(0, 0, 0, Game.Fade));
         }
+        if (_showNavigation && !Editor.IsPlayer) DrawNavigation(gui, scene, pixels, toScreen);
         foreach (var element in Editor.Selection.Objects.OfType<Entity>().SelectMany(e => e.Components.OfType<UIElement>()))
             if (element.Entity?.Scene == scene)
                 gui.OverlayRect(element.ScreenPosition * toScreen, (element.ScreenPosition + element.ScreenSize) * toScreen, SelectionOutline, 0, 1.5f);
     }
 
     static readonly Vector4 SelectionOutline = new(1f, 0.62f, 0.15f, 1f);
+
+    /// <summary>The menus' controller navigation over the picture (<see cref="UINavigation.Map"/>).</summary>
+    static void DrawNavigation(Gui gui, Scene scene, Vector2 pixels, Vector2 toScreen)
+    {
+        var map = UINavigation.Map(scene, pixels);
+        if (map.Links.Count == 0) return;
+        var arrow = new Vector4(0.35f, 0.8f, 1f, 0.9f);
+        var deadEnd = new Vector4(1f, 0.3f, 0.25f, 0.9f);
+        Vector2 Centre(UIElement e) => (e.ScreenPosition + e.ScreenSize / 2) * toScreen;
+        Vector2 Edge(UIElement e, NavigationDirection d)
+        {
+            var (min, max) = (e.ScreenPosition * toScreen, (e.ScreenPosition + e.ScreenSize) * toScreen);
+            var c = (min + max) / 2;
+            return d switch { NavigationDirection.Up => new(c.X, min.Y), NavigationDirection.Down => new(c.X, max.Y), NavigationDirection.Left => new(min.X, c.Y), _ => new(max.X, c.Y) };
+        }
+        foreach (var link in map.Links)
+        {
+            if (link.Nudges) continue;
+            var start = Edge(link.From, link.Direction);
+            if (link.To is not { } to)
+            {
+                var stub = link.Direction switch { NavigationDirection.Up => new Vector2(0, -8), NavigationDirection.Down => new Vector2(0, 8), NavigationDirection.Left => new Vector2(-8, 0), _ => new Vector2(8, 0) };
+                gui.OverlayLine(start, start + stub, deadEnd, 2);
+                continue;
+            }
+            // Offset each way's arrow a little to its own side, so an up and a down between the same two controls don't sit on top of each other.
+            var end = Centre(to);
+            var side = Vector2.Normalize(new Vector2(-(end - start).Y, (end - start).X) + new Vector2(1e-4f)) * 3;
+            var (a, b) = (start + side, end + side);
+            gui.OverlayLine(a, b, arrow, 1.5f);
+            var dir = Vector2.Normalize(b - a + new Vector2(1e-4f));
+            var normal = new Vector2(-dir.Y, dir.X);
+            gui.OverlayTriangle(b, b - dir * 9 + normal * 4, b - dir * 9 - normal * 4, arrow);
+        }
+        if (map.First is { } first) gui.OverlayCircle(Centre(first), MathF.Max(first.ScreenSize.X, first.ScreenSize.Y) * toScreen.Y * 0.6f, new Vector4(0.4f, 1f, 0.5f, 0.9f), false, 2);
+        foreach (var lost in map.Unreachable)
+            gui.OverlayRect(lost.ScreenPosition * toScreen, (lost.ScreenPosition + lost.ScreenSize) * toScreen, deadEnd, 0, 2);
+    }
 
     /// <summary>Draws game UI with the Gui's overlay, scaling game pixels to the panel.</summary>
     sealed class OverlayPainter(Gui gui, Vector2 scale) : IUIPainter

@@ -15,6 +15,7 @@ public static class ProjectScenes
         var entries = new List<Entry>();
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "Assets"), "*" + SceneFile.Extension, SearchOption.AllDirectories).Order())
         {
+            if (Path.GetFileName(file).StartsWith("._", StringComparison.Ordinal)) continue;   // macOS keeps a file's metadata beside it as "._Name": not a scene
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             entries.Add(new Entry(relative, Path.GetFileNameWithoutExtension(file), KindOf(file)));
         }

@@ -296,6 +296,51 @@ public static class Prefabs
         link.Overrides = [];
     }
 
+    /// <summary>One change an instance makes to its prefab, for a person to read: which object, which field, this copy's value and the prefab's.</summary>
+    public sealed record Change(string Key, string Object, string Field, string Mine, string Prefab, bool Placement);
+
+    /// <summary>
+    /// What an instance changes from its prefab, one row per field, in the order the objects and fields come (the root first). <see cref="Change.Placement"/>
+    /// marks where the copy itself is put (its root's position and rotation), which Apply never writes into the prefab.
+    /// </summary>
+    public static IReadOnlyList<Change> Changes(Entity instanceRoot)
+    {
+        if (instanceRoot.Get<PrefabInstance>() is null || Load(instanceRoot.Get<PrefabInstance>()!.Prefab) is not var (prefab, _)) return [];
+        var prefabNodes = Walk(prefab).ToDictionary(n => n["id"]!.GetValue<string>());
+        var names = instanceRoot.SelfAndDescendants().Where(e => e.PrefabId is not null).ToDictionary(e => e.PrefabId!.Value.ToString(), e => e.Name);
+        var rootId = instanceRoot.PrefabId?.ToString();
+        var changes = new List<Change>();
+        foreach (var (key, value) in Overrides(instanceRoot, prefab))
+        {
+            var slash = key.IndexOf('/');
+            var (id, field) = (key[..slash], key[(slash + 1)..]);
+            var theirs = prefabNodes.TryGetValue(id, out var node) && Flatten(node).TryGetValue(field, out var t) ? t : "(none)";
+            var placement = id == rootId && field is "transform/position" or "transform/rotation";
+            changes.Add(new Change(key, names.GetValueOrDefault(id, "?"), field, value?.GetRawText() ?? "(none)", theirs, placement));
+        }
+        return changes;
+    }
+
+    /// <summary>
+    /// Saves some of an instance's changes into its prefab (keys as <see cref="Changes"/> or <see cref="CurrentOverrides"/> give them): every copy then gets
+    /// those, and the rest stay this copy's own.
+    /// </summary>
+    public static void ApplyOnly(Entity instanceRoot, IEnumerable<string> keys)
+    {
+        if (instanceRoot.Get<PrefabInstance>() is not { } link || Load(link.Prefab) is not var (prefab, _)) return;
+        var chosen = keys.ToHashSet(StringComparer.Ordinal);
+        var overrides = Overrides(instanceRoot, prefab);
+        var root = (JsonObject)prefab.DeepClone();
+        foreach (var node in Walk(root))
+        {
+            var id = node["id"]!.GetValue<string>();
+            foreach (var (key, value) in overrides)
+                if (chosen.Contains(key) && key.StartsWith(id + "/", StringComparison.Ordinal)) Set(node, key[(id.Length + 1)..], value);
+        }
+        Write(link.Prefab, root);
+        link.Overrides = overrides.Where(o => !chosen.Contains(o.Key)).ToDictionary(o => o.Key, o => o.Value);
+    }
+
     // ---------------------------------------------------------------- rebuilding
 
     static Entity Rebuild(Entity instanceRoot, JsonObject prefabRoot, IReadOnlyDictionary<string, JsonElement?> overrides)

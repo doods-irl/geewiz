@@ -9,6 +9,9 @@ namespace Geewiz;
 /// back to the menu's <see cref="UIMenu.BackMenu"/>. Moving the mouse hands control back to it. Everything on screen
 /// that can be pressed is reached, in or out of a menu, except inside a menu that isn't navigable.
 /// </summary>
+/// <summary>A way to move between controls with a D-pad, the left stick or the arrow keys.</summary>
+public enum NavigationDirection { Up, Down, Left, Right }
+
 public static class UINavigation
 {
     /// <summary>How long a direction is held before it starts repeating, and how often it repeats after that.</summary>
@@ -150,6 +153,45 @@ public static class UINavigation
     }
 
     static Vector2 Centre(UIElement element) => element.ScreenPosition + element.ScreenSize / 2;
+
+    /// <summary>Where one press of a direction goes from a control: <see cref="To"/> null is a dead end; a slider's left and right nudge it instead (<see cref="Nudges"/>).</summary>
+    public sealed record Link(UIElement From, NavigationDirection Direction, UIElement? To, bool Nudges);
+
+    /// <summary>A menu's controller navigation laid out: the control that is highlighted first, every move from every control, and the controls a gamepad can't reach from the first.</summary>
+    public sealed record NavigationMap(UIElement? First, IReadOnlyList<Link> Links, IReadOnlyList<UIElement> Unreachable);
+
+    /// <summary>
+    /// The navigation a player would get in the menus showing now, worked out the way <see cref="Update"/> moves (nearest control in each direction), for an
+    /// editor to draw: which way leads where, where it leads nowhere, and what can't be reached with the D-pad at all (Tab still cycles through everything).
+    /// </summary>
+    public static NavigationMap Map(Scene scene, Vector2 screen)
+    {
+        if (NavigableMenus(scene).Count == 0) return new(null, [], []);
+        var candidates = UISystem.Layout(scene, screen).SelectMany(c => c.Elements).Where(e => e.Interactive && !InsideLeftAlone(scene, e.Entity)).ToList();
+        var links = new List<Link>();
+        foreach (var from in candidates)
+            foreach (var direction in (NavigationDirection[])[NavigationDirection.Up, NavigationDirection.Down, NavigationDirection.Left, NavigationDirection.Right])
+            {
+                if (from is UISlider { Interactable: true } && direction is NavigationDirection.Left or NavigationDirection.Right)
+                {
+                    links.Add(new Link(from, direction, from, true));
+                    continue;
+                }
+                var way = direction switch { NavigationDirection.Up => new Vector2(0, -1), NavigationDirection.Down => new Vector2(0, 1), NavigationDirection.Left => new Vector2(-1, 0), _ => new Vector2(1, 0) };
+                links.Add(new Link(from, direction, Nearest(candidates, from, way), false));
+            }
+        var first = candidates.FirstOrDefault();
+        var reached = new HashSet<UIElement>();
+        var queue = new Queue<UIElement>();
+        if (first is not null) { reached.Add(first); queue.Enqueue(first); }
+        while (queue.Count > 0)
+        {
+            var at = queue.Dequeue();
+            foreach (var link in links)
+                if (link.From == at && link.To is { } to && reached.Add(to)) queue.Enqueue(to);
+        }
+        return new(first, links, [.. candidates.Where(c => !reached.Contains(c))]);
+    }
 
     /// <summary>Tab goes to the next control in the order they were made, Shift+Tab the one before; it wraps round.</summary>
     static void Tab(List<UIElement> candidates, int by)

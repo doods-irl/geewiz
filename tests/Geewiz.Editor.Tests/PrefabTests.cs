@@ -170,6 +170,41 @@ public class PrefabTests : IDisposable
     }
 
     [Fact]
+    public void Changes_ListEachFieldAgainstThePrefab_AndMarkPlacement()
+    {
+        var (scene, _) = MakePrefab();
+        var copy = Prefabs.Instantiate(Path)!;
+        scene.Attach(copy, null);
+        copy.Transform.Position = new Vector3(3, 0, 0);
+        copy.Get<Rigidbody>()!.Mass = 9;
+        copy.Children.Single().Name = "Lens";
+
+        var changes = Prefabs.Changes(copy);
+        var mass = changes.Single(c => c.Field == "components/Rigidbody/mass");
+        Assert.Equal(("Enemy", "9", "2", false), (mass.Object, mass.Mine, mass.Prefab, mass.Placement));
+        Assert.Contains(changes, c => c.Object == "Lens" && c.Field == "name" && c.Mine == "\"Lens\"" && c.Prefab == "\"Eye\"");
+        Assert.True(changes.Single(c => c.Field == "transform/position").Placement);
+    }
+
+    [Fact]
+    public void ApplyOnly_SavesJustTheChosenChanges_AndKeepsTheRestAsThisCopysOwn()
+    {
+        var (scene, _) = MakePrefab();
+        var copy = Prefabs.Instantiate(Path)!;
+        scene.Attach(copy, null);
+        copy.Get<Rigidbody>()!.Mass = 9;
+        copy.Name = "Boss";
+
+        Prefabs.ApplyOnly(copy, [$"{copy.PrefabId}/components/Rigidbody/mass"]);
+
+        var fresh = Prefabs.Instantiate(Path)!;
+        Assert.Equal((9f, "Enemy"), (fresh.Get<Rigidbody>()!.Mass, fresh.Name));   // the mass went into the prefab, the name didn't
+        var left = Prefabs.Changes(copy);
+        Assert.DoesNotContain(left, c => c.Field == "components/Rigidbody/mass");
+        Assert.Contains(left, c => c.Field == "name" && c.Mine == "\"Boss\"");
+    }
+
+    [Fact]
     public void Revert_DropsOverrides_ButKeepsPlacement()
     {
         var (scene, _) = MakePrefab();

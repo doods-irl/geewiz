@@ -203,7 +203,7 @@ public sealed class ScriptCompiler
                 {
                     diagnostics.AddRange(debugEmit.Diagnostics
                         .Where(d => d.Severity == DiagnosticSeverity.Warning && d.Id != "CS0162") // the calls make code after a return "unreachable"
-                        .Select(Convert).OrderBy(d => d.File, StringComparer.Ordinal).ThenBy(d => d.Line));
+                        .Select(d => Convert(d)).OrderBy(d => d.File, StringComparer.Ordinal).ThenBy(d => d.Line));
                     return new CompileResult(true, debugImage.ToArray(), debugPdb.ToArray(), diagnostics, stopwatch.Elapsed, layouts, debugPoints);
                 }
             }
@@ -220,7 +220,7 @@ public sealed class ScriptCompiler
 
         diagnostics.AddRange(emit.Diagnostics
             .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
-            .Select(Convert)
+            .Select(d => Convert(d, compilation))
             .OrderBy(d => d.Severity)
             .ThenBy(d => d.File, StringComparer.Ordinal)
             .ThenBy(d => d.Line));
@@ -239,14 +239,16 @@ public sealed class ScriptCompiler
     string GlobalUsingsSource() =>
         string.Concat((_kind == ScriptKind.Game ? GameGlobalUsings : _sees.Contains("Geewiz.Editor.Builtins") ? [.. GlobalUsings, "Geewiz.Editor.Builtins"] : GlobalUsings).Select(u => $"global using {u};\n"));
 
-    static ScriptDiagnostic Convert(Diagnostic d)
+    static ScriptDiagnostic Convert(Diagnostic d, Compilation? compilation = null)
     {
         var span = d.Location.GetMappedLineSpan();
         var hasFile = d.Location.IsInSource && span.Path is { Length: > 0 } path && path != "<global usings>";
+        // The compiler's words, then plain help for the common mistakes (ScriptHints).
+        var hint = compilation is not null && d.Severity == DiagnosticSeverity.Error ? ScriptHints.For(d, compilation) : null;
         return new ScriptDiagnostic(
             d.Severity == DiagnosticSeverity.Error ? ScriptSeverity.Error : ScriptSeverity.Warning,
             d.Id,
-            d.GetMessage(),
+            hint is null ? d.GetMessage() : $"{d.GetMessage()} {hint}",
             hasFile ? span.Path : null,
             span.StartLinePosition.Line + 1,
             span.StartLinePosition.Character + 1);
