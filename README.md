@@ -188,6 +188,9 @@ Play runs on a copy of the scene and Stop throws it away, so tuning a value whil
 
 ### Editing several objects at once
 
+Open **Selection tools** in the Inspector to align world X, Y or Z to the last selected object. Search for a component or script
+to add it where missing, enable, disable or remove it in one undo step. Choose a numbered slot for colliders and joints.
+
 Select several objects (Ctrl- or Shift-click in the Hierarchy) and the Inspector edits them together: it shows the active object's components, and a
 change to any field goes to every selected object that has it, as one undo step that gives each object its own value back. A field marked **≠** differs
 between them (the active object's value is shown). Components only some of them have say so in their header ("· on 2 of 3"). The transform (local or
@@ -195,6 +198,13 @@ global), the name, the active box and every field an Inspector draws through the
 special pickers) still act on the active object alone.
 
 ### Checking the whole project
+
+In **Window > Project Check**, choose **Preview repairs for open scene** or open a scene from its report with **Preview scene repairs**.
+Review and tick individual fixes or select all. Repairs can add missing bodies, box colliders, network objects and text components,
+reset invalid dynamic mass to 1 kg and clear self-referencing menu Back links. Each batch affects one scene and takes one undo step.
+Save the scene and rerun the check to update the report. Missing asset and script references need manual review.
+
+Use **Check Project** after saving. Filter by file, object, component or message, then use **Copy results** to share the filtered list. The check includes unused prefab snapshots. It checks menu destinations in scenes, where all the menus are available.
 
 **Window > Project Check** looks over every scene, prefab and setting for what would break in a build, and lists it by file, worst first:
 
@@ -233,6 +243,8 @@ writes what it finds to the Console first, so an empty required field is named b
 ### Scene & menu flow
 
 **Window > Scene & Menu Flow** draws how the game gets from place to place, and lets you change it by joining things up.
+Drag **Escape / Back** from a navigable menu to another menu in that scene. Select the dashed return link and press Delete to clear it.
+Renaming a menu updates incoming links. Edits to closed scenes are written directly to disk.
 
 - **What's in it:** **Game Start** (where play begins), every scene (green menus, blue game scenes, amber loading screens), and each scene's **menus** as their own nodes with a port for every button. Curves show what leads where: scene links (labelled "on start", "on click via Loading", and so on), a button showing a menu, a button going to a scene or asking a loading screen for a route, a loading screen's routes. A dashed amber curve goes through a loading screen; a dashed red one goes to a scene that doesn't exist (shown as a red "NO SUCH SCENE" node).
 - **Join things by dragging** from a dot on the right of a node to the dot on the left of another, from either end. While you drag, the places it can end light up and a refused one says why. What it does depends on the dots: **Game Start** to a scene sets the game's first scene; a scene's **go to** makes a Scene Link (starting as "on start": change it in the Inspector); a menu button to a menu shows it, to a scene loads it, to a loading screen makes a fresh route; a loading screen's **then load** or **route** dot to a scene says where it goes. Drop a link on empty space for a menu to make a new scene (or menu) right there and join it.
@@ -291,6 +303,7 @@ Gamepad.Rumble(low: 0.6f, high: 0.2f, seconds: 0.3f);
 While a menu (a `UIMenu`) is showing, the D-pad or left stick (or the arrow keys) moves a white ring between the buttons, sliders and toggles on screen, to the nearest one that way. **A** or **Enter** presses it (a button does what a click does; a toggle switches), **left / right** nudge a slider, **Tab** goes to the next, and **B** or **Escape** shows the menu's **Back Menu** (set on the `UIMenu`). Holding a direction repeats it. The first press only shows the ring; moving the mouse hides it again.
 
 - On a `UIMenu`, **Navigable** (on by default) turns this off for menus that are really a HUD. With no navigable menu showing, nothing moves, so a HUD never steals the left stick from your `Move` action.
+- In the button Inspector, open **On Click** and choose **Show menu**. Clear that choice to load a scene or route. The menu Inspector lets you choose the **Escape / Back** destination. Project Check flags broken links and duplicate menu IDs.
 - `UINavigation.Focus(button)` picks where the ring starts, and `UINavigation.Focused` says where it is.
 - **See it while you build the menu:** turn on **Navigation** in the Game view's header. Each control gets an arrow for every direction to where that press
   goes, the control that is highlighted first is ringed in green, a direction that leads nowhere shows as a short red stub, and a control a gamepad can't
@@ -672,9 +685,10 @@ A prefab is a saved object (with its children and components) that you can place
   - **Apply**: saves this copy's changes into the prefab, and every copy follows.
   - **Revert**: goes back to the prefab, keeping where the copy is placed.
   - **Unpack**: turns it into plain objects.
-  - **Changes** (open it): every field this copy changes, with this copy's value next to the prefab's. Tick some and **Apply Selected** saves just those
+  - **Compare prefab** shows changed fields side by side. Filter by object or field and copy the visible comparison.
+    Apply and revert only affect visible checked rows. Tick some and **Apply Selected** saves just those
     into the prefab (the others stay this copy's own), or **Revert Selected** puts just those back. Where the copy is placed is listed but never applied.
-    From a script: `Prefabs.Changes(instance)` and `Prefabs.ApplyOnly(instance, keys)`.
+    Applying changes to a variant keeps its base link. Scripts can use `Prefabs.Changes(instance)`, `Prefabs.ApplyOnly(instance, keys)` and `Prefabs.RevertSelected(scene, instance, keys)`. Reverting returns the rebuilt instance.
 - **Overrides are automatic.** Any field a copy changes is overridden: it's drawn bold, and right-click reverts just that field. Everything else keeps following the prefab, including changes made while a scene was closed (each copy's overrides are saved with the scene).
 - **A copy's own additions stay.** Components or child objects a copy adds, which the prefab doesn't have, are kept.
 - **References inside a prefab work.** A script field pointing at another object in the same prefab points at that copy's own object.
@@ -1568,6 +1582,7 @@ The standard panels live in their own assembly, `Geewiz.Editor.Builtins`, which 
 
 A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menlo or Consolas). It highlights C#, JSON (including `.scene`), XML/`.csproj`, Markdown, GLSL and YAML.
 - **In the Inspector:** select a text file in the Project panel to edit it there.
+- **Scripts** lets you filter compiler diagnostics by file, code or text, show errors only, jump to the first matching error or copy the results. A missing script in the Inspector provides a shortcut to this panel.
 - **In the Code window:** a tabbed, floating window (dockable). Double-click a file, use **Open in Code Window**, or click an error in the Console or Scripts panel to jump to the line.
 - **Shared documents:** the same file shows the same edits in both places.
 - **VS Code keys:** Cmd/Ctrl+S save, Z/Shift+Z undo/redo, Option/Ctrl+arrows by word, Cmd+arrows to line or file ends, Tab/Shift+Tab indent, Cmd/Ctrl+/ comment, auto-indent on Enter.
@@ -1592,7 +1607,9 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
   - Game scripts without a class work as written (the hidden wrapper doesn't show), and the file being edited is read as it is on screen, unsaved changes included; other files are read from disk. The first suggestion after opening a project takes a second while the framework loads.
   - **Documentation** comes from the XML comments the engine's assemblies are built with; the .NET framework's come from the SDK's reference pack when the SDK is installed, and are left out without it.
   - **For your own tools:** `CodeIntelligence.Provider` (an `ICodeIntelligence`) is what the editor asks; replace it to suggest for other languages or files. `CodeAssist` and `CompletionSession` are the editor's logic without any drawing.
-  - **Not there yet:** error underlines as you type (errors show after saving, in the Scripts panel), rename and go-to-definition, completing method arguments or adding `using` lines, snippets, and suggestions inside `.layout` files and strings.
+  - Press **F12** on a symbol to open its definition in project scripts. Use **Back** to return. Engine and library symbols without project source cannot be opened.
+  - Press **Ctrl+Space** inside a method call for named argument suggestions. Recompile after editing other scripts to refresh their symbols.
+  - Errors appear after saving in the Scripts panel. Live error underlines, rename, automatic `using` lines, snippets and suggestions inside `.layout` files and strings are still pending.
 - **External editor:** set the `geewiz.code.openExternally` preference to `true` to send "open at line" to VS Code or your `geewiz.scripts.editorCommand` instead.
 
 ### Debugging scripts

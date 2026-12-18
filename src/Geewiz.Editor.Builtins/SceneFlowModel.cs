@@ -27,6 +27,7 @@ public enum FlowLinkKind
     SceneLink,
     /// <summary>A button shows another menu of its own scene.</summary>
     ButtonMenu,
+    MenuBack,
     /// <summary>A button loads a scene (maybe through a loading screen).</summary>
     ButtonScene,
     /// <summary>A button asks a loading screen for one of its named routes.</summary>
@@ -51,7 +52,7 @@ public sealed class FlowScene
     public IReadOnlyList<FlowSceneLink> Links { get; init; } = [];
 }
 
-public sealed record FlowMenu(Guid EntityId, string Id, bool StartVisible, IReadOnlyList<FlowButton> Buttons);
+public sealed record FlowMenu(Guid EntityId, string Id, bool StartVisible, IReadOnlyList<FlowButton> Buttons, string Back = "", bool Navigable = true);
 
 public sealed record FlowButton(Guid EntityId, string Text, string MenuTarget, string SceneTarget, string TransitionId, string LoadingScene);
 
@@ -173,7 +174,7 @@ public sealed class SceneFlowModel
             if (entity.Get<UIMenu>() is not { } menu) continue;
             var buttons = entity.SelfAndDescendants().Where(e => e != entity).Select(e => e.Get<UIButton>()).OfType<UIButton>()
                 .Select(b => new FlowButton(b.Entity!.Id, b.Text, b.MenuTarget ?? "", b.SceneTarget ?? "", b.TransitionId ?? "", b.LoadingScene ?? "")).ToList();
-            menus.Add(new FlowMenu(entity.Id, menu.Id, menu.StartVisible, buttons));
+            menus.Add(new FlowMenu(entity.Id, menu.Id, menu.StartVisible, buttons, menu.BackMenu, menu.Navigable && menu.Enabled));
         }
         var links = new List<FlowSceneLink>();
         foreach (var entity in scene.All())
@@ -280,6 +281,7 @@ public sealed class SceneFlowModel
                 menuNode.Inputs.Add(new GraphPort("show", "shown", PortSide.Input));
                 foreach (var button in menu.Buttons)
                     menuNode.Outputs.Add(new GraphPort(ButtonPort(button.EntityId), string.IsNullOrWhiteSpace(button.Text) ? "(button)" : button.Text, PortSide.Output, MaxLinks: 1));
+                if (menu.Navigable) menuNode.Outputs.Add(new GraphPort("back", "Escape / Back", PortSide.Output, MaxLinks: 1));
                 if (menu.Buttons.Count == 0) menuNode.Lines.Add("no buttons yet");
                 nodes.Add(menuNode);
                 if (menu.StartVisible) links.Add(new FlowLink($"menu:{menuNode.Id}", FlowLinkKind.MenuAtStart, scene.Path, "menu", menuNode.Id, "show", "at start"));
@@ -298,6 +300,13 @@ public sealed class SceneFlowModel
             foreach (var menu in scene.Menus)
             {
                 var menuNodeId = MenuNodeId(scene.Path, menu.EntityId);
+                if (menu.Navigable && !string.IsNullOrWhiteSpace(menu.Back))
+                {
+                    var back = scene.Menus.FirstOrDefault(m => string.Equals(m.Id, menu.Back, StringComparison.OrdinalIgnoreCase));
+                    if (back == null || back == menu) issues.Add(new FlowIssue($"Choose a valid Back destination for {menu.Id}.", menuNodeId));
+                    else links.Add(new FlowLink($"back:{menuNodeId}", FlowLinkKind.MenuBack, menuNodeId, "back",
+                        MenuNodeId(scene.Path, back.EntityId), "show", "Back") { Source = new FlowLinkSource(scene.Path, menu.EntityId) });
+                }
                 foreach (var button in menu.Buttons)
                 {
                     var port = ButtonPort(button.EntityId);

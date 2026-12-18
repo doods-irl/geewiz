@@ -91,8 +91,20 @@ public sealed class CodePanel : EditorPanel
     [Persist] List<string> _files = [];
     [Persist] int _selected;
 
+    readonly ScriptTools _tools = new();
     int _confirmClose = -1;
     DateTime _lastDiskCheck;
+    readonly Stack<CodeLocation> _history = new();
+    Task<CodeLocation?>? _pending;
+    CodeLocation? _from;
+    int _version;
+
+    void Jump(CodeLocation destination)
+    {
+        if (!File.Exists(destination.Path)) { Log.Warning("Definition file no longer exists."); return; }
+        Show(destination.Path);
+        CodeDocuments.Get(destination.Path)?.GoTo(destination.Position.Line + 1, destination.Position.Column + 1);
+    }
 
     /// <summary>Opens a file in the Code window (opening the window if needed) at a 1-based line and column.</summary>
     public static void Open(IEditorContext editor, string path, int line = 1, int column = 1)
@@ -150,10 +162,41 @@ public sealed class CodePanel : EditorPanel
 
         if (_confirmClose >= 0 && _confirmClose < _files.Count) DrawCloseConfirmation(gui);
 
+        if (_pending is { IsCompleted: true } done)
+        {
+            _pending = null;
+            if (done.IsFaulted) Log.Warning($"Could not locate definition. {done.Exception?.GetBaseException().Message}");
+            else if (_from is { } from && from.Path == document.Path && _version == document.Version && from.Position == document.Cursor)
+            {
+                if (done.Result is { } destination) { _history.Push(from); Jump(destination); return; }
+                Log.Info("No project source definition at this position.");
+            }
+        }
+        bool requested = false;
+        if (_history.Count > 0)
+        {
+            if (gui.Button("Back##code")) { Jump(_history.Pop()); return; }
+            gui.SameLine();
+        }
+        if (document.Path!.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            requested = gui.Button(_pending == null ? "Definition (F12)" : "Looking up…");
+            gui.SameLine();
+        }
         gui.Text(Breadcrumb(document.Path!), TextTone.Muted);
+        if (_tools.Draw(gui,document,path => Show(path))) return;
         var statusHeight = 24f;
         var area = gui.AvailableSize;
         gui.CodeEditor("##editor", document, new Vector2(area.X, MathF.Max(60, area.Y - statusHeight - 4)), () => CodeDocuments.Save(document));
+        if ((requested || document.DefinitionRequested) && _pending == null && CodeIntelligence.Provider is { } provider)
+        {
+            var origin = new CodeLocation(document.Path!, document.Cursor);
+            var text = document.Text;
+            _from = origin;
+            _version = document.Version;
+            _pending = Task.Run(() => provider.Definition(origin.Path, text, origin.Position));
+        }
+        document.DefinitionRequested = false;
         DrawStatusBar(gui, document, statusHeight);
     }
 

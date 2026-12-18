@@ -320,6 +320,13 @@ public static partial class Shaders
                     float toEye = -log(max(1.0 - CloudInFront().a, 1e-4));
                     shown = vec3(clamp(toSun / 3.0, 0.0, 1.0), 0.0, clamp(toEye / 3.0, 0.0, 1.0));
                 }
+                // Offline path tracer capture. Radial range in 1/512 m units
+                // across RG (zero reserved for sky), solar visibility in B.
+                else if (view == 42)
+                {
+                    float z = clamp(round(length(vRelativePosition-uCameraRelative)*512.0),1.0,65535.0);
+                    shown = vec3(floor(z/256.0)/255.0,mod(z,256.0)/255.0,Shadow);
+                }
                 else if (view == 41)
                 {
                     // What the light probes change against the open sky's light: warm where they add (bounce), blue where they take away (walls, roofs). Black: no probes.

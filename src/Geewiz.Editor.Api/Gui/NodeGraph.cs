@@ -66,6 +66,7 @@ public sealed record GraphLink(string Id, string FromNode, string FromPort, stri
     public string? Label { get; init; }
     public Vector4? Color { get; init; }
     public bool Dashed { get; init; }
+    public bool RouteBelow { get; init; }
 
     /// <summary>False: shown, but selecting it and pressing Delete does nothing (a link the view works out itself).</summary>
     public bool Deletable { get; init; } = true;
@@ -558,7 +559,25 @@ public static class NodeGraph
         if (from.Port(link.FromPort) is not { } fromPort || to.Port(link.ToPort) is not { } toPort) return false;
         var a = state.WorldToScreen(state.PositionOf(from) + from.PortOffset(fromPort));
         var b = state.WorldToScreen(state.PositionOf(to) + to.PortOffset(toPort));
-        points = Curve(a, b, state.Zoom);
+        if (link.RouteBelow && a.X >= b.X)
+        {
+            // Use the same path for hit testing, label placement and drawing.
+            float y = Math.Max(state.PositionOf(from).Y + from.Height, state.PositionOf(to).Y + to.Height);
+            float lane = state.WorldToScreen(new Vector2(0, y + 36)).Y;
+            int spans = Math.Clamp((int)((a.X - b.X) / (24 * state.Zoom)), 1, 128) * 2;
+            points = new Vector2[spans + 25];
+            for (int i = 0; i <= 12; i++)
+            {
+                float angle = i * (MathF.PI / 12);
+                var offset = new Vector2(40 * state.Zoom * MathF.Sin(angle), 0);
+                float t = .5f - .5f * MathF.Cos(angle);
+                points[i] = Vector2.Lerp(a, new Vector2(a.X, lane), t) + offset;
+                points[points.Length - 1 - i] = Vector2.Lerp(b, new Vector2(b.X, lane), t) - offset;
+            }
+            for (int i = 1; i < spans; i++)
+                points[12 + i] = Vector2.Lerp(points[12], points[^13], (float)i / spans);
+        }
+        else points = Curve(a, b, state.Zoom);
         return true;
     }
 

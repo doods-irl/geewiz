@@ -175,6 +175,9 @@ public sealed class SceneService : IScenes
         Log.Info("New scene.");
     }
 
+    public bool ReloadSaved() => !IsPlaying && !HasUnsavedChanges && Path != null &&
+        _project.Root is { } root && TryLoad(root, Path);
+
     public bool Open(string projectRelativePath)
     {
         if (_project.Root is not { } root) return false;
@@ -354,6 +357,8 @@ public sealed class SceneService : IScenes
         {
             foreach (var joint in copy.Components.OfType<Joint>())
                 if (joint.ConnectedId is { } id && remap.TryGetValue(id, out var other)) joint.ConnectedId = other.Id;
+            foreach (var button in copy.Components.OfType<UIButton>())
+                if (button.TargetId is { } targetId && remap.TryGetValue(targetId, out var target)) button.TargetId = target.Id;
             foreach (var script in copy.Components.OfType<Script>())
                 foreach (var field in ScriptTypes.Fields(script.GetType()))
                     if (field.FieldType == typeof(Entity) && field.GetValue(script) is Entity referenced &&

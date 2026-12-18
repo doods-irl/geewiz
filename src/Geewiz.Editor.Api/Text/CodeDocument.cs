@@ -59,6 +59,9 @@ public sealed partial class CodeDocument
 
     /// <summary>Changes on every edit (renderers use it to know when to re-highlight).</summary>
     public int Version { get; private set; }
+    public IReadOnlyList<LiveError> Errors { get; set; } = [];
+    public bool RenameRequested { get; set; }
+    public bool DefinitionRequested { get; set; }
 
     public TextPosition Cursor { get; private set; }
 

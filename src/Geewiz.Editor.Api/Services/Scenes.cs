@@ -25,6 +25,9 @@ public interface IScenes
     /// <summary>Saves the current scene if needed, then opens a .scene file (path relative to the project).</summary>
     bool Open(string projectRelativePath);
 
+    /// <summary>Reload a clean scene after a batch edit on disk.</summary>
+    bool ReloadSaved() => false;
+
     /// <summary>Writes the scene to its file (new scenes go to Assets/Scenes/). Needs an open project.</summary>
     bool Save();
 

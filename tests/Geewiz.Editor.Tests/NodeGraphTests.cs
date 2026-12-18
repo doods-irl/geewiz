@@ -368,6 +368,18 @@ public class NodeGraphTests
     // ---------------------------------------------------------------- links
 
     [Fact]
+    public void ReturnLinkCanBeSelectedSeparatelyFromTheForwardLink()
+    {
+        _links.Add(new GraphLink("forward", "a", "out", "b", "in"));
+        _links.Add(new GraphLink("back", "b", "out", "a", "in") { RouteBelow = true, Dashed = true });
+        var lane = new Vector2(400, 50 + _a.Height + 36);
+        Draw(Over(lane, left: true, pressed: true));
+        Draw(Over(lane, released: true));
+        Assert.Equal("back", _state.SelectedLink);
+        Assert.Equal(["back"], Draw(Over(lane) with { Keys = CanvasKeys.Delete }).DeleteLinks);
+    }
+
+    [Fact]
     public void ClickingALinkSelectsIt_AndDeleteAsksToRemoveItUnlessItIsFixed()
     {
         _links.Add(new GraphLink("l1", "a", "out", "b", "in"));

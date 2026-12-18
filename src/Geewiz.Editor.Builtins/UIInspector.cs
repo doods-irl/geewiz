@@ -399,9 +399,53 @@ public static class UIInspector
 
     // ---------------------------------------------------------------- button
 
+    static void MenuPicker(Gui gui, IEditorContext editor, Component owner, InspectorMember field, MemberEditor members, string label)
+    {
+        var ids = (owner.Entity?.Scene ?? editor.Scenes.Active).All().Select(e => e.Get<UIMenu>())
+            .Where(m => m is { Enabled: true } && !string.IsNullOrWhiteSpace(m.Id))
+            .Select(m => m!.Id).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        members.Draw(gui, editor, owner, field, label, custom: (ref object? value) =>
+        {
+            var current = value as string ?? "";
+            var selected = ids.FindIndex(id => string.Equals(id, current, StringComparison.OrdinalIgnoreCase)) + 1;
+            var options = new List<string> { "(none)" };
+            options.AddRange(ids);
+            if (selected == 0 && current.Length > 0)
+            {
+                selected = options.Count;
+                options.Add($"{current} (missing)");
+            }
+            if (!gui.Dropdown(label, ref selected, options) || selected > ids.Count) return false;
+            value = selected == 0 ? "" : ids[selected - 1];
+            return true;
+        });
+    }
+
+    [ComponentInspector(typeof(UIMenu))]
+    public static void DrawMenu(Gui gui, IEditorContext editor, UIMenu menu, MemberEditor members)
+    {
+        var fields = ReflectionInspector.Members(typeof(UIMenu)).ToDictionary(m => m.Name);
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.Id)], "Menu ID");
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.StartVisible)], "Show at start");
+        members.Draw(gui, editor, menu, fields[nameof(UIMenu.Navigable)], "Navigation");
+        gui.Tooltip("Allow keyboard and gamepad navigation in this menu.");
+        if (menu.Navigable) MenuPicker(gui, editor, menu, fields[nameof(UIMenu.BackMenu)], members, "Escape / Back");
+        foreach (var (_, message) in ComponentChecks.Problems(menu)) gui.Paragraph(message, TextTone.Warning);
+    }
+
     static void DrawOnClick(Gui gui, IEditorContext editor, UIButton button, MemberEditor members, Dictionary<string, InspectorMember> all)
     {
         if (!gui.Section("On Click")) return;
+        MenuPicker(gui, editor, button, all[nameof(UIButton.MenuTarget)], members, "Show menu");
+        if (string.IsNullOrWhiteSpace(button.MenuTarget))
+        {
+            members.Draw(gui, editor, button, all[nameof(UIButton.SceneTarget)], "Open scene");
+            members.Draw(gui, editor, button, all[nameof(UIButton.LoadingScene)], "Loading scene");
+            if (string.IsNullOrWhiteSpace(button.SceneTarget))
+                members.Draw(gui, editor, button, all[nameof(UIButton.TransitionId)], "Route");
+        }
+        else if (!string.IsNullOrWhiteSpace(button.SceneTarget) || !string.IsNullOrWhiteSpace(button.TransitionId))
+            gui.Paragraph("Clear Show menu to use the saved scene or route instead.", TextTone.Warning);
         members.Draw(gui, editor, button, all[nameof(UIButton.Target)], "Target");
         gui.Tooltip("Whose scripts get the call. Empty: this object");
         var methods = UIDiagrams.ButtonMethods(button);

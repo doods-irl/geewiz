@@ -9,10 +9,10 @@ public sealed record FileLink(string File, int Line, int Column);
 public static partial class ConsoleLinks
 {
     // Compiler diagnostics: /path/File.cs(12,5)   Stack traces: in /path/File.cs:line 12
-    [GeneratedRegex(@"(?<file>(?:[A-Za-z]:)?[\\/][^\s:()""]+?\.cs)\((?<line>\d+),(?<col>\d+)\)")]
+    [GeneratedRegex(@"(?<file>(?:[A-Za-z]:)?[\\/][^\r\n:""]+?\.cs)\((?<line>\d+),(?<col>\d+)\)")]
     private static partial Regex DiagnosticPattern();
 
-    [GeneratedRegex(@" in (?<file>(?:[A-Za-z]:)?[\\/][^\s:""]+?\.cs):line (?<line>\d+)")]
+    [GeneratedRegex(@" in (?<file>(?:[A-Za-z]:)?[\\/][^\r\n:""]+?\.cs):line (?<line>\d+)")]
     private static partial Regex StackFramePattern();
 
     /// <summary>Source locations mentioned in a log message, in order, without duplicates.</summary>
@@ -20,9 +20,10 @@ public static partial class ConsoleLinks
     {
         var links = new List<FileLink>();
         foreach (Match m in DiagnosticPattern().Matches(text))
-            Add(new FileLink(m.Groups["file"].Value, int.Parse(m.Groups["line"].Value), int.Parse(m.Groups["col"].Value)));
+            if (int.TryParse(m.Groups["line"].Value, out var line) && int.TryParse(m.Groups["col"].Value, out var column))
+                Add(new FileLink(m.Groups["file"].Value, line, column));
         foreach (Match m in StackFramePattern().Matches(text))
-            Add(new FileLink(m.Groups["file"].Value, int.Parse(m.Groups["line"].Value), 1));
+            if (int.TryParse(m.Groups["line"].Value, out var frameLine)) Add(new FileLink(m.Groups["file"].Value, frameLine, 1));
         return links;
 
         void Add(FileLink link)

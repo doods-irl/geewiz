@@ -262,6 +262,25 @@ public class PrefabTests : IDisposable
         Assert.Null(Prefabs.FindByName("Dragon"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplyingVariantKeepsInheritance(bool selective)
+    {
+        var (_, enemy) = MakePrefab();
+        var variant = Prefabs.Instantiate(Path)!;
+        const string file = "Assets/Prefabs/Variant.prefab";
+        Prefabs.CreateVariant(variant, file);
+        variant.Get<Rigidbody>()!.Mass = 10;
+        if (selective) Prefabs.ApplyOnly(variant, [$"{variant.PrefabId}/components/Rigidbody/mass"]);
+        else Prefabs.Apply(variant);
+        enemy.Name = "Updated base";
+        Prefabs.Apply(enemy);
+        var copy = Prefabs.Instantiate(file)!;
+        Assert.Equal("Updated base", copy.Name);
+        Assert.Equal(10, copy.Get<Rigidbody>()!.Mass);
+    }
+
     [Fact]
     public void Variant_keeps_its_overrides_and_follows_its_base()
     {

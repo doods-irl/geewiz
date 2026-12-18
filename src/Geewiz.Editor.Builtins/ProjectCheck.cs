@@ -13,7 +13,7 @@ public static partial class ProjectCheck
     public enum Severity { Info, Warning, Error }
 
     /// <summary>One problem: in which file, on which object (its id and path, when it is in a scene) and component, and what is wrong.</summary>
-    public sealed record Issue(Severity Severity, string File, string Message, Guid? Entity = null, string? Where = null, string? Component = null);
+    public sealed record Issue(Severity Severity, string File, string Message, Guid? Entity = null, string? Where = null, string? Component = null, string? MissingAsset = null);
 
     static readonly string[] SceneData = [".scene", ".prefab", ".preset"];
 
@@ -32,6 +32,8 @@ public static partial class ProjectCheck
         string Relative(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
         var sceneNames = files.Where(f => f.EndsWith(".scene", StringComparison.OrdinalIgnoreCase))
             .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal);
+        foreach (var f in files.Where(f => f.EndsWith(".scene", StringComparison.OrdinalIgnoreCase)))
+            sceneNames.Add(Relative(f));
         var scriptNames = files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal);
 
@@ -42,12 +44,16 @@ public static partial class ProjectCheck
         {
             string text;
             try { text = File.ReadAllText(file); }
-            catch (IOException) { continue; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                issues.Add(new Issue(Severity.Error, Relative(file), e.Message));
+                continue;
+            }
             foreach (var path in AssetPath().Matches(text).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal))
                 if (!File.Exists(Path.Combine(root, path)) && !Directory.Exists(Path.Combine(root, path)))
                     issues.Add(Relative(file) == "ProjectSettings/SceneFlow.json"
                         ? new Issue(Severity.Info, Relative(file), $"Keeps a place in the scene flow for {path}, which isn't in the project (harmless).")
-                        : new Issue(Severity.Error, Relative(file), $"Refers to {path}, which isn't in the project."));
+                        : new Issue(Severity.Error, Relative(file), $"Refers to {path}, which isn't in the project.", MissingAsset:path));
         }
 
         // The build's start scene.
@@ -58,9 +64,30 @@ public static partial class ProjectCheck
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(build));
                 if (doc.RootElement.TryGetProperty("startScene", out var start) && start.GetString() is { Length: > 0 } scene && !File.Exists(Path.Combine(root, scene)))
-                    issues.Add(new Issue(Severity.Error, "ProjectSettings/Build.json", $"The start scene {scene} isn't in the project: a build would start in the Main scene instead."));
+                    issues.Add(new Issue(Severity.Error, "ProjectSettings/Build.json", $"The start scene {scene} isn't in the project: a build would start in the Main scene instead.", MissingAsset:scene.StartsWith("Assets/") ? scene : null));
             }
-            catch (JsonException e) { issues.Add(new Issue(Severity.Error, "ProjectSettings/Build.json", $"Can't be read: {e.Message}")); }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { issues.Add(new Issue(Severity.Error, "ProjectSettings/Build.json", $"Can't be read: {e.Message}")); }
+        }
+
+        // Inspect saved prefab roots too, including ones no scene has instantiated.
+        // Menu links can legitimately point outside a prefab, so check those in the scene.
+        foreach (var file in files.Where(f => f.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                if (doc.RootElement.GetProperty("root").ValueKind != JsonValueKind.Object)
+                    throw new JsonException("Expected a prefab root object.");
+                var snapshot = SceneFile.Deserialize("{\"roots\":[" + doc.RootElement.GetProperty("root").GetRawText() + "]}");
+                foreach (var entity in snapshot.All())
+                    foreach (var component in entity.Components.Where(c => c is not (UIButton or UIMenu)))
+                        foreach (var (severity, message) in ComponentChecks.Problems(component, sceneNames, scriptNames))
+                            issues.Add(new Issue(severity, Relative(file), message, null, PathOf(entity), component.GetType().Name));
+            }
+            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or NotSupportedException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException)
+            {
+                issues.Add(new Issue(Severity.Error, Relative(file), $"Cannot read prefab. {e.Message}"));
+            }
         }
 
         // Each scene, loaded: what its objects are set up to do.
@@ -68,7 +95,7 @@ public static partial class ProjectCheck
         {
             Scene scene;
             try { scene = SceneFile.Load(file); }
-            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or NotSupportedException)
+            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or NotSupportedException or InvalidDataException or UnauthorizedAccessException)
             {
                 issues.Add(new Issue(Severity.Error, Relative(file), $"Can't be opened: {e.Message}"));
                 continue;
@@ -94,6 +121,9 @@ public static partial class ProjectCheck
 /// <summary>What is wrong with one component, as data: the same rules its Inspector shows, for checks that look at a whole project.</summary>
 public static class ComponentChecks
 {
+    static bool HasMenu(Scene scene, string id) => scene.All().Any(e =>
+        e.Get<UIMenu>() is { Enabled: true } m && string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+
     /// <param name="sceneNames">The project's scene names, for scene links (null: not checked).</param>
     /// <param name="scriptNames">The project's script file names, to tell a script that doesn't compile from one that doesn't exist (null: not told apart).</param>
     public static IEnumerable<(ProjectCheck.Severity Severity, string Message)> Problems(Component component, IReadOnlySet<string>? sceneNames = null, IReadOnlySet<string>? scriptNames = null)
@@ -102,11 +132,47 @@ public static class ComponentChecks
         var entity = component.Entity;
         switch (component)
         {
+            case UIMenu menu when entity?.Scene is { } scene && menu.Enabled:
+                if (string.IsNullOrWhiteSpace(menu.Id)) yield return (Error, "Give this menu an ID so buttons can open it.");
+                else if (scene.All().Any(e => e.Get<UIMenu>() is { Enabled: true } m && m != menu && string.Equals(m.Id, menu.Id, StringComparison.OrdinalIgnoreCase)))
+                    yield return (Error, $"Multiple menus use the ID {menu.Id}. Give each a unique ID.");
+                if (menu.Navigable && !string.IsNullOrWhiteSpace(menu.BackMenu))
+                {
+                    if (string.Equals(menu.Id, menu.BackMenu, StringComparison.OrdinalIgnoreCase)) yield return (Warning, "Back opens this same menu.");
+                    else if (!HasMenu(scene, menu.BackMenu)) yield return (Error, $"Back points to missing or disabled menu {menu.BackMenu}.");
+                }
+                break;
+            case UIButton button when entity?.Scene is { } ui && button.Enabled:
+                if (!string.IsNullOrWhiteSpace(button.MenuTarget))
+                {
+                    if (!HasMenu(ui, button.MenuTarget)) yield return (Error, $"Button points to missing or disabled menu {button.MenuTarget}.");
+                    if (!string.IsNullOrWhiteSpace(button.SceneTarget) || !string.IsNullOrWhiteSpace(button.TransitionId))
+                        yield return (Warning, "The menu destination takes precedence over the scene or route.");
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(button.TransitionId) && string.IsNullOrWhiteSpace(button.SceneTarget) && string.IsNullOrWhiteSpace(button.LoadingScene))
+                        yield return (Error, $"Route {button.TransitionId} needs a loading scene.");
+                    if (sceneNames != null)
+                        foreach (var destination in new[] { button.SceneTarget, button.LoadingScene })
+                            if (!string.IsNullOrWhiteSpace(destination) && !sceneNames.Contains(destination))
+                                yield return (Error, $"Button points to missing scene {destination}.");
+                }
+                if (button.TargetId != null && button.Target == null) yield return (Error, "The button's script target is missing.");
+                else if (!string.IsNullOrWhiteSpace(button.Method) && !UIDiagrams.ButtonMethods(button).Contains(button.Method.Trim()))
+                    yield return (Warning, $"No matching script callback for {button.Method}.");
+                break;
             case MissingScript missing:
                 yield return scriptNames?.Contains(missing.ScriptName) == true
                     ? (Warning, $"The script \"{missing.ScriptName}\" isn't compiled (see the Console for its errors). Its saved values are kept.")
                     : (Error, $"There is no script \"{missing.ScriptName}\": it was deleted or renamed. Its saved values are kept until one exists.");
                 yield break;
+            case NetworkTransform when entity != null && entity.Get<NetworkObject>() == null:
+                yield return (Warning, "NetworkTransform needs a NetworkObject.");
+                break;
+            case LocalizedText when entity != null && entity.Get<UIText>() == null:
+                yield return (Warning, "LocalizedText needs a UIText component.");
+                break;
             case Rigidbody body when entity is not null:
                 if (entity.Get<Collider>() is null) yield return (Warning, "A Rigidbody with no Collider: it falls through everything.");
                 else if (!entity.Components.OfType<Collider>().Any(c => c.Enabled)) yield return (Warning, "All of this Rigidbody's colliders are disabled.");
@@ -150,6 +216,10 @@ public sealed class ProjectCheckPanel : EditorPanel
     IReadOnlyList<ProjectCheck.Issue>? _issues;
     DateTime _checkedAt;
     bool _showInfo;
+    string _filter = "";
+    readonly RepairPreview _repairs = new();
+    ProjectRepairTools _batch = new();
+    string? _root;
 
     protected override void OnGui(Gui gui)
     {
@@ -157,6 +227,12 @@ public sealed class ProjectCheckPanel : EditorPanel
         {
             gui.Text("Open a project to check it.", TextTone.Muted);
             return;
+        }
+        if (_root != root) { _root = root; _issues = null; _batch = new(); }
+        if (Editor.PlayMode.State == PlayState.Editing)
+        {
+            _repairs.Draw(gui, Editor);
+            if (_batch.Draw(gui,Editor,root)) Run(root);
         }
         if (gui.Button(_issues is null ? "Check Project" : "Check Again")) Run(root);
         gui.Tooltip("Looks at every scene, prefab and setting for missing files and scripts, broken scene links, physics that can't work and required fields left empty");
@@ -171,9 +247,25 @@ public sealed class ProjectCheckPanel : EditorPanel
         gui.Text($"Checked at {_checkedAt:HH:mm:ss}: {errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}, {notes} note{(notes == 1 ? "" : "s")}.",
             errors > 0 ? TextTone.Error : warnings > 0 ? TextTone.Warning : TextTone.Muted);
         if (errors + warnings == 0 && (!_showInfo || notes == 0)) { gui.Text("Nothing to fix.", TextTone.Muted); return; }
-        foreach (var group in _issues.Where(i => _showInfo || i.Severity != ProjectCheck.Severity.Info).GroupBy(i => i.File))
+        gui.SearchField("##issues", ref _filter, "Filter by file, object, component or issue");
+        var matches = _issues.Where(i => (_showInfo || i.Severity != ProjectCheck.Severity.Info) &&
+            $"{i.File} {i.Where} {i.Component} {i.Message}".Contains(_filter, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (gui.Button("Copy results")) gui.SetClipboard(string.Join(Environment.NewLine, matches.Select(i => $"{i.Severity}  {i.File}  {i.Where}  {i.Component}  {i.Message}")));
+        if (matches.Count == 0) gui.Text("No matching issues.", TextTone.Muted);
+        foreach (var group in matches.GroupBy(i => i.File))
         {
             if (!gui.Section($"{group.Key} ({group.Count()})##file:{group.Key}", defaultOpen: true)) continue;
+            using var fileId = gui.Id(group.Key);
+            if (group.Key.EndsWith(".scene", StringComparison.OrdinalIgnoreCase) &&
+                Editor.PlayMode.State == PlayState.Editing)
+            {
+                bool blocked = Editor.Scenes.Path != group.Key && Editor.Scenes.HasUnsavedChanges;
+                if (blocked) gui.Paragraph("Save the current scene before opening another scene for repairs.", TextTone.Warning);
+                else if (gui.Button("Preview scene repairs") && (Editor.Scenes.Path == group.Key || Editor.Scenes.Open(group.Key)))
+                    _repairs.Scan(Editor.Scenes.Active);
+            }
+            if (group.Key.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) && gui.Button("Select prefab"))
+                Editor.Selection.Select(new ProjectItem(Path.Combine(root, group.Key)));
             using var indent = gui.Indent();
             var n = 0;
             foreach (var issue in group)
@@ -187,7 +279,12 @@ public sealed class ProjectCheckPanel : EditorPanel
                     gui.Tooltip("Open the scene and select the object");
                     gui.SameLine();
                 }
-                gui.Text(where + issue.Message, tone);
+                if (issue.MissingAsset is { } missing && Editor.PlayMode.State == PlayState.Editing)
+                {
+                    if (gui.Button("Relink…")) _batch.Relink(root,missing);
+                    gui.SameLine();
+                }
+                gui.Paragraph(where + issue.Message, tone);
             }
         }
     }

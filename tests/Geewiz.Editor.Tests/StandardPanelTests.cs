@@ -216,6 +216,14 @@ public class SceneViewTests
 public class ConsoleTests
 {
     [Fact]
+    public void ScriptLinksKeepSpacesAndParenthesesAndIgnoreBadLineNumbers()
+    {
+        var diagnostics = "/projects/Demo (2)/Game Script.cs(18,4): error CS1234\n in C:\\Demo Folder\\Script.cs:line 2";
+        Assert.Equal([new FileLink("/projects/Demo (2)/Game Script.cs", 18, 4), new FileLink(@"C:\Demo Folder\Script.cs", 2, 1)], ConsoleLinks.Parse(diagnostics));
+        Assert.Empty(ConsoleLinks.Parse("/game/A.cs(99999999999999,1)"));
+    }
+
+    [Fact]
     public void FindsCompilerAndStackTraceLocations()
     {
         var text = """

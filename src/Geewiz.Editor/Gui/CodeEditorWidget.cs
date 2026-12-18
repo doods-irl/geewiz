@@ -261,6 +261,26 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
                 draw.AddText(new Vector2(textLeft + column * charWidth, y + textTop), ImGui.GetColorU32(TokenColors[kind]), piece);
         }
 
+        foreach (var error in document.Errors)
+        {
+            int row = error.Start.Line;
+            if (row < first || row > last) continue;
+            var text = lines[row];
+            int column = Math.Min(text.Length, error.Start.Column);
+            float x = textLeft + VisualColumn(text, column) * charWidth;
+            float end = textLeft + VisualColumn(text, Math.Min(text.Length, column + error.Length)) * charWidth;
+            float y = origin.Y + (row + 1) * lineHeight - scroll.Y - 2;
+            end = MathF.Max(x + charWidth, end);
+            var red = ImGui.GetColorU32(new Vector4(1, .32f, .32f, 1));
+            for (float p = Math.Max(x, origin.X); p < Math.Min(end, origin.X + viewSize.X); p += 6)
+            {
+                draw.AddLine(new(p,y), new(p+3,y-2), red);
+                draw.AddLine(new(p+3,y-2), new(p+6,y), red);
+            }
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new(x,y-lineHeight+2),new(end,y+2)))
+                ImGui.SetTooltip(error.Message);
+        }
+
         // Caret: solid while typing, blinking when idle (VS Code's rhythm).
         var now = ImGui.GetTime();
         if (focused && (now - _lastActivity < 0.5 || (now % 1.1) < 0.6))
@@ -423,6 +443,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var escape = Pressed(ImGuiKey.Escape);
         var handledByList = listKey is { } key && !primary && _assist.HandleKey(document, key)
             || escape && _assist.HandleKey(document, AssistKey.Escape);
+        document.RenameRequested = ImGui.IsKeyPressed(ImGuiKey.F2, false);
+        document.DefinitionRequested = ImGui.IsKeyPressed(ImGuiKey.F12, false);
         var invoke = io.KeyCtrl && Pressed(ImGuiKey.Space);
         char? typedChar = null;
 

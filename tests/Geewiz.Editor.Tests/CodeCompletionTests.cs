@@ -8,6 +8,30 @@ public sealed class CodeCompletionTests : IDisposable
 {
     readonly TempDir _dir = new();
 
+    [Fact]
+    public void LiveErrorsTrackUnsavedClassFreeCode()
+    {
+        var (a,file,_) = Open("void Tick() {\n    MissingName|();\n}");
+        Assert.Contains(a.Errors(file), e => e.Start == new TextPosition(1,4) && e.Message.Contains("CS0103"));
+        Assert.Empty(a.WithText(file,"void Tick() {}").Errors(file));
+    }
+
+    [Fact]
+    public void SemanticRenameRespectsOtherSymbolsCommentsAndConflicts()
+    {
+        var (a,file,p) = Open("void Tick() { int sco|re = 3; int used = score; } // score\nvoid Other(){ int score = 2; }");
+        var result = a.Rename(file,p,"points");
+        var edit = Assert.Single(result.Changes);
+        Assert.Equal(2,edit.Count);
+        Assert.Contains("// score\nvoid Other(){ int score",edit.After);
+        Assert.Empty(a.Rename(file,p,"used").Changes);
+        Assert.Empty(a.Rename(file,p,"class").Changes);
+        var other = Path.Combine(_dir.Path,"Other.cs");
+        a = a.WithText(file,"public class A { public static void Move(){} }")
+            .WithText(other,"public class B { void Run(){ A.Move(); } }");
+        Assert.Equal(2,a.Rename(file,new(0,37),"Walk").Changes.Count);
+    }
+
     public void Dispose() => _dir.Dispose();
 
     static ScriptCompiler Compiler(ScriptKind kind = ScriptKind.Game) =>
@@ -32,6 +56,20 @@ public sealed class CodeCompletionTests : IDisposable
     {
         var (analysis, file, caret) = Open(code, name, kind);
         return analysis.Complete(file, caret.Line, caret.Column);
+    }
+
+    [Fact]
+    public void DefinitionUsesOriginalSourceAndNamedArgumentsExcludeUsedOnes()
+    {
+        var (analysis, path, pos) = Open("float speed;\nvoid Update() { spe|ed++; }");
+        Assert.Equal(new CodeLocation(path, new TextPosition(0, 6)), analysis.Definition(path, pos.Line, pos.Column));
+        var other = Path.Combine(_dir.Path, "Target.cs");
+        var both = analysis.WithText(other, "public static class Target { public static void Drive(int count, int mode) {} }")
+            .WithText(path, "void Update() { Target.Drive(1, ); }");
+        Assert.Equal(other, both.Definition(path, 0, 25)!.Path);
+        var choices = Labels(both.Complete(path, 0, 32));
+        Assert.Contains("mode:", choices);
+        Assert.DoesNotContain("count:", choices);
     }
 
     static string[] Labels(CompletionList? list) => list?.Items.Select(i => i.Label).ToArray() ?? [];

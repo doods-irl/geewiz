@@ -51,6 +51,23 @@ public class SceneFlowTests : IDisposable
         return title;
     }
 
+    [Fact]
+    public void BackLinksFollowRenameAndDisconnect()
+    {
+        Save(TitleWithMenus(out var main, out _, out _));
+        var model = Read();
+        var a = model.Nodes.Single(n => n.Kind == FlowNodeKind.Menu && n.Title == "Options");
+        var b = SceneFlowModel.MenuNodeId(P("Title"), main.Id);
+        Assert.NotNull(SceneFlowEditor.Connect(_editor, model, Join(a.Id, "back", a.Id, "show")));
+        Assert.Null(SceneFlowEditor.Connect(_editor, model, Join(a.Id, "back", b, "show")));
+        SceneFlowEditor.RenameMenu(_editor, P("Title"), main.Id, "Home");
+        model = Read();
+        var link = model.Links.Single(l => l.Kind == FlowLinkKind.MenuBack);
+        Assert.Equal("Home", model.Node(link.ToNode)!.Title);
+        SceneFlowEditor.Disconnect(_editor, model, link.Id);
+        Assert.DoesNotContain(Read().Links, l => l.Kind == FlowLinkKind.MenuBack);
+    }
+
     // ---------------------------------------------------------------- reading
 
     [Fact]
@@ -86,7 +103,7 @@ public class SceneFlowTests : IDisposable
         var model = Read();
 
         var main = Assert.Single(model.Nodes, n => n is { Kind: FlowNodeKind.Menu, Title: "Main" });
-        Assert.Equal(["Play", "Options"], main.Outputs.Select(o => o.Label));
+        Assert.Equal(["Play", "Options", "Escape / Back"], main.Outputs.Select(o => o.Label));
         Assert.True(main.StartVisible);
         Assert.Contains(model.Links, l => l.Kind == FlowLinkKind.ButtonMenu && l.FromNode == main.Id && l.ToNode.EndsWith("Options") is false && model.Node(l.ToNode)!.Title == "Options");
         var route = Assert.Single(model.Links, l => l.Kind == FlowLinkKind.ButtonRoute);

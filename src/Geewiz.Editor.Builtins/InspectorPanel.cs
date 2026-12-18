@@ -182,6 +182,7 @@ public enum FieldStyle
 public sealed partial class MemberEditor
 {
     internal string ComponentSearch = "";
+    internal string PrefabFilter = "";
 
     // Value of each member when its edit gesture started. Keys hold the target weakly via its hash code
     // and the reference check below, so an unloaded extension's object is never kept alive.
@@ -195,6 +196,7 @@ public sealed partial class MemberEditor
         _pairStart.Clear();
         _peerStart.Clear();
         PrefabPicks.Clear();
+        PrefabFilter = "";
     }
 
     /// <summary>The prefab changes ticked in the prefab bar's Changes list (keys as <see cref="Prefabs.Changes"/> gives them).</summary>
@@ -296,6 +298,8 @@ public sealed partial class MemberEditor
         // Several objects selected: the field shows the active one's value, marked ≠ where the others differ. The id after ### stays the same either
         // way, so a drag that makes them equal doesn't end the edit.
         var peers = member.Writable && Peers?.Invoke(target) is { Count: > 0 } found ? found : [];
+        if (peers.Count > 0 && member.Conditions.Count > 0)
+            peers = peers.Where(p => InspectorConditions.Shown(p, member.Conditions) && InspectorConditions.Enabled(p, member.Conditions)).ToArray();
         if (peers.Count > 0 && !label.StartsWith("##", StringComparison.Ordinal))
         {
             var text = label.Split("##")[0];
@@ -351,21 +355,30 @@ public sealed partial class MemberEditor
             if (member.OnChanged is { } method) InspectorConditions.CallChanged(target, method, edited);
             foreach (var peer in peers)
             {
-                member.SetValue(peer, edited);
-                if (member.OnChanged is { } peerMethod) InspectorConditions.CallChanged(peer, peerMethod, edited);
+                // A one-axis drag must not flatten the rest of a selection.
+                object? next = (raw, edited, SafeValue(peer, member)) switch
+                {
+                    (Vector3 a, Vector3 b, Vector3 p) => new Vector3(a.X == b.X ? p.X : b.X, a.Y == b.Y ? p.Y : b.Y, a.Z == b.Z ? p.Z : b.Z),
+                    (Vector2 a, Vector2 b, Vector2 p) => new Vector2(a.X == b.X ? p.X : b.X, a.Y == b.Y ? p.Y : b.Y),
+                    _ => edited
+                };
+                member.SetValue(peer, next);
+                if (member.OnChanged is { } peerMethod) InspectorConditions.CallChanged(peer, peerMethod, next);
             }
         }
         if (gui.ItemDeactivatedAfterEdit && _editStart.Remove(key, out var start) &&
-            ReferenceEquals(start.Target.Target, target) && !Equals(start.Before, edited))
+            ReferenceEquals(start.Target.Target, target))
         {
             var (before, after) = (start.Before, edited);
             _peerStart.Remove(key, out var others);
-            var shared = others?.Select(o => (Peer: o.Peer.Target, o.Before)).Where(o => o.Peer is not null).ToList() ?? [];
+            var shared = others?.Select(o => (Peer: o.Peer.Target, o.Before)).Where(o => o.Peer != null)
+                .Select(o => (o.Peer, o.Before, After: SafeValue(o.Peer!, member))).ToList() ?? [];
+            if (Equals(before, after) && shared.All(o => Equals(o.Before, o.After))) return;
             if (shared.Count > 0)
             {
                 // One step for every selected object: redo sets them all, undo gives each its own value back.
                 editor.Undo.Record(new UndoableAction($"Change {member.Label} on {shared.Count + 1} objects",
-                    () => { member.SetValue(target, after); foreach (var o in shared) member.SetValue(o.Peer!, after); },
+                    () => { member.SetValue(target, after); foreach (var o in shared) member.SetValue(o.Peer!, o.After); },
                     () => { member.SetValue(target, before); foreach (var o in shared) member.SetValue(o.Peer!, o.Before); }));
             }
             else editor.Undo.Record(member.Setter is null
@@ -676,8 +689,10 @@ public static class EntityInspector
             if (ComponentTierBar.Draw(gui, editor, entity, component)) break;       // changed to another tier: the list changed, the rest draws next frame
             if (component is MissingScript missingScript)
             {
-                gui.Text($"\"{missingScript.ScriptName}\" isn't compiled: the file is missing, renamed, or has errors (see Console).", TextTone.Warning);
+                gui.Paragraph($"Could not load {missingScript.ScriptName}. Check for a missing file, a rename or compile errors.", TextTone.Warning);
                 gui.Text("Its saved values are kept and come back when it compiles.", TextTone.Muted);
+                if (editor.Panels.Descriptors.Any(p => p.Id == "geewiz.scripts") && gui.Button("Open script diagnostics"))
+                    editor.Panels.Open("geewiz.scripts");
             }
             else DrawBody(gui, editor, entity, component, members);
         }
@@ -839,27 +854,45 @@ public static class EntityInspector
     /// <summary>Each change this copy makes, against the prefab's value, to tick and apply or revert on its own.</summary>
     static void DrawPrefabChanges(Gui gui, IEditorContext editor, Entity entity, Entity root, MemberEditor members, bool playing)
     {
+        if (!gui.Section($"Compare prefab###prefabChanges", defaultOpen: false)) return;
         var list = Prefabs.Changes(root);
-        members.PrefabPicks.IntersectWith(list.Select(c => c.Key));   // forget picks that are no longer changes
-        if (!gui.Section($"Changes ({list.Count})##prefabChanges", defaultOpen: false)) return;
+        members.PrefabPicks.IntersectWith(list.Select(c => c.Key));
+        gui.SearchField("##prefabFilter", ref members.PrefabFilter, "Filter by object or field");
+        var visible = list.Where(c => $"{c.Object} {c.Field}".Contains(members.PrefabFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+        gui.Text($"{visible.Count} of {list.Count} changes · {members.PrefabPicks.Count} selected");
+        if (gui.Button("Copy comparison"))
+            gui.SetClipboard(string.Join(Environment.NewLine, visible.Select(c => $"{c.Object} / {c.Field}  {c.Prefab} → {c.Mine}")));
         using var indent = gui.Indent();
-        static string Short(string json) => json.Length <= 36 ? json : json[..33] + "…";
-        for (var i = 0; i < list.Count; i++)
+        foreach (var change in visible)
         {
-            var change = list[i];
-            using var id = gui.Id(i);
+            using var id = gui.Id(change.Key);
             var picked = members.PrefabPicks.Contains(change.Key);
             if (gui.Toggle($"{change.Object} › {change.Field}##pick", ref picked))
             {
                 if (picked) members.PrefabPicks.Add(change.Key);
                 else members.PrefabPicks.Remove(change.Key);
             }
-            gui.Text($"this copy {Short(change.Mine)} · prefab {Short(change.Prefab)}{(change.Placement ? " · where this copy is placed: never applied" : "")}", TextTone.Muted);
+            gui.Tooltip($"{change.Object} / {change.Field}");
+            using (gui.Table("##compare", 2, borders: true))
+            {
+                gui.NextCell();
+                gui.Text("Prefab", TextTone.Muted);
+                gui.NextCell();
+                gui.Text("This copy", TextTone.Accent);
+                foreach (var value in new[] { change.Prefab, change.Mine })
+                {
+                    gui.NextCell();
+                    gui.Paragraph(value.Length > 160 ? value[..157] + "…" : value);
+                    if (value.Length > 160) gui.Tooltip(value);
+                }
+            }
+            if (change.Placement) gui.Text("Placement stays local.", TextTone.Muted);
         }
-        var picks = list.Where(c => members.PrefabPicks.Contains(c.Key)).ToList();
-        using (gui.Disabled(playing || picks.Count == 0))
+        var picks = visible.Where(c => members.PrefabPicks.Contains(c.Key)).ToList();
+        if (picks.Count != members.PrefabPicks.Count) gui.Paragraph("Only visible selections will be applied or reverted.", TextTone.Warning);
+        using (gui.Disabled(playing))
         {
-            if (gui.Button("All")) foreach (var c in list) members.PrefabPicks.Add(c.Key);
+            if (gui.Button("All visible")) foreach (var c in visible) members.PrefabPicks.Add(c.Key);
             gui.SameLine();
             if (gui.Button("None")) members.PrefabPicks.Clear();
         }
@@ -868,7 +901,7 @@ public static class EntityInspector
             if (gui.Button("Apply Selected"))
             {
                 Prefabs.ApplyOnly(root, picks.Where(c => !c.Placement).Select(c => c.Key));
-                members.PrefabPicks.Clear();
+                members.PrefabPicks.ExceptWith(picks.Where(c => !c.Placement).Select(c => c.Key));
                 editor.Scenes.MarkDirty();
             }
             gui.Tooltip("Save just the ticked changes into the prefab: every copy gets them, and the others stay this copy's own");
@@ -878,9 +911,7 @@ public static class EntityInspector
         {
             if (gui.Button("Revert Selected"))
             {
-                var current = root;
-                foreach (var c in picks)
-                    if (Prefabs.Revert(editor.Scenes.Active, current, c.Key) is { } rebuilt) current = rebuilt;
+                Prefabs.RevertSelected(editor.Scenes.Active, root, picks.Select(c => c.Key));
                 members.PrefabPicks.Clear();
                 Reselect(editor, entity);
             }
@@ -987,6 +1018,7 @@ public static class MultiEdit
 public sealed class InspectorPanel : EditorPanel
 {
     readonly MemberEditor _members = new();
+    readonly SelectionTools _tools = new();
     WeakReference? _inspected;
     [Persist] TransformSpaceView _transformSpace;
 
@@ -1007,6 +1039,9 @@ public sealed class InspectorPanel : EditorPanel
         if (others.Count > 0)
         {
             gui.Text($"Editing {others.Count + 1} objects. Changes go to every selected object that has the field; ≠ marks values that differ (the active object's is shown).", TextTone.Muted);
+            if (Editor.PlayMode.State == PlayState.Editing && target is Entity anchor &&
+                gui.Section("Selection tools", defaultOpen: false))
+                _tools.Draw(gui, Editor, [.. others, anchor]);
             gui.Separator();
         }
         else if (selection.Objects.Count > 1)

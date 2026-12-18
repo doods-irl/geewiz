@@ -47,9 +47,12 @@ public static class Prefabs
     /// The prefab's root entity as JSON (a fresh copy each call), and a number that changes whenever the file
     /// does; null if there's no such prefab. Files are re-read when they change (checked at most twice a second).
     /// </summary>
-    public static (JsonObject Root, int Version)? Load(string reference)
+    public static (JsonObject Root, int Version)? Load(string reference) => Load(reference, new HashSet<string>(StringComparer.Ordinal));
+
+    static (JsonObject Root, int Version)? Load(string reference, HashSet<string> chain)
     {
         if (ProjectRoot is not { } root) return null;
+        if (chain.Count >= 128 || !chain.Add(Path.GetFullPath(Path.Combine(root, reference)))) return null;
         var path = Path.Combine(root, reference.Replace('/', Path.DirectorySeparatorChar));
         var now = Environment.TickCount64;
         lock (Files)
@@ -75,7 +78,7 @@ public static class Prefabs
                 var isVariant = !string.IsNullOrWhiteSpace(basePrefab);
                 if (isVariant)
                 {
-                    if (Load(basePrefab!) is not var (baseRoot, _)) throw new JsonException($"The base prefab {basePrefab} couldn't be read.");
+                    if (Load(basePrefab!, chain) is not var (baseRoot, _)) throw new JsonException($"The base prefab {basePrefab} couldn't be read.");
                     var snapshot = FromNode((JsonObject)entity.DeepClone());
                     var overrides = file["overrides"]?.Deserialize<Dictionary<string, JsonElement?>>(SceneFile.Options) ?? [];
                     entity = ToNode(Rebuild(snapshot, baseRoot, overrides));
@@ -93,15 +96,51 @@ public static class Prefabs
         }
     }
 
-    static void Write(string reference, JsonObject root)
+    static void Write(string reference, JsonObject root, JsonObject? previous = null)
     {
         var path = Path.Combine(ProjectRoot ?? throw new InvalidOperationException("No project is open."), reference.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var file = new JsonObject { ["format"] = 1, ["root"] = root.DeepClone() };
+        // Applying an instance of a variant must preserve inheritance, including
+        // the mapping from variant object IDs to the corresponding base objects.
+        if (previous != null && JsonNode.Parse(File.ReadAllText(path))?["base"]?.GetValue<string>() is { Length: > 0 } parent)
+        {
+            if (Load(parent) is not var (baseRoot, _)) throw new InvalidOperationException($"Cannot resolve base prefab {parent}.");
+            var ids = Walk(previous).Where(n => n["prefabId"] != null)
+                .ToDictionary(n => n["id"]!.GetValue<string>(), n => n["prefabId"]!.GetValue<string>());
+            foreach (var n in Walk(root))
+                if (ids.TryGetValue(n["id"]!.GetValue<string>(), out var id)) n["prefabId"] = id;
+            var mapped = root.DeepClone().AsObject();
+            Remap(mapped, ids);
+            var bases = Walk(baseRoot).ToDictionary(n => n["id"]!.GetValue<string>());
+            var changes = new JsonObject();
+            foreach (var n in Walk(mapped))
+            {
+                if (n["prefabId"]?.GetValue<string>() is not { } id || !bases.TryGetValue(id, out var original)) continue;
+                var mine = Flatten(n);
+                var theirs = Flatten(original);
+                var components = ComponentKeys(original);
+                foreach (var key in mine.Keys.Union(theirs.Keys))
+                {
+                    if (key.StartsWith("components/", StringComparison.Ordinal) && !components.Contains(key.Split('/')[1])) continue;
+                    if (mine.GetValueOrDefault(key) == theirs.GetValueOrDefault(key)) continue;
+                    changes[$"{id}/{key}"] = mine.TryGetValue(key, out var json) ? JsonNode.Parse(json) : null;
+                }
+            }
+            file["base"] = parent;
+            file["overrides"] = changes;
+            file["root"] = root.DeepClone();
+        }
         var temp = path + ".tmp";
         File.WriteAllText(temp, file.ToJsonString(SceneFile.Options) + "\n");
         File.Move(temp, path, overwrite: true);
-        lock (Files) Files.Remove(path); // read afresh next time, even within the half-second cache window
+        lock (Files)
+        {
+            Files.Remove(path);
+            // A base edit must also invalidate its derived snapshots in this frame.
+            foreach (var key in Files.Where(pair => pair.Value.Written == DateTime.MinValue).Select(pair => pair.Key).ToArray())
+                Files.Remove(key);
+        }
     }
 
     /// <summary>A prefab's path by its name ("Enemy" → "Assets/Prefabs/Enemy.prefab"), searching Assets/; null if none.</summary>
@@ -155,6 +194,8 @@ public static class Prefabs
         };
         File.WriteAllText(path, file.ToJsonString(SceneFile.Options) + "\n");
         lock (Files) Files.Remove(path);
+        // The snapshot stores the original instance IDs as the variant's own IDs.
+        foreach (var entity in source.SelfAndDescendants()) entity.PrefabId = entity.Id;
         source.Remove(link);
         source.Add(new PrefabInstance { Prefab = reference });
     }
@@ -292,7 +333,7 @@ public static class Prefabs
             transform["position"] = oldTransform["position"]?.DeepClone();
             transform["rotation"] = oldTransform["rotation"]?.DeepClone();
         }
-        Write(link.Prefab, node);
+        Write(link.Prefab, node, old);
         link.Overrides = [];
     }
 
@@ -329,7 +370,10 @@ public static class Prefabs
     {
         if (instanceRoot.Get<PrefabInstance>() is not { } link || Load(link.Prefab) is not var (prefab, _)) return;
         var chosen = keys.ToHashSet(StringComparer.Ordinal);
+        chosen.Remove($"{instanceRoot.PrefabId}/transform/position");
+        chosen.Remove($"{instanceRoot.PrefabId}/transform/rotation");
         var overrides = Overrides(instanceRoot, prefab);
+        if (!chosen.Overlaps(overrides.Keys)) return;
         var root = (JsonObject)prefab.DeepClone();
         foreach (var node in Walk(root))
         {
@@ -337,8 +381,17 @@ public static class Prefabs
             foreach (var (key, value) in overrides)
                 if (chosen.Contains(key) && key.StartsWith(id + "/", StringComparison.Ordinal)) Set(node, key[(id.Length + 1)..], value);
         }
-        Write(link.Prefab, root);
+        Write(link.Prefab, root, prefab);
         link.Overrides = overrides.Where(o => !chosen.Contains(o.Key)).ToDictionary(o => o.Key, o => o.Value);
+    }
+
+    public static Entity? RevertSelected(Scene scene, Entity instanceRoot, IEnumerable<string> keys)
+    {
+        if (instanceRoot.Get<PrefabInstance>() is not { } link || Load(link.Prefab) is not var (prefab, _)) return null;
+        var keep = Overrides(instanceRoot, prefab);
+        var changed = false;
+        foreach (var key in keys) changed |= keep.Remove(key);
+        return changed ? Replace(scene, instanceRoot, Rebuild(instanceRoot, prefab, keep)) : instanceRoot;
     }
 
     // ---------------------------------------------------------------- rebuilding

@@ -7,6 +7,60 @@ namespace Geewiz.Editor.Tests;
 
 public class MultiEditTests
 {
+    [Fact]
+    public void BatchKeepsExistingComponentsAndAlignsParentBeforeChild()
+    {
+        var editor = new EditorContext();
+        var scene = editor.Scenes.Active;
+        var a = scene.Create("Root");
+        var b = scene.Create("Child", a);
+        var c = scene.Create("Anchor");
+        b.Transform.Position = new(3, 2, 1);
+        c.Transform.Position = new(8, 7, 6);
+        var original = a.Add<Collider>();
+        SelectionTools.Change(editor, [a,b,c], typeof(Collider), 0, true);
+        Assert.Single(a.Components);
+        Assert.NotNull(b.Get<Collider>());
+        original.Enabled = false;
+        SelectionTools.SetEnabled(editor, [a,b,c], typeof(Collider), 0, false);
+        Assert.False(b.Get<Collider>()!.Enabled);
+        Assert.False(c.Get<Collider>()!.Enabled);
+        editor.Undo.Undo();
+        Assert.True(b.Get<Collider>()!.Enabled);
+        Assert.True(c.Get<Collider>()!.Enabled);
+        Assert.False(original.Enabled);
+        SelectionTools.Change(editor, [a,b,c], typeof(Collider), 0, false);
+        Assert.Null(a.Get<Collider>());
+        editor.Undo.Undo();
+        Assert.Same(original, a.Get<Collider>());
+        editor.Undo.Undo();
+        Assert.Null(b.Get<Collider>());
+        SelectionTools.Align(editor, [b,a,c], 0);
+        Assert.Equal(new System.Numerics.Vector3(8,2,1), b.Transform.WorldPosition());
+        editor.Undo.Undo();
+        Assert.Equal(3f, b.Transform.WorldPosition().X);
+    }
+
+    [Fact]
+    public void DraggingOneAxisPreservesOtherAxesThroughRedo()
+    {
+        var editor = new EditorContext();
+        var a = new Transform { Position = new(1, 2, 3) };
+        var b = new Transform { Position = new(4, 5, 6) };
+        var members = new MemberEditor { Peers = _ => [b], Selected = 2 };
+        var field = ReflectionInspector.Members(typeof(Transform)).Single(m => m.Name == "Position");
+        members.Draw(new FakeGui { EndGestures = true }, editor, a, field, custom: (ref object? value) =>
+        {
+            value = new System.Numerics.Vector3(9, 2, 3);
+            return true;
+        });
+        Assert.Equal(new System.Numerics.Vector3(9, 5, 6), b.Position);
+        editor.Undo.Undo();
+        Assert.Equal(4, b.Position.X);
+        editor.Undo.Redo();
+        Assert.Equal(new System.Numerics.Vector3(9, 5, 6), b.Position);
+    }
+
     public sealed class Dial { public float Speed { get; set; } public string Note { get; set; } = ""; }
 
     static InspectorMember Member(string name) => ReflectionInspector.Members(typeof(Dial)).Single(m => m.Name == name);
