@@ -114,6 +114,7 @@ public sealed class CodePanel : EditorPanel
         _selected = index;
         _confirmClose = -1;
         if (line > 1 || column > 1) document.GoTo(line, column);
+        document.FocusRequested = true;
     }
 
     protected override void OnOpen() => _files.RemoveAll(f => !File.Exists(f)); // restored tabs whose files are gone

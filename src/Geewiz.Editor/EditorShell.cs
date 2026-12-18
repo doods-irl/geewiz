@@ -37,6 +37,8 @@ public sealed class EditorShell
     public void RequestClose() => CloseRequested = true;
     bool _devKeyUp; // for the --exec key command
     ImGuiKey? _devKey;
+    ImGuiKey[] _devMods = []; // held with it: "key:Ctrl+Shift+F"
+
 
     /// <summary>The pointer scripted runs (--exec mouse:x:y, down, up, wheel:n) steer.</summary>
     internal DevPointer Pointer { get; init; } = new();
@@ -173,8 +175,18 @@ public sealed class EditorShell
     public void ApplyDevInput()
     {
         var io = ImGui.GetIO();
-        if (_devKeyUp && _devKey is { } release) { io.AddKeyEvent(release, false); _devKey = null; _devKeyUp = false; }
-        else if (_devKey is { } tap) { io.AddKeyEvent(tap, true); _devKeyUp = true; }
+        if (_devKeyUp && _devKey is { } release)
+        {
+            io.AddKeyEvent(release, false);
+            foreach (var mod in _devMods) io.AddKeyEvent(mod, false);
+            _devKey = null; _devKeyUp = false; _devMods = [];
+        }
+        else if (_devKey is { } tap)
+        {
+            foreach (var mod in _devMods) io.AddKeyEvent(mod, true);
+            io.AddKeyEvent(tap, true);
+            _devKeyUp = true;
+        }
         CodeEditorWidget.DevPointer = Pointer.Position; // hovering in the code editor follows the same pointer
     }
 
@@ -297,7 +309,19 @@ public sealed class EditorShell
         }
         if (commandId.StartsWith("padup:", StringComparison.Ordinal)) { _game.DevControls.Remove(commandId["padup:".Length..]); return; }
         if (commandId.StartsWith("wheel:", StringComparison.Ordinal)) { (Pointer.Wheel, Pointer.WheelFrames) = (float.Parse(commandId["wheel:".Length..]), 1); return; }
-        if (commandId.StartsWith("key:", StringComparison.Ordinal) && Enum.TryParse<ImGuiKey>(commandId["key:".Length..], out var tapped)) { _devKey = tapped; return; }
+        if (commandId.StartsWith("key:", StringComparison.Ordinal))
+        {
+            // "key:Ctrl+Shift+F" holds the modifiers while it taps the last key.
+            var names = commandId["key:".Length..].Split('+');
+            var mods = names[..^1].Select(m => m.ToLowerInvariant() switch
+            {
+                "ctrl" => ImGuiKey.ModCtrl, "shift" => ImGuiKey.ModShift, "alt" => ImGuiKey.ModAlt, "cmd" or "super" => ImGuiKey.ModSuper,
+                _ => ImGuiKey.None,
+            }).ToArray();
+            if (Enum.TryParse<ImGuiKey>(names[^1], out var tapped) && !mods.Contains(ImGuiKey.None)) { _devKey = tapped; _devMods = mods; }
+            else Log.Warning($"--exec {commandId}: not a key.");
+            return;
+        }
         // Dev hook: "bake-nav" does what Bake does on every NavMeshSurface in the open scene (for captures).
         if (commandId == "bake-nav")
         {

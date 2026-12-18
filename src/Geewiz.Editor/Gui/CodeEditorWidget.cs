@@ -82,6 +82,11 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
         var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
 
+        var barHeight = DrawBar(id, document, size.X);
+        if (barHeight > 0) size.Y = MathF.Max(lineHeight * 2, size.Y - barHeight - ImGui.GetStyle().ItemSpacing.Y);
+        if (document.FocusRequested) { _focusText = true; document.FocusRequested = false; }
+        if (_focusText) { ImGui.SetNextWindowFocus(); _focusText = false; }
+
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Background);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild(id, size, ImGuiChildFlags.None,
@@ -120,6 +125,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
     void Rehighlight(CodeDocument document)
     {
         _tokens = SyntaxHighlighter.Highlight(document.Language, document.Lines);
+        _pieces = new (int, TokenKind, string)[_tokens.Length][];
         _highlightedVersion = document.Version;
         _widestLine = document.Lines.Count == 0 ? 0 : document.Lines.Max(l => VisualColumn(l, l.Length));
 
@@ -137,6 +143,28 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             _indentLevels[i] = -1 - Math.Min(before, after); // negative marks "borrowed"
         }
     }
+
+    /// <summary>
+    /// A line's coloured pieces, tabs expanded, with their screen columns: cut once per edit and only for lines that
+    /// get drawn, so scrolling and idle frames don't allocate.
+    /// </summary>
+    (int Column, TokenKind Kind, string Piece)[] Pieces(int line, string text)
+    {
+        if (_pieces.Length != _tokens.Length) _pieces = new (int, TokenKind, string)[_tokens.Length][];
+        if (_pieces[line] is { } cached) return cached;
+        var list = new List<(int, TokenKind, string)>(_tokens[line].Count);
+        foreach (var token in _tokens[line])
+        {
+            if (token.Length <= 0 || token.Start >= text.Length) continue;
+            var piece = text.Substring(token.Start, Math.Min(token.Length, text.Length - token.Start));
+            if (piece.Contains('\t')) piece = piece.Replace("\t", new string(' ', TabWidth));
+            if (piece.Trim().Length == 0) continue; // spaces draw nothing
+            list.Add((VisualColumn(text, token.Start), token.Kind, piece));
+        }
+        return _pieces[line] = [.. list];
+    }
+
+    (int Column, TokenKind Kind, string Piece)[]?[] _pieces = [];
 
     /// <summary>Screen column of a character index, expanding tabs.</summary>
     static int VisualColumn(string line, int column)
@@ -173,6 +201,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
         // Text area, clipped so it never draws over the gutter.
         draw.PushClipRect(origin with { X = origin.X + gutterWidth }, origin + viewSize, true);
+        DrawHighlights(draw, document, first, last, origin, scroll, textLeft, charWidth, lineHeight);
         for (var line = first; line <= last; line++)
         {
             var y = origin.Y + line * lineHeight - scroll.Y;
@@ -199,13 +228,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
                 draw.AddLine(new Vector2(x, y), new Vector2(x, y + lineHeight), ImGui.GetColorU32(IndentGuide));
             }
 
-            foreach (var token in _tokens[line])
-            {
-                if (token.Length <= 0 || token.Start >= text.Length) continue;
-                var piece = text.Substring(token.Start, Math.Min(token.Length, text.Length - token.Start)).Replace("\t", new string(' ', TabWidth));
-                var x = textLeft + VisualColumn(text, token.Start) * charWidth;
-                draw.AddText(new Vector2(x, y + textTop), ImGui.GetColorU32(TokenColors[token.Kind]), piece);
-            }
+            foreach (var (column, kind, piece) in Pieces(line, text))
+                draw.AddText(new Vector2(textLeft + column * charWidth, y + textTop), ImGui.GetColorU32(TokenColors[kind]), piece);
         }
 
         // Caret: solid while typing, blinking when idle (VS Code's rhythm).
@@ -374,6 +398,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         char? typedChar = null;
 
         if (handledByList || invoke) { }
+        else if (HandleEditingKeys(document, primary, shift, io.KeyAlt)) { }
         else if (primary && Pressed(ImGuiKey.Z)) { if (shift) document.Redo(); else document.Undo(); }
         else if (primary && Pressed(ImGuiKey.Y)) document.Redo();
         else if (primary && Pressed(ImGuiKey.A)) document.SelectAll();
@@ -403,7 +428,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
             for (var i = 0; i < queue.Size; i++)
             {
                 var c = (char)queue[i];
-                if (c >= ' ' && c != 127) { document.Type(c.ToString()); typedChar = c; }
+                if (c >= ' ' && c != 127) { document.TypeCharacter(c); typedChar = c; }
             }
         }
         _assist.Update(document, typedChar, invoke);
