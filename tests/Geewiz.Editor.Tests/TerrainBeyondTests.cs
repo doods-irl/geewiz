@@ -172,6 +172,30 @@ public class TerrainBeyondTests
     }
 
     [Fact]
+    public void InTheBackground_NewGroundsShadowsArriveAMomentLater_AndMatch()
+    {
+        var sun = Vector3.Normalize(new Vector3(1, 0.25f, 0.3f));
+        var expected = new TerrainShadows().Update([Hills()], sun, 256);
+        var was = TerrainShadows.Background;
+        try
+        {
+            TerrainShadows.Background = true;
+            var shadows = new TerrainShadows();
+            var terrain = Hills();
+            Assert.Empty(shadows.Update([terrain], sun, 256)); // the scene's first frame isn't held up
+            TerrainShadowLevel[] levels = [];
+            for (var tries = 0; tries < 400 && levels.Length == 0; tries++)
+            {
+                Thread.Sleep(25);
+                levels = shadows.Update([terrain], sun, 256);
+            }
+            Assert.Equal(expected.Length, levels.Length);
+            for (var i = 0; i < levels.Length; i++) Assert.Equal(expected[i].Ground, levels[i].Ground);
+        }
+        finally { TerrainShadows.Background = was; }
+    }
+
+    [Fact]
     public void LitGridPoints_KeepTheirShadowUnderTheGroundAroundThem_SoSlopesDoNotStripe()
     {
         var levels = new TerrainShadows().Update([Hills()], Vector3.Normalize(new Vector3(1, 0.25f, 0.3f)), 256);

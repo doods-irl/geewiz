@@ -170,7 +170,7 @@ public static class Trees
 
     // ---------------------------------------------------------------- growing
 
-    static readonly Dictionary<(int Signature, int Seed), GeneratedTree> Grown = [];
+    static readonly Dictionary<(int Signature, int Seed), Lazy<GeneratedTree>> Grown = [];
     static readonly Queue<(int, int)> Order = new();
     const int GrownLimit = 96;
 
@@ -180,14 +180,24 @@ public static class Trees
     /// <summary>Like <see cref="Grow(TreeDefinition, int)"/> when the definition's <see cref="TreeDefinition.Signature"/> is already known.</summary>
     public static GeneratedTree Grow(TreeDefinition definition, int signature, int seed)
     {
+        // The lock only finds or adds the entry: trees grow outside it, so different ones grow side by side on several threads, and two
+        // asking for the same one share a single growing.
+        Lazy<GeneratedTree> entry;
         lock (Grown)
         {
-            if (Grown.TryGetValue((signature, seed), out var tree)) return tree;
-            tree = TreeGenerator.Generate(definition, seed);
-            Grown[(signature, seed)] = tree;
-            Order.Enqueue((signature, seed));
-            while (Order.Count > GrownLimit && Order.TryDequeue(out var oldest)) Grown.Remove(oldest);
-            return tree;
+            if (!Grown.TryGetValue((signature, seed), out entry!))
+            {
+                entry = new Lazy<GeneratedTree>(() => TreeGenerator.Generate(definition, seed), LazyThreadSafetyMode.ExecutionAndPublication);
+                Grown[(signature, seed)] = entry;
+                Order.Enqueue((signature, seed));
+                while (Order.Count > GrownLimit && Order.TryDequeue(out var oldest)) Grown.Remove(oldest);
+            }
+        }
+        try { return entry.Value; }
+        catch
+        {
+            lock (Grown) if (Grown.TryGetValue((signature, seed), out var same) && same == entry) Grown.Remove((signature, seed)); // try again next time
+            throw;
         }
     }
 }

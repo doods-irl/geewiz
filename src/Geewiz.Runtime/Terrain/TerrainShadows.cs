@@ -43,6 +43,14 @@ public sealed class TerrainShadows
     // Two sets of the large arrays, so a moving sun doesn't make new ones each time: the one _levels uses, and the one the next sweep writes.
     SweepBuffers _front = new(), _back = new();
     Task<TerrainShadowLevel[]>? _sweeping;
+    Task<(List<(Vector2 Min, Vector2 Extent, float[] Heights)> Grounds, TerrainShadowLevel[] Levels, SweepBuffers Buffers, Vector3 Sun)>? _building;
+
+    /// <summary>
+    /// New or changed ground is sampled and swept in the background too (the interactive editor), the grids from before (none, for a scene just
+    /// opened) returned until the new ones are ready: a big terrain's first shadows took well over a second of the frame. Off by default, so a
+    /// capture, a test or a game has them in the first frame it draws.
+    /// </summary>
+    public static bool Background { get; set; }
 
     sealed class SweepBuffers
     {
@@ -65,13 +73,39 @@ public sealed class TerrainShadows
         foreach (var t in casting)
             signature = HashCode.Combine(signature, t, t.HeightVersion, t.Entity!.Transform.WorldMatrix(), t.ContinueBeyondEdges, t.Beyond.Signature);
 
+        // New ground finished in the background: it replaces what there was (and a sun sweep of the old ground is forgotten).
+        if (_building is { IsCompleted: true } built)
+        {
+            _building = null;
+            if (built.IsCompletedSuccessfully)
+            {
+                var (grounds, levels, buffers, sun) = built.Result;
+                _grounds.Clear();
+                _grounds.AddRange(grounds);
+                (_sweeping, _front, _back, _sun, _levels) = (null, buffers, new SweepBuffers(), sun, levels);
+                return _levels;
+            }
+        }
         var ground = signature != _groundSignature;
         // While the ground is being sculpted it changes every frame; the shadows catch up a few times a second.
         if (ground && _levels.Length > 0 && _size == size && Environment.TickCount64 - _sampledAt < 300) ground = false;
+        if (ground && Background)
+        {
+            (_groundSignature, _size, _sampledAt) = (signature, size, Environment.TickCount64);
+            var (buffers, sun) = (new SweepBuffers(), toSun);
+            _building = Task.Run(() =>
+            {
+                var grounds = Sample(casting, size);
+                return (grounds, Sweep([.. grounds], sun, buffers), buffers, sun);
+            });
+            return _levels;
+        }
         if (ground)
         {
             (_groundSignature, _size, _sampledAt) = (signature, size, Environment.TickCount64);
-            Sample(casting, size);
+            var grounds = Sample(casting, size);
+            _grounds.Clear();
+            _grounds.AddRange(grounds);
         }
         if (ground)
         {
@@ -97,7 +131,8 @@ public sealed class TerrainShadows
         return _levels;
     }
 
-    void Sample(List<Terrain> terrains, int size)
+    /// <summary>The terrains' heights on the grids, made fresh (safe on any thread: it only reads the terrains).</summary>
+    static List<(Vector2 Min, Vector2 Extent, float[] Heights)> Sample(List<Terrain> terrains, int size)
     {
         var placed = terrains.Select(t =>
         {
@@ -144,18 +179,18 @@ public sealed class TerrainShadows
             return highest;
         }
 
-        _grounds.Clear();
+        var made = new List<(Vector2 Min, Vector2 Extent, float[] Heights)>();
         void Grid(Vector2 low, Vector2 high, int most)
         {
-            var size = Math.Min(most, _size);
+            var points = Math.Min(most, size);
             var extent = Vector2.Max(high - low, Vector2.One);
-            var cell = extent / size;
-            var heights = new float[size * size];
-            Parallel.For(0, size, z =>
+            var cell = extent / points;
+            var heights = new float[points * points];
+            Parallel.For(0, points, z =>
             {
-                for (var x = 0; x < size; x++) heights[z * size + x] = HeightAt(low.X + (x + 0.5f) * cell.X, low.Y + (z + 0.5f) * cell.Y);
+                for (var x = 0; x < points; x++) heights[z * points + x] = HeightAt(low.X + (x + 0.5f) * cell.X, low.Y + (z + 0.5f) * cell.Y);
             });
-            _grounds.Add((low, extent, heights));
+            made.Add((low, extent, heights));
         }
         Grid(nearLow, nearHigh, 2048);
         var previous = nearHigh - nearLow;
@@ -166,6 +201,7 @@ public sealed class TerrainShadows
             Grid(low, high, 1024);
             previous = wider;
         }
+        return made;
     }
 
     static TerrainShadowLevel[] Sweep((Vector2 Min, Vector2 Extent, float[] Heights)[] grounds, Vector3 toSun, SweepBuffers buffers)

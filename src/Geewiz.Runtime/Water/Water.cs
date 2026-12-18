@@ -372,11 +372,14 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         var worlds = terrains.Select(t => t.Entity!.Transform.WorldMatrix()).ToArray();
         var level = centre.Y;
         var signed = Infinite && PersistentSurf && terrains.Length > 0 ? new float[resolution * resolution] : null;
-        for (var j = 0; j < resolution; j++)
+        var rect = _mapRect;
+        // Rows side by side on several threads (reading heights is safe from any thread).
+        Parallel.For(0, resolution, j =>
+        {
             for (var i = 0; i < resolution; i++)
             {
-                var x = _mapRect.X + (i + 0.5f) / resolution * area.X;
-                var z = _mapRect.Y + (j + 0.5f) / resolution * area.Y;
+                var x = rect.X + (i + 0.5f) / resolution * area.X;
+                var z = rect.Y + (j + 0.5f) / resolution * area.Y;
                 float? ground = null;
                 for (var t = 0; t < terrains.Length; t++)
                 {
@@ -392,6 +395,7 @@ public class Water : Component, IInstanceLayers, IWaterSurface
                 pixels[p + 1] = (byte)MathF.Round(Math.Clamp(depth / MathF.Max(MaxDepth, 1), 0, 1) * 255);
                 pixels[p + 3] = 255;
             }
+        });
         if (signed is null) _coast = null;
         else (_coast ??= new()).Build(signed, resolution, _mapRect, level);
         StoreDepth(resolution, pixels, _mapRect);
@@ -433,8 +437,10 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         var level = Entity?.Transform.WorldPosition().Y ?? 0;
         var bottom = new byte[resolution * resolution * 4];
         var murk = new byte[resolution * resolution * 4];
-        Span<float> weights = stackalloc float[32];
-        for (var j = 0; j < resolution; j++)
+        // Rows side by side on several threads: each reads the terrain and the zones and writes only its own pixels.
+        Parallel.For(0, resolution, j =>
+        {
+            Span<float> weights = stackalloc float[32];
             for (var i = 0; i < resolution; i++)
             {
                 var x = rect.X + (i + 0.5f) / resolution * rect.Z;
@@ -477,6 +483,7 @@ public class Water : Component, IInstanceLayers, IWaterSurface
                     murk[p + 3] = (byte)Math.Round(Math.Clamp(strongest, 0, 1) * 255);
                 }
             }
+        });
         // The ground's colour eased between its neighbours: painted ground changes in hard steps, which read through the water as squares.
         for (var pass = 0; pass < 2; pass++)
         {

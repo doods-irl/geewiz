@@ -383,13 +383,14 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var data = Items;
         if (_brushes.Length != Palette.Count) _brushes = [.. Enumerable.Range(0, Palette.Count).Select(_ => new BrushDraw())];
         var now = Environment.TickCount64;
-        for (var i = 0; i < Palette.Count; i++)
+        // Trees (grown and pictured from a recipe, the slow part) for several brushes at once: each writes only its own BrushDraw.
+        // Mesh brushes after, one by one (they load models).
+        Parallel.For(0, Palette.Count, i =>
         {
-            var brush = Palette[i];
-            var draw = _brushes[i];
-            if (!string.IsNullOrEmpty(brush.Tree)) PrepareTree(i, brush, draw, data, now);
-            else PrepareMesh(i, brush, draw, data);
-        }
+            if (!string.IsNullOrEmpty(Palette[i].Tree)) PrepareTree(i, Palette[i], _brushes[i], data, now);
+        });
+        for (var i = 0; i < Palette.Count; i++)
+            if (string.IsNullOrEmpty(Palette[i].Tree)) PrepareMesh(i, Palette[i], _brushes[i], data);
         return _brushes;
     }
 
@@ -436,6 +437,14 @@ public sealed class PaintedInstances : Component, IInstanceLayers
             int seed = VariantOf(item.Position, variants);
             perVariant[StandCanopy.Slot(item.Form, seed, variants)].Add(item.World);
         }
+        // Every variant grown, and its distant card picture made, at the same time on several threads (each takes tens of milliseconds:
+        // a forest of three kinds of five variants used to hold up a scene's first picture for about a second and a half).
+        Parallel.For(0, variants, v =>
+        {
+            if (perVariant[v].Count == 0) return;
+            var model = shaped && variants > 1 ? StandCanopy.Shape(definition, v) : definition;
+            _ = Trees.Grow(model, model.Signature(), 1000 + v).Billboard;
+        });
         for (var v = 0; v < variants; v++)
         {
             if (perVariant[v].Count == 0) continue;

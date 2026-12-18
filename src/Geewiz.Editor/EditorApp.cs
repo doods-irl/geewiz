@@ -88,6 +88,8 @@ public sealed class EditorApp : IDisposable
         // for seconds); a capture, benchmark, scripted run or game draws complete frames. GEEWIZ_BACKGROUND_SHADERS=1 forces it on, to check it.
         VkSceneRenderer.CompileInBackground = Environment.GetEnvironmentVariable("GEEWIZ_BACKGROUND_SHADERS") == "1"
             || !Hidden && !_options.Player && !Benchmarking.Active && _options.ExecSteps.Count == 0 && _options.CapturePath is null;
+        // The same for a terrain's far shadows: worked out in the background, showing a moment after a scene opens instead of holding up its first frame.
+        TerrainShadows.Background = VkSceneRenderer.CompileInBackground;
     }
 
     bool _justResumed;

@@ -194,4 +194,16 @@ public class TreeGeneratorTests(ITestOutputHelper output)
         oak.Height = 12;
         Assert.NotSame(before, Trees.Grow(oak, 9));
     }
+
+    [Fact]
+    public void TreesGrowSideBySide_AndOneAskedForTwiceAtOnceGrowsOnce()
+    {
+        var oak = Trees.Find("Oak")!;
+        var seeds = Enumerable.Range(0, 6).Select(i => 777_000 + i).ToArray();
+        var grown = new GeneratedTree[seeds.Length * 2];
+        Parallel.For(0, grown.Length, i => grown[i] = Trees.Grow(oak, seeds[i % seeds.Length]));
+        for (var i = 0; i < seeds.Length; i++) Assert.Same(grown[i], grown[i + seeds.Length]); // the same tree, not two
+        Assert.Equal(seeds.Length, grown.Distinct().Count());
+        Assert.Equal(TreeGenerator.Generate(oak, seeds[0]).Lods[0].Bark.Positions, grown[0].Lods[0].Bark.Positions); // as grown alone
+    }
 }

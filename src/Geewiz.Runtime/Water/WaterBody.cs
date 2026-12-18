@@ -84,11 +84,15 @@ public sealed class WaterBody : Water
     /// Works out which ground in <paramref name="rect"/> the water covers when its surface is at <paramref name="level"/>: <see cref="WaterSpread"/> decides how far it spreads.
     /// The ground of each cell is the highest of the scene's terrains (negative infinity where there is none).
     /// </summary>
+    static readonly (int, int)[] Neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
     Basin Flood(Vector4 rect, int resolution, float level, float floor, WaterSpread spread, Vector2 seed)
     {
         var terrains = Entity?.Scene?.Active<Terrain>().Where(t => t.Enabled && t.Entity!.IsActiveInHierarchy()).ToArray() ?? [];
         var ground = new float[resolution * resolution];
-        for (var j = 0; j < resolution; j++)
+        // The ground under every cell, rows side by side on several threads (reading heights is safe from any thread).
+        Parallel.For(0, resolution, j =>
+        {
             for (var i = 0; i < resolution; i++)
             {
                 var point = new Vector3(rect.X + (i + 0.5f) / resolution * rect.Z, 0, rect.Y + (j + 0.5f) / resolution * rect.W);
@@ -97,6 +101,7 @@ public sealed class WaterBody : Water
                     if (terrain.TryGround(point, out var h, out _, withNormal: false) && h > best) best = h;
                 ground[j * resolution + i] = best;
             }
+        });
 
         var flooded = new bool[ground.Length];
         bool Under(int index) => ground[index] < level - 0.005f;
@@ -128,7 +133,7 @@ public sealed class WaterBody : Water
         {
             var at = queue.Dequeue();
             int x = at % resolution, z = at / resolution;
-            foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            foreach (var (dx, dz) in Neighbours)
             {
                 int nx = x + dx, nz = z + dz;
                 if (nx < 0 || nz < 0 || nx >= resolution || nz >= resolution) continue;
