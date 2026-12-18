@@ -198,6 +198,8 @@ public sealed class EditorShell
         _scripts.Dispose();
         _projects.Shutdown(); // packs a .geewiz project back into its file
         _recovery?.Finish();  // everything saved: the recovery copies go
+        // The recovery window is about this session's leftovers: it isn't kept in the saved layout.
+        if (_editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.recovery") is { } recoveryPanel) _editor.Panels.Close(recoveryPanel);
     }
 
     /// <summary>Copies of unsaved work, against crashes (not in a built game).</summary>
