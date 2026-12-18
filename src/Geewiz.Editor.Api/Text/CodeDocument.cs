@@ -136,6 +136,7 @@ public sealed partial class CodeDocument
             _savedText = Text;
             _dirtyVersion = -1;
             _diskWriteTime = File.GetLastWriteTimeUtc(Path);
+            KeepMine(); // saved over whatever changed on disk
             Version++;
             return true;
         }
@@ -152,7 +153,12 @@ public sealed partial class CodeDocument
     /// </summary>
     public bool ReloadIfChangedOnDisk()
     {
-        if (Path is null || IsDirty || !File.Exists(Path)) return false;
+        if (Path is null || !File.Exists(Path)) return false;
+        if (IsDirty)
+        {
+            NoticeChangeUnderEdits();
+            return false;
+        }
         var written = File.GetLastWriteTimeUtc(Path);
         if (written == _diskWriteTime) return false;
         _diskWriteTime = written;

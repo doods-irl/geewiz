@@ -84,6 +84,7 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         var lineHeight = MathF.Round(ImGui.GetTextLineHeight() * 1.45f);
         var gutterWidth = (Digits(document.LineCount) + 1) * charWidth + GutterPadding * 2;
 
+        if (document.ChangedOnDisk) size.Y -= DrawDiskWarning(id, document, size.X);
         var barHeight = DrawBar(id, document, size.X);
         if (barHeight > 0) size.Y = MathF.Max(lineHeight * 2, size.Y - barHeight - ImGui.GetStyle().ItemSpacing.Y);
         if (document.FocusRequested) { _focusText = true; document.FocusRequested = false; }

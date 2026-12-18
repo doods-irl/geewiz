@@ -157,6 +157,28 @@ public class ImportAndConsoleTests
         Assert.Single(filtered.Drawn, d => d.Contains("Line "));
         Log.Clear();
     }
+
+    [Fact]
+    public void Collapse_ShowsARepeatedMessageOnce_WithItsCount()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
+        Log.Clear();
+        for (var i = 0; i < 5; i++) Log.Warning("Again and again");
+        Log.Info("Once");
+        var panel = editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.console") ?? editor.Panels.Open("geewiz.console");
+
+        var all = new FakeGui();
+        panel.OnGui(all);
+        Assert.Equal(5, all.Drawn.Count(d => d.Contains("Again and again")));
+
+        typeof(ConsolePanel).GetField("_collapse", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(panel, true);
+        var collapsed = new FakeGui();
+        panel.OnGui(collapsed);
+        Assert.Single(collapsed.Drawn, d => d.Contains("Again and again") && d.EndsWith("×5"));
+        Assert.Single(collapsed.Drawn, d => d.Contains("Once") && !d.Contains('×'));
+        Log.Clear();
+    }
 }
 
 public class DragCursorTests

@@ -14,6 +14,49 @@ public sealed partial class CodeDocument
     /// <summary>Searches stop after this many matches, so a one-letter query in a huge file stays quick.</summary>
     public const int MaxMatches = 10000;
 
+    // ---------------------------------------------------------------- changed on disk while edited
+
+    /// <summary>
+    /// The file was changed by something else (git, another editor, a tool) while this document has unsaved edits. Saving would
+    /// overwrite that change, so the editor asks: <see cref="TakeDiskVersion"/> or <see cref="KeepMine"/>.
+    /// </summary>
+    public bool ChangedOnDisk { get; private set; }
+
+    /// <summary>The file's text on disk when <see cref="ChangedOnDisk"/> was noticed.</summary>
+    public string? DiskText { get; private set; }
+
+    void NoticeChangeUnderEdits()
+    {
+        var written = File.GetLastWriteTimeUtc(Path!);
+        if (written == _diskWriteTime) return;
+        string text;
+        try { text = File.ReadAllText(Path!); }
+        catch (IOException) { return; } // mid-write: next time
+        _diskWriteTime = written;
+        text = text.Replace("\r\n", "\n");
+        if (text == _savedText) return; // touched, not changed
+        ChangedOnDisk = true;
+        DiskText = text;
+    }
+
+    /// <summary>Replaces the edits with the file as it is now on disk (one undo step, so the edits can be had back).</summary>
+    public void TakeDiskVersion()
+    {
+        if (DiskText is not { } text) return;
+        Checkpoint();
+        var cursor = Cursor;
+        var newline = _newline;
+        SetText(text, resetHistory: false);
+        _newline = newline;
+        _savedText = Text;
+        _dirtyVersion = -1;
+        Cursor = Clamp(cursor);
+        (ChangedOnDisk, DiskText) = (false, null);
+    }
+
+    /// <summary>Keeps the edits; the next save writes them over the file's new contents.</summary>
+    public void KeepMine() => (ChangedOnDisk, DiskText) = (false, null);
+
     /// <summary>Set to give the keyboard to this document's editor the next time it's drawn (opening a file at a line does); the view clears it.</summary>
     public bool FocusRequested { get; set; }
 

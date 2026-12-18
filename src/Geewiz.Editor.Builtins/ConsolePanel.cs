@@ -62,6 +62,7 @@ public sealed class ConsolePanel : EditorPanel
     [Persist] bool _showWarnings = true;
     [Persist] bool _showErrors = true;
     [Persist] string _filter = "";
+    [Persist] bool _collapse;
 
     readonly List<LogEntry> _entries = [];
     long _version = -1;
@@ -87,6 +88,9 @@ public sealed class ConsolePanel : EditorPanel
         gui.Toggle($"Warnings {warnings}##warnings", ref _showWarnings);
         gui.SameLine();
         gui.Toggle($"Errors {errors}##errors", ref _showErrors);
+        gui.SameLine();
+        gui.Toggle("Collapse", ref _collapse);
+        gui.Tooltip("Show a message repeated word for word once, at its latest, with how many times it came");
         gui.SameLine();
         gui.NextItemWidth(-60);
         gui.TextField("Filter", ref _filter, 128);
@@ -116,7 +120,8 @@ public sealed class ConsolePanel : EditorPanel
                 drew = true;
                 var top = gui.CursorY;
                 var tone = entry.Level switch { LogLevel.Error => TextTone.Error, LogLevel.Warning => TextTone.Warning, _ => TextTone.Normal };
-                if (gui.Selectable($"{entry.Time:HH:mm:ss}  {FirstLine(entry.Message)}##{entry.Id}", entry.Id == _selectedId, tone))
+                var repeats = _collapse && _repeats.TryGetValue(entry.Id, out var n) && n > 1 ? $"   ×{n}" : "";
+                if (gui.Selectable($"{entry.Time:HH:mm:ss}  {FirstLine(entry.Message)}{repeats}##{entry.Id}", entry.Id == _selectedId, tone))
                     _selectedId = entry.Id == _selectedId ? -1 : entry.Id;
                 if (gui.ContextMenu($"##row{entry.Id}"))
                 {
@@ -134,18 +139,37 @@ public sealed class ConsolePanel : EditorPanel
 
     float _rowHeight;
     readonly List<LogEntry> _shown = [];
-    (long Version, string Filter, bool Info, bool Warnings, bool Errors) _shownKey = (-1, "", false, false, false);
+    (long Version, string Filter, bool Info, bool Warnings, bool Errors, bool Collapse) _shownKey = (-1, "", false, false, false, false);
+    readonly Dictionary<long, int> _repeats = [];
     (long Version, int Info, int Warnings, int Errors) _counts = (-1, 0, 0, 0);
 
     /// <summary>The entries that pass the level toggles and the filter, worked out again only when one of those or the log changes.</summary>
     List<LogEntry> Shown()
     {
-        var key = (_version, _filter, _showInfo, _showWarnings, _showErrors);
+        var key = (_version, _filter, _showInfo, _showWarnings, _showErrors, _collapse);
         if (_shownKey == key) return _shown;
         _shownKey = key;
         _shown.Clear();
+        _repeats.Clear();
+        if (!_collapse)
+        {
+            foreach (var entry in _entries)
+                if (IsShown(entry)) _shown.Add(entry);
+            return _shown;
+        }
+        // Collapsed: each distinct message once, where it last came, with how many times.
+        var latest = new Dictionary<(LogLevel, string), (LogEntry Entry, int Count)>();
         foreach (var entry in _entries)
-            if (IsShown(entry)) _shown.Add(entry);
+        {
+            if (!IsShown(entry)) continue;
+            var count = latest.TryGetValue((entry.Level, entry.Message), out var seen) ? seen.Count + 1 : 1;
+            latest[(entry.Level, entry.Message)] = (entry, count);
+        }
+        foreach (var (entry, count) in latest.Values.OrderBy(v => v.Entry.Id))
+        {
+            _shown.Add(entry);
+            _repeats[entry.Id] = count;
+        }
         return _shown;
     }
 

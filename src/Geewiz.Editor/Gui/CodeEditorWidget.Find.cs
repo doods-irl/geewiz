@@ -56,6 +56,29 @@ sealed partial class CodeEditorWidget
         _focusText = true;
     }
 
+    static readonly Vector4 WarningBackground = new(0.42f, 0.30f, 0.05f, 1);
+
+    /// <summary>The file changed on disk under unsaved edits: say so, and offer each version. Returns the height it took.</summary>
+    float DrawDiskWarning(string id, CodeDocument document, float width)
+    {
+        var height = ImGui.GetFrameHeightWithSpacing() + 6;
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, WarningBackground);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 3));
+        ImGui.BeginChild(id + "##disk", new Vector2(width, height), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        ImGui.AlignTextToFramePadding();
+        if (ImGui.SmallButton("Use the file on disk")) document.TakeDiskVersion();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Replace your edits with the file as it is now (Undo brings your edits back)");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Keep my edits")) document.KeepMine();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Carry on with your version; saving writes it over the file");
+        ImGui.SameLine();
+        ImGui.TextUnformatted("Changed on disk while you were editing: saving would overwrite that.");
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
+        return height + ImGui.GetStyle().ItemSpacing.Y;
+    }
+
     /// <summary>Draws the strip (if open) and returns the height it took.</summary>
     float DrawBar(string id, CodeDocument document, float width)
     {

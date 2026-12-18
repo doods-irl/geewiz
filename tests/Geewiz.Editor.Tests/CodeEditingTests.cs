@@ -282,3 +282,57 @@ public class HighlightCacheTests
         }
     }
 }
+
+public sealed class DiskChangeTests : IDisposable
+{
+    readonly string _file = Path.Combine(Path.GetTempPath(), $"geewiz-disk-{Guid.NewGuid():N}.cs");
+
+    public void Dispose() { if (File.Exists(_file)) File.Delete(_file); }
+
+    void WriteLater(string text)
+    {
+        File.WriteAllText(_file, text);
+        File.SetLastWriteTimeUtc(_file, DateTime.UtcNow.AddSeconds(5)); // a different time, however fast the test runs
+    }
+
+    [Fact]
+    public void AChangeOnDisk_UnderUnsavedEdits_IsNoticed_AndEitherVersionCanBeChosen()
+    {
+        File.WriteAllText(_file, "int a = 1;\n");
+        var doc = CodeDocument.Load(_file);
+        doc.Type("// mine\n");
+        WriteLater("int a = 2;\n");
+
+        Assert.False(doc.ReloadIfChangedOnDisk()); // never thrown away
+        Assert.True(doc.ChangedOnDisk);
+        Assert.Equal("int a = 2;\n", doc.DiskText);
+        Assert.StartsWith("// mine", doc.Text);
+
+        doc.TakeDiskVersion();
+        Assert.Equal("int a = 2;\n", doc.Text);
+        Assert.False(doc.IsDirty);
+        Assert.False(doc.ChangedOnDisk);
+        doc.Undo(); // the edits come back
+        Assert.StartsWith("// mine", doc.Text);
+    }
+
+    [Fact]
+    public void KeepingMine_ThenSaving_WritesMine_AndATouchIsNotAChange()
+    {
+        File.WriteAllText(_file, "int a = 1;\n");
+        var doc = CodeDocument.Load(_file);
+        doc.Type("// mine\n");
+        WriteLater("int a = 1;\n"); // touched, same text
+        doc.ReloadIfChangedOnDisk();
+        Assert.False(doc.ChangedOnDisk);
+
+        File.WriteAllText(_file, "int a = 3;\n");
+        File.SetLastWriteTimeUtc(_file, DateTime.UtcNow.AddSeconds(10));
+        doc.ReloadIfChangedOnDisk();
+        Assert.True(doc.ChangedOnDisk);
+        doc.KeepMine();
+        Assert.True(doc.Save(out _));
+        Assert.StartsWith("// mine", File.ReadAllText(_file));
+        Assert.False(doc.ChangedOnDisk);
+    }
+}
