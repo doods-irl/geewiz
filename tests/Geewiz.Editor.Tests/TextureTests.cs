@@ -146,7 +146,7 @@ public class TextureTests
         }
     }
 
-    [Fact]
+    [FactWithSampleFiles("Assets/SM_Veh_Car_Damaged_01.fbx")]
     public void Models_FindTheirImages_ByNameOrVariant()
     {
         using var dir = new TempDir();

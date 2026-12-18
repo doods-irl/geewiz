@@ -123,7 +123,7 @@ public class ModelTests
         Assert.Equal(4, bounds.Min.Z, 3);
     }
 
-    [Fact]
+    [FactWithSampleFiles("Assets/SM_Veh_Car_Damaged_01.fbx")]
     public void BinaryFbx_TheSampleCar_ReadsInMetres()
     {
         var model = Models.Read(SampleCar);
@@ -135,7 +135,7 @@ public class ModelTests
         Assert.All(model.Combined.Normals, n => Assert.Equal(1, n.Length(), 2));
     }
 
-    [Fact]
+    [FactWithSampleFiles("Assets/SM_Veh_Car_Damaged_01.fbx")]
     public void Renderers_DrawModels_AndSaveTheirPath()
     {
         Models.ProjectRoot = Path.GetDirectoryName(Path.GetDirectoryName(SampleCar));

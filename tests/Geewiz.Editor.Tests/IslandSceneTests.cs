@@ -139,7 +139,7 @@ public class IslandSceneTests
         Assert.NotEmpty(context.ShadowCasters);
     }
 
-    [Fact]
+    [FactWithSampleFiles("Assets/Lighting/Island.probes")]
     public void TheIsland_HasBakedLightProbesOverItsLand_ThatDarkenTheForestAndLeaveTheOpenBeachAlone()
     {
         var scene = Load();

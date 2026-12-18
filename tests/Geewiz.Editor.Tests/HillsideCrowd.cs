@@ -13,7 +13,7 @@ public class HillsideCrowd
         return Models.Load(path) ?? throw new InvalidOperationException(Models.ErrorOf(path));
     }
 
-    [Fact]
+    [FactWithSampleFiles("Assets/SK_Character_Dummy_Male_01.fbx")]
     public void FbxBindsPreserveTheCharacter()
     {
         var model=Dummy();
