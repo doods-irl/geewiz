@@ -1442,6 +1442,21 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override void SetNextOpen(bool open) => ImGui.SetNextItemOpen(open);
 
+    public override bool IsVisible(float below, float height)
+    {
+        var at = ImGui.GetCursorScreenPos() + new Vector2(0, below);
+        return ImGui.IsRectVisible(at, at + new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), MathF.Max(1, height)));
+    }
+
+    public override void Gap(float height)
+    {
+        // A dummy advances by its height plus the item spacing; take the spacing back off so the gap is exact.
+        var spacing = ImGui.GetStyle().ItemSpacing.Y;
+        if (height > spacing) ImGui.Dummy(new Vector2(0, height - spacing));
+    }
+
+    public override float CursorY => ImGui.GetCursorPosY();
+
     /// <summary>Dev/test: the first context menu with this id opens by itself (beside its item), so a capture can show it.</summary>
     static readonly string? OpenMenu = Environment.GetEnvironmentVariable("GEEWIZ_OPEN_MENU");
     static bool _menuOpened;

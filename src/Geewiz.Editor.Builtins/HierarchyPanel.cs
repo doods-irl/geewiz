@@ -794,7 +794,9 @@ public sealed class HierarchyPanel : EditorPanel
         using (gui.ScrollArea("##entities"))
         {
             if (scene.Roots.Count == 0) gui.Text("The scene is empty. Use Create... above or the GameObject menu, or drag a prefab here.", TextTone.Muted);
-            foreach (var root in scene.Roots.ToList()) DrawEntity(gui, root);
+            _gap = 0;
+            DrawRows(gui, scene.Roots);
+            if (_gap > 0) gui.Gap(_gap);
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
         _drawing.Clear();
@@ -843,29 +845,65 @@ public sealed class HierarchyPanel : EditorPanel
         gui.EndContextMenu();
     }
 
+    /// <summary>
+    /// One row and, if it's open, its children. Rows off screen are only counted, not drawn: runs of them become
+    /// one gap of the same height, so a scene of thousands of objects costs what the rows on screen cost.
+    /// </summary>
     void DrawEntity(Gui gui, Entity entity)
     {
-        using var id = gui.Id(entity.Id.ToString());
-        var label = entity.IsActiveInHierarchy() ? entity.Name : $"{entity.Name} (inactive)";
-        // Prefab instances are blue, like in Unity.
-        var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
-        var open = gui.TreeNode(label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: entity.Children.Count == 0, tone);
-        gui.DragSource(PrefabCommands.EntityDragKind, entity.Id.ToString(), entity.Name);
-        if (gui.DropTarget(PrefabCommands.EntityDragKind, out var placement) is { } dragged) DropOnRow(dragged, entity, placement);
-        if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, parent: entity);
-        RowMenu(gui, entity);
-        if (EntityInspector.DroppedComponent(gui) is { } component && EntityInspector.AddByName(Editor, entity, component))
-            Editor.Selection.Select(entity); // show what was added
-
-        if (gui.ItemDoubleClicked) Frame(entity);
-        else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+        var leaf = entity.Children.Count == 0;
+        var open = !leaf && !_closed.Contains(entity.Id);
         _drawing.Add(entity);
-        DrawActiveToggle(gui, entity);
+        if (_rowHeight > 0 && !gui.IsVisible(_gap, _rowHeight))
+        {
+            _gap += _rowHeight;
+            if (!open) return;
+            using (gui.Indent()) DrawRows(gui, entity.Children);
+            return;
+        }
+        if (_gap > 0) { gui.Gap(_gap); _gap = 0; }
 
-        if (!open) return;
-        foreach (var child in entity.Children.ToList()) DrawEntity(gui, child);
-        gui.TreePop();
+        var top = gui.CursorY;
+        using (gui.Id(entity.Id.ToString()))
+        {
+            var label = entity.IsActiveInHierarchy() ? entity.Name : $"{entity.Name} (inactive)";
+            // Prefab instances are blue, like in Unity.
+            var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
+            if (!leaf) gui.SetNextOpen(open);
+            var nowOpen = gui.TreeNode(label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
+            if (!leaf && nowOpen != open) { if (nowOpen) _closed.Remove(entity.Id); else _closed.Add(entity.Id); }
+            open = nowOpen;
+            gui.DragSource(PrefabCommands.EntityDragKind, entity.Id.ToString(), entity.Name);
+            if (gui.DropTarget(PrefabCommands.EntityDragKind, out var placement) is { } dragged) DropOnRow(dragged, entity, placement);
+            if (PrefabCommands.DroppedPrefab(gui) is { } prefab) PrefabCommands.Place(Editor, prefab, parent: entity);
+            RowMenu(gui, entity);
+            if (EntityInspector.DroppedComponent(gui) is { } component && EntityInspector.AddByName(Editor, entity, component))
+                Editor.Selection.Select(entity); // show what was added
+
+            if (gui.ItemDoubleClicked) Frame(entity);
+            else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+            DrawActiveToggle(gui, entity);
+            if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
+
+            if (!open) return;
+            DrawRows(gui, entity.Children);
+            gui.TreePop();
+        }
     }
+
+    /// <summary>
+    /// The rows of a list of objects, by index rather than over a copy (no allocation), stopping at the count it
+    /// started with: a row's menu or a drop can add or remove objects mid-draw, and they show properly next frame.
+    /// </summary>
+    void DrawRows(Gui gui, List<Entity> list)
+    {
+        var count = list.Count;
+        for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i]);
+    }
+
+    /// <summary>Objects whose rows are folded (everything starts open).</summary>
+    readonly HashSet<Guid> _closed = [];
+    float _rowHeight, _gap;
 
     readonly List<Entity> _drawing = [];
     List<Entity> _rows = [];

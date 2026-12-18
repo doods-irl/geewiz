@@ -88,6 +88,7 @@ internal sealed class VulkanImGui : IDisposable
             var mouse = _input.Mice[0];
             io.AddMousePosEvent(mouse.Position.X, mouse.Position.Y);
             // A scripted pointer (--exec down/up) has no button events: pass on what it holds.
+            if (mouse is DevMouse { DevWheel: not 0 } turned) io.AddMouseWheelEvent(0, turned.DevWheel);
             if (mouse is DevMouse)
                 for (var b = 0; b < 3; b++)
                 {

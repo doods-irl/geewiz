@@ -339,6 +339,19 @@ public abstract class Gui
     /// <summary>Opens (or closes) the next <see cref="TreeNode"/>, e.g. to reveal a folder the user navigated into.</summary>
     public abstract void SetNextOpen(bool open);
 
+    /// <summary>
+    /// Whether the band from <paramref name="below"/> to <paramref name="below"/> + <paramref name="height"/> under
+    /// where the next item goes would be on screen (inside its scroll area). Long lists use it, with
+    /// <see cref="Gap"/>, to draw only the rows that show. Always true unless the interface can tell.
+    /// </summary>
+    public virtual bool IsVisible(float below, float height) => true;
+
+    /// <summary>Leaves empty space this tall where the next item goes (the rows of a long list that aren't on screen).</summary>
+    public virtual void Gap(float height) { }
+
+    /// <summary>How far down its panel or scroll area the next item goes; the difference across a row is that row's height.</summary>
+    public virtual float CursorY => 0;
+
     /// <summary>Moves to the next cell of the current <see cref="Table"/>.</summary>
     public abstract void NextCell();
 

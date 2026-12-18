@@ -121,4 +121,29 @@ public class ParentingTests
         Assert.True(editor.Scenes.SetParent([b], parent: null));
         Assert.Null(b.Parent);
     }
+
+    [Fact]
+    public void TheHierarchy_DrawsOnlyTheRowsOnScreen_AndRemembersFolds()
+    {
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(HierarchyPanel).Assembly, "Standard");
+        editor.Scenes.Delete(editor.Scenes.Active.Roots.ToList());
+        var group = editor.Scenes.CreateEntity("Group");
+        for (var i = 0; i < 200; i++) editor.Scenes.CreateEntity($"Item {i}", group);
+        var panel = editor.Panels.Open("geewiz.hierarchy");
+
+        panel.OnGui(new FakeGui { VisibleHeight = 100 }); // the first frame learns the row height
+        var gui = new FakeGui { VisibleHeight = 100 };
+        panel.OnGui(gui);
+        Assert.Contains("Item 3", gui.Drawn);
+        Assert.DoesNotContain("Item 10", gui.Drawn);
+        Assert.Equal(201 * 20, gui.CursorY); // the rows not drawn still take their room, so the scroll bar is right
+
+        // Folding the group hides its children from then on.
+        panel.OnGui(new FakeGui { Folded = { "Group" } });
+        var folded = new FakeGui();
+        panel.OnGui(folded);
+        Assert.Contains("Group", folded.Drawn);
+        Assert.DoesNotContain("Item 0", folded.Drawn);
+    }
 }
