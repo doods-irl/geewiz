@@ -1543,7 +1543,7 @@ The default layout (Window > Layout > Reset to Default):
   - **Built in** holds what every project has: Components, Scripts (Spin, Bob, Follow, Look At, Move With Keys, Lifetime) and Shaders. Select one to read about it in the Inspector.
   - Click to select and inspect. Double-click a folder to go into it, a scene to open it, a script to edit it.
   - **Right-click** a file or folder for:
-    - Open, Rename (**F2**), Duplicate, **Move to Trash** (**Delete** or Cmd+Backspace) and Show in Finder.
+    - Open, Rename (**F2**), Duplicate, **Move to Trash** (**Delete** or Cmd+Backspace), Show in Finder, and **Copy Path** (the `Assets/...` path scripts and scene files use).
     - On a folder, or on empty space: **New Folder**, **New Script**, **New Shader** and **New Scene** in that folder. New items start with their name ready to type.
   - **Renaming keeps things working:**
     - Renaming a shader or folder updates shader paths in scenes.

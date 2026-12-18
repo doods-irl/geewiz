@@ -543,6 +543,13 @@ public sealed class ProjectPanel : EditorPanel
         if (gui.MenuItem("Duplicate")) Created(ProjectFiles.Duplicate(root, path), rename: false);
         if (gui.MenuItem("Move to Trash", shortcut: "Delete")) TrashSelected(path);
         if (gui.MenuItem("Show in Finder")) Editor.Project.Reveal(path);
+        // The project path is what scripts and scene files use to name an asset ("Assets/Textures/Stone.png").
+        if (gui.MenuItem("Copy Path"))
+        {
+            var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+            gui.SetClipboard(relative);
+            Log.Info($"Copied {relative}");
+        }
     }
 
     /// <summary>Shows a new file or folder selected (and, for new ones, ready to name).</summary>
