@@ -85,6 +85,42 @@ public sealed class DebuggerTests : IDisposable
     }
 
     [Fact]
+    public void Several_files_are_numbered_as_one_build_and_each_stops_at_its_own_lines()
+    {
+        // The files are instrumented on several threads at once; the ids must still run 0, 1, 2... across all of them.
+        var files = new List<string>();
+        for (var f = 0; f < 6; f++)
+            files.Add(_dir.Write($"Assets/Scripts/Part{f}.cs", $$"""
+                int Sum{{f}}(int n)
+                {
+                    var total = {{f}};
+                    for (var i = 0; i < n; i++)
+                        total += i;
+                    return total;
+                }
+                """));
+        var result = Compiler(true).Compile("Game", files);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        var points = result.DebugPoints!;
+        Assert.Equal(Enumerable.Range(0, points.Count), points.Select(p => p.Id));
+        Assert.All(files, file => Assert.Contains(points, p => p.File == file));
+
+        ScriptDebugger.SetPoints(points);
+        var last = files[^1];
+        var line = LineOf(File.ReadAllText(last), "total += i;");
+        Breakpoints.Toggle(last, line);
+        var seen = new List<DebugStop>();
+        Script(seen);
+        var assembly = Assembly.Load(result.Image!, result.Pdb);
+        Assert.Equal(0 + 3, Run(assembly, "Part0", "Sum0", 3)); // no breakpoint in this one
+        Assert.Empty(seen);
+        Assert.Equal(5 + 3, Run(assembly, "Part5", "Sum5", 3));
+        Assert.Equal(3, seen.Count);
+        Assert.All(seen, stop => Assert.Equal((last, line), (stop.Point.File, stop.Point.Line)));
+        Assert.Equal(["0", "1", "2"], seen.Select(s => s.Variables.First(v => v.Name == "i").Text));
+    }
+
+    [Fact]
     public void Without_the_option_the_build_is_as_before()
     {
         var (result, _) = Compile(Counter, debuggable: false);
