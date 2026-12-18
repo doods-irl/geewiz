@@ -483,3 +483,31 @@ public class ErrorStepTests
         Assert.False(doc.SelectNextError([]));
     }
 }
+
+public class PaletteRecentTests
+{
+    static readonly string[] Assets = ["Assets/Scenes/Main.scene", "Assets/Scenes/Island.scene", "Assets/Scripts/Player.cs", "Assets/Scripts/Enemy.cs"];
+
+    [Fact]
+    public void AnEmptySearch_ListsRecentFilesFirst_AndRecentOnesRankHigherWhenTheyMatch()
+    {
+        var recent = new[] { "Assets/Scripts/Enemy.cs", "Assets/Scenes/Island.scene" };
+        var empty = Host.Commands.PaletteSearch.Filter([], Assets, "", recent, null);
+        Assert.Equal(["Assets/Scripts/Enemy.cs", "Assets/Scenes/Island.scene"], empty.Take(2).Select(r => r.AssetPath));
+        Assert.StartsWith("Recent", empty[0].Detail);
+
+        var typed = Host.Commands.PaletteSearch.Filter([], Assets, "e", recent, null);
+        Assert.Equal("Assets/Scripts/Enemy.cs", typed[0].AssetPath);
+    }
+
+    [Fact]
+    public void AColonAndANumber_GoesToThatLineOfTheOpenScript()
+    {
+        var results = Host.Commands.PaletteSearch.Filter([], Assets, ":42", [], "/game/Assets/Scripts/Player.cs");
+        var go = Assert.Single(results);
+        Assert.Equal(42, go.Line);
+        Assert.Equal("/game/Assets/Scripts/Player.cs", go.AssetPath);
+        Assert.Contains("line 42", go.Label);
+        Assert.Equal(0, Assert.Single(Host.Commands.PaletteSearch.Filter([], Assets, ":42", [], null)).Line); // no script open: says so
+    }
+}

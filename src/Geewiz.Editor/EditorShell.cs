@@ -97,7 +97,11 @@ public sealed class EditorShell
         _projects = new ProjectController(_editor, _scripts, window, options.SettingsDirectory, _gui);
         _store = new WorkspaceStore(options.SettingsDirectory);
         _menu = new MenuBar(_editor.Commands, Execute) { DrawRight = DrawReloadButton };
-        _palette = new CommandPalette(_editor.Commands, Enqueue, () => _editor.Project.Root, OpenAssetFromPalette);
+        _palette = new CommandPalette(_editor.Commands, Enqueue, () => _editor.Project.Root, OpenAssetFromPalette, RecentFiles,
+            () => Builtins.CodePanel.ActiveFile, (file, line, column) => Builtins.CodePanel.Open(_editor, file, line, column));
+        // Scenes opened and files shown in the Code window: the palette lists them first (kept per project).
+        _editor.Scenes.Changed += () => { if (_editor.Scenes.Path is { } scene) RememberRecent(scene); };
+        Builtins.CodePanel.Shown += file => { if (_editor.Project.Root is { } root) RememberRecent(Path.GetRelativePath(root, file).Replace('\\', '/')); };
         _saveLayoutDialog = new SaveLayoutDialog(_store, SaveLayout);
         _toolbar = new PlayToolbar(_editor.PlayMode, _editor.Commands, Execute, _tabs, id => _editor.Panels.Descriptors.Any(d => d.Id == id), new TabChoices(_editor, _tabs));
         if (!options.Player) _editor.Panels.SelectTab = id => _tabs.IsVisible(id) && _tabs.Select(id);
@@ -250,6 +254,25 @@ public sealed class EditorShell
     }
 
     public void Enqueue(string commandId) => _pendingCommands.Enqueue(commandId);
+
+    string RecentKey => $"geewiz.recentFiles.{(_editor.Project.Root is { } root ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(root)))[..12] : "none")}";
+
+    /// <summary>The project's recently opened scenes and files (project-relative, newest first), those that still exist.</summary>
+    IReadOnlyList<string> RecentFiles()
+    {
+        if (_editor.Project.Root is not { } root) return [];
+        return [.. _editor.Preferences.Get(RecentKey, new List<string>()).Where(p => File.Exists(Path.Combine(root, p)))];
+    }
+
+    void RememberRecent(string relative)
+    {
+        if (_editor.Project.Root is null || relative.StartsWith("..", StringComparison.Ordinal)) return;
+        var list = _editor.Preferences.Get(RecentKey, new List<string>());
+        list.Remove(relative);
+        list.Insert(0, relative);
+        if (list.Count > 30) list.RemoveRange(30, list.Count - 30);
+        _editor.Preferences.Set(RecentKey, list);
+    }
 
     void OpenAssetFromPalette(string relative)
     {

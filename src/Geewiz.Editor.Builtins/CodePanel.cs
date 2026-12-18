@@ -113,10 +113,17 @@ public sealed class CodePanel : EditorPanel
         panel.Show(path, line, column);
     }
 
+    /// <summary>A file was shown in a Code window (full path): the editor keeps a list of recent files from it.</summary>
+    public static event Action<string>? Shown;
+
+    /// <summary>The file the Code window shows now (full path), or null: what the palette's ":42" goes to a line of.</summary>
+    public static string? ActiveFile { get; private set; }
+
     public void Show(string path, int line = 1, int column = 1)
     {
         path = System.IO.Path.GetFullPath(path);
         if (CodeDocuments.Get(path) is not { } document) return;
+        Shown?.Invoke(path);
         var index = _files.IndexOf(path);
         if (index < 0)
         {
@@ -154,6 +161,7 @@ public sealed class CodePanel : EditorPanel
         if (_files.Count == 0 || _selected >= _files.Count) return;
 
         var document = CodeDocuments.Get(_files[_selected]);
+        ActiveFile = document?.Path;
         if (document is null)
         {
             gui.Text("This file can't be read.", TextTone.Error);

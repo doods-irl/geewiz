@@ -4,7 +4,8 @@ using ImGuiNET;
 namespace Geewiz.Editor.Host.Commands;
 
 /// <summary>Searchable commands and project assets (Cmd/Ctrl+Shift+P). Arrow keys move, Enter opens, Esc closes.</summary>
-public sealed class CommandPalette(ICommandRegistry commands, Action<string> enqueue, Func<string?> projectRoot, Action<string> openAsset)
+public sealed class CommandPalette(ICommandRegistry commands, Action<string> enqueue, Func<string?> projectRoot, Action<string> openAsset,
+    Func<IReadOnlyList<string>>? recent = null, Func<string?>? openScript = null, Action<string, int, int>? goToLine = null)
 {
     const string PopupId = "##CommandPalette";
     const int MaxVisibleRows = 12;
@@ -40,11 +41,11 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
 
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         ImGui.SetNextItemWidth(-1);
-        var submitted = ImGui.InputTextWithHint("##query", "Type a command or asset…  (> commands only)", ref _query, 128, ImGuiInputTextFlags.EnterReturnsTrue);
+        var submitted = ImGui.InputTextWithHint("##query", "Type a command or asset…  (> commands only, :42 a line of the open script)", ref _query, 128, ImGuiInputTextFlags.EnterReturnsTrue);
         if (ImGui.IsItemEdited()) _selected = 0;
 
         // Scored again only when the query changes (every command and every asset in the project, which adds up per frame).
-        if (_results is null || _resultsFor != _query) (_results, _resultsFor) = (PaletteSearch.Filter(commands.All, _assets, _query), _query);
+        if (_results is null || _resultsFor != _query) (_results, _resultsFor) = (PaletteSearch.Filter(commands.All, _assets, _query, recent?.Invoke() ?? [], openScript?.Invoke()), _query);
         var results = _results;
         if (results.Count > 0)
         {
@@ -91,6 +92,11 @@ public sealed class CommandPalette(ICommandRegistry commands, Action<string> enq
         {
             ImGui.CloseCurrentPopup();
             if (picked.Command is { } command) enqueue(command.Id); // run next frame, outside this popup's ID scope
+            else if (picked.Line > 0 && picked.AssetPath is { } script)
+            {
+                var parts = _query.Trim()[1..].Split(':');
+                goToLine?.Invoke(script, picked.Line, parts.Length > 1 && int.TryParse(parts[1], out var column) ? column : 1);
+            }
             else if (picked.AssetPath is { } asset) openAsset(asset);
         }
 
