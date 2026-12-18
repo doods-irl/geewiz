@@ -55,6 +55,9 @@ The last opened project is reopened at startup.
 | `--capture out.bmp` | After the steps, save a screenshot and exit; never overwrites your own workspace (dev/test) |
 | `--exec select:Name` | A step that selects the first object called Name in the open scene, so a capture can show its Inspector (dev/test) |
 | `--exec edit-terrain:Tool` | A step that turns Edit Terrain on with that brush (Raise, Lower, Smooth, Flatten or Paint) (dev/test) |
+| `--exec key:Ctrl+F` | A step that taps a key, holding the modifiers named before it (Ctrl, Shift, Alt, Cmd) (dev/test) |
+| `--exec wait:300` | A step that pauses that many milliseconds, for work finishing on another thread such as a search (dev/test) |
+| `--exec open-code:Assets/Scripts/A.cs:7:5` | A step that opens a file in the Code window at a line and column, with the keyboard in the text (dev/test) |
 
 Environment variables for captures (dev/test): `GEEWIZ_COLLAPSE="A,B"` starts the named Inspector sections closed, `GEEWIZ_EXPAND` starts them open, `GEEWIZ_SCROLL_TO="Name"` scrolls that section to the top of its panel, `GEEWIZ_OPEN_PICKER="Label"` opens a slot's list, `GEEWIZ_OPEN_MENU="##componentMenu"` opens a component's right-click menu (`--exec edit-inspector:Light` does what its Edit Inspector... does), `GEEWIZ_NO_AUDIO=1` skips the sound device, `GEEWIZ_LOG_FPS=1` logs frame times (see Build Game).
 
@@ -1567,6 +1570,7 @@ A built-in, VS Code-style editor (Dark+ colours, the system's VS Code font: Menl
 - **Line commands:** Ctrl+D (or Shift+Alt+Down) duplicates the line or the selected lines, Shift+Alt+Up duplicates them upwards, Alt+Up/Down moves them past their neighbour, Ctrl+Shift+K deletes them, Ctrl+Enter / Ctrl+Shift+Enter start a new line below / above without splitting this one.
 - **Brackets and quotes:** typing `(`, `[`, `{`, `"` or `'` adds the closing one when nothing but space or a closer follows (not for a quote straight after a letter, or inside a string), typing the closer steps over it, Backspace between an empty pair removes both, and with a selection on one line the pair wraps it. The bracket that pairs with the one at the cursor is outlined (strings and `//` comments ignored), and Ctrl+Shift+\\ jumps to it.
 - **Same word:** selecting a word shades every other place it appears (whole word, same case).
+- **Find in Files** (Edit > Find in Files, Cmd/Ctrl+Shift+F): searches every script, layout, scene, shader and text file of the project as you type, with the same **Aa**, **W** and **.\*** toggles, and a "files to include" box (`*.cs`, `Assets/Scripts/**`; `*` stays within a folder, `**` crosses folders). Results are grouped by file, one row per line (`×2` when a line has two); click a row to open the file at the match, selected. Files open with unsaved edits are searched as they are on screen. Build, cache and version-control folders (`Library`, `bin`, `obj`, `.git` and the like) and `.meta` files are skipped, and so are files over 4 MB. **Replace** shows a replace field; **Replace all** changes the matching files' documents without saving them (each file is one undo step in the Code window), then **Save all** writes them.
 - **Opening a file at a line** (from the Console, a breakpoint or the Project panel) puts the keyboard in the text, ready to type.
 - **Saving a script hot reloads it.** Open files are saved on quit, and files changed by other programs reload when you have no unsaved edits.
 - **Code completion** for the project's C# scripts (game scripts and editor scripts alike), from the same compiler that builds them:

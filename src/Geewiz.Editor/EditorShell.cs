@@ -287,6 +287,12 @@ public sealed class EditorShell
         }
         // Pointer and keys for captures: "mouse:x:y" moves the pointer there and keeps it there, "down" and "up" press and let go of the left button
         // ("rdown"/"rup": the right), "wheel:-1" scrolls, "pad:Gamepad A" / "padup:Gamepad A" hold and release a control on a pretend gamepad, "padstick:0:1" holds its left stick, "key:Delete" taps a key (Delete, F, Escape, A).
+        // "wait:300" pauses that long (ms) before the next step, for work that finishes on another thread (a search, a bake).
+        if (commandId.StartsWith("wait:", StringComparison.Ordinal) && int.TryParse(commandId["wait:".Length..], out var waitMs))
+        {
+            Thread.Sleep(Math.Clamp(waitMs, 0, 10_000));
+            return;
+        }
         if (commandId.StartsWith("mouse:", StringComparison.Ordinal))
         {
             var xy = commandId["mouse:".Length..].Split(':');

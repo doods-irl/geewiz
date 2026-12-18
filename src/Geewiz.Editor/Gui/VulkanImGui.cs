@@ -87,6 +87,13 @@ internal sealed class VulkanImGui : IDisposable
         {
             var mouse = _input.Mice[0];
             io.AddMousePosEvent(mouse.Position.X, mouse.Position.Y);
+            // A scripted pointer (--exec down/up) has no button events: pass on what it holds.
+            if (mouse is DevMouse)
+                for (var b = 0; b < 3; b++)
+                {
+                    var held = mouse.IsButtonPressed(b switch { 0 => MouseButton.Left, 1 => MouseButton.Right, _ => MouseButton.Middle });
+                    if (held != _devHeld[b]) io.AddMouseButtonEvent(b, _devHeld[b] = held);
+                }
         }
         if (_scroll != Vector2.Zero)
         {
@@ -98,6 +105,8 @@ internal sealed class VulkanImGui : IDisposable
         _frameBegun = true;
         ImGui.NewFrame();
     }
+
+    readonly bool[] _devHeld = new bool[3];
 
     static void Button(MouseButton button, bool down)
     {
