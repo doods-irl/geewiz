@@ -223,3 +223,62 @@ public class CodeEditingTests
     [InlineData("3:y")]
     public void GoToLine_RejectsNonsense(string text) => Assert.Null(CodeEditorWidget.ParseGoTo(text));
 }
+
+public class HighlightCacheTests
+{
+    static void Same(List<Token>[] expected, List<Token>[] actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var i = 0; i < expected.Length; i++) Assert.True(expected[i].SequenceEqual(actual[i]), $"line {i}");
+    }
+
+    [Fact]
+    public void TypingALetter_RehighlightsOneLine()
+    {
+        var lines = Enumerable.Range(0, 2000).Select(i => $"    var x{i} = {i}; // note").ToList();
+        var cache = new HighlightCache();
+        cache.Update(CodeLanguage.CSharp, lines);
+        lines[1000] = lines[1000] + "y";
+        var tokens = cache.Update(CodeLanguage.CSharp, lines);
+        Assert.Equal(1, cache.Highlighted);
+        Same(SyntaxHighlighter.Highlight(CodeLanguage.CSharp, lines), tokens);
+    }
+
+    [Fact]
+    public void OpeningABlockComment_RehighlightsUntilItCloses()
+    {
+        var lines = Enumerable.Range(0, 50).Select(i => $"int a{i};").ToList();
+        lines[30] = "*/";
+        var cache = new HighlightCache();
+        cache.Update(CodeLanguage.CSharp, lines);
+        lines[10] = "/*";
+        var tokens = cache.Update(CodeLanguage.CSharp, lines);
+        Same(SyntaxHighlighter.Highlight(CodeLanguage.CSharp, lines), tokens);
+        Assert.InRange(cache.Highlighted, 20, 22); // lines 10 to 31, then it matches again
+        Assert.Equal(TokenKind.Comment, tokens[20][0].Kind);
+    }
+
+    [Theory]
+    [InlineData(CodeLanguage.CSharp)]
+    [InlineData(CodeLanguage.Xml)]
+    [InlineData(CodeLanguage.Markdown)]
+    public void RandomEdits_AlwaysMatchAFullHighlight(CodeLanguage language)
+    {
+        string[] pieces = ["int a = 1;", "/*", "*/", "var s = @\"", "\";", "\"\"\"", "// c", "<a b=\"c\">", "<!--", "-->", "```", "# h", "", "    }"];
+        var random = new Random(7);
+        var lines = Enumerable.Range(0, 60).Select(_ => pieces[random.Next(pieces.Length)]).ToList();
+        var cache = new HighlightCache();
+        for (var step = 0; step < 400; step++)
+        {
+            var at = random.Next(lines.Count + 1);
+            switch (random.Next(4))
+            {
+                case 0 when lines.Count > 1: lines.RemoveAt(Math.Min(at, lines.Count - 1)); break;
+                case 1: lines.Insert(at, pieces[random.Next(pieces.Length)]); break;
+                case 2 when lines.Count > 0: var i = Math.Min(at, lines.Count - 1); lines[i] = lines[i] + pieces[random.Next(pieces.Length)]; break;
+                default: lines.Insert(at, pieces[random.Next(pieces.Length)]); lines.Insert(at, pieces[random.Next(pieces.Length)]); break;
+            }
+            Same(SyntaxHighlighter.Highlight(language, lines), cache.Update(language, lines));
+        }
+    }
+}

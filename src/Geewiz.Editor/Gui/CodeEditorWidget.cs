@@ -68,6 +68,8 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
         {
             _document = document;
             _highlightedVersion = -1;
+            _highlight = new HighlightCache();
+            _pieces = [];
             _assist.Reset();
         }
         if (_highlightedVersion != document.Version) Rehighlight(document);
@@ -124,25 +126,45 @@ sealed partial class CodeEditorWidget(Func<string> getClipboard, Action<string> 
 
     void Rehighlight(CodeDocument document)
     {
-        _tokens = SyntaxHighlighter.Highlight(document.Language, document.Lines);
+        // Only the lines from the first changed one are highlighted again (see HighlightCache); the rest keep their tokens and pieces.
+        var oldPieces = _pieces;
+        _tokens = _highlight.Update(document.Language, document.Lines);
+        var (first, kept) = _highlight.Changed;
         _pieces = new (int, TokenKind, string)[_tokens.Length][];
+        if (oldPieces.Length > 0)
+        {
+            Array.Copy(oldPieces, _pieces, Math.Min(first, Math.Min(oldPieces.Length, _pieces.Length)));
+            if (kept > 0 && kept <= oldPieces.Length) Array.Copy(oldPieces, oldPieces.Length - kept, _pieces, _pieces.Length - kept, kept);
+        }
         _highlightedVersion = document.Version;
-        _widestLine = document.Lines.Count == 0 ? 0 : document.Lines.Max(l => VisualColumn(l, l.Length));
 
-        // Indent guides: empty lines borrow the smaller indentation of their neighbours.
+        // Widest line, and indent guides (empty lines borrow the smaller indentation of their neighbours), without allocating per line.
         var lines = document.Lines;
-        _indentLevels = new int[lines.Count];
-        for (var i = 0; i < lines.Count; i++)
-            _indentLevels[i] = lines[i].Trim().Length == 0 ? -1 : VisualColumn(lines[i], CodeDocument.Indentation(lines[i]).Length) / TabWidth;
+        _widestLine = 0;
+        if (_indentLevels.Length != lines.Count) _indentLevels = new int[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
-            if (_indentLevels[i] >= 0) continue;
-            int before = 0, after = 0;
-            for (var j = i - 1; j >= 0; j--) if (_indentLevels[j] >= 0) { before = _indentLevels[j]; break; }
-            for (var j = i + 1; j < lines.Count; j++) if (_indentLevels[j] >= 0) { after = _indentLevels[j]; break; }
-            _indentLevels[i] = -1 - Math.Min(before, after); // negative marks "borrowed"
+            var line = lines[i];
+            _widestLine = Math.Max(_widestLine, line.Contains('\t') ? VisualColumn(line, line.Length) : line.Length);
+            var indent = 0;
+            while (indent < line.Length && line[indent] is ' ' or '\t') indent++;
+            _indentLevels[i] = indent == line.Length ? -1 : VisualColumn(line, indent) / TabWidth;
+        }
+        // Two passes: the indentation of the last non-blank line above, then of the next one below.
+        var above = new int[lines.Count];
+        for (int i = 0, last = 0; i < lines.Count; i++)
+        {
+            if (_indentLevels[i] >= 0) last = _indentLevels[i];
+            above[i] = last;
+        }
+        for (int i = lines.Count - 1, next = 0; i >= 0; i--)
+        {
+            if (_indentLevels[i] >= 0) { next = _indentLevels[i]; continue; }
+            _indentLevels[i] = -1 - Math.Min(above[i], next); // negative marks "borrowed"
         }
     }
+
+    HighlightCache _highlight = new();
 
     /// <summary>
     /// A line's coloured pieces, tabs expanded, with their screen columns: cut once per edit and only for lines that
