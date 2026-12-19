@@ -30,6 +30,11 @@ public static class VkRuntime
     public static unsafe void CheckBundle()
     {
         Initialize(requireBundle: true);
+        if (OperatingSystem.IsMacOS())
+        {
+            var driver = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "libMoltenVK.dylib"));
+            NativeLibrary.GetExport(driver, "vk_icdGetInstanceProcAddr");
+        }
         using var vk = Vk.GetApi();
         uint version;
         if (vk.EnumerateInstanceVersion(&version) != Result.Success || version < Vk.Version12)

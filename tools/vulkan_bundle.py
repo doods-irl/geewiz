@@ -1,6 +1,6 @@
 """Stage the graphics runtime only. Never install the SDK on an editor user's machine."""
 import hashlib
-import json
+import tarfile
 import os
 import plistlib
 from pathlib import Path
@@ -12,6 +12,8 @@ import zipfile
 # From https://vulkan.lunarg.com/sdk/files.json. Review the SDK notices when updating.
 VERSION = "1.4.370.0"
 FILES = {
+    "molten": ("MoltenVK-macos.tar",
+               "f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e"),
     "linux": (f"vulkansdk-linux-x86_64-{VERSION}.tar.xz",
               "bb620dd5874ca198e07aebaff9a5824af6dc15074927dc93c43dc525bf42fdc4"),
     "mac": (f"vulkansdk-macos-{VERSION}.zip",
@@ -30,6 +32,8 @@ def download(key, folder):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         url = f"https://sdk.lunarg.com/sdk/download/{VERSION}/{platform}/{name}"
+        if key == "molten":
+            url = f"https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/{name}"
         subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", path, url], check=True)
     with path.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != digest:
@@ -74,13 +78,15 @@ def stage_tools(platform, sdk, editor):
                 if (sdk / "lib" / name).is_file():
                     shutil.copy2(sdk / "lib" / name, editor)
     elif platform == "mac":
-        for name in ("libvulkan.1.dylib", "libMoltenVK.dylib"):
-            shutil.copy2(sdk / "lib" / name, editor)
+        shutil.copy2(sdk / "lib/libvulkan.1.dylib", editor)
         # Silk and GLFW use different spellings of the loader name.
         (editor / "libvulkan.dylib").symlink_to("libvulkan.1.dylib")
-        manifest = json.loads((sdk / "share/vulkan/icd.d/MoltenVK_icd.json").read_text())
-        manifest["ICD"]["library_path"] = "./libMoltenVK.dylib"
-        (editor / "MoltenVK_icd.json").write_text(json.dumps(manifest, indent=2))
+        with tarfile.open(download("molten", sdk.parent)) as archive:
+            prefix = "MoltenVK/MoltenVK/dynamic/dylib/macOS/"
+            for name in ("libMoltenVK.dylib", "MoltenVK_icd.json"):
+                (editor / name).write_bytes(archive.extractfile(prefix + name).read())
+            (editor / "VulkanNotices/MoltenVK-LICENSE").write_bytes(archive.extractfile("MoltenVK/LICENSE").read())
+        subprocess.run(["lipo", editor / "libMoltenVK.dylib", "-verify_arch", "x86_64", "arm64"], check=True)
         for binary in ("glslc", "glslangValidator", "libMoltenVK.dylib", "libvulkan.1.dylib"):
             subprocess.run(["otool", "-L", editor / binary], check=True)
 
@@ -89,8 +95,9 @@ def bundle(system, editor, exe):
     platform = {"linux": "linux", "osx": "mac", "win": "windows"}[system]
     notices = editor / "VulkanNotices"
     notices.mkdir()
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
+    # The Windows SDK installer rejects DOS short paths such as RUNNER~1.
+    with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP")) as tmp:
+        folder = Path(tmp).resolve()
         sdk = unpack(platform, folder)
         stage_tools(platform, sdk, editor)
         # The SDK ships combined and per-component notices. Preserve their directory structure.
