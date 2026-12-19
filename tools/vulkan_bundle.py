@@ -69,7 +69,7 @@ def stage_tools(platform, sdk, editor):
             source = binaries / ("glslang" + suffix)
         shutil.copy2(source, editor / (name + suffix))
     if platform == "linux":
-        shutil.copy2(sdk / "lib/libvulkan.so.1", editor)
+        shutil.copy2(sdk / "lib/VulkanLoader/lib/libvulkan.so.1", editor)
         for tool in ("glslangValidator", "glslc"):
             deps = subprocess.check_output(["ldd", editor / tool], text=True,
                                            env=dict(os.environ, LD_LIBRARY_PATH=str(sdk / "lib")))
@@ -94,23 +94,16 @@ def stage_tools(platform, sdk, editor):
 def bundle(system, editor, exe):
     platform = {"linux": "linux", "osx": "mac", "win": "windows"}[system]
     notices = editor / "VulkanNotices"
-    notices.mkdir()
+    shutil.copytree(Path(__file__).with_name("vulkan-licenses"), notices)
     # The Windows SDK installer rejects DOS short paths such as RUNNER~1.
     with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP")) as tmp:
         folder = Path(tmp).resolve()
         sdk = unpack(platform, folder)
         stage_tools(platform, sdk, editor)
-        # The SDK ships combined and per-component notices. Preserve their directory structure.
-        base = folder / "sdk"
-        for item in base.rglob("*"):
-            if item.is_file() and item.suffix.lower() in (".txt", ".md", ".html", ".rst", "") and (
-                    item.name.lower().startswith(("license", "copyright", "notice", "copying"))
-                    or "license" in item.name.lower() or "licenses" in item.parent.name.lower()):
-                target = notices / item.relative_to(base)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(item, target)
-        if not any(notices.iterdir()):
-            raise RuntimeError("SDK distribution notices missing")
+        for source in (folder / "sdk/LICENSE.txt", sdk / "LICENSE.txt"):
+            if source.is_file():
+                shutil.copy2(source, notices / "Vulkan-SDK.txt")
+                break
         if platform == "windows":
             with zipfile.ZipFile(download("runtime", folder)) as rt:
                 for name, dest in [("x64/vulkan-1.dll", editor), ("VulkanRT-License.txt", notices)]:

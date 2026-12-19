@@ -77,6 +77,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/vulkan-downloads
           key: vulkan-${{ runner.os }}-${{ hashFiles('tools/vulkan_bundle.py') }}
+          restore-keys: vulkan-${{ runner.os }}-
       - name: Publish, check bundled Vulkan and shaders, round trip project and package
         env:
           GEEWIZ_SDK_CACHE: ${{ runner.temp }}/vulkan-downloads
