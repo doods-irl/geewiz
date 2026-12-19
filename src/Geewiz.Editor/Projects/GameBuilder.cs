@@ -150,6 +150,8 @@ public static class GameBuilder
     {
         var (file, arguments) = LaunchCommand(folder);
         var start = new System.Diagnostics.ProcessStartInfo(file) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        if (OperatingSystem.IsMacOS() && File.Exists(Path.Combine(folder, "Engine", "libMoltenVK.dylib")))
+            start.Environment["DYLD_LIBRARY_PATH"] = Path.GetFullPath(Path.Combine(folder, "Engine"));
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("The game didn't start.");
         process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Info($"game: {e.Data}"); };

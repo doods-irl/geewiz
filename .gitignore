@@ -22,3 +22,4 @@ samples/SampleProject/Assets/SM_*.fbx
 samples/SampleProject/Assets/SM_*.fbx.meta
 samples/SampleProject/Assets/**/Polygon*_Texture_*
 /dist/
+__pycache__/

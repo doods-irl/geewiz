@@ -34,6 +34,8 @@ internal static class StandalonePlayer
         var libraries = new HashSet<string>();
         foreach (var tool in new[] { Exe("glslangValidator"), Exe("glslc") })
         {
+            // CopyEngine already staged the packaged tools, loader, dependencies and notices.
+            if (File.Exists(Path.Combine(engine, tool))) continue;
             var source = paths.Select(p=>Path.Combine(p,tool)).FirstOrDefault(File.Exists)
                 ?? throw new InvalidOperationException($"Install {tool} before building a standalone game.");
             File.Copy(source,Path.Combine(engine,tool),true);
@@ -64,6 +66,7 @@ internal static class StandalonePlayer
                 #!/bin/bash
                 set -e
                 cd -- "$(dirname -- "$0")"
+                if [[ -f Engine/libMoltenVK.dylib ]]; then export DYLD_LIBRARY_PATH="$PWD/Engine"; fi
                 exec ./Runtime/dotnet "Engine/{{dll}}" --player "Game" "$@"
                 """.Replace("\r\n","\n")+"\n");
             File.SetUnixFileMode(path,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute|

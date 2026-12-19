@@ -73,7 +73,13 @@ jobs:
       - name: Install Inno Setup
         if: runner.os == 'Windows'
         run: choco install innosetup --yes --no-progress
-      - name: Publish, check project round trip and package
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vulkan-downloads
+          key: vulkan-${{ runner.os }}-${{ hashFiles('tools/vulkan_bundle.py') }}
+      - name: Publish, check bundled Vulkan and shaders, round trip project and package
+        env:
+          GEEWIZ_SDK_CACHE: ${{ runner.temp }}/vulkan-downloads
         run: python tools/package-editor.py ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         with:

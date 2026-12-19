@@ -22,6 +22,18 @@ public class GameBuildTests
     }
 
     [Fact]
+    public void StandaloneKeepsPackagedCompilers()
+    {
+        var (dir, project, engine) = Setup();
+        using var cleanup = dir;
+        var tools = new[] { "glslangValidator", "glslc" }
+            .Select(name => OperatingSystem.IsWindows() ? name + ".exe" : name).ToArray();
+        foreach (var tool in tools) File.WriteAllText(Path.Combine(engine, tool), "packaged");
+        var path = GameBuilder.Build(project, "Player", null, Path.Combine(dir.Path, "Out"), engine, selfContained: true);
+        foreach (var tool in tools) Assert.Equal("packaged", File.ReadAllText(Path.Combine(path, "Engine", tool)));
+    }
+
+    [Fact]
     public void MissingEnginePreservesPreviousBuild()
     {
         var (dir,project,engine)=Setup();

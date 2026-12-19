@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from vulkan_bundle import bundle
+
 
 def run(*args):
     subprocess.run(args, check=True)
@@ -40,8 +42,7 @@ def mac(app, output, version):
     launcher.write_text("""#!/bin/sh
 set -e
 cd "$(dirname "$0")/../Resources/Editor"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:/usr/local/lib:/usr/lib"
+export DYLD_LIBRARY_PATH="$PWD"
 exec ./Geewiz.Editor "$@"
 """)
     launcher.chmod(0o755)
@@ -61,7 +62,7 @@ def linux(stage, output, version):
 Version: {version}
 Architecture: amd64
 Maintainer: Geewiz maintainers
-Depends: libvulkan1, glslang-tools, glslc, libopenal1, libx11-6, libxcursor1, libxi6, libxrandr2, libxinerama1, libicu74 | libicu72 | libicu76 | libicu78, libssl3t64 | libssl3, libstdc++6, zlib1g
+Depends: libopenal1, libx11-6, libxcursor1, libxi6, libxrandr2, libxinerama1, libicu74 | libicu72 | libicu76 | libicu78, libssl3t64 | libssl3, libstdc++6, zlib1g
 Description: Geewiz game engine and editor
 """)
     entry = stage / "usr/share/applications/geewiz.desktop"
@@ -100,6 +101,7 @@ def build(stage):
         if not list(editor.glob("*" + name + "*")):
             raise FileNotFoundError(f"Missing native {name} in {editor}")
     exe = editor / ("Geewiz.Editor" + suffix)
+    bundle(system, editor, exe)
     with tempfile.TemporaryDirectory() as scratch:
         project = Path(scratch) / "project"
         project.mkdir()
