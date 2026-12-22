@@ -200,10 +200,10 @@ public static class SkyShaderCode
                 transmittance *= 1.0 - a;
             }
         }
-        // The clouds along a view: rgb their light, a how much they let through; distance to the first cloud in km.
-        vec4 Clouds(vec3 dir, out float distance)
+        // The clouds along a view: rgb their light, a how much they let through; distance to the first cloud, and to the body of what is seen of them, in km.
+        vec4 Clouds(vec3 dir, out float distance, out float body)
         {
-            distance = 0.0;
+            distance = body = 0.0;
             if (uCloudsOn < 0.5) return vec4(0.0, 0.0, 0.0, 1.0);
             // Measure the angular footprint in this sky target before rays diverge at the horizon.
             float pixelAngle = max(length(dFdx(dir)), length(dFdy(dir)));
@@ -241,6 +241,7 @@ public static class SkyShaderCode
             vec3 light = vec3(0.0);
             float transmittance = 1.0;
             float first = -1.0;
+            float seenAt = 0.0, seenOf = 0.0; // how far off what is seen of the cloud is, weighted by how much of it is seen there
             for (int i = 0; i < 1024; i++)
             {
                 if (i >= uCloudSteps) break;
@@ -299,10 +300,14 @@ public static class SkyShaderCode
                 scattered *= mix(vec3(1.0), vec3(0.19, 0.22, 0.27), rainCore);
                 float through = exp(-d * CloudExtinction * ds * 1000.0);
                 light += transmittance * scattered * (1.0 - through);
+                seenAt += transmittance * (1.0 - through) * t;
+                seenOf += transmittance * (1.0 - through);
                 transmittance *= through;
                 if (transmittance < 0.01) break;
             }
             distance = first < 0.0 ? 0.0 : first;
+            // The first wisp a ray meets can be far in front of the cloud that is seen: last frame's clouds moved by its distance go too far as the camera flies.
+            body = seenOf > 0.0 ? seenAt / seenOf : distance;
             // Curtains of rain hanging under the cells that are raining, seen from below the clouds.
             if (uStormOn > 0.5 && h0 < uCloudBase && dir.y > -0.01)
             {
@@ -315,6 +320,7 @@ public static class SkyShaderCode
                     light = mix(light, vec3(0.085, 0.11, 0.15) * rainLight, veil);
                     transmittance *= 1.0 - veil;
                     distance = mix(distance, rainDistance * 0.001, first < 0.0 ? 1.0 : veil);
+                    body = mix(body, rainDistance * 0.001, first < 0.0 ? 1.0 : veil);
                 }
             }
             Sheets(origin, dir, h0, mu, light, transmittance); // behind (above) the low cloud
@@ -333,11 +339,11 @@ public static class SkyShaderCode
                 fragColor = vec4(cached.rgb + sky * cached.a, cached.a);
                 return;
             }
-            float distance;
-            vec4 clouds = Clouds(dir, distance);
+            float distance, body;
+            vec4 clouds = Clouds(dir, distance, body);
             // Far clouds fade into the sky's haze.
             float seen = exp(-distance / 35.0);
-            skyDepth = vec4(sky, distance);
+            skyDepth = vec4(sky, body);
             fragColor = vec4(clouds.rgb * seen, mix(1.0, clouds.a, seen));
             if (uTemporalClouds < 0.5) fragColor.rgb += sky * fragColor.a;
         }
@@ -732,6 +738,11 @@ public static class SkyShaderCode
             vec4 history = textureLod(uOldCloud, prev, 0.0);
             float confidence = 1.0 - smoothstep(0.04, 0.18, error);
             confidence *= 1.0 - smoothstep(0.08, 0.35, abs(current.a - history.a));
+            // How far the camera's travel (not its turning) moved this cloud, in pixels. A cloud is deep and has one distance here, so the further it moved the less of it
+            // the old picture has in the right place: kept, it trails or runs ahead while flying, and slides back into place on stopping.
+            vec4 turned = uPrevious * vec4(ray, 0.0);
+            if (turned.w <= 0.0) return current;
+            confidence *= 1.0 - smoothstep(0.5, 3.0, length((prev - (turned.xy / turned.w * 0.5 + 0.5)) / px));
             // Constrain old light and transmission to this frame's local range, especially at moving edges.
             vec4 lo = current, hi = current;
             const vec2 offsets[4] = vec2[4](vec2(1,0),vec2(-1,0),vec2(0,1),vec2(0,-1));
