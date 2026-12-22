@@ -27,6 +27,7 @@ public static class TerrainRenderer
             nodes.Clear();
             terrain.SelectNodes(camera, nodes, (min, max) => InView(min, max, world, view.ViewProjection), 0, DrawLimit(terrain, scale));
             var groundView = entity.Get<Watershed>() is { Enabled: true, Map: { } runoff } ? view with { RunoffMap = runoff } : view;
+            terrain.BuildNodes(nodes);
             foreach (var node in nodes)
                 context.DrawMesh(terrain.NodeMesh(node), world, shader, values, groundView.AtLevel(node.Level), receiveShadows: true, textures);
             if (terrain.ContinueBeyondEdges)
@@ -191,6 +192,7 @@ public static class TerrainRenderer
             nodes.Clear();
             // The sun's shadows come from the ground as it is drawn: a coarser copy stands proud of it here and there, and shades open slopes in patches. (A lamp's few metres can take the coarser one.)
             terrain.SelectNodes(camera, nodes, reaches, light is null ? 0 : 1, DrawLimit(terrain, scale));
+            terrain.BuildNodes(nodes);
             foreach (var node in nodes) casters.Add(new ShadowCaster(terrain.NodeMesh(node), world));
         }
     }
@@ -206,6 +208,7 @@ public static class TerrainRenderer
             var camera = ToLocal(world, cameraPosition, out var scale);
             nodes.Clear();
             terrain.SelectNodes(camera, nodes, null, 0, DrawLimit(terrain, scale));
+            terrain.BuildNodes(nodes);
             foreach (var node in nodes) objects.Add(new OutlineObject(terrain.NodeMesh(node), world, default, 0, 0, 180, 0, false, false, id));
             if (!terrain.ContinueBeyondEdges) continue;
             var beyond = new List<TerrainBeyond.Node>();

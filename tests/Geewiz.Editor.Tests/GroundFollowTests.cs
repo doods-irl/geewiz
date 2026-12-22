@@ -92,4 +92,87 @@ public class GroundFollowTests
         field.Warm(Vector3.Zero, 30, 1000);
         Assert.Equal(0, field.StaleCount);
     }
+
+    static readonly Frustum Everything = new(Matrix4x4.CreateLookAt(new Vector3(0, 900, 0), Vector3.Zero, Vector3.UnitZ) * Matrix4x4.CreateOrthographic(2000, 2000, 0.1f, 5000));
+
+    static Matrix4x4[] Drawn(InstanceLayer layer)
+    {
+        var all = new List<Matrix4x4>();
+        foreach (var draw in layer.Field.Visible(Everything, Vector3.Zero, layer.DrawDistance)) all.AddRange(draw.Worlds.Take(draw.Count));
+        return [.. all];
+    }
+
+    [Fact]
+    public void Plants_GrownOnAllCoresTogether_AreTheSameAsThoseGrownOneByOne()
+    {
+        var (scene, terrain) = Land();
+        terrain.Entity!.Transform.Rotation = new Vector3(4, 30, 0);
+        Raise(terrain, new Vector3(10, 0, 5), 40);
+        Put(scene, "Oak", new Tree(), new Vector3(6, 0, 6));
+        Grass Grass(string name) => Put(scene, name, new Grass { Area = new Vector2(120, 120), Distance = 50, FlowerDensity = 2 });
+        GroundCover Cover(string name) => Put(scene, name, new GroundCover { Area = new Vector2(120, 120), Layers = [new CoverLayer { Kind = CoverKind.Ferns }, new CoverLayer { Kind = CoverKind.Pebbles }] });
+        var (grass, cover) = (Grass("Grass"), Cover("Cover"));
+        grass.Warm(Vector3.Zero);
+        cover.Warm(Vector3.Zero);
+        InstanceLayer[] alone = [.. grass.InstanceLayers(), .. cover.InstanceLayers()];
+        InstanceLayer[] together = [.. Grass("Grass 2").InstanceLayers(), .. Cover("Cover 2").InstanceLayers()];
+        Assert.Equal(4, together.Length);
+        var fields = together.Select(l => (l.Field, l.DrawDistance)).ToList();
+        Assert.All(fields, f => Assert.True(f.Field.GrowsAhead));
+        for (var frame = 0; frame < 1000 && InstanceField.GrowAhead(fields, Everything, Vector3.Zero) > 0; frame++) { }
+        Assert.Equal(0, InstanceField.GrowAhead(fields, Everything, Vector3.Zero));                    // nothing left to grow
+        for (var i = 0; i < alone.Length; i++)
+        {
+            var drawn = Drawn(together[i]);
+            Assert.NotEmpty(drawn);
+            Assert.Equal(Drawn(alone[i]), drawn);
+        }
+    }
+
+    [Fact]
+    public void AllTheFields_ShareOneBudget_AndWhatIsInViewGrowsFirst()
+    {
+        var (scene, _) = Land();
+        var layers = Enumerable.Range(0, 3).Select(i => Put(scene, $"Grass {i}", new Grass { Area = new Vector2(190, 190), Distance = 80, Seed = i + 1 }).InstanceLayers()[0]).ToList();
+        var fields = layers.Select(l => ((GrassField)l.Field, l.DrawDistance)).ToList();
+        // Looking north (-Z) from the middle.
+        var eye = new Vector3(0, 2, 0);
+        var ahead = new Frustum(Matrix4x4.CreateLookAt(eye, eye - Vector3.UnitZ, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(1, 1.5f, 0.1f, 500));
+        var grown = GrassField.GrowAhead(fields, ahead, eye, default, milliseconds: 0);
+        Assert.InRange(grown, 1, Environment.ProcessorCount);                                          // always gets on, and no more than was begun at once
+        Assert.Equal(grown, fields.Sum(f => f.Item1.ChunkCount));
+        // The draw that follows takes no time of its own to grow more.
+        foreach (var layer in layers) _ = layer.Field.Visible(ahead, eye, layer.DrawDistance);
+        Assert.Equal(grown, fields.Sum(f => f.Item1.ChunkCount));
+        // Drawn without having been grown ahead, a field still grows by itself.
+        _ = layers[0].Field.Visible(ahead, eye, layers[0].DrawDistance);
+        Assert.True(fields.Sum(f => f.Item1.ChunkCount) > grown);
+    }
+
+    [Fact]
+    public void GroundTiles_BuiltTogether_AreTheOnesDrawn()
+    {
+        var (_, terrain) = Land();
+        Raise(terrain, Vector3.Zero, 40);
+        var nodes = new List<Terrain.TerrainNode>();
+        terrain.SelectNodes(new Vector3(0, 5, 0), nodes);
+        Assert.True(nodes.Count > 1);
+        Assert.DoesNotContain(nodes, terrain.IsBuilt);
+        terrain.BuildNodes(nodes);
+        Assert.All(nodes, n => Assert.True(terrain.IsBuilt(n)));
+        var copy = new Terrain { Size = terrain.Size, Data = terrain.Data.Fork(), DetailDistance = terrain.DetailDistance };
+        Assert.All(nodes, n => Assert.Equal(copy.NodeMesh(n).Positions, terrain.NodeMesh(n).Positions));
+    }
+
+    [Fact]
+    public void AChangedGroundColour_ShowsAtOnce()
+    {
+        var terrain = new Terrain { RichGround = true };
+        Vector4 Mean() { var (value, texture) = (Vector4.Zero, (string?)null); Assert.True(terrain.RichSetting("Mean1", ref value, ref texture)); return value; }
+        terrain.Layers[0].Color = new Vector4(1, 0, 0, 1);
+        var red = Mean();
+        terrain.Layers[0].Color = new Vector4(0, 0, 1, 1);
+        var blue = Mean();
+        Assert.True(red.X > red.Z && blue.Z > blue.X, $"{red} then {blue}");
+    }
 }

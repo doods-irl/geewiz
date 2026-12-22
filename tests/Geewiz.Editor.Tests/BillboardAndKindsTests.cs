@@ -3,7 +3,7 @@ using Geewiz.Editor.Builtins;
 
 namespace Geewiz.Editor.Tests;
 
-/// <summary>Trees far away as crossed cards that show the tree itself, and the other kinds of ground cover (clover, mushrooms, pebbles, fallen branches).</summary>
+/// <summary>Trees far away as cards that show the tree itself, and the other kinds of ground cover (clover, mushrooms, pebbles, fallen branches).</summary>
 public class BillboardAndKindsTests
 {
     static Entity Add(Scene scene, string name, Vector3 position, params Component[] components)
@@ -18,10 +18,9 @@ public class BillboardAndKindsTests
     // ---------------------------------------------------------------- billboards
 
     [Fact]
-    public void ATreeBillboard_IsTheTreeItselfDrawnFromThreeSides_OnThreeCrossedCards()
+    public void ATreeBillboard_CastsTheTreesOwnShape_FromThreeCrossedCards()
     {
         var oak = Trees.BuiltIn("Oak")!;
-        oak.BillboardViews = 0;
         var tree = TreeGenerator.Generate(oak, 4);
         var billboard = tree.Billboard!;
         Assert.NotNull(billboard);
@@ -43,10 +42,10 @@ public class BillboardAndKindsTests
         Assert.NotEmpty(crown);
         Assert.True(crown.Average(c => c.Item2) > crown.Average(c => c.Item1), "the crown is greener than red");
 
-        Assert.Equal(6, billboard.Mesh.TriangleCount);                                     // three quads
-        Assert.Equal(12, billboard.Mesh.Positions.Count);
+        Assert.All(Enumerable.Range(0, 12), i => Assert.True(billboard.Mesh.UVs![i].X <= 1));   // three quads first, for the shadow; then the card that is seen
+        Assert.All(Enumerable.Range(12, billboard.Mesh.Positions.Count - 12), i => Assert.True(billboard.Mesh.UVs![i].X >= 10));
         Assert.InRange(billboard.Mesh.Bounds.Max.Y, tree.Lods[0].Bark.Bounds.Max.Y, tree.Lods[0].Bark.Bounds.Max.Y + 6);
-        Assert.Equal("Billboard", billboard.Material.Shader);
+        Assert.Equal("Impostor", billboard.Material.Shader);
         Assert.Equal(billboard.TextureKey, billboard.Material.Textures["Cutout"]);
         Assert.Equal(billboard.Extent.Y, billboard.Material.Properties["Height"][0]);
 
@@ -57,16 +56,17 @@ public class BillboardAndKindsTests
     }
 
     [Fact]
-    public void BillboardsCanBeSwitchedOff_AndTheShaderIsBuiltIn()
+    public void BillboardsCanBeSwitchedOff_AndTheOldShaderIsGone()
     {
         Assert.Equal(320f, new TreeDefinition().BillboardDistance);
         var none = Trees.BuiltIn("Pine")!;
         none.BillboardDistance = 0;
         Assert.Null(TreeGenerator.Generate(none, 1).Billboard);
-        var shader = Shaders.Find("Billboard")!;
+        Assert.Null(Shaders.Find("Billboard"));
+        var shader = Shaders.Find("Impostor")!;
         Assert.Null(shader.Error);
         Assert.Equal(ShaderCull.Off, shader.Cull);
-        foreach (var property in new[] { "Color", "Cutout", "Brightness", "Sway", "Height" }) Assert.NotNull(shader.Find(property));
+        foreach (var property in new[] { "Cutout", "Views", "Shape", "Brightness", "Sway", "Height" }) Assert.NotNull(shader.Find(property));
         Assert.Contains("discard", shader.Surface);
         Assert.Equal(1, TreeBillboard.Nothing.TriangleCount);
         Assert.Equal(0f, TreeBillboard.Nothing.Bounds.Size.Length());                       // and it covers no area
@@ -176,9 +176,9 @@ public class BillboardAndKindsTests
         }
         Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Leaves")!.Surface);          // the meshes drop pixels more and more with distance
         Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Bark")!.Surface);
-        Assert.Contains("Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5", Shaders.Find("Billboard")!.Surface);       // and the cards keep just the pixels they drop
+        Assert.Contains("Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5", Shaders.Find("Impostor")!.Surface);       // and the cards keep just the pixels they drop
         Assert.True(Shaders.Find("Bark")!.Surface.IndexOf("BumpNormal(", StringComparison.Ordinal) < Shaders.Find("Bark")!.Surface.IndexOf("Dither()", StringComparison.Ordinal));   // after the relief, which needs derivatives
-        foreach (var name in new[] { "Leaves", "Bark", "Billboard" })
+        foreach (var name in new[] { "Leaves", "Bark", "Impostor" })
         {
             Assert.NotNull(Shaders.Find(name)!.Find("FadeFrom"));
             Assert.NotNull(Shaders.Find(name)!.Find("FadeTo"));

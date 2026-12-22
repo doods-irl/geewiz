@@ -218,7 +218,26 @@ public class Water : Component, IInstanceLayers, IWaterSurface
     static readonly long StartTicks = Environment.TickCount64;
 
     /// <summary>The time the waves are at, in seconds: the same for every water and for the shader, so what is drawn and what a boat feels agree. Tests may set it.</summary>
-    public static float Clock { get => ClockOverride ?? (Environment.TickCount64 - StartTicks) / 1000f; }
+    public static float Clock { get => ClockOverride ?? _held ?? (Environment.TickCount64 - StartTicks) / 1000f; }
+
+    [ThreadStatic] static float? _held;
+
+    /// <summary>
+    /// Stops the clock, for this thread, until the result is disposed. A picture is drawn with it held, so everything in the picture sees the waves at one moment and they are worked out
+    /// once, not again each time the clock ticks over while drawing.
+    /// </summary>
+    public static HeldClock HoldClock()
+    {
+        var before = _held;
+        _held ??= Clock;
+        return new HeldClock(before);
+    }
+
+    /// <summary>What <see cref="HoldClock"/> gives: disposing it lets the clock go on.</summary>
+    public readonly ref struct HeldClock(float? before)
+    {
+        public void Dispose() => _held = before;
+    }
 
     /// <summary>When set, the waves are frozen at this time (null: real time).</summary>
     public static float? ClockOverride { get; set; }

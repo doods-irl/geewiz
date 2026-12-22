@@ -630,7 +630,7 @@ public static class EntityInspector
     static readonly Tab[] SpaceTabs = [new("Local", Tooltip: "Relative to the parent (what's saved)"), new("Global", Tooltip: "In world space, whatever the parents")];
     /// <summary>Component types the Add Component menu offers.</summary>
     public static readonly Type[] ComponentTypes =
-        [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(ChaseCamera), typeof(EnvironmentDirector), typeof(Weather), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
+        [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(EnvironmentDirector), typeof(Weather), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
          typeof(Canvas), typeof(UILayoutGroup), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle),
          typeof(UIMenu), typeof(UISettingBinding), typeof(LocalizedText), typeof(Timeline), typeof(Grid), typeof(Spline),
          typeof(NetworkManager), typeof(NetworkObject), typeof(NetworkTransform), typeof(Car), typeof(Tyre), typeof(Bullet), typeof(Buoyant)];
@@ -741,6 +741,15 @@ public static class EntityInspector
         if (!gui.Dropdown("Layer", ref index, [.. layers.Select(Layers.Name)])) return false;
         value = layers[index];
         return true;
+    }
+
+    /// <summary>One component's own fields, without the object around it: for panels that edit a scene's camera, sun or volume in place.</summary>
+    public static void DrawComponent(Gui gui, IEditorContext editor, Component component, MemberEditor members)
+    {
+        if (component.Entity is not { } entity) return;
+        SetOverrideMarks(editor, entity, members);
+        using var id = gui.Id(entity.Components.IndexOf(component));
+        DrawBody(gui, editor, entity, component, members);
     }
 
     static readonly HashSet<string> Reported = [];

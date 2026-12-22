@@ -161,7 +161,7 @@ public sealed class GroundCover : Component, IInstanceLayers
     long _checkedAt;
     int _landSeen;
     NoiseSource _noise = new(1);
-    readonly Dictionary<string, float> _treeHeights = new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> _treeHeights = new(StringComparer.Ordinal);   // (chunks are grown on several threads)
 
     int Sign()
     {
@@ -351,7 +351,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
             : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
         var tints = terrains.Select(Grass.GroundTints).ToArray();
-        var terrainInverses = terrains.Select(t => t.Entity is { } e && Matrix4x4.Invert(e.Transform.WorldMatrix(), out var ti) ? ti : Matrix4x4.Identity).ToArray();
+        var placed = terrains.Select(t => new Terrain.Placed(t)).ToArray();
         var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(Grass.ChunkSize * MathF.Sqrt(MathF.Max(layer.Density, 0.01f))), 1, 64);
@@ -381,16 +381,15 @@ public sealed class GroundCover : Component, IInstanceLayers
                 var y = flat;
                 var slope = 0f;
                 var probe = new Vector3(x, flat, z);
+                var up = Vector3.UnitY;
                 Terrain? under = null;
                 var underIndex = -1;
-                for (var k = 0; k < terrains.Length; k++) if (terrains[k].Contains(probe)) { under = terrains[k]; underIndex = k; break; }
+                for (var k = 0; k < placed.Length; k++) if (placed[k].TryGround(probe, out y, out up)) { under = terrains[k]; underIndex = k; break; }
                 var ground = Vector3.Zero;
-                var up = Vector3.UnitY;
                 if (under is not null)
                 {
-                    if (under.TryGround(probe, out y, out up)) slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
-                    else y = under.HeightAt(probe);
-                    var terrainLocal = Vector3.Transform(new Vector3(x,y,z), terrainInverses[underIndex]);
+                    slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
+                    var terrainLocal = placed[underIndex].Local(new Vector3(x, y, z));
                     if (region != null && under.Landscape?.Recipe is { SeaLevel:>0 } recipe && terrainLocal.Y <= recipe.SeaLevel*under.Size.Y) continue;
                     keep *= under.HabitatAtLocal(terrainLocal.X, terrainLocal.Z);
                     if (region != null)
@@ -429,12 +428,12 @@ public sealed class GroundCover : Component, IInstanceLayers
                 }
                 if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z))) continue;
 
-                var placed = layer.LiesFlat
+                var thing = layer.LiesFlat
                     ? Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(yaw) * Align(up) * Matrix4x4.CreateTranslation(x, y, z)
                     : Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
                 // The ground under it rides in the matrix's unused column (see InstanceData in the shaders): its colour packed in one number, and which way it faces.
-                (placed.M14, placed.M24, placed.M34) = (Grass.PackColour(ground), up.X, up.Z);
-                picked.Add((rank / MathF.Max(keep, 1e-4f), placed));
+                (thing.M14, thing.M24, thing.M34) = (Grass.PackColour(ground), up.X, up.Z);
+                picked.Add((rank / MathF.Max(keep, 1e-4f), thing));
                 low = MathF.Min(low, y);
                 high = MathF.Max(high, y);
             }

@@ -274,7 +274,7 @@ public class VulkanParityTests
     [Theory]
     [InlineData("Foliage")]
     [InlineData("Terrain")]
-    [InlineData("Billboard")]
+    [InlineData("Leaves")]
     public void GpuVisibility_PreservesVisibleGeometryAndRejectsEmptyBatches(string name)
     {
         using var h = Make();

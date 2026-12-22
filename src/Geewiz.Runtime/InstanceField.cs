@@ -255,6 +255,16 @@ public class InstanceField
     readonly record struct Asked(Frustum Frustum, Vector3 From, float Radius, Vector3 Lod, Vector3 Origin, float LodScale, float Dissolve, bool FadeAtOrigin);
     Asked? _visibleAhead, _nearAhead;
 
+    /// <summary>True for a field that is grown as the camera comes near (grass, flowers, ground cover): give it to <see cref="GrowAhead"/> before drawing it.</summary>
+    public virtual bool GrowsAhead => false;
+
+    /// <summary>
+    /// Grows what the coming draws of these fields need (each with its draw distance), on all the cores at once and within one budget of time for all of them: what is in view first, then
+    /// the nearest. What there was no time for is grown on the frames to come. Fields that don't grow are left alone. Returns how many pieces were grown.
+    /// </summary>
+    public static int GrowAhead(IReadOnlyList<(InstanceField Field, float Distance)> fields, in Frustum frustum, Vector3 camera, Vector3 frustumOrigin = default) =>
+        GrassField.GrowAhead([.. fields.Where(f => f.Field is GrassField).Select(f => ((GrassField)f.Field, f.Distance))], frustum, camera, frustumOrigin);
+
     /// <summary>Whether <see cref="GatherVisible"/> and <see cref="GatherNear"/> do anything: not for fields that make their copies in their own way.</summary>
     public bool GathersAhead => GetType() == typeof(InstanceField) && _lods.Length > 0 && _sorted.Length > 0;
 

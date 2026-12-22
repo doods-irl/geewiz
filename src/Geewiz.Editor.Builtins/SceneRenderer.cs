@@ -85,6 +85,7 @@ public static class SceneRenderer
 
     static void RenderScene(IRenderContext context, Scene scene, in SceneView view)
     {
+        using var clock = Water.HoldClock();
         Atmosphere.ApplySun(scene);
         var cameraPosition = view.Eye ?? RenderView.CameraPositionOf(view.ViewProjection);
         PostSettings post;
@@ -518,20 +519,23 @@ public static class SceneRenderer
     static void GatherAhead(IEnumerable<IInstanceLayers> sources, in RenderView view, Frustum frustum)
     {
         var fields = new List<(InstanceField Field, float Distance)>();
+        var plants = new List<(InstanceField Field, float Distance)>();
         var seen = new HashSet<InstanceField>(ReferenceEqualityComparer.Instance);
         foreach (var source in sources)
         {
             if (source is AnimatedCrowd) continue;
             foreach (var layer in source.InstanceLayers())
             {
-                if (!layer.Field.GathersAhead || _mirroring && layer.ShadowDistance > 0) continue;
+                if (!layer.Field.GrowsAhead && !layer.Field.GathersAhead || _mirroring && layer.ShadowDistance > 0) continue;
                 var shader = ShaderOf(layer.Settings);
                 if (shader.Blend != ShaderBlend.Opaque || !seen.Add(layer.Field)) continue;
+                if (layer.Field.GrowsAhead) { plants.Add((layer.Field, layer.DrawDistance)); continue; }
                 SetLevels(layer, shader, source);
                 fields.Add((layer.Field, layer.DrawDistance));
             }
         }
         var (camera, origin) = (view.CameraPosition, view.Origin);
+        InstanceField.GrowAhead(plants, frustum, camera, origin);
         Spread(fields, f => f.Field.GatherVisible(frustum, camera, f.Distance, origin));
     }
 

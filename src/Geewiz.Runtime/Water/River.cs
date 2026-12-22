@@ -177,7 +177,15 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     }
 
     /// <summary>Samples the path and builds the surface, if the spline or the shape settings changed since last time (looked at ten times a second).</summary>
+    readonly Lock _preparing = new();
+
+    // Asked by everything that grows beside the water, which happens on several threads at once.
     void Prepare()
+    {
+        lock (_preparing) PrepareNow();
+    }
+
+    void PrepareNow()
     {
         if (_baked != null)
         {
@@ -349,7 +357,8 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     }
 
     // Where the sheet is wet, by grid point in the object's own space, for plants to keep out of it.
-    [JsonIgnore, Hide] (float Cell, HashSet<(int X, int Z)> Wet, Dictionary<(int X, int Z), float> Depths, Matrix4x4 Inverse)? _sheet;
+    sealed record Sheet(float Cell, HashSet<(int X, int Z)> Wet, Dictionary<(int X, int Z), float> Depths, Matrix4x4 Inverse);
+    [JsonIgnore, Hide] Sheet? _sheet;
 
     /// <summary>The scene's rivers that are fitted to their banks, ready to be asked <see cref="Wading"/>, and a number that changes when one of them does.</summary>
     internal static (River[] Rivers, int Version) Sheets(Scene? scene)
@@ -439,7 +448,7 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
             foreach (var next in new[] { (here.X - 1, here.Z), (here.X + 1, here.Z), (here.X, here.Z - 1), (here.X, here.Z + 1) })
                 if (depths.TryGetValue(next, out var depth) && depth > 0 && wet.Add(next)) open.Enqueue(next);
 
-        _sheet = Matrix4x4.Invert(world, out var inverse) ? (cell, wet, depths, inverse) : null;
+        _sheet = Matrix4x4.Invert(world, out var inverse) ? new Sheet(cell, wet, depths, inverse) : null;
 
         // Cells with any water, grouped into pieces along the river that are culled on their own. Corners in the bank go below ground, where the terrain hides them.
         var pieces = new SortedDictionary<int, List<(int X, int Z)>>();

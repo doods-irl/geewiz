@@ -2,11 +2,16 @@ using System.Numerics;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The Terrain tab's tool column: which terrain, the sub-tabs (Generate, Shape, Paint, Water, Roads, Beyond) and the controls of the one showing.</summary>
-[Panel("Terrain Tools", Id = "geewiz.terrain.tools", Zone = DockZone.Floating, Menu = "Window/Terrain Tools", MenuOrder = 30, Width = 340, Height = 700)]
+/// <summary>The Terrain tab's tool column: which terrain, the pages down the left (Generate, Shape, Paint, Water, Roads, Beyond) and the controls of the one showing.</summary>
+[Panel("Terrain Tools", Id = "geewiz.terrain.tools", Zone = DockZone.Floating, Menu = "Window/Terrain Tools", MenuOrder = 30, Width = 440, Height = 700)]
 public sealed class TerrainToolsPanel : EditorPanel
 {
-    static readonly string[] Modes = ["Generate", "Shape", "Paint", "Water", "Roads", "Plants", "Build", "Beyond"];
+    static readonly NavItem[] Modes =
+    [
+        new("Generate", Tooltip: "Make the whole terrain afresh"), new("Shape", Tooltip: "Brushes, mountains, ridges and valleys"), new("Paint", Tooltip: "The ground's layers"),
+        new("Water", Tooltip: "Rivers and lakes"), new("Roads", Tooltip: "Find or draw roads"), new("Plants", Tooltip: "Forests and grass"),
+        new("Build", Tooltip: "Walls, streets and settlements"), new("Beyond", Tooltip: "The land past the terrain's edges"),
+    ];
     static readonly string[] BuildTools = ["Select", "Wall", "Street", "Area"];
     static readonly string[] Brushes = ["Raise", "Lower", "Smooth", "Flatten"];
     static readonly string[] Stamps = ["Mountain", "Mesa", "Crater"];
@@ -35,8 +40,9 @@ public sealed class TerrainToolsPanel : EditorPanel
         else gui.Text($"{entity.Name} · {terrain.Size.X:0} × {terrain.Size.Z:0} m", TextTone.Muted);
 
         var mode = (int)design.Mode;
-        if (gui.Segmented("##terrainMode", ref mode, Modes)) design.Mode = (DesignMode)mode;
-        gui.Separator();
+        using var content = gui.SideNav("terrain", ref mode, Modes);
+        design.Mode = (DesignMode)mode;
+        gui.Heading(Modes[mode].Label);
 
         switch (design.Mode)
         {
@@ -63,15 +69,16 @@ public sealed class TerrainToolsPanel : EditorPanel
         TerrainSimulationInspector.Draw(gui, Editor, terrain);
         TerrainErosionInspector.Draw(gui, Editor, terrain);
         LivingLandInspector.Draw(gui, Editor, terrain);
-        TerrainInspector.DrawGenerate(gui, Editor, terrain);
+        TerrainInspector.DrawStart(gui, Editor, terrain);
     }
 
     static void Shape(Gui gui, TerrainDesign design)
     {
         var shape = design.Shape;
-        var brush = shape <= ShapeTool.Flatten ? (int)shape : -1;
+        var brush = shape <= ShapeTool.Flatten && !design.Moving ? (int)shape : -1;
         gui.Text("Brush (drag)", TextTone.Muted);
         if (gui.Segmented("##brush", ref brush, Brushes) && brush >= 0) design.Shape = (ShapeTool)brush;
+        if (design.BrushTool && design.Moving) gui.Paragraph("Dragging moves the map. Pick a brush to sculpt.", TextTone.Muted);
         var stamp = shape is >= ShapeTool.Mountain and <= ShapeTool.Crater ? shape - ShapeTool.Mountain : -1;
         gui.Text("Landform (click)", TextTone.Muted);
         if (gui.Segmented("##stamp", ref stamp, Stamps) && stamp >= 0) design.Shape = ShapeTool.Mountain + stamp;
@@ -119,12 +126,17 @@ public sealed class TerrainToolsPanel : EditorPanel
 
     void Paint(Gui gui, TerrainDesign design, Terrain terrain)
     {
+        var painting = design.Moving ? 0 : 1;
+        gui.Text("Dragging on the land", TextTone.Muted);
+        if (gui.Segmented("##paintDrag", ref painting, ["Moves the view", "Paints"])) design.Moving = painting == 0;
         gui.Slider("Brush size (m)", ref design.BrushSize, 2, 400);
         var strength = TerrainTools.Strength;
         if (gui.Slider("Strength", ref strength, 0.02f, 1)) TerrainTools.Strength = strength;
         var hardness = TerrainTools.Hardness;
         if (gui.Slider("Hardness", ref hardness, 0, 0.95f)) TerrainTools.Hardness = hardness;
+        var layer = TerrainTools.PaintLayer;
         TerrainInspector.DrawLayers(gui, Editor, terrain, _members);
+        if (layer != TerrainTools.PaintLayer) design.Moving = false;        // picked something to paint with
         TerrainInspector.DrawAutoPaint(gui, Editor, terrain);
     }
 
@@ -455,8 +467,8 @@ public sealed class TerrainToolsPanel : EditorPanel
 }
 
 /// <summary>
-/// The Terrain tab's map: the land from above, terrain and what it carries on into. Scroll zooms, right- or middle-drag pans, left works the current tool; F shows the whole
-/// terrain. Double-click with no tool looks there in the 3D view.
+/// The Terrain tab's map: the land from above, terrain and what it carries on into. Dragging moves it, unless a brush is
+/// picked (then right- or middle-drag does, or Move at the top); a click works the current tool. Scroll zooms; F shows the whole terrain. Double-click with no tool looks there in the 3D view.
 /// </summary>
 [Panel("Terrain Map", Id = "geewiz.terrain.map", Zone = DockZone.Floating, Menu = "Window/Terrain Map", MenuOrder = 31, Width = 700, Height = 700)]
 public sealed class TerrainMapPanel : EditorPanel
@@ -466,6 +478,9 @@ public sealed class TerrainMapPanel : EditorPanel
     Terrain? _framed, _shown;
     bool _contours = true;
     (Entity Entity, int Index, List<Vector3> Before)? _dragging;
+
+    // The left button is down on the map: where it went down, the place that was under it, and whether it has moved far enough to be a drag rather than a click.
+    (Vector2 At, Vector2 World, bool Moved)? _press;
 
     /// <summary>What the map shows now.</summary>
     public MapFrame Frame => _frame;
@@ -492,6 +507,14 @@ public sealed class TerrainMapPanel : EditorPanel
         var wholeLand = false;
         if (terrain.ContinueBeyondEdges) { wholeLand = gui.Button("All the Land"); gui.SameLine(); }
         gui.Toggle("Contours", ref _contours);
+        if (design.BrushTool)
+        {
+            var drag = design.Moving ? 0 : 1;
+            gui.SameLine();
+            gui.NextItemWidth(170);
+            if (gui.Segmented("##mapDrag", ref drag, ["Move", design.Mode == DesignMode.Paint ? "Paint" : design.Shape.ToString()])) design.Moving = drag == 0;
+            gui.Tooltip("What dragging on the map does. While a brush is on, right-drag, middle-drag or Space and drag still move the map");
+        }
 
         var available = gui.AvailableSize;
         var height = MathF.Max(available.Y - 4, 120);
@@ -521,6 +544,7 @@ public sealed class TerrainMapPanel : EditorPanel
         {
             _frame = _frame with { Centre = _frame.Centre - input.MouseDelta * _frame.MetresPerPixel };
             TerrainTools.Stroke(Editor, null, false, false);
+            _press = null;
             return;
         }
 
@@ -537,6 +561,7 @@ public sealed class TerrainMapPanel : EditorPanel
                 if (terrain.Contains(point)) hover = (terrain, point);
             }
             TerrainTools.Stroke(Editor, hover, input.LeftDown && !input.SpaceHeld, false);
+            _press = null;
             return;
         }
 
@@ -560,15 +585,23 @@ public sealed class TerrainMapPanel : EditorPanel
         var under = input.Hovered ? PointUnder(design, input.MousePosition) : null;
         if (input.Keys.HasFlag(CanvasKeys.Delete) && under is { } doomed && doomed.Entity.Get<Spline>() is { } path) design.DeletePoint(path, doomed.Index);
 
-        if (input.LeftDoubleClicked && design.Drawing) { design.Finish(); return; }
-        if (!input.LeftPressed) return;
+        if (input.LeftDoubleClicked && design.Drawing) { design.Finish(); _press = null; return; }
+        if (!input.LeftPressed)
+        {
+            if (_press is not { } press) return;
+            if (!press.Moved && Vector2.Distance(input.MousePosition, press.At) > 4) press.Moved = true;
+            if (press.Moved) _frame = _frame with { Centre = _frame.Centre + press.World - _frame.ToWorld(input.MousePosition) };   // the place that was taken hold of stays under the pointer
+            _press = input.LeftDown ? press : null;
+            if (!input.LeftDown && !press.Moved && !design.BrushTool) design.Click(design.OnGround(press.World));
+            return;
+        }
         if (design.Pending.Count == 0 && under is { } hit && hit.Entity.Get<Spline>() is { } picked)
         {
             Editor.Selection.Select((object)hit.Entity);
             _dragging = (hit.Entity, hit.Index, picked.Points.ToList());
             return;
         }
-        design.Click(design.OnGround(world));
+        _press = (input.MousePosition, world, false);      // a click if it is let go here, moving the map if it is dragged
     }
 
     /// <summary>The path point of the mode's rivers or roads within a few pixels of a place on the canvas.</summary>
@@ -671,7 +704,7 @@ public sealed class TerrainMapPanel : EditorPanel
         if (input.Hovered)
         {
             var radius = design.Brushing ? design.BrushSize
-                : design.Mode == DesignMode.Shape && !design.Drawing ? design.StampWidth : 0;
+                : design.Mode == DesignMode.Shape && !design.BrushTool && !design.Drawing ? design.StampWidth : 0;
             if (radius > 0) gui.OverlayCircle(input.MousePosition, radius / _frame.MetresPerPixel, new Vector4(1, 0.78f, 0.3f, 0.95f), thickness: 1.6f);
             var under = design.OnGround(_frame.ToWorld(input.MousePosition));
             var readout = $"{under.X:0}, {under.Z:0} m · {under.Y:0.#} m high";

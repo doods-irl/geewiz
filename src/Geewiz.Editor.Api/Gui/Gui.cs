@@ -18,6 +18,10 @@ public readonly record struct Icon(IconShape Shape, Vector4 Color, string? Badge
 /// <param name="Unsaved">Shows the "unsaved" dot instead of the close button until hovered, like VS Code.</param>
 public readonly record struct Tab(string Label, bool Unsaved = false, string? Tooltip = null);
 
+/// <summary>One page in a <see cref="Gui.SideNav"/>. The first item of a <paramref name="Group"/> has the group's name above it.</summary>
+/// <param name="Tone">Muted for a page about something the scene hasn't got; Warning for one that needs looking at.</param>
+public readonly record struct NavItem(string Label, string? Group = null, TextTone Tone = TextTone.Normal, string? Tooltip = null);
+
 /// <summary>One choice in a slot's picker: <see cref="Value"/> is what gets assigned, <see cref="Label"/> what is listed, <see cref="Detail"/> a muted second text (a folder, a path).</summary>
 public sealed record PickerItem(string Value, string Label, string? Detail = null, Icon? Icon = null, string? Group = null);
 
@@ -445,6 +449,12 @@ public abstract class Gui
     public abstract IDisposable Id(int id);
 
     public abstract IDisposable Disabled(bool disabled = true);
+
+    /// <summary>
+    /// A bar of pages down the left of the panel. What is drawn until the returned scope is disposed goes to its right, scrolling by itself, and should be the
+    /// <paramref name="selected"/> page's. Fills the rest of the panel.
+    /// </summary>
+    public abstract IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items);
 
     /// <summary>
     /// A scrolling region; <paramref name="height"/> 0 fills the remaining space. With

@@ -30,7 +30,7 @@ public sealed class GeneratedTree
     public float BillboardTo { get; init; }
 
     /// <summary>The tree as a few cards for great distances: drawn the first time it is asked for (null when <see cref="BillboardDistance"/> is 0).</summary>
-    /// <summary>Pictures each way for a far tree that is right from every side, and how wide each is (0: crossed cards). See <see cref="TreeDefinition.BillboardViews"/>.</summary>
+    /// <summary>Pictures each way for a far tree that is right from every side, and how wide each is. See <see cref="TreeDefinition.BillboardViews"/>.</summary>
     public int BillboardViews { get; init; }
     public int BillboardPixels { get; init; } = 160;
 

@@ -31,14 +31,13 @@ public class ImpostorTests
     }
 
     [Fact]
-    public void EveryTreeIsOneUnlessItsRecipeSaysOtherwise_AndTheOldCardsStayForTheShadow()
+    public void EveryTreeIsOne_AndTheCrossedCardsAreOnlyItsShadow()
     {
         foreach (var name in Trees.BuiltInNames) Assert.True(Trees.BuiltIn(name)!.BillboardViews >= 6, name);
         // A recipe saved before there were any says nothing about them.
         Assert.Equal(8, TreeDefinition.FromJson("{ \"name\": \"Old\", \"billboardDistance\": 78 }", out _)!.BillboardViews);
-        var cards = Trees.BuiltIn("Oak")!;
-        cards.BillboardViews = 0;
-        Assert.Equal("Billboard", TreeGenerator.Generate(cards, 4).Billboard!.Material.Shader);
+        // One that asked for the crossed cards there used to be gets it too.
+        Assert.Equal(8, TreeDefinition.FromJson("{ \"name\": \"Older\", \"billboardViews\": 0 }", out _)!.BillboardViews);
 
         var billboard = Oak().Billboard!;
         Assert.Equal("Impostor", billboard.Material.Shader);

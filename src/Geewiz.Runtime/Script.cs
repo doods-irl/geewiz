@@ -581,7 +581,7 @@ public static class ScriptTypes
         _userTypes = typeList;
         _userAssemblies = [.. typeList.Select(t => t.Assembly).Where(a => a != typeof(Script).Assembly)]; // the engine itself is never the project
         var all = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
-        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(LightmapAsset)] = typeof(LightmapAsset) };
+        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
         foreach (var type in types)
         {
             if (type.IsAbstract) continue;
@@ -594,7 +594,7 @@ public static class ScriptTypes
         DataAssets.Clear(); // the loaded ones were made from the old classes
     }
 
-    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(LightmapAsset)] = typeof(LightmapAsset) };
+    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset) };
 
     /// <summary>The project's data asset classes (everything that extends <see cref="DataAsset"/>), by name.</summary>
     public static IReadOnlyCollection<Type> DataTypes => _dataTypes.Values;
@@ -781,8 +781,7 @@ public sealed class ScriptRunner : IDisposable
         AudioSystem.Active = _audio;
         using (Profiler.Scope("Scripts: LateUpdate"))
             foreach (var script in scripts) Call(script, MethodsOf(script).LateUpdate, "LateUpdate");
-        using (Profiler.Scope("Chase Cameras")) ChaseCamera.UpdateAll(_scene, _physics, Time.Delta); // after everything that moves what they follow
-        using (Profiler.Scope("Camera Rigs")) CameraRig.UpdateAll(_scene, _physics, Time.Delta);
+        using (Profiler.Scope("Camera Rigs")) CameraRig.UpdateAll(_scene, _physics, Time.Delta); // after everything that moves what they follow
         using (Profiler.Scope("UI")) UISystem.EndFrame(_scene); // scripts have seen this frame's clicks
         Gamepad.Tick(seconds); // rumbles run down
         LocalizedText.UpdateAll(_scene);

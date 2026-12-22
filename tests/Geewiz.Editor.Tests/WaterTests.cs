@@ -162,6 +162,22 @@ public class WaterTests
     }
 
     [Fact]
+    public void TheClock_StandsStill_WhileAPictureIsDrawn()
+    {
+        Water.ClockOverride = null;
+        float held;
+        using (Water.HoldClock())
+        {
+            held = Water.Clock;
+            Thread.Sleep(40);
+            Assert.Equal(held, Water.Clock);
+            using (Water.HoldClock()) Assert.Equal(held, Water.Clock);          // (a preview drawn meanwhile)
+            Assert.Equal(held, Water.Clock);
+        }
+        Assert.True(Water.Clock > held);
+    }
+
+    [Fact]
     public void TheClockCanBeFrozen_SoWhatIsDrawnAndWhatAFloaterFeelsAgree()
     {
         var water = Pool(w => { w.WaveHeight = 0.6f; w.Infinite = true; w.Model = WaveModel.Gerstner; });

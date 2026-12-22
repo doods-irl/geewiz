@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The sub-tabs of the Terrain tab: what is being designed.</summary>
+/// <summary>The pages of the Terrain tab: what is being designed.</summary>
 public enum DesignMode { Generate, Shape, Paint, Water, Roads, Plants, Build, Beyond }
 
 /// <summary>What the Build sub-tab lays out: a wall along a drawn line, buildings down a drawn street, or what fills a drawn area.</summary>
@@ -38,7 +38,7 @@ public sealed class TerrainDesign
     RoadTool _road = RoadTool.Route;
 
     public DesignMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Pending.Clear(); } } }
-    public ShapeTool Shape { get => _shape; set { if (_shape != value) { _shape = value; Pending.Clear(); } } }
+    public ShapeTool Shape { get => _shape; set { Moving = false; if (_shape != value) { _shape = value; Pending.Clear(); } } }
     public WaterTool Water { get => _water; set { if (_water != value) { _water = value; Pending.Clear(); } } }
     public RoadTool Road { get => _road; set { if (_road != value) { _road = value; Pending.Clear(); } } }
 
@@ -89,8 +89,14 @@ public sealed class TerrainDesign
 
     Terrain? _last;
 
-    /// <summary>Whether the mode's tool paints by dragging (the Scene view's brush then works too).</summary>
-    public bool Brushing => Mode == DesignMode.Paint || Mode == DesignMode.Shape && Shape <= ShapeTool.Flatten;
+    /// <summary>Dragging moves the view instead of working the brush. So it starts, until a brush is picked: looking around never changes the land.</summary>
+    public bool Moving = true;
+
+    /// <summary>Whether the mode's tool is a brush, in use or not.</summary>
+    public bool BrushTool => Mode == DesignMode.Paint || Mode == DesignMode.Shape && Shape <= ShapeTool.Flatten;
+
+    /// <summary>Whether dragging works a brush (the Scene view's then works too).</summary>
+    public bool Brushing => BrushTool && !Moving;
 
     /// <summary>Whether clicks add points to a line that Finish turns into something.</summary>
     public bool Drawing => Mode == DesignMode.Shape && Shape is ShapeTool.Ridge or ShapeTool.Valley

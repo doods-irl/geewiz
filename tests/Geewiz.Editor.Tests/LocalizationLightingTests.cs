@@ -37,14 +37,21 @@ public sealed class LocalizationLightingTests
     }
 
     [Fact]
-    public void Decals_and_baked_lighting_round_trip()
+    public void Decals_round_trip_and_a_scene_with_the_old_baked_lighting_still_opens()
     {
         var scene = new Scene();
         scene.Create("Mark").Add(new Decal { Texture = "Assets/mark.png", Size = new Vector3(2, 1, 3), Opacity = 0.5f });
-        scene.Create("Lighting").Add(new BakedLighting { MixRealtimeLighting = false });
 
         var copy = SceneFile.Copy(scene);
         Assert.Equal("Assets/mark.png", copy.All().Single(e => e.Name == "Mark").Get<Decal>()!.Texture);
-        Assert.False(copy.All().Single(e => e.Name == "Lighting").Get<BakedLighting>()!.MixRealtimeLighting);
+
+        var old = SceneFile.Deserialize(SceneFile.Serialize(scene).Replace("\"type\": \"Decal\"", "\"type\": \"BakedLighting\", \"mixRealtimeLighting\": false"));
+        for (var i = 0; i < 2; i++)                                                 // and still once it has been saved again
+        {
+            var left = old.All().Single(e => e.Name == "Mark").Get<MissingScript>()!;
+            Assert.Equal("BakedLighting", left.ScriptName);
+            Assert.False(left.Fields.GetProperty("mixRealtimeLighting").GetBoolean());
+            old = SceneFile.Copy(old);
+        }
     }
 }

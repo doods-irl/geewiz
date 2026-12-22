@@ -67,10 +67,8 @@ public sealed class ComponentConverter : JsonConverter<Component>
         ["RoadJunction"] = typeof(RoadJunction),
         ["RoadProps"] = typeof(RoadProps),
         ["Buoyant"] = typeof(Buoyant),
-        ["ChaseCamera"] = typeof(ChaseCamera),
         ["CameraRig"] = typeof(CameraRig),
         ["Weather"] = typeof(Weather), ["ShallowWater"] = typeof(ShallowWater),
-        ["BakedLighting"] = typeof(BakedLighting),
         ["LocalizedText"] = typeof(LocalizedText),
         ["NetworkManager"] = typeof(NetworkManager),
         ["NetworkObject"] = typeof(NetworkObject),
@@ -120,10 +118,39 @@ public sealed class ComponentConverter : JsonConverter<Component>
             return collider;
         }
 
+        // Before CameraRig did all the following, there was a camera that only chased.
+        if (type == "ChaseCamera") return RigOf(json);
+
+        // Lightmaps were never drawn, so the component went. A scene that has one still opens, and keeps what it said.
+        if (type == "BakedLighting")
+        {
+            Log.Warning("A Baked Lighting component was left out: lightmaps are gone. Light Probe Grid bakes light. Remove the missing script to stop this warning.");
+            return new MissingScript(type, json.Clone());
+        }
+
         if (type is not null && BuiltIn.TryGetValue(type, out var builtIn))
             return (Component)json.Deserialize(builtIn, options)!;
 
         throw new JsonException($"Unknown component type \"{type}\".");
+    }
+
+    /// <summary>The camera rig that does what a saved ChaseCamera did.</summary>
+    static CameraRig RigOf(JsonElement json)
+    {
+        float Number(string name, float otherwise) => json.TryGetProperty(name, out var v) && v.TryGetSingle(out var n) ? n : otherwise;
+        bool Flag(string name, bool otherwise) => json.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : otherwise;
+        return new CameraRig
+        {
+            Enabled = Flag("enabled", true),
+            Mode = Flag("followHeading", false) ? CameraRigMode.VehicleChase : CameraRigMode.ThirdPerson,
+            TargetId = json.TryGetProperty("targetId", out var id) && id.ValueKind == JsonValueKind.String && Guid.TryParse(id.GetString(), out var target) ? target : null,
+            Height = Number("height", 1.4f), Distance = Number("distance", 6), Yaw = Number("yaw", 0), Pitch = Number("pitch", 15),
+            MouseLook = Number("mouseTurn", 0.25f), Radius = Number("radius", 0.3f), Recovery = Number("recovery", 4),
+            Stiffness = Number("smoothing", 12) / MathF.PI,                                       // a spring this stiff trails a steady target by as much
+            CollisionLayers = json.TryGetProperty("collisionLayers", out var layers) && layers.TryGetInt32(out var mask) ? mask : Layers.All,
+            // It only followed: no stick, no leading, no swinging back of its own accord, no widening.
+            StickLook = 0, TurnStiffness = 0, LookAhead = 0, Recentre = 0, SpeedWidening = 0,
+        };
     }
 
     static Script ReadScript(Type type, JsonElement fields, JsonSerializerOptions options)

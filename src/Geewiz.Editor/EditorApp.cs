@@ -255,6 +255,7 @@ public sealed class EditorApp : IDisposable
     void OnRender(double deltaSeconds)
     {
         RestWhileIdle();
+        if (_imgui is null) return;                             // closed while resting: everything a frame needs has gone
         _lastFrameStart = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_justResumed) { deltaSeconds = 1.0 / 60; _justResumed = false; } // the time spent stopped isn't game time
         var cpuStart = System.Diagnostics.Stopwatch.GetTimestamp();

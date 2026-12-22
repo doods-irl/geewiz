@@ -23,20 +23,6 @@ public class ComponentUpgradeTests
     }
 
     [Fact]
-    public void Terrain_Erode_IsRepeatable_AndSoftensTheSlopes()
-    {
-        var t = NewTerrain(); t.Generate(5, scale: 4, octaves: 6, amplitude: .8f);
-        var before = Heights(t);
-        float Steepest(float[] h) { float s = 0; for (var i = 0; i < 65 * 65 - 1; i++) if ((i + 1) % 65 != 0) s = MathF.Max(s, MathF.Abs(h[i + 1] - h[i])); return s; }
-        var a = NewTerrain(); a.Generate(5, scale: 4, octaves: 6, amplitude: .8f); a.Erode(30000, seed: 2, thermalPasses: 8, talus: .5f);
-        var b = NewTerrain(); b.Generate(5, scale: 4, octaves: 6, amplitude: .8f); b.Erode(30000, seed: 2, thermalPasses: 8, talus: .5f);
-        Assert.Equal(Heights(a), Heights(b));
-        Assert.NotEqual(before, Heights(a));
-        Assert.True(Steepest(Heights(a)) < Steepest(before), "erosion should relax the steepest slope");
-        Assert.All(Heights(a), h => Assert.InRange(h, 0f, 20.01f));
-    }
-
-    [Fact]
     public void Camera_Shake_ShudderThenSettlesToTheSteadyView()
     {
         var scene = new Scene(); // (Time is shared by every test, so this only advances it, never resets it)

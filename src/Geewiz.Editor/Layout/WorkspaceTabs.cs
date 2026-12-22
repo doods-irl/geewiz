@@ -41,10 +41,10 @@ public sealed class WorkspaceTabs
         new("universe", "Universe", "The stars and planets that exist: your own star systems and how each one is configured",
             [new("geewiz.universeeditor", RegionSide.Fill)]),
         new("environment", "Environment", "Sky, light, time of day, weather and wind for the open scene, seen as you change them",
-            [new("geewiz.environment", RegionSide.Left, 480), new("geewiz.scene", RegionSide.Fill, Borrowed: true)]),
+            [new("geewiz.environment", RegionSide.Left, 580), new("geewiz.scene", RegionSide.Fill, Borrowed: true)]),
         // Tabs for what the open scene contains: they come and go with it. One tab per kind of thing, with a list on the left to say which one.
         new("terrain", "Terrain", "Design the land from above: generate, shape, paint, rivers, roads and what lies beyond",
-            [new("geewiz.terrain.tools", RegionSide.Left, 340), new("geewiz.terrain.map", RegionSide.Fill), new("geewiz.scene", RegionSide.Right, 640, Borrowed: true)])
+            [new("geewiz.terrain.tools", RegionSide.Left, 440), new("geewiz.terrain.map", RegionSide.Fill), new("geewiz.scene", RegionSide.Right, 600, Borrowed: true)])
         {
             Appears = scene => scene.Active<Terrain>().Any(),
         },

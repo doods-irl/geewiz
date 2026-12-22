@@ -263,7 +263,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         {
             InstanceOrigin = origin, InstanceCount = instanced ? worlds.Length : 0,
             CullProjection = shader.Blend == ShaderBlend.Opaque &&
-                (instanced ? (mesh.IsSkinned && shader.Reference is "Lit" or "PBR" or "Character") || shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves" or "Billboard"
+                (instanced ? (mesh.IsSkinned && shader.Reference is "Lit" or "PBR" or "Character") || shader.Reference is "Grass" or "Cover" or "Foliage" or "Leaves"
                            : shader.Reference is "Terrain" or "TerrainLayers")
                 && ReferenceEquals(shader, Shaders.Find(shader.Reference)) ? view.RelativeVP : null,
             ReflectionSlot = template.ReflectionSlot,

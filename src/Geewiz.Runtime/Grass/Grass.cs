@@ -416,7 +416,7 @@ public sealed class Grass : Component, IInstanceLayers
         Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
             : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
         var tints = terrains.Select(Grass.GroundTints).ToArray();
-        var terrainInverses = terrains.Select(t => t.Entity is { } e && Matrix4x4.Invert(e.Transform.WorldMatrix(), out var ti) ? ti : Matrix4x4.Identity).ToArray();
+        var placed = terrains.Select(t => new Terrain.Placed(t)).ToArray();
         var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(ChunkSize * MathF.Sqrt(MathF.Max((flowers ? FlowerDensity : Density) * Math.Clamp(GraphicsSettings.Current.VegetationDensity, 0.1f, 2f), 0.01f))), 1, 64);
@@ -445,16 +445,15 @@ public sealed class Grass : Component, IInstanceLayers
                 var y = flat;
                 var slope = 0f;
                 var probe = new Vector3(x, flat, z);
+                var up = Vector3.UnitY;
                 Terrain? under = null;
                 var underIndex = -1;
-                for (var k = 0; k < terrains.Length; k++) if (terrains[k].Contains(probe)) { under = terrains[k]; underIndex = k; break; }
+                for (var k = 0; k < placed.Length; k++) if (placed[k].TryGround(probe, out y, out up)) { under = terrains[k]; underIndex = k; break; }
                 var ground = Vector3.Zero;
-                var up = Vector3.UnitY;
                 if (under is not null)
                 {
-                    if (under.TryGround(probe, out y, out up)) slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
-                    else y = under.HeightAt(probe);
-                    var terrainLocal = Vector3.Transform(new Vector3(x,y,z), terrainInverses[underIndex]);
+                    slope = float.RadiansToDegrees(MathF.Acos(Math.Clamp(up.Y, -1, 1)));
+                    var terrainLocal = placed[underIndex].Local(new Vector3(x, y, z));
                     if (region != null && under.Landscape?.Recipe is { SeaLevel:>0 } recipe && terrainLocal.Y <= recipe.SeaLevel*under.Size.Y) continue;
                     keep *= under.HabitatAtLocal(terrainLocal.X, terrainLocal.Z);
                     var count = under.WeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
@@ -509,10 +508,10 @@ public sealed class Grass : Component, IInstanceLayers
                     var lot = rank * 61.803f % 1f;                                  // (from the clump's own number, so nothing else reshuffles)
                     if (lot < Tufts) tall *= 1.45f + lot / MathF.Max(Tufts, 1e-4f) * 0.4f;
                 }
-                var placed = Matrix4x4.CreateScale(size, size * tall, size) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+                var thing = Matrix4x4.CreateScale(size, size * tall, size) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
                 // The ground under the clump rides in the matrix's unused column (the shader reads it as InstanceData): its colour packed in one number, and which way it faces.
-                (placed.M14, placed.M24, placed.M34) = (PackColour(flowers ? flowerColour : ground), up.X, up.Z);
-                picked.Add((rank / MathF.Max(keep, 1e-4f), placed));
+                (thing.M14, thing.M24, thing.M34) = (PackColour(flowers ? flowerColour : ground), up.X, up.Z);
+                picked.Add((rank / MathF.Max(keep, 1e-4f), thing));
                 low = MathF.Min(low, y);
                 high = MathF.Max(high, y);
             }
@@ -541,14 +540,21 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
     /// <summary>Most chunks kept at once.</summary>
     const int MaxChunks = 900;
 
-    /// <summary>The time a draw may spend growing chunks, in milliseconds: the rest wait for the next frame, so walking into new ground never stalls.</summary>
+    /// <summary>The time a field drawn on its own may spend growing chunks, in milliseconds: the rest wait for the next frame, so walking into new ground never stalls.</summary>
     const double BudgetMilliseconds = 5;
+
+    /// <summary>The time a frame may spend growing the chunks of every field together (see <see cref="GrowAhead"/>), in milliseconds.</summary>
+    internal const double SharedMilliseconds = 3;
+
+    // GrowAhead has already grown what this draw had time for.
+    bool _grownAhead;
 
     public int Loaded => _chunks.Values.Sum(c => c.Clumps.Length);
     public int ChunkCount => _chunks.Count;
     public IReadOnlyList<Mesh> Meshes => _meshes;
 
     public override int Count => Loaded;
+    public override bool GrowsAhead => true;
     public override bool IsEmpty => false; // it grows its clumps as the camera looks
 
     public void Reset(Mesh[] meshes, float near, float mid)
@@ -557,6 +563,7 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
         (_near, _mid) = (near, mid);
         _chunks.Clear();
         _stale.Clear();
+        _grownAhead = false;
     }
 
     /// <summary>The ground changed: every chunk is grown again as there is time, nearest first, and until then draws as it was (so grass doesn't blink away while sculpting).</summary>
@@ -585,13 +592,64 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
             }
     }
 
-    Chunk Grow(int x, int z)
+    // Only reads the scene, so chunks can be made on several threads at once.
+    Chunk Make(int x, int z)
     {
         var (clumps, low, high) = maker(x, z);
-        var chunk = new Chunk(clumps, new Vector3(x * Grass.ChunkSize, low - 0.2f, z * Grass.ChunkSize), new Vector3((x + 1) * Grass.ChunkSize, high + reach(), (z + 1) * Grass.ChunkSize));
+        return new Chunk(clumps, new Vector3(x * Grass.ChunkSize, low - 0.2f, z * Grass.ChunkSize), new Vector3((x + 1) * Grass.ChunkSize, high + reach(), (z + 1) * Grass.ChunkSize));
+    }
+
+    Chunk Keep(int x, int z, Chunk chunk)
+    {
         _chunks[(x, z)] = chunk;
         _stale.Remove((x, z));
         return chunk;
+    }
+
+    Chunk Grow(int x, int z) => Keep(x, z, Make(x, z));
+
+    /// <summary>
+    /// The work of <see cref="InstanceField.GrowAhead"/>. The caller waits, so nothing in the scene changes meanwhile.
+    /// </summary>
+    internal static int GrowAhead(IReadOnlyList<(GrassField Field, float Distance)> fields, in Frustum frustum, Vector3 camera, Vector3 frustumOrigin = default, double milliseconds = SharedMilliseconds)
+    {
+        var watch = Stopwatch.StartNew();
+        List<(GrassField Field, int X, int Z, float Order)>? wanted = null;
+        foreach (var (field, distance) in fields)
+        {
+            if (field._meshes.Length == 0 || distance <= 0) continue;
+            field._grownAhead = true;
+            foreach (var (x, z, away) in field.Around(camera, distance))
+            {
+                if (field._chunks.ContainsKey((x, z)) && (field._stale.Count == 0 || !field._stale.Contains((x, z)))) continue;
+                // How high its ground is isn't known until it is grown: a tall box says whether it is to the side or behind.
+                var low = new Vector3(x * Grass.ChunkSize, camera.Y - 1000, z * Grass.ChunkSize) - frustumOrigin;
+                var seen = frustum.Intersects(low, low + new Vector3(Grass.ChunkSize, 2000, Grass.ChunkSize));
+                (wanted ??= []).Add((field, x, z, seen ? away : away + 1e6f));
+            }
+        }
+        if (wanted is null) return 0;
+        using var timed = Profiler.Scope("Vegetation: grow");
+        wanted.Sort((a, b) => a.Order.CompareTo(b.Order));
+        var made = new Chunk?[wanted.Count];
+        var next = -1;
+        void Work()
+        {
+            while (true)
+            {
+                var i = Interlocked.Increment(ref next);
+                if (i >= made.Length || i > 0 && watch.Elapsed.TotalMilliseconds > milliseconds) return;
+                made[i] = wanted[i].Field.Make(wanted[i].X, wanted[i].Z);
+            }
+        }
+        // (Two cores are left for the ground being built and the rest of the computer.)
+        var workers = Math.Min(Math.Clamp(Environment.ProcessorCount - 2, 1, 16), made.Length);
+        if (workers < 2) Work();
+        else Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, _ => Work());
+        var grown = 0;
+        for (var i = 0; i < made.Length; i++)
+            if (made[i] is { } chunk) { wanted[i].Field.Keep(wanted[i].X, wanted[i].Z, chunk); grown++; }
+        return grown;
     }
 
     public int Warm(Vector3 centre, float distance, int budget)
@@ -611,16 +669,18 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
     {
         if (_meshes.Length == 0 || drawDistance <= 0) return default;
         var watch = Stopwatch.StartNew();
+        var budget = _grownAhead ? -1 : BudgetMilliseconds;
+        _grownAhead = false;
         Array.Clear(_counts);
         var visible = Around(camera, drawDistance).OrderBy(c => c.Distance).ToList();
         foreach (var (x, z, distance) in visible)
         {
             if (!_chunks.TryGetValue((x, z), out var chunk))
             {
-                if (watch.Elapsed.TotalMilliseconds > BudgetMilliseconds) continue;   // the rest are grown on the frames to come
+                if (watch.Elapsed.TotalMilliseconds > budget) continue;   // the rest are grown on the frames to come
                 chunk = Grow(x, z);
             }
-            else if (_stale.Count > 0 && _stale.Contains((x, z)) && watch.Elapsed.TotalMilliseconds <= BudgetMilliseconds) chunk = Grow(x, z);
+            else if (_stale.Count > 0 && _stale.Contains((x, z)) && watch.Elapsed.TotalMilliseconds <= budget) chunk = Grow(x, z);
             if (chunk.Clumps.Length == 0 || !frustum.Intersects(chunk.Min - frustumOrigin, chunk.Max - frustumOrigin)) continue;
 
             var lod = distance < _near ? 0 : distance < _mid ? 1 : 2;

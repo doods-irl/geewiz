@@ -141,6 +141,17 @@ public sealed class FakeGui : Gui
         return true;
     }
 
+    /// <summary>The page of each side bar to be on, by the bar's id and the page's label; and the pages each showed.</summary>
+    public Dictionary<string, string> Pages { get; } = [];
+    public Dictionary<string, IReadOnlyList<NavItem>> Navs { get; } = [];
+
+    public override IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items)
+    {
+        Navs[id] = items;
+        if (Pages.TryGetValue(id, out var page)) selected = items.Select(i => i.Label).ToList().IndexOf(page);
+        return Id($"page-{selected}");
+    }
+
     /// <summary>Choices to "click" in <see cref="Segmented"/>, by label (the index to select); and what each showed.</summary>
     public Dictionary<string, int> Segments { get; } = [];
     public Dictionary<string, IReadOnlyList<string>> SegmentOptions { get; } = [];

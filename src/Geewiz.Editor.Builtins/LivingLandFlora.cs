@@ -71,7 +71,7 @@ public static class LivingLandFlora
         t.Leaf.Textures["Cutout"] = Picture(picture);
         var p = t.Leaf.Properties;
         p["Color"] = [tint.X, tint.Y, tint.Z, 1];
-        (p["Variation"], p["Softness"], p["Translucency"], p["CanopyShade"], p["BillboardBrightness"]) = ([.42f], [.24f], [.85f], [.7f], [.72f]);
+        (p["Variation"], p["Softness"], p["Translucency"], p["CanopyShade"]) = ([.42f], [.24f], [.85f], [.7f]);
     }
 
     static void Scanned(TreeDefinition t)
@@ -104,7 +104,7 @@ public static class LivingLandFlora
         Bark(t, new(.3f, .23f, .18f));
         var p = t.Leaf.Properties;
         p["Color"] = [tint.X, tint.Y, tint.Z, 1];
-        (p["Variation"], p["CanopyShade"], p["BillboardBrightness"]) = ([.4f], [.66f], [.8f]);
+        (p["Variation"], p["CanopyShade"]) = ([.4f], [.66f]);
         more(t);
         return t;
     }

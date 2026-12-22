@@ -446,6 +446,42 @@ public sealed partial class Terrain : Component
         return true;
     }
 
+    /// <summary>
+    /// The terrain's place in the world worked out once, for asking about thousands of points in a row: the same answers as <see cref="Contains"/> and <see cref="TryGround"/>, which work it
+    /// out again each time. Use it while the terrain stays where it is.
+    /// </summary>
+    internal readonly struct Placed
+    {
+        readonly Terrain _terrain;
+        readonly Matrix4x4 _world, _inverse;
+        readonly bool _usable;
+
+        public Placed(Terrain terrain)
+        {
+            (_terrain, _world) = (terrain, terrain.World);
+            _usable = Matrix4x4.Invert(_world, out _inverse);
+            if (!_usable) _inverse = Matrix4x4.Identity;
+        }
+
+        public Terrain Terrain => _terrain;
+
+        /// <summary>A world point in the terrain's own space.</summary>
+        public Vector3 Local(Vector3 world) => Vector3.Transform(world, _inverse);
+
+        public bool TryGround(Vector3 world, out float height, out Vector3 normal)
+        {
+            (height, normal) = (world.Y, Vector3.UnitY);
+            if (!_usable) return false;
+            var l = Vector3.Transform(world, _inverse);
+            var (size, terrain) = (_terrain.Size, _terrain);
+            if (MathF.Abs(l.X) > size.X / 2 || MathF.Abs(l.Z) > size.Z / 2) return false;
+            height = Vector3.Transform(new Vector3(l.X, terrain.HeightAtLocal(l.X, l.Z), l.Z), _world).Y;
+            var transformed = Vector3.TransformNormal(terrain.LocalNormal(l.X, l.Z), _world);
+            normal = transformed.LengthSquared() > 1e-12f ? Vector3.Normalize(transformed) : Vector3.UnitY;
+            return true;
+        }
+    }
+
     /// <summary>Which way the ground faces at a world point: straight up on flat ground, tilted on slopes.</summary>
     public Vector3 NormalAt(Vector3 world)
     {
@@ -620,27 +656,6 @@ public sealed partial class Terrain : Component
             }
         });
         Data.SetAllHeights(size, heights);
-        Touch(heights: true);
-    }
-
-    /// <summary>
-    /// Weathers the ground: rain drops run downhill carving valleys and building fans (<paramref name="drops"/>; a few tens of thousands for a map), and cliffs
-    /// steeper than <paramref name="talus"/> (metres of drop per metre across) crumble into slopes. The same seed gives the same erosion.
-    /// </summary>
-    public void Erode(int drops = 40000, int seed = 0, int thermalPasses = 6, float talus = 1f)
-    {
-        var field = new Field2D(_resolution, _resolution);
-        var heights = Data.AllHeights();
-        for (var i = 0; i < heights.Length; i++) field.Data[i] = heights[i] / 65535f;
-        if (drops > 0) field.HydraulicErode(drops, seed);
-        if (thermalPasses > 0)
-        {
-            // A talus in metres per metre across, as a share of the height range per grid cell.
-            var cell = MathF.Max(Size.X, Size.Z) / MathF.Max(_resolution - 1, 1);
-            field.ThermalErode(thermalPasses, talus * cell / MathF.Max(Size.Y, 1e-4f));
-        }
-        for (var i = 0; i < heights.Length; i++) heights[i] = (ushort)Math.Clamp(field.Data[i] * 65535f, 0, 65535);
-        Data.SetAllHeights(_resolution, heights);
         Touch(heights: true);
     }
 
@@ -1144,6 +1159,23 @@ public sealed partial class Terrain : Component
         (_aheadKey, _aheadVersion) = ((next.Level, next.X, next.Z), _version);
         _ahead = Task.Run(() => BuildNode(next));
         return true;
+    }
+
+    /// <summary>
+    /// Builds those of these nodes that aren't built yet on several cores at once, so moving fast onto new ground doesn't build them one after another in the frame that draws them
+    /// (<see cref="NodeMesh"/> would). The caller waits.
+    /// </summary>
+    public void BuildNodes(IReadOnlyList<TerrainNode> nodes)
+    {
+        AcceptPrepared();
+        List<TerrainNode>? missing = null;
+        foreach (var node in nodes)
+            if (!IsBuilt(node)) (missing ??= []).Add(node);
+        if (missing is not { Count: > 1 }) return;          // (one is as quick here)
+        using var timing = Profiler.Scope("Terrain: build tiles");
+        var made = new Mesh[missing.Count];
+        Parallel.For(0, made.Length, i => made[i] = BuildNode(missing[i]));
+        for (var i = 0; i < made.Length; i++) _meshes[(missing[i].Level, missing[i].X, missing[i].Z)] = (made[i], _selections);
     }
 
     internal bool IsBuilt(TerrainNode node) => _meshes.ContainsKey((node.Level, node.X, node.Z));

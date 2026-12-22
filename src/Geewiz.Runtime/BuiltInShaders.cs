@@ -134,7 +134,6 @@ public static partial class Shaders
                     color AutumnColor = #d2761f  tooltip "What leaves turn in autumn"
                     float Autumn = 0  range 0..1  tooltip "How much of the foliage has turned (leaf by leaf, a little differently on each tree)"
                     float Variation = 0.4  range 0..1  tooltip "How much leaves and trees differ from each other in brightness and tone"
-                    float BillboardBrightness = 1.15 range 0..3  tooltip "Brightness of distant tree cards"
                     float CanopyShade = 0.55  range 0..1  tooltip "How dark the inside of the crown is (the light hardly gets in)"
                     float Softness = 0.4  range 0..1  tooltip "How far light wraps round a leaf: 0 only what faces the sun is lit, 1 almost everything is"
                     float Translucency = 0.8  range 0..2  tooltip "How much the sun glows through the leaves when it is behind them"
@@ -217,34 +216,6 @@ public static partial class Shaders
                     dbgTransmission = transmitted;
                     vec3 linear = (ToLinear(rgb) * light + dbgTransmission) * (1.0 - 0.4 * Wetness()) + gloss;
                     return vec4(ToSrgb(linear * WaterLight(WorldPosition.y)), 1.0);
-                }
-                """),
-
-            ("Billboard", """
-                shader "Billboard"
-                description "A tree far away as crossed cards (the Tree component makes the picture: it is the tree itself drawn from three sides). What is see-through is not drawn. Lit softly from above and by the sun, swaying a little in the wind."
-                properties {
-                    color Color = #ffffff  tooltip "Multiplies the picture's colours"
-                    texture Cutout = white  tooltip "The picture of the tree (the tree sets it)"
-                    float Brightness = 1.15  range 0..3  tooltip "How bright it is lit (the picture has its own shading baked in)"
-                    float Sway = 0.4  range 0..3  tooltip "How much it moves in the wind"
-                    float Height = 3  range 0.1..200  tooltip "How tall the tree is (the tree sets this)"
-                    float FadeFrom = 0  range 0..5000  tooltip "From this far the cards fade in pixel by pixel as the tree's meshes fade out (the tree sets this; 0 and FadeTo 0: no fade)"
-                    float FadeTo = 0  range 0..5000  tooltip "Where the fade is complete (the tree sets this)"
-                }
-                options { cull off }
-                vertex {
-                    float bend = clamp(LocalPosition.y / Height, 0.0, 1.0);
-                    Position += Wind(WorldPosition, bend) * Sway * Scale * 0.6;
-                }
-                surface {
-                    vec4 cut = Sample_Cutout(UV);
-                    if (cut.a < 0.5) discard;
-                    ShadeAfterCutout();
-                    if (FadeTo > FadeFrom && Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5, distance(vRelativePosition, uCameraRelative))) discard;   // all there by the middle of the band, and only then do the meshes go: sharing the pixels out left thin crowns full of holes
-                    vec3 rgb = cut.rgb * Color.rgb * Brightness;
-                    vec3 light = Ambient + LightColor * (0.4 + 0.3 * Shadow) + OtherSuns() + OtherLights();
-                    return vec4(ToSrgb(ToLinear(rgb) * (1.0 - 0.4 * Wetness()) * light * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
 

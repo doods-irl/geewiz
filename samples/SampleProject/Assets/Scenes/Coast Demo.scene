@@ -949,18 +949,28 @@
           "antialiasing": "None"
         },
         {
-          "type": "ChaseCamera",
+          "type": "CameraRig",
+          "mode": "VehicleChase",
           "targetId": "cd27df73-1dff-4a72-bf97-707475ff8d38",
+          "railId": null,
           "height": 2.5,
           "distance": 17,
           "yaw": 0,
           "pitch": 14,
-          "followHeading": true,
-          "mouseTurn": 0.25,
+          "mouseLook": 0.25,
+          "holdRightButton": true,
+          "stickLook": 0,
+          "stiffness": 3.8197186,
+          "damping": 1,
+          "turnStiffness": 0,
+          "lookAhead": 0,
+          "recentre": 0,
+          "turnTarget": true,
+          "speedWidening": 0,
+          "topSpeed": 30,
           "radius": 0.3,
-          "recovery": 4,
-          "smoothing": 12,
-          "collisionLayers": -1
+          "collisionLayers": -1,
+          "recovery": 4
         }
       ],
       "children": []

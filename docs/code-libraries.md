@@ -283,7 +283,7 @@ road.Sweep(new[] { new Vector2(-2, 0), new Vector2(2, 0) }, PathFrames.Build(cen
 
 | Component | What changed | Library |
 |---|---|---|
-| **Terrain** | `Generate` gives each seed its own world (before, a seed only slid one noise field sideways) and builds rows in parallel. New **Erode** (rain and crumbling cliffs, repeatable by seed) with an **Erode** button in the Terrain inspector's Generate section. | `NoiseSource`, `Field2D`, `Jobs` |
+| **Terrain** | `Generate` gives each seed its own world (before, a seed only slid one noise field sideways) and builds rows in parallel. | `NoiseSource`, `Jobs` |
 | **SplineMesh** (tubes) | The tube's private frame code is replaced by the shared, more accurate one. | `PathFrames` |
 | **GridGenerator** | One shared stable hash instead of its own mixer. | `Hashing` |
 | **Camera** | `AddShake(trauma)`: the view shudders and settles by itself. The shake never changes the camera's transform, only the view. | `CameraShake` |

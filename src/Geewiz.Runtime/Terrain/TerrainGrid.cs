@@ -57,7 +57,14 @@ internal sealed class TerrainGrid<T> where T : unmanaged
     {
         var i = tz * Across + tx;
         var state = Volatile.Read(ref _state[i]);
-        if (state == 1) { var tile = _tiles[i]!; tile.Used = Interlocked.Increment(ref _clock); return tile; }
+        if (state == 1)
+        {
+            // Marked as used at most once between two loads or trims: growing plants reads heights millions of times a second on every core, which must not all write to one number.
+            var tile = _tiles[i]!;
+            var now = Volatile.Read(ref _clock);
+            if (tile.Used != now) tile.Used = now;
+            return tile;
+        }
         if (state == 2) return null;
         lock (_gate)
         {
@@ -245,6 +252,7 @@ internal sealed class TerrainGrid<T> where T : unmanaged
         var dropped = 0;
         lock (_gate)
         {
+            Interlocked.Increment(ref _clock);              // what is read from now on counts as used later than what was read before
             if (Resident <= maxBytes) return 0;
             foreach (var i in Enumerable.Range(0, _tiles.Length).Where(i => _tiles[i] is { Dirty: false } && _revision[i] > 0).OrderBy(i => _tiles[i]!.Used))
             {

@@ -1760,6 +1760,51 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return _disabledScope;
     }
 
+    public override IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items)
+    {
+        var style = ImGui.GetStyle();
+        var widest = 0f;
+        foreach (var item in items) widest = MathF.Max(widest, ImGui.CalcTextSize(item.Label).X);
+        var room = ImGui.GetContentRegionAvail();
+        const float inset = 12;
+        var width = MathF.Floor(MathF.Min(widest + inset * 2 + style.ScrollbarSize, room.X * 0.45f));
+
+        ImGui.PushID(id);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(0, 0, 0, 0.18f));
+        ImGui.BeginChild("##nav", new Vector2(width, 0));
+        string? group = null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Group is not null && item.Group != group)
+            {
+                ImGui.Dummy(new Vector2(0, i == 0 ? 2 : 8));
+                ImGui.SetCursorPosX(inset);
+                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+                ImGui.TextUnformatted(item.Group);
+                ImGui.PopStyleColor();
+            }
+            group = item.Group;
+
+            var at = ImGui.GetCursorScreenPos();
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight() + 4);
+            if (ImGui.Selectable($"##page{i}", i == selected, ImGuiSelectableFlags.None, size)) selected = i;
+            if (i != selected && item.Tooltip is { } tip && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal)) ImGui.SetTooltip(tip);
+            var draw = ImGui.GetWindowDrawList();
+            if (i == selected) draw.AddRectFilled(at, at + new Vector2(3, size.Y), ImGui.GetColorU32(ImGuiCol.CheckMark));
+            var pushed = PushTone(i == selected && item.Tone == TextTone.Muted ? TextTone.Normal : item.Tone);
+            draw.AddText(at + new Vector2(inset, (size.Y - ImGui.GetTextLineHeight()) / 2), ImGui.GetColorU32(ImGuiCol.Text), item.Label);
+            if (pushed) ImGui.PopStyleColor();
+        }
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+        ImGui.SameLine();
+        ImGui.BeginChild($"##page-{selected}", Vector2.Zero);     // one each, so every page keeps its own scroll position
+        return _navScope;
+    }
+
+    readonly IDisposable _navScope = new Scope(() => { ImGui.EndChild(); ImGui.PopID(); });
+
     public override IDisposable ScrollArea(string id, float height = 0, bool stickToBottom = false)
     {
         ImGui.BeginChild(id, new Vector2(0, height)); // EndChild is required whatever BeginChild returns

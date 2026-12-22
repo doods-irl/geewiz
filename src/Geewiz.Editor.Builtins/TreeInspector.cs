@@ -42,7 +42,7 @@ public static class TreeInspector
         gui.Tooltip("Grows another tree of this kind");
 
         var triangles = tree.TrianglesByLevel;
-        gui.Text($"{triangles[0]:N0} triangles · {triangles[1]:N0} and {triangles[2]:N0} from {def.LodDistance1:0} and {def.LodDistance2:0} m" + (def.BillboardDistance > 0 ? $" · cards from {Math.Max(def.BillboardDistance, def.LodDistance2 + 10):0} m" : ""), TextTone.Muted);
+        gui.Text($"{triangles[0]:N0} triangles · {triangles[1]:N0} and {triangles[2]:N0} from {def.LodDistance1:0} and {def.LodDistance2:0} m" + (def.BillboardDistance > 0 ? $" · a card from {Math.Max(def.BillboardDistance, def.LodDistance2 + 10):0} m" : ""), TextTone.Muted);
         var bounds = tree.Grown.Bounds;
         gui.Text($"{bounds.Size.Y:0.0} m tall · {MathF.Max(bounds.Size.X, bounds.Size.Z):0.0} m wide", TextTone.Muted);
 
@@ -138,8 +138,8 @@ public static class TreeInspector
             using var indent = gui.Indent();
             Field(nameof(TreeDefinition.LodDistance1), "From this far from the camera a tree is drawn without its finest twigs, with fewer, bigger leaves", 5, 400);
             Field(nameof(TreeDefinition.LodDistance2), "From this far, simpler again", 10, 800);
-            Field(nameof(TreeDefinition.BillboardDistance), "The middle of the hand-over from the tree's meshes to a few crossed cards showing the tree itself (0: never, it stays meshes to the end)", 0, 5000);
-            Field(nameof(TreeDefinition.BillboardFade), "How wide the hand-over is, in metres: across it the meshes fade out and the cards fade in, pixel by pixel (0: they swap at once)", 0, 1000);
+            Field(nameof(TreeDefinition.BillboardDistance), "The middle of the hand-over from the tree's meshes to one card showing the tree itself (0: never, it stays meshes to the end)", 0, 5000);
+            Field(nameof(TreeDefinition.BillboardFade), "How wide the hand-over is, in metres: across it the meshes fade out and the card fades in, pixel by pixel (0: they swap at once)", 0, 1000);
             members.Draw(gui, editor, tree, own[nameof(Tree.DrawDistance)], min: 0, max: 5000);
             gui.Tooltip("Beyond this distance the tree isn't drawn (0: always)");
             members.Draw(gui, editor, tree, own[nameof(Tree.CastShadows)]);

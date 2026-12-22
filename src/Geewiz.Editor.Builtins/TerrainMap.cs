@@ -38,18 +38,9 @@ public static class TerrainMap
     public static Texture Image(Terrain terrain, MapView view) =>
         Update(SlotOf(terrain, 0), (view, terrain.Version, terrain.Resolution, terrain.Size, LayersKey(terrain.Layers)), () => Pixels(terrain, Resolution, view));
 
-    /// <summary>The ground that "Generate Hills" would make with these settings, drawn as height.</summary>
-    public static Texture Hills(Terrain terrain, int seed, float scale, int octaves, float amplitude) =>
-        Update(SlotOf(terrain, 1), (seed, scale, octaves, amplitude, terrain.Size), () =>
-        {
-            var scratch = new Terrain { Resolution = 65, Size = terrain.Size };
-            scratch.Generate(seed, scale, octaves, amplitude, 0.1f);
-            return Pixels(scratch, Resolution, MapView.Height);
-        });
-
     /// <summary>The terrain as "Auto Paint" with these settings would leave it.</summary>
     public static Texture AutoPaint(Terrain terrain, float sandBelow, float snowAbove, float rockSlope) =>
-        Update(SlotOf(terrain, 2), (sandBelow, snowAbove, rockSlope, terrain.Version, terrain.Resolution, terrain.Size, LayersKey(terrain.Layers)), () =>
+        Update(SlotOf(terrain, 1), (sandBelow, snowAbove, rockSlope, terrain.Version, terrain.Resolution, terrain.Size, LayersKey(terrain.Layers)), () =>
         {
             var scratch = new Terrain { Resolution = terrain.Resolution, Size = terrain.Size, Layers = terrain.Layers };
             scratch.Restore(terrain.Capture());

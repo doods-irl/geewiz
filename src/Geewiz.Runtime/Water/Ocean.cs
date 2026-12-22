@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Geewiz;
 
@@ -413,20 +414,34 @@ public sealed class Ocean
 
         public void Inverse(float[] re, float[] im)
         {
-            for (var r = 0; r < _n; r++) Line(re, im, r * _n, 1);
-            for (var c = 0; c < _n; c++) Line(re, im, c, _n);
+            // Along the rows, then down the columns. Down the columns goes many at a time (side by side in memory), so the rows are turned on their side to be done the same way.
+            Turn(re, _n); Turn(im, _n);
+            Columns(re, im);
+            Turn(re, _n); Turn(im, _n);
+            Columns(re, im);
         }
 
-        void Line(float[] re, float[] im, int start, int stride)
+        /// <summary>Swaps rows and columns, in small blocks to keep to the processor's cache.</summary>
+        static void Turn(float[] a, int n)
+        {
+            const int block = 16;
+            for (var y0 = 0; y0 < n; y0 += block)
+                for (var x0 = y0; x0 < n; x0 += block)
+                    for (var y = y0; y < y0 + block; y++)
+                        for (var x = Math.Max(x0, y + 1); x < x0 + block; x++)
+                            (a[y * n + x], a[x * n + y]) = (a[x * n + y], a[y * n + x]);
+        }
+
+        /// <summary>The transform down every column at once.</summary>
+        void Columns(float[] re, float[] im)
         {
             var n = _n;
             for (var i = 0; i < n; i++)
             {
                 var j = _reverse[i];
                 if (j <= i) continue;
-                int a = start + i * stride, b = start + j * stride;
-                (re[a], re[b]) = (re[b], re[a]);
-                (im[a], im[b]) = (im[b], im[a]);
+                Swap(re.AsSpan(i * n, n), re.AsSpan(j * n, n));
+                Swap(im.AsSpan(i * n, n), im.AsSpan(j * n, n));
             }
             for (var length = 2; length <= n; length <<= 1)
             {
@@ -434,13 +449,31 @@ public sealed class Ocean
                 for (var i = 0; i < n; i += length)
                     for (var j = 0; j < half; j++)
                     {
-                        float wr = _cos[j * step], wi = _sin[j * step];
-                        int a = start + (i + j) * stride, b = start + (i + j + half) * stride;
-                        var tr = wr * re[b] - wi * im[b];
-                        var ti = wr * im[b] + wi * re[b];
-                        re[b] = re[a] - tr; im[b] = im[a] - ti;
-                        re[a] += tr; im[a] += ti;
+                        int a = (i + j) * n, b = (i + j + half) * n;
+                        Butterfly(re.AsSpan(a, n), im.AsSpan(a, n), re.AsSpan(b, n), im.AsSpan(b, n), _cos[j * step], _sin[j * step]);
                     }
+            }
+        }
+
+        static void Swap(Span<float> a, Span<float> b)
+        {
+            for (var i = 0; i < a.Length; i++) (a[i], b[i]) = (b[i], a[i]);
+        }
+
+        // (The width is a power of two of at least 16, so it is always whole vectors.)
+        static void Butterfly(Span<float> aRe, Span<float> aIm, Span<float> bRe, Span<float> bIm, float cos, float sin)
+        {
+            var ar = MemoryMarshal.Cast<float, Vector<float>>(aRe);
+            var ai = MemoryMarshal.Cast<float, Vector<float>>(aIm);
+            var br = MemoryMarshal.Cast<float, Vector<float>>(bRe);
+            var bi = MemoryMarshal.Cast<float, Vector<float>>(bIm);
+            var (wr, wi) = (new Vector<float>(cos), new Vector<float>(sin));
+            for (var i = 0; i < ar.Length; i++)
+            {
+                var tr = wr * br[i] - wi * bi[i];
+                var ti = wr * bi[i] + wi * br[i];
+                br[i] = ar[i] - tr; bi[i] = ai[i] - ti;
+                ar[i] += tr; ai[i] += ti;
             }
         }
     }

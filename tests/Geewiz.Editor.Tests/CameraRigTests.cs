@@ -43,6 +43,100 @@ public class CameraRigTests
         Assert.True(most > 10.5f);                          // less damping: it swings past
     }
 
+    static (Scene Scene, Entity Target, Entity Camera, CameraRig Rig) Make()
+    {
+        var scene = new Scene();
+        var target = Add(scene, "Player", Vector3.Zero, new Collider());
+        var rig = new CameraRig { Target = target, Pitch = 0, Distance = 6, Height = 1, Stiffness = 0, TurnStiffness = 0, LookAhead = 0, Recentre = 0, MouseLook = 0, StickLook = 0 };
+        var camera = Add(scene, "Camera", Vector3.Zero, new Camera(), rig);
+        return (scene, target, camera, rig);
+    }
+
+    [Fact]
+    public void AWall_PullsItInAtOnce_AndItEasesOutWhenTheWallGoes()
+    {
+        var (scene, _, camera, _) = Make();
+        using var runner = new ScriptRunner(scene);
+        Run(runner, 2);
+        var wall = Add(scene, "Wall", new Vector3(0, 1, 3), new Collider());
+        wall.Transform.Scale = new Vector3(10, 10, 1);
+        Run(runner, 2);
+        Assert.InRange(camera.Transform.Position.Z, 2f, 2.3f);        // the wall's face is at 2.5, less the ball
+
+        wall.Active = false;
+        Run(runner, 2);
+        Assert.InRange(camera.Transform.Position.Z, 2.3f, 3.5f);
+        Run(runner, 200);
+        Assert.Equal(6, camera.Transform.Position.Z, 2);
+    }
+
+    [Fact]
+    public void AHill_KeepsItAboveTheGround()
+    {
+        var (scene, target, camera, rig) = Make();
+        var land = new Terrain();
+        Add(scene, "Land", Vector3.Zero, land);
+        target.Transform.Position = new Vector3(0, 0.5f, 0);
+        rig.Pitch = -40;                                              // wants to be under the ground
+        using var runner = new ScriptRunner(scene);
+        Run(runner, 3);
+        Assert.True(camera.Transform.Position.Y > 0.1f, $"{camera.Transform.Position}");
+        Assert.True(camera.Transform.Position.Z < 4);
+    }
+
+    [Fact]
+    public void ATargetThatTeleports_IsCutTo_AndTheSettingsSaveAndLoad()
+    {
+        var (scene, target, camera, rig) = Make();
+        rig.Stiffness = 5;
+        using var runner = new ScriptRunner(scene);
+        Run(runner, 2);
+        target.Transform.Position = new Vector3(100, 0, 0);
+        Run(runner, 1);
+        Assert.Equal(100, camera.Transform.Position.X, 3);
+
+        var loaded = SceneFile.Deserialize(SceneFile.Serialize(scene));
+        var again = loaded.Active<CameraRig>().Single();
+        Assert.Equal("Player", again.Target?.Name);
+        Assert.Equal(5, again.Stiffness);
+    }
+
+    [Fact]
+    public void ASavedChaseCamera_OpensAsARigThatFollowsTheSameWay()
+    {
+        var scene = new Scene();
+        var boat = Add(scene, "Boat", Vector3.Zero);
+        Add(scene, "Camera", Vector3.Zero, new Camera(), new CameraRig { Target = boat, Mode = CameraRigMode.Orbit });
+        var json = System.Text.Json.Nodes.JsonNode.Parse(SceneFile.Serialize(scene))!;
+        var components = json["roots"]!.AsArray().Single(r => (string)r!["name"]! == "Camera")!["components"]!.AsArray();
+        void Chase(bool heading) => components[1] = System.Text.Json.Nodes.JsonNode.Parse(
+            $"{{ \"type\": \"ChaseCamera\", \"targetId\": \"{boat.Id}\", \"height\": 1, \"distance\": 6, \"yaw\": 0, \"pitch\": 0, \"followHeading\": {(heading ? "true" : "false")}, \"mouseTurn\": 0.1, \"radius\": 0.2, \"recovery\": 2, \"smoothing\": 0, \"collisionLayers\": 5 }}");
+
+        Chase(false);
+        var loaded = SceneFile.Deserialize(json.ToJsonString());
+        var rig = loaded.Active<CameraRig>().Single();
+        Assert.Equal((CameraRigMode.ThirdPerson, "Boat", 0.1f, 0.2f, 2f, 5), (rig.Mode, rig.Target?.Name, rig.MouseLook, rig.Radius, rig.Recovery, rig.CollisionLayers));
+        using (var runner = new ScriptRunner(loaded))
+        {
+            Run(runner, 2);
+            Near(new Vector3(0, 1, 6), rig.Entity!.Transform.Position);
+            rig.Target!.Transform.Position = new Vector3(3, 0, 0);                 // no smoothing: held to it exactly
+            Run(runner, 1);
+            Near(new Vector3(3, 1, 6), rig.Entity.Transform.Position);
+        }
+
+        Chase(true);
+        loaded = SceneFile.Deserialize(json.ToJsonString());
+        rig = loaded.Active<CameraRig>().Single();
+        rig.Target!.Transform.Rotation = new Vector3(0, 90, 0);
+        using (var runner = new ScriptRunner(loaded))
+        {
+            Run(runner, 400);
+            Near(new Vector3(6, 1, 0), rig.Entity!.Transform.Position, 0.1f);      // round behind it
+        }
+        Assert.DoesNotContain("ChaseCamera", SceneFile.Serialize(loaded));
+    }
+
     [Fact]
     public void ThirdPerson_SitsBehindAndAbove_ThenFollowsAMoveOnItsSpring()
     {

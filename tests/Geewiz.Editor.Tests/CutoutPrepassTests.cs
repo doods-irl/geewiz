@@ -11,7 +11,7 @@ public class CutoutPrepassTests
 {
     [Theory]
     [InlineData("Leaves", true)]
-    [InlineData("Billboard", true)]
+    [InlineData("Impostor", true)]
     [InlineData("Cover", true)]
     [InlineData("Lit", false)]
     [InlineData("PBR", false)]

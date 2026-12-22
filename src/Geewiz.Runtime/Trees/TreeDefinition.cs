@@ -182,17 +182,22 @@ public sealed class TreeDefinition
     public float LodDistance1 { get; set; } = 60;
     public float LodDistance2 { get; set; } = 270;
 
-    /// <summary>How far from the camera, in metres, the tree is drawn as a few crossed cards showing the tree itself (0: never; it is then drawn as meshes to the end).</summary>
+    /// <summary>How far from the camera, in metres, the tree is drawn as one card showing the tree itself (0: never; it is then drawn as meshes to the end).</summary>
     public float BillboardDistance { get; set; } = 320;
 
     /// <summary>How wide the hand-over from the meshes to the billboard is, in metres, centred on the billboard distance: across it the meshes fade out and the cards fade in, pixel by pixel (0: they swap at once).</summary>
     public float BillboardFade { get; set; } = 100;
 
     /// <summary>
-    /// How the far tree is drawn: 0 as three crossed cards with the light painted on; from 2 up, as one card with this many pictures each way of the tree seen from all round and above
+    /// How many pictures each way of the tree, seen from all round and above, its far card has
     /// (<see cref="TreeImpostor"/>), lit as its leaves are. 8 suits a big tree, 6 a bush. Takes this times <see cref="BillboardPixels"/>, squared, of video memory for each shape of tree.
     /// </summary>
-    public int BillboardViews { get; set; } = 8;
+    public int BillboardViews
+    {
+        get => _billboardViews;
+        set => _billboardViews = value < 2 ? 8 : value;   // (0 once meant crossed cards with the light painted on)
+    }
+    int _billboardViews = 8;
 
     /// <summary>With <see cref="BillboardViews"/>, how many pixels wide each picture is: about as tall as the tree is on the screen where it takes over.</summary>
     public int BillboardPixels { get; set; } = 96;

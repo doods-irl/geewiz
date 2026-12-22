@@ -89,9 +89,23 @@ internal sealed class RichGroundMaps(Terrain terrain)
         texture.Touch();
     }
 
+    int _asked;
+    long _askedAt;
+
     void Pack()
     {
         var layers = terrain.Layers;
+        // Asked some twenty times each time the ground is drawn. Whether an image's file has changed is looked at a few times a second; a changed setting shows at once.
+        var settings = new HashCode();
+        for (var i = 0; i < layers.Count && i < Layers; i++)
+        {
+            var l = layers[i];
+            settings.Add(l.Color); settings.Add(l.Texture); settings.Add(l.NormalMap); settings.Add(l.SurfaceMap); settings.Add(l.HeightMap); settings.Add(l.Name);
+        }
+        settings.Add(layers.Count);
+        var (asked, now) = (settings.ToHashCode(), Environment.TickCount64);
+        if (_signature is not null && asked == _asked && now - _askedAt < 250) return;
+        (_asked, _askedAt) = (asked, now);
         static int Stamp(string? path) => path is { Length: > 0 } && Textures.Load(path) is { } image ? RuntimeHelpers.GetHashCode(image) : 0;
         var signature = string.Join('|', layers.Take(Layers).Select(l => $"{l.Color}/{l.Texture}/{Stamp(l.Texture)}/{l.NormalMap}/{Stamp(l.NormalMap)}/{l.SurfaceMap}/{Stamp(l.SurfaceMap)}/{l.HeightMap}/{Stamp(l.HeightMap)}/{l.Name}"));
         if (_signature == signature) return;
