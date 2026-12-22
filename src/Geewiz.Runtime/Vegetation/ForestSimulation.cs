@@ -64,7 +64,7 @@ public sealed class GrowingGround
     readonly Terrain _terrain;
     internal float Habitat(Vector2 world)
     {
-        if (_terrain.Landscape == null) return 1;
+        if (_terrain.Landscape == null && _terrain.Banks == null) return 1;
         var local = Vector3.Transform(new Vector3(world.X, _water.Up, world.Y), _water.Inverse);
         return _terrain.HabitatAtLocal(local.X, local.Z);
     }
@@ -101,7 +101,13 @@ public sealed class GrowingGround
         var local = Vector3.Transform(new Vector3(world.X, _water.Up, world.Y), _water.Inverse);
         if (MathF.Abs(local.X) > _water.Half.X || MathF.Abs(local.Z) > _water.Half.Y) return null;
         var i = _water.Nearest(local.X, local.Z);
-        return _water.Ground[i] <= _water.SeaLocal ? null : (_water.Ground[i] + _water.Up, _slope[i], _wet[i]);
+        var fresh = _terrain.FreshwaterAtLocal(local.X, local.Z);
+        if (fresh < 0 || _water.Ground[i] <= _water.SeaLocal) return null;
+        var mix = _terrain.SoilAtLocal(local.X, local.Z);
+        // Surfacing groundwater keeps spring lines and flushes wet even where nothing drains through.
+        float moisture = Maths.Lerp(_wet[i], 1, .75f * Math.Max(Math.Max(fresh, mix.W), _terrain.SeepAtLocal(local.X, local.Z)));
+        moisture *= 1 - (.27f * mix.X + .15f * mix.Y) * (1 - mix.W);
+        return (_water.Ground[i] + _water.Up, _slope[i], moisture);
     }
 
     /// <summary>The world rectangle (of an unturned terrain): its lowest corner and its size.</summary>

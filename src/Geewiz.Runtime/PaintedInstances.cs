@@ -102,6 +102,19 @@ public sealed class ScatterBrush : IShaderSettings
     /// <summary>What is drawn: the model (or its part) if there is one and it can be read, else the primitive shape.</summary>
     public Mesh Mesh()
     {
+        // Loading a model again asks the disk for the file's date. A forest has dozens of brushes, each asked several times a frame, so a mesh is trusted for a tenth of a second.
+        var now = Environment.TickCount64;
+        if (_mesh is { } known && now - known.At < 100 && known.Model == Model && known.Part == ModelPart && known.Shape == Shape) return known.Mesh;
+        var mesh = FindMesh();
+        _mesh = new(Model, ModelPart, Shape, mesh, now);
+        return mesh;
+    }
+
+    sealed record Found(string? Model, string? Part, PrimitiveShape Shape, Mesh Mesh, long At);
+    Found? _mesh;
+
+    Mesh FindMesh()
+    {
         if (string.IsNullOrEmpty(Model) || Models.Load(Model) is not { } model) return Primitives.Get(Shape);
         if (string.IsNullOrEmpty(ModelPart)) return model.Combined;
         return model.Part(ModelPart)?.Mesh ?? model.Combined;
@@ -385,13 +398,42 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var now = Environment.TickCount64;
         // Trees (grown and pictured from a recipe, the slow part) for several brushes at once: each writes only its own BrushDraw.
         // Mesh brushes after, one by one (they load models).
-        Parallel.For(0, Palette.Count, i =>
-        {
-            if (!string.IsNullOrEmpty(Palette[i].Tree)) PrepareTree(i, Palette[i], _brushes[i], data, now);
-        });
+        var stale = Enumerable.Range(0, Palette.Count).Where(i => !string.IsNullOrEmpty(Palette[i].Tree) && !Fresh(_brushes[i], data.BrushRevision(i), now)).ToArray();
+        if (stale.Length == 1) PrepareTree(stale[0], Palette[stale[0]], _brushes[stale[0]], data, now);
+        else if (stale.Length > 1) Parallel.ForEach(stale, i => PrepareTree(i, Palette[i], _brushes[i], data, now));
         for (var i = 0; i < Palette.Count; i++)
             if (string.IsNullOrEmpty(Palette[i].Tree)) PrepareMesh(i, Palette[i], _brushes[i], data);
         return _brushes;
+    }
+
+    /// <summary>
+    /// The slow part of getting its trees ready to draw, in pieces: each grows one shape of tree and makes its distant picture. They can be run side by side, on any thread, and what they
+    /// make is kept where drawing looks for it.
+    /// </summary>
+    public IReadOnlyList<Action> Growing()
+    {
+        var used = new HashSet<(int Brush, int Variant)>();
+        var shaped = new HashSet<int>();
+        foreach (var item in Items.Items)
+        {
+            if ((uint)item.Brush >= Palette.Count) continue;
+            var variants = Math.Clamp(Palette[item.Brush].TreeVariants, 1, 12);
+            if (item.Form != CrownForm.Default) shaped.Add(item.Brush);
+            used.Add((item.Brush, StandCanopy.Slot(item.Form, VariantOf(item.Position, variants), variants)));
+        }
+        var pieces = new List<Action>();
+        foreach (var brush in used.GroupBy(u => u.Brush))
+        {
+            if (string.IsNullOrEmpty(Palette[brush.Key].Tree) || Trees.Find(Palette[brush.Key].Tree) is not { } definition) continue;
+            var formed = shaped.Contains(brush.Key) && Math.Clamp(Palette[brush.Key].TreeVariants, 1, 12) > 1;
+            foreach (var (_, v) in brush)
+                pieces.Add(() =>
+                {
+                    var model = formed ? StandCanopy.Shape(definition, v) : definition;
+                    _ = Trees.Grow(model, model.Signature(), 1000 + v).Billboard;
+                });
+        }
+        return pieces;
     }
 
     void PrepareMesh(int index, ScatterBrush brush, BrushDraw draw, ScatterData data)
@@ -408,12 +450,15 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         field.Build(matrices, mesh);
     }
 
+    // (A brush nothing was painted with has no fields and is as fresh as any: it used to be made again, from every thing there is, each time it was asked.)
+    static bool Fresh(BrushDraw draw, int revision, long now) => revision == draw.Revision && now - draw.CheckedAt < 100;
+
     void PrepareTree(int index, ScatterBrush brush, BrushDraw draw, ScatterData data, long now)
     {
         // Nothing changed in the things and the recipe was looked at a moment ago: as it was. (The recipe may be a file, and is compared as text, so it is looked at
         // again at most ten times a second.)
         var revision = data.BrushRevision(index);
-        if (draw.Fields.Count > 0 && revision == draw.Revision && now - draw.CheckedAt < 100) return;
+        if (Fresh(draw, revision, now)) return;
         draw.CheckedAt = now;
         if (Trees.Find(brush.Tree) is not { } definition)
         {
@@ -424,7 +469,7 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var variants = Math.Clamp(brush.TreeVariants, 1, 12);
         var detail = Math.Clamp(DetailScale * GraphicsSettings.Current.TreeDetail, 0.1f, 8f);
         var recipe = HashCode.Combine(definition.Signature(), detail);
-        if (draw.Fields.Count > 0 && revision == draw.Revision && recipe == draw.Recipe && variants == draw.Variants) return;
+        if (revision == draw.Revision && recipe == draw.Recipe && variants == draw.Variants) return;
         (draw.Revision, draw.Recipe, draw.Variants) = (revision, recipe, variants);
         draw.Fields.Clear();
 

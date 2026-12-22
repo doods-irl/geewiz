@@ -159,7 +159,7 @@ public static class SceneFlowEditor
         var unique = name;
         for (var n = 2; File.Exists(Path.Combine(folder, unique + SceneFile.Extension)); n++) unique = $"{name} {n}";
 
-        var scene = kind == SceneKind.World ? Scene.CreateDefault(unique) : new Scene { Name = unique };
+        var scene = kind == SceneKind.World ? Scene.CreateNatural(unique) : new Scene { Name = unique };
         scene.Name = unique;
         scene.Kind = kind;
         if (kind == SceneKind.Menu) AddMenuTo(scene, "Main");

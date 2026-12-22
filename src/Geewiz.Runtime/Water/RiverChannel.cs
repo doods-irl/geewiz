@@ -47,6 +47,13 @@ public sealed partial class River
     }
 
     public bool FollowValley { get; set; }
+
+    /// <summary>
+    /// End the water where the ground rises above it, on each side separately, within the width the profile allows. The ribbon then
+    /// follows the channel the terrain actually has (wide over a flat bed, narrow in a cleft, one-sided at a point bar) and ground
+    /// never shows through its edges.
+    /// </summary>
+    public bool FitToBanks { get; set; }
     public float FloodplainReach { get; set; } = 12;
     public float BankHeight { get; set; } = 0.35f;
     public bool DeflectAroundRocks { get; set; } = true;
@@ -126,6 +133,28 @@ public sealed partial class River
         return half;
     }
 
+    // Where the water surface meets the ground on one side of a row, searching out from the centre no further than the limit.
+    // A row whose centre is dry has no water.
+    float Fit(Row row, int sign, Matrix4x4 world, float limit)
+    {
+        if (!FitToBanks || _ground == null) return limit;
+        var centre = Vector3.Transform(row.Centre, world);
+        if (!_ground.Contains(centre)) return limit;
+        float level = centre.Y;
+        var ground = _ground;
+        float below(float d) => level - ground.HeightAt(Vector3.Transform(row.Centre + Across(row) * (d * sign), world));
+        float last = below(0);
+        if (last <= 0) return 0;
+        float step = Math.Clamp(limit / 24, .1f, .5f), at = 0;
+        while (at < limit)
+        {
+            float next = Math.Min(limit, at + step), here = below(next);
+            if (here <= 0) return at + (next - at) * last / Math.Max(1e-4f, last - here);
+            (at, last) = (next, here);
+        }
+        return limit;
+    }
+
     void ShapeChannel()
     {
         var world = Entity!.Transform.WorldMatrix();
@@ -148,8 +177,8 @@ public sealed partial class River
         for (int i = 0; i < _rows.Length; i++)
         {
             var row = _rows[i];
-            _left[i] = Bank(row, -1, world);
-            _right[i] = Bank(row, 1, world);
+            _left[i] = Fit(row, -1, world, Bank(row, -1, world));
+            _right[i] = Fit(row, 1, world, Bank(row, 1, world));
             if (i == 0) continue;
             // At a bend the inner bank cannot extend through the intersection
             // of neighbouring cross sections. Limit only the turning side.

@@ -30,6 +30,10 @@ public sealed class GeneratedTree
     public float BillboardTo { get; init; }
 
     /// <summary>The tree as a few cards for great distances: drawn the first time it is asked for (null when <see cref="BillboardDistance"/> is 0).</summary>
+    /// <summary>Pictures each way for a far tree that is right from every side, and how wide each is (0: crossed cards). See <see cref="TreeDefinition.BillboardViews"/>.</summary>
+    public int BillboardViews { get; init; }
+    public int BillboardPixels { get; init; } = 160;
+
     public TreeBillboard? Billboard => BillboardDistance > 0 ? _billboard ??= TreeBillboard.Bake(this) : null;
     TreeBillboard? _billboard;
 }
@@ -81,7 +85,7 @@ public static class TreeGenerator
         }
         return new GeneratedTree
         {
-            Lods = lods, Seed = seed, BillboardDistance = definition.BillboardDistance, BillboardFrom = fadeFrom, BillboardTo = fadeTo, BarkMaterial = Material(definition.Bark), LeafMaterial = Material(definition.Leaf, lods[0].Leaves?.Bounds),
+            Lods = lods, Seed = seed, BillboardViews = definition.BillboardViews, BillboardPixels = definition.BillboardPixels, BillboardDistance = definition.BillboardDistance, BillboardFrom = fadeFrom, BillboardTo = fadeTo, BarkMaterial = Material(definition.Bark), LeafMaterial = Material(definition.Leaf, lods[0].Leaves?.Bounds),
             Bounds = lods[0].Leaves is { } leaves ? Union(lods[0].Bark.Bounds, leaves.Bounds) : lods[0].Bark.Bounds,
         };
     }
@@ -114,7 +118,7 @@ public static class TreeGenerator
         readonly float _segment, _height;
         readonly MeshBuilder _bark = new(), _leaves = new();
         readonly Vector3 _crownCentre;
-        const float SoftNormals = 0.7f;
+        const float SoftNormals = 0.7f, SoftCards = 0.62f;
         int _leafId;
 
         readonly TreeSkeleton? _skeleton;
@@ -163,7 +167,7 @@ public static class TreeGenerator
                 if (Keep(i) && nodes[i].Order > 0 && !(Keep(nodes[i].Main)) && nodes[i].Cycle >= 0) tips.Add(i);
             if (_def.Leaves != LeafKind.None && tips.Count > 0)
             {
-                var share = _lod switch { 0 => 1f, 1 => 0.4f, _ => 0.18f };
+                var share = _lod switch { 0 => 1f, 1 => 0.3f, _ => 0.13f };
                 var perTip = _def.Foliage * share / tips.Count;
                 var rnd = Stream(0, 23);
                 foreach (var tip in tips)
@@ -378,7 +382,8 @@ public static class TreeGenerator
                 : (int)MathF.Min(MathF.Max(_def.LeavesPerBranch * share, 2), 45);
             if (countOverride >= 0) count = countOverride;
             // (Fronds keep their number, so they need little; other leaves are so few two levels down that they must be much bigger to keep the crown as full.)
-            var size = _def.LeafSize * (_lod == 2 && _def.Leaves != LeafKind.Frond ? 1.92f : 1 + 0.3f * _lod);
+            // A tree that grew has fewer still, each as much bigger as covers the same.
+            var size = _def.LeafSize * (_def.Leaves == LeafKind.Frond ? 1 + 0.3f * _lod : (_lod, _skeleton is not null) switch { (0, _) => 1, (1, true) => 1.5f, (1, _) => 1.3f, (_, true) => 2.25f, _ => 1.92f });
             if (_def.Leaves == LeafKind.Frond) { Fronds(points[^1], count, size, rnd, carrier, carrierShare, id); return; }
             if (_def.Leaves is LeafKind.Cluster or LeafKind.Spray)
             {
@@ -387,9 +392,8 @@ public static class TreeGenerator
                     var s = 0.25f + 0.75f * ((k + rnd.Range(0.05f, 0.95f)) / MathF.Max(count, 1));
                     var (at, tangent) = Along(points, s);
                     sway(s).Apply(_leaves);
-                    var forward = Vector3.Normalize(tangent * 0.45f + rnd.OnSphere() * 0.9f + Vector3.UnitY * 0.15f);
-                    var side = Vector3.Normalize(Vector3.Cross(forward, rnd.OnSphere()));
-                    Card(at + rnd.OnSphere() * 0.04f, forward, side, size * rnd.Range(0.8f, 1.2f));
+                    var (forward, side) = Held(at, tangent, k, k == count - 1, rnd, Vector3.Normalize(tangent * 0.45f + rnd.OnSphere() * 0.9f + Vector3.UnitY * 0.15f));
+                    Card(at + rnd.OnSphere() * 0.04f, forward, side, size * rnd.Range(0.8f, 1.2f), rnd.Range(0.08f, 0.26f));
                 }
                 return;
             }
@@ -398,10 +402,9 @@ public static class TreeGenerator
                 var s = 0.2f + 0.8f * ((k + rnd.Range(0.05f, 0.95f)) / MathF.Max(count, 1));
                 var (at, tangent) = Along(points, s);
                 sway(s).Apply(_leaves);
-                var forward = Vector3.Normalize(tangent * 0.5f + rnd.OnSphere() * 0.85f);
+                var (forward, side) = Held(at, tangent, k, k == count - 1, rnd, Vector3.Normalize(tangent * 0.5f + rnd.OnSphere() * 0.85f));
                 var length = size * rnd.Range(0.75f, 1.25f);
                 var position = at + rnd.OnSphere() * 0.05f;
-                var side = Vector3.Normalize(Vector3.Cross(forward, rnd.OnSphere()));
                 if (_def.Leaves == LeafKind.Tuft)
                     for (var arm = 0; arm < 3; arm++)
                     {
@@ -416,12 +419,45 @@ public static class TreeGenerator
         int NextLeaf() => _leafId++ % 4000;
 
         /// <summary>
-        /// A card of leaves: a quad standing from <paramref name="at"/> along <paramref name="forward"/>, its picture's twig growing out of the foot, bending a little under its
-        /// weight. Normals lean to the crown's outside as for leaves, so a crown of cards lights as one soft mass.
+        /// Which way a leaf (or card of them) points and lies. A plant turns its leaves to the light: on top of the crown they lie near level, at its sides they tilt outwards, and no two
+        /// quite alike (measured broadleaf trees hold most of theirs well short of upright). They leave the twig to one side and then the other, the last one onwards, so that each has
+        /// its own place in the light instead of standing in its neighbour's. <paramref name="anyWay"/> is how it would point if nothing turned it.
         /// </summary>
-        void Card(Vector3 at, Vector3 forward, Vector3 side, float size)
+        (Vector3 Forward, Vector3 Side) Held(Vector3 at, Vector3 tangent, int number, bool last, RandomStream rnd, Vector3 anyWay)
+        {
+            var facing = Math.Clamp(_def.LeafFacing, 0, 1);
+            var loose = rnd.OnSphere();
+            if (facing <= 0) return (anyWay, Vector3.Normalize(Vector3.Cross(anyWay, loose)));
+            var spread = MathF.Max(_height * (_skeleton is null ? _def.BranchLength : _def.Reach), 0.1f);
+            var outwards = new Vector3(at.X, 0, at.Z) / spread;
+            if (outwards.Length() > 1) outwards = Vector3.Normalize(outwards);
+            var normal = Vector3.Normalize(Vector3.Lerp(loose, Vector3.Normalize(Vector3.UnitY + outwards * 1.1f) + loose * 0.38f, facing));
+            // Along the twig as it lies in the leaf's own plane; a twig that points at the light carries its leaves round it, each a golden angle on from the last.
+            var along = tangent - normal * Vector3.Dot(tangent, normal);
+            var flat = along.Length();
+            var turn = last ? rnd.Range(-0.25f, 0.25f) : ((number & 1) == 0 ? 1 : -1) * rnd.Range(0.55f, 1.15f);
+            if (flat < 0.35f)
+            {
+                along = Vector3.Cross(normal, MathF.Abs(normal.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ);
+                turn = number * 2.39996f + rnd.Range(-0.3f, 0.3f);
+            }
+            var forward = Vector3.Transform(Vector3.Normalize(along), Quaternion.CreateFromAxisAngle(normal, turn));
+            // Weight: the far end sinks, and on a weeping tree hangs.
+            forward = Vector3.Normalize(forward - Vector3.UnitY * (Math.Clamp(_def.LeafDroop, 0, 1) * rnd.Range(1.2f, 2.4f)));
+            forward = Vector3.Normalize(Vector3.Lerp(anyWay, forward, MathF.Sqrt(facing)));
+            var side = Vector3.Cross(forward, normal);
+            return (forward, side.LengthSquared() > 1e-4f ? Vector3.Normalize(side) : Vector3.Normalize(Vector3.Cross(forward, loose)));
+        }
+
+        /// <summary>
+        /// A card of leaves: a quad standing from <paramref name="at"/> along <paramref name="forward"/>, its picture's twig growing out of the foot, bending a little under its
+        /// weight. Up close its two halves fall away from the twig (<paramref name="fold"/> of its size at the edges), so it isn't one flat sheet. Normals lean to the crown's
+        /// outside as for leaves, so a crown of cards lights as one soft mass.
+        /// </summary>
+        void Card(Vector3 at, Vector3 forward, Vector3 side, float size, float fold = 0)
         {
             var normal = Vector3.Normalize(Vector3.Cross(side, forward));
+            if (_lod == 0 && fold > 0) { Folded(at, forward, side, normal, size, fold); return; }
             var id = NextLeaf();
             var half = side * (size * 0.5f);
             var tip = at + forward * size - Vector3.UnitY * (size * 0.12f);
@@ -431,11 +467,34 @@ public static class TreeGenerator
             for (var i = 0; i < 4; i++)
             {
                 var radial = Maths.Normalize(corners[i] - _crownCentre);
-                var n = Maths.Normalize(Vector3.Lerp(normal * (Vector3.Dot(normal, radial) < 0 ? -1 : 1), radial, 0.8f));
+                var n = Maths.Normalize(Vector3.Lerp(normal * (Vector3.Dot(normal, radial) < 0 ? -1 : 1), radial, SoftCards));
                 indices[i] = _leaves.AddVertex(corners[i], n, new Vector2(coordinates[i].U, LeafV(id, coordinates[i].T)));
             }
             _leaves.AddTriangle(indices[0], indices[1], indices[2]);
             _leaves.AddTriangle(indices[0], indices[2], indices[3]);
+        }
+
+        void Folded(Vector3 at, Vector3 forward, Vector3 side, Vector3 normal, float size, float fold)
+        {
+            var id = NextLeaf();
+            var half = side * (size * 0.5f);
+            var tip = at + forward * size - Vector3.UnitY * (size * 0.12f);
+            var fall = (normal.Y >= 0 ? normal : -normal) * (-size * fold);
+            Span<int> indices = stackalloc int[6];
+            for (var i = 0; i < 6; i++)
+            {
+                var (across, end) = (i % 3 - 1, i / 3);           // left, middle, right, at the foot and then at the tip
+                var p = end == 0 ? at + half * (0.35f * across) + fall * (0.35f * MathF.Abs(across)) : tip + half * across + fall * MathF.Abs(across);
+                var facing = Vector3.Normalize(normal + side * (normal.Y >= 0 ? 1 : -1) * (2 * fold * across));
+                var radial = Maths.Normalize(p - _crownCentre);
+                var n = Maths.Normalize(Vector3.Lerp(facing * (Vector3.Dot(facing, radial) < 0 ? -1 : 1), radial, SoftCards));
+                indices[i] = _leaves.AddVertex(p, n, new Vector2(0.5f + 0.5f * across, LeafV(id, end)));
+            }
+            for (var k = 0; k < 2; k++)
+            {
+                _leaves.AddTriangle(indices[k], indices[k + 1], indices[k + 4]);
+                _leaves.AddTriangle(indices[k], indices[k + 4], indices[k + 3]);
+            }
         }
         static float LeafV(int id, float t) => id + 0.01f + 0.97f * t;
 

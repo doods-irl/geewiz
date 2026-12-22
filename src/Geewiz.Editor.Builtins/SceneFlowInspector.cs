@@ -83,7 +83,7 @@ public sealed record FlowItem(string? NodeId, string? LinkId) : IInspectable
         using (gui.LabelsOnLeft(.3f))
             if (gui.Dropdown("Kind", ref kind, KindNames)) { SceneFlowEditor.SetKind(editor, path, (SceneKind)kind); SceneFlowCache.Invalidate(); }
 
-        if (gui.Button("Open Scene")) editor.Scenes.Open(path);
+        if (gui.Button("Open Scene")) editor.Scenes.OpenWithProgress(path);
         gui.SameLine();
         using (gui.Disabled(model.StartScene == path))
             if (gui.Button("Set as Game Start") && editor.Project.Root is { } root) { FlowFiles.SaveStart(root, path); SceneFlowCache.Invalidate(); }

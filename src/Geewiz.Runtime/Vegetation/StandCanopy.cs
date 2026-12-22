@@ -23,11 +23,7 @@ public static class StandCanopy
             var t = trees[i];
             if ((uint)t.Brush >= definitions.Length || definitions[t.Brush] is not { Height: >= 3 } d || t.Scale <= 0) continue;
             height[i] = d.Height * t.Scale;
-            var spread = d.Method == TreeMethod.Growth ? d.Reach : d.BranchLength;
-            float shape = d.Crown switch { TreeCrown.Conical => .55f, TreeCrown.Columnar => .45f, _ => .86f };
-            float mature = palette[t.Brush].Ecology?.MatureRadius ?? 0;
-            radius[i] = Math.Clamp(mature > 0 ? mature * t.Scale :
-                height[i] * Math.Clamp(spread * shape, .13f, .55f), .4f, Limit);
+            radius[i] = Radius(d, palette[t.Brush], t.Scale);
             largest = Math.Max(largest, radius[i]);
         }
 
@@ -77,6 +73,15 @@ public static class StandCanopy
             result.Add(t with { Form = form, CrownRadius = Math.Min(Limit, radius[i] * Width(form)) });
         }
         return result;
+    }
+
+    /// <summary>How far the crown of a tree of this kind and size reaches from its trunk, standing on its own.</summary>
+    internal static float Radius(TreeDefinition d, ScatterBrush brush, float scale)
+    {
+        var spread = d.Method == TreeMethod.Growth ? d.Reach : d.BranchLength;
+        float shape = d.Crown switch { TreeCrown.Conical => .55f, TreeCrown.Columnar => .45f, _ => .86f };
+        float mature = brush.Ecology?.MatureRadius ?? 0;
+        return Math.Clamp(mature > 0 ? mature * scale : d.Height * scale * Math.Clamp(spread * shape, .13f, .55f), .4f, Limit);
     }
 
     static float Width(CrownForm form) => form switch { CrownForm.Interior => .80f, CrownForm.Open => 1.10f, _ => 1 };

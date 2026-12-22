@@ -49,6 +49,35 @@ public class ShadowCascadeTests
     }
 
     [Fact]
+    public void EverythingThatShadesASliceIsDrawn_AndMuchOfTheBoxIsNot()
+    {
+        var viewProjection = CameraViewProjection(out var position, out var forward);
+        var ends = new[] { 4f, 12f, 28f, 60f };
+        var cascades = ShadowView.FitCascades(Sun, viewProjection, ends, 2048, bias: 0.05f);
+        Matrix4x4.Invert(viewProjection, out var inverse);
+        var random = new Random(5);
+        for (var c = 0; c < 4; c++)
+        {
+            var slice = new Geewiz.Vulkan.ShadowSlice(cascades[c].Slice!, cascades[c].LightViewProjection, 0.01f);
+            for (var k = 0; k < 500; k++)
+            {
+                // A place the camera sees, at a depth this cascade is read for, and a ball that stands between it and the sun.
+                var far = Vector4.Transform(new Vector4(random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1, 1, 1), inverse);
+                var ray = new Vector3(far.X, far.Y, far.Z) / far.W - position;
+                var depth = float.Lerp(c == 0 ? .1f : ends[c - 1], ends[c], random.NextSingle());
+                var seen = position + ray * (depth / Vector3.Dot(ray, forward));
+                var aside = Vector3.Normalize(Vector3.Cross(Sun, new Vector3(random.NextSingle(), 1, random.NextSingle())));
+                Assert.True(slice.Reaches(seen - Sun * random.NextSingle() * 40 + aside * .99f, 1), $"cascade {c}, depth {depth}");
+            }
+            int drawn = 0;
+            Matrix4x4.Invert(cascades[c].LightViewProjection, out var box);
+            for (var k = 0; k < 1000; k++)
+                if (slice.Reaches(Vector3.Transform(new Vector3(random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1, .5f), box), 0)) drawn++;
+            Assert.InRange(drawn, 1, 750);
+        }
+    }
+
+    [Fact]
     public void Cascades_DontChangeSize_AsTheCameraTurns()
     {
         var a = ShadowView.FitCascades(Sun, CameraViewProjection(out _, out _), [5f, 20f], 1024, 0.05f);

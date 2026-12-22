@@ -139,7 +139,7 @@ public static partial class ProjectFiles
     public static string NewScene(string folder)
     {
         var path = UniquePath(folder, "New Scene", SceneFile.Extension);
-        SceneFile.Save(Scene.CreateDefault(Path.GetFileNameWithoutExtension(path)), path);
+        SceneFile.Save(Scene.CreateNatural(Path.GetFileNameWithoutExtension(path)), path);
         return path;
     }
 

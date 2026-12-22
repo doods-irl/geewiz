@@ -220,6 +220,55 @@ public class SceneServiceTests
     }
 
     [Fact]
+    public void OpeningWithProgress_ReadsInTheBackground_AndShowsTheSceneWhenItIsReady()
+    {
+        var (editor, dir) = WithProject();
+        using var cleanup = dir;
+        var scenes = editor.Scenes;
+        Assert.True(scenes.Save());
+        var wood = new Scene { Name = "Wood" };
+        var painted = new PaintedInstances { Palette = [new ScatterBrush { Name = "Bushes", Tree = "Bush", TreeVariants = 2 }] };
+        for (var i = 0; i < 6; i++) painted.Items.Add(new ScatterInstance(0, new(i * 3, 0, 2), System.Numerics.Quaternion.Identity, 1));
+        wood.Create("Forest").Add(painted);
+        const string path = "Assets/Scenes/Wood.scene";
+        SceneFile.Save(wood, Path.Combine(dir.Path, path));
+
+        var before = scenes.Active;
+        scenes.LoadsInBackground = true;
+        Assert.True(scenes.OpenWithProgress(path));
+        Assert.Same(before, scenes.Active);                              // the old one stays until the new one is ready
+        var (load, last) = (scenes.Loading!, 0f);
+        Assert.Equal("Wood", load.Name);
+        while (!load.Work.IsCompleted)
+        {
+            Assert.InRange(load.Progress, last, 1);                      // the bar never goes back
+            last = load.Progress;
+            Thread.Sleep(2);
+        }
+        Assert.Equal(1, load.Progress, 3);
+        scenes.Tick();
+        Assert.Null(scenes.Loading);
+        Assert.Equal(path, scenes.Path);
+        Assert.Single(scenes.Active.Active<PaintedInstances>());
+        Assert.False(scenes.HasUnsavedChanges);
+
+        // Changing one's mind leaves the scene that was open.
+        var open = scenes.Active;
+        File.Copy(Path.Combine(dir.Path, path), Path.Combine(dir.Path, "Assets/Scenes/Other.scene"));
+        Assert.True(scenes.OpenWithProgress("Assets/Scenes/Other.scene"));
+        scenes.CancelLoading();
+        scenes.Tick();
+        Assert.Same(open, scenes.Active);
+
+        // And one that can't be read says so instead of stopping anything.
+        Assert.True(scenes.OpenWithProgress("Assets/Scenes/Gone.scene"));
+        while (scenes.Loading is { Work.IsCompleted: false }) Thread.Sleep(2);
+        scenes.Tick();
+        Assert.Null(scenes.Loading);
+        Assert.Same(open, scenes.Active);
+    }
+
+    [Fact]
     public void CreateDeleteDuplicate_AreUndoable_AndSelect()
     {
         var editor = new EditorContext();

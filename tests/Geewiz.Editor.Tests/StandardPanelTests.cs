@@ -125,6 +125,55 @@ public class SceneViewTests
     }
 
     [Fact]
+    public void Zooming_GoesOnPastWhatItLookedAt_AndNeverSlowsToNothing()
+    {
+        var camera = OrbitCamera.Default;
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        for (var notch = 0; notch < 80; notch++)
+        {
+            var next = camera.Zoom(1);
+            Assert.True(Vector3.Dot(next.Position - camera.Position, forward) >= OrbitCamera.LeastStep * .99f, $"notch {notch}");
+            camera = next;
+        }
+        Assert.True(Vector3.Dot(camera.Position, forward) > 5);     // right through the middle and out the other side
+        Assert.True(camera.Zoom(-1).Distance > camera.Distance);
+    }
+
+    [Fact]
+    public void FlyingOverLand_GoesByTheHeightAboveIt_NotByWhatTheCameraTurnsRound()
+    {
+        var high = OrbitCamera.Default with { Clearance = 200 };
+        Assert.Equal((high with { Distance = .5f }).FlySpeed, (high with { Distance = 900 }).FlySpeed);
+        Assert.True(high.FlySpeed > 100);
+        Assert.True((OrbitCamera.Default with { Distance = .5f }).FlySpeed >= 8);
+        // Looking at a far hill from the ground doesn't cut off what is at the camera's feet.
+        var near = (OrbitCamera.Default with { Clearance = 1.7f, Distance = 5000 }).Projection(1);
+        Assert.True(near.M43 / near.M33 < .2f);
+    }
+
+    [Fact]
+    public void AimingAtWhatIsAhead_DoesNotMoveTheCamera()
+    {
+        var scene = new Scene();
+        scene.Create("Ground").Add(new Terrain { Size = new(400, 20, 400) });
+        var camera = OrbitCamera.Default with { Target = new(0, 100, 0), Distance = .5f, Pitch = 60 };
+        var surveyed = Geewiz.Editor.Builtins.SceneViewPanel.Surveyed(camera, scene);
+        Assert.InRange(surveyed.Clearance, 80, 101);
+        var aimed = Geewiz.Editor.Builtins.SceneViewPanel.Aimed(surveyed, scene);
+        Assert.True(Vector3.Distance(camera.Position, aimed.Position) < .01f);
+        Assert.InRange(aimed.Distance, 80, 130);
+        Assert.InRange(aimed.Target.Y, -.5f, 20);
+
+        // Going on scrolling gets down to the ground and then along it, not through it.
+        for (var notch = 0; notch < 80; notch++)
+        {
+            aimed = Geewiz.Editor.Builtins.SceneViewPanel.Aimed(Geewiz.Editor.Builtins.SceneViewPanel.Surveyed(aimed, scene), scene);
+            aimed = Geewiz.Editor.Builtins.SceneViewPanel.AboveGround(aimed, aimed.Zoom(1), scene);
+        }
+        Assert.InRange(aimed.Position.Y, .3f, 3);
+    }
+
+    [Fact]
     public void WASD_FliesTheWayItLooks_AndRightDragLooksAroundFromWhereItStands()
     {
         var start = OrbitCamera.Default;

@@ -205,6 +205,12 @@ public sealed class EnvironmentSettings
     public float LandscapeBounce { get; set; }
 
     /// <summary>
+    /// 0 to 1: how much painted trees' crowns keep the sky's light from what is under and in them (see <see cref="CanopySky"/>). 0 lights the floor of a wood as brightly as an open field,
+    /// as scenes made before this looked; 1 is what the crowns let through.
+    /// </summary>
+    public float CanopyShade { get; set; }
+
+    /// <summary>
     /// 0 to 1: how much the sky's ambient depends on which way a surface faces. 0 is the flat model (one colour for everything facing up, another for facing down); 1 is the sky's own light
     /// from every direction, as nine spherical-harmonic coefficients (see <see cref="SkyIrradiance"/>): walls take the warmth of a sunset on one side and the cool of the sky on the other, the
     /// lit ground lights what faces down, and by day vertical faces get 2 to 3 times what the flat model gave them (the sky is brighter at the horizon than overhead). Between the two is a

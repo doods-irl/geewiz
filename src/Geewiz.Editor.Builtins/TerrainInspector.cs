@@ -155,6 +155,7 @@ public static class TerrainInspector
         DrawLayers(gui, editor, terrain, members);
         TerrainSimulationInspector.Draw(gui, editor, terrain);
         TerrainErosionInspector.Draw(gui, editor, terrain);
+        LivingLandInspector.Draw(gui, editor, terrain);
         DrawGenerate(gui, editor, terrain);
         DrawAutoPaint(gui, editor, terrain);
 

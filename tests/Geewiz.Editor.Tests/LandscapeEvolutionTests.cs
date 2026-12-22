@@ -108,6 +108,75 @@ public class LandscapeEvolutionTests
     }
 
     [Fact]
+    public void ProminenceControlsTheNetworkWithoutChangingTheRain()
+    {
+        var s = Settings(0);
+        s.RiverProminence = 0;
+        var off = Run(s);
+        Assert.Empty(off.Rivers);
+        s.RiverProminence = .75f;
+        var sparse = Run(s);
+        s.RiverProminence = 1.6f;
+        var bold = Run(s);
+        Assert.Equal(off.Drainage, bold.Drainage);
+        Assert.NotEmpty(sparse.Rivers);
+        Assert.True(bold.Rivers.Count >= sparse.Rivers.Count);
+        Assert.True(bold.Rivers.Max(r => r.Widths.Max()) > sparse.Rivers.Max(r => r.Widths.Max()));
+    }
+
+    [Fact]
+    public void CoastalBarsNeedSedimentAndDrift()
+    {
+        var s = Settings(12000);
+        s.SeaLevel = 25;
+        s.CoastalDrift = 1;
+        var right = Run(s);
+        Assert.InRange(right.CoastalDeposit, .01, right.Deposited);
+        s.CoastalDrift = -1;
+        var left = Run(s);
+        Assert.True(left.CoastalDeposit > 0);
+        Assert.NotEqual(right.Heights, left.Heights);
+        s.CoastalDrift = 0;
+        Assert.Equal(0, Run(s).CoastalDeposit);
+        s.CoastalDrift = 1;
+        s.Deposition = 0;
+        Assert.Equal(0, Run(s).CoastalDeposit);
+    }
+
+    [Fact]
+    public void SeaMouthsRemainConnectedAfterTheBanksAreCarved()
+    {
+        const int n = 129;
+        var s = Settings(15000);
+        s.SeaLevel = 25;
+        var land = Run(s);
+        var reached = new HashSet<int>();
+        var queue = new Queue<int>();
+        void Visit(int index)
+        {
+            if (land.Heights[index] < s.SeaLevel && reached.Add(index)) queue.Enqueue(index);
+        }
+        for (int i = 0; i < n*n; i++)
+            if (i%n == 0 || i%n == n-1 || i < n || i >= n*(n-1)) Visit(i);
+        while (queue.TryDequeue(out int i))
+        {
+            if (i%n > 0) Visit(i-1);
+            if (i%n < n-1) Visit(i+1);
+            if (i >= n) Visit(i-n);
+            if (i < n*(n-1)) Visit(i+n);
+        }
+        var mouths = land.Rivers.Where(r => !r.Oxbow && r.Points[^1].Y == s.SeaLevel).ToList();
+        Assert.NotEmpty(mouths);
+        foreach (var river in mouths)
+        {
+            var p = river.Points[^1];
+            int x = (int)MathF.Round((p.X/Size.X + .5f)*(n-1));
+            int z = (int)MathF.Round((p.Z/Size.Z + .5f)*(n-1));
+            Assert.Contains(z*n+x, reached);
+        }
+    }
+
+    [Fact]
     public void TheSeaCollectsADelta()
     {
         var s = Settings(15_000);
@@ -225,5 +294,64 @@ public class LandscapeEvolutionTests
             for (var x = 0; x < n; x++) (line[x * 3], line[x * 3 + 1], line[x * 3 + 2]) = (rgb[(y * n + x) * 3 + 2], rgb[(y * n + x) * 3 + 1], rgb[(y * n + x) * 3]);
             w.Write(line);
         }
+    }
+
+    // ---------------------------------------------------------------- hydraulic geometry
+
+    [Fact]
+    public void ReachWidthFollowsSlopeBanksAndBraidingThresholds()
+    {
+        const float km2 = 1e6f;
+        // Steeper is narrower at the same discharge (Finnegan et al. 2005), gentle is wider.
+        Assert.True(LandscapeEvolution.Reach(.05f, km2, 0, 0).Factor < LandscapeEvolution.Reach(.002f, km2, 0, 0).Factor);
+        // Rooted banks hold a channel narrower (Hey and Thorne 1986).
+        Assert.True(LandscapeEvolution.Reach(.005f, km2, 0, .5f).Factor < .6f * LandscapeEvolution.Reach(.005f, km2, 0, 0).Factor);
+        // Alluvial reaches well above Leopold and Wolman's threshold braid; bedrock or gentle ones do not.
+        float threshold = .012f * MathF.Pow(LandscapeEvolution.Bankfull(20 * km2), -.44f);
+        Assert.True(LandscapeEvolution.Reach(threshold * 2.5f, 20 * km2, 1, 0).Braid > .9f);
+        Assert.Equal(0, LandscapeEvolution.Reach(threshold * 2.5f, 20 * km2, 0, 0).Braid);
+        Assert.Equal(0, LandscapeEvolution.Reach(threshold * .5f, 20 * km2, 1, 0).Braid);
+        // Braided beds are wide and shallow, steep bedrock narrow and deep.
+        Assert.True(LandscapeEvolution.Aspect(.005f, 1) > 30 && LandscapeEvolution.Aspect(.08f, 0) < 8);
+        Assert.InRange(LandscapeEvolution.Bankfull(km2), .99f, 1.01f);
+    }
+
+    [Fact]
+    public void RiversWidenWithDischargeAndVaryAlongTheirLength()
+    {
+        var s = Settings(15_000);
+        s.MaxRivers = 6;
+        var land = Run(s);
+        var stats = land.RiverStats;
+        Assert.True(stats.Channels > 0);
+        // Downstream hydraulic geometry: real rivers give b of about 0.4 to 0.6.
+        Assert.InRange(stats.WidthExponent, .35f, .7f);
+        // Pools, riffles and changing reaches, not an even ribbon.
+        Assert.InRange(stats.WidthVariation, .04f, .3f);
+        foreach (var river in land.Rivers.Where(r => !r.Oxbow))
+        {
+            Assert.NotNull(river.Depths);
+            Assert.Equal(river.Points.Count, river.Depths!.Count);
+            Assert.Equal(river.Points.Count, river.Discharge!.Count);
+            int narrower = 0;
+            for (int i = 1; i < river.Widths.Count; i++) if (river.Widths[i] < river.Widths[i - 1] * .97f) narrower++;
+            Assert.True(narrower > 0, "a river never narrows downstream");
+            Assert.True(river.Depths.Max() > river.Depths.Min() * 1.2f);
+        }
+    }
+
+    [Fact]
+    public void RiverMetricsRecoverKnownGeometry()
+    {
+        // A straight river whose width is exactly 3 √Q: b = 0.5 and sinuosity 1.
+        var points = Enumerable.Range(0, 40).Select(i => new Vector3(0, 0, -i * 10f)).ToList();
+        var q = Enumerable.Range(0, 40).Select(i => 1 + i * .5f).ToList();
+        var river = new ErosionRiver(points, [.. q.Select(v => 3 * MathF.Sqrt(v))], 1, Depths: [.. q.Select(_ => 1f)], Discharge: q, Braiding: [.. q.Select(_ => 0f)]);
+        var stats = RiverMetrics.Measure([river]);
+        Assert.InRange(stats.WidthExponent, .49f, .51f);
+        Assert.InRange(stats.Sinuosity, .99f, 1.01f);
+        Assert.Equal(0, stats.BraidedShare);
+        // Oxbows and rivers without discharge are left out.
+        Assert.Equal(0, RiverMetrics.Measure([river with { Oxbow = true }]).Channels);
     }
 }

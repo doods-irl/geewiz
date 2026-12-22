@@ -16,10 +16,10 @@ public static class CloudNoise
 {
     public const int Size = 64;
 
-    static byte[]? _cached;
+    static readonly Lazy<byte[]> Cached = new(() => Generate(Size));
 
     /// <summary>RGBA bytes, x fastest, then y, then z.</summary>
-    public static byte[] Texture => _cached ??= Generate(Size);
+    public static byte[] Texture => Cached.Value;
 
     public static byte[] Generate(int size)
     {

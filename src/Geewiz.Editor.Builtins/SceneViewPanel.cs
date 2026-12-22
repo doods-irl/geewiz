@@ -11,6 +11,22 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     public const float FieldOfViewDegrees = 60f;
     const float MinDistance = 0.5f, MaxDistance = 60000f, MaxPitch = 89f;   // far enough to see the whole of a very large terrain
 
+    /// <summary>The shortest step one notch of the wheel takes, in metres: it is never so little that the camera stops getting anywhere.</summary>
+    public const float LeastStep = 0.25f;
+
+    /// <summary>How far the camera is above the ground (0: there is none to be above). With the land right below it, what is near has to be drawn however far off it is looking.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public float Clearance { get; init; }
+
+    /// <summary>How far away the furthest land in the scene is (0: there is none), so that it is drawn however near the camera is looking.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public float Reach { get; init; }
+
+    /// <summary>The same picture, but turning round and panning by a point this far ahead: the camera doesn't move.</summary>
+    public OrbitCamera LookingAt(float distance)
+    {
+        var moved = this with { Distance = Math.Clamp(distance, MinDistance, MaxDistance) };
+        return moved with { Target = Position - moved.Offset };
+    }
+
     public static OrbitCamera Default => new(Vector3.Zero, Yaw: 45f, Pitch: 30f, Distance: 14f);
 
     /// <summary>
@@ -38,33 +54,39 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     public Matrix4x4 EyeView => Matrix4x4.CreateLookAt(Vector3.Zero, -Offset, Vector3.UnitY);
 
     /// <summary>What the Scene view shows from this camera.</summary>
-    public SceneView ViewOf(float aspect, Vector4 background, bool effects) =>
-        SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects, fog: effects, postProcessing: effects);
+    public SceneView ViewOf(float aspect, Vector4 background, bool effects, Antialiasing antialiasing = Antialiasing.None) =>
+        SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects, fog: effects, postProcessing: effects, antialiasing: antialiasing);
 
     public Matrix4x4 Projection(float aspect) =>
         Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(FieldOfViewDegrees), MathF.Max(aspect, 0.01f),
-            MathF.Max(0.05f, Distance * 0.001f), MathF.Max(2000f, Distance * 4f));   // framing a kilometre of terrain still shows all of it
+            MathF.Max(0.05f, MathF.Min(Distance * 0.001f, Clearance > 0 ? Clearance * 0.05f : float.MaxValue)),
+            MathF.Max(MathF.Max(2000f, Distance * 4f), Reach));   // framing a kilometre of terrain still shows all of it
 
     public Matrix4x4 ViewProjection(float aspect) => View * Projection(aspect);
 
     /// <summary>
-    /// Flies the camera: <paramref name="move"/> is x right, y up, z forward (the way it looks, so looking down and going forward dives). The faster the further out it is
-    /// looking, so a pebble and a mountain range can both be got round; <paramref name="fast"/> is four times that.
+    /// Flies the camera: <paramref name="move"/> is x right, y up, z forward (the way it looks, so looking down and going forward dives).
+    /// <paramref name="fast"/> is four times the <paramref name="speed"/> (metres a second; see <see cref="FlySpeed"/>).
     /// </summary>
-    public OrbitCamera Fly(Vector3 move, float seconds, bool fast)
+    public OrbitCamera Fly(Vector3 move, float seconds, bool fast, float? speed = null)
     {
         if (move == Vector3.Zero || seconds <= 0) return this;
         var forward = Vector3.Normalize(Target - Position);
         var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
         var way = right * move.X + Vector3.UnitY * move.Y + forward * move.Z;
         if (way.LengthSquared() > 1) way = Vector3.Normalize(way);           // going two ways at once is no faster
-        var speed = Math.Clamp(Distance * 0.7f, 4f, 600f) * (fast ? 4 : 1);
-        return this with { Target = Target + way * speed * seconds };
+        return this with { Target = Target + way * ((speed ?? FlySpeed) * (fast ? 4 : 1) * seconds) };
     }
 
     /// <summary>
-    /// Left-drag orbits, right-drag looks around from where the camera is, Shift+drag (either button) or middle-drag pans, scroll zooms.
-    /// <paramref name="viewportHeight"/> (logical pixels) makes panning track the cursor.
+    /// How fast flying goes by itself, in metres a second. Over land it goes by the height above it: a brisk run at eye level, and across a valley in seconds from high up. What the
+    /// camera happens to be turning round has no say in it there; with no land under it, being far out from something large makes it faster, and being close to something never slow.
+    /// </summary>
+    public float FlySpeed => Math.Clamp((Clearance > 0 ? Clearance : Distance) * 0.7f, 8f, 600f);
+
+    /// <summary>
+    /// Left-drag orbits, right-drag looks around from where the camera is, Shift+drag (either button) or middle-drag pans, scroll moves nearer and further
+    /// (with the right button down it is the flying speed instead, which is the panel's). <paramref name="viewportHeight"/> (logical pixels) makes panning track the cursor.
     /// </summary>
     public OrbitCamera Apply(ViewportInput input, float viewportHeight)
     {
@@ -102,10 +124,22 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
             camera = camera with { Target = camera.Target + (-right * delta.X + up * delta.Y) * unitsPerPixel };
         }
 
-        if (input.Scroll != 0)
-            camera = camera with { Distance = Math.Clamp(camera.Distance * MathF.Pow(0.88f, input.Scroll), MinDistance, MaxDistance) };
+        return input.Scroll != 0 && !input.RightDown ? camera.Zoom(input.Scroll) : camera;
+    }
 
-        return camera;
+    /// <summary>
+    /// Nearer to what it looks at (or further from it), an eighth of the way for each notch and at least <see cref="LeastStep"/>. Having got there it goes on past, taking the point it
+    /// turns round along with it, so that zooming never runs into a wall that isn't there.
+    /// </summary>
+    public OrbitCamera Zoom(float notches)
+    {
+        var step = notches > 0
+            ? MathF.Max(Distance * (1 - MathF.Pow(0.88f, notches)), LeastStep * notches)
+            : MathF.Min(Distance * (1 - MathF.Pow(0.88f, notches)), LeastStep * notches);
+        var left = Distance - step;
+        if (left >= MinDistance) return this with { Distance = MathF.Min(left, MaxDistance) };
+        var forward = Vector3.Normalize(Target - Position);
+        return this with { Target = Target + forward * (MinDistance - left), Distance = MinDistance };
     }
 }
 
@@ -180,11 +214,15 @@ public sealed class SceneViewPanel : EditorPanel
     long _flownAt;
     [Persist] float _exposure;
     [Persist] OrbitCamera _camera = OrbitCamera.Default;
+    [Persist] float _flySpeed = 1;
+    long _speedShownUntil;
+    bool _wandered;        // moved about since something was framed: what it turns round next is what it is looking at then
     [Persist] bool _showGrid = true;
     [Persist] bool _showDebug = true;
     [Persist] bool _showAxes = true;
     [Persist] bool _showEffects = true;
     [Persist] int _debugView;
+    [Persist] bool _smoothEdges = true;
     [Persist] bool _showIcons = true;
     [Persist] bool _showCameraPreview = true;
     [Persist] TransformTool _tool = TransformTool.Move;
@@ -214,6 +252,44 @@ public sealed class SceneViewPanel : EditorPanel
         var bounds = BoundingBox.FromPoints(selected.SelectMany(e => SceneRenderer.WorldBounds(e).Corners()));
         var radius = MathF.Max(bounds.Size.Length() * 0.5f, 0.25f);
         _camera = _camera with { Target = bounds.Center, Distance = radius / MathF.Sin(float.DegreesToRadians(OrbitCamera.FieldOfViewDegrees) / 2) * 1.1f };
+        _wandered = false;
+    }
+
+    /// <summary>What the camera has around it: how high above the ground it is and how far the land goes on.</summary>
+    public static OrbitCamera Surveyed(OrbitCamera camera, Scene scene)
+    {
+        var (clearance, reach, eye) = (0f, 0f, camera.Position);
+        foreach (var (entity, terrain) in TerrainRenderer.In(scene))
+        {
+            reach = MathF.Max(reach, Vector3.Distance(eye, entity.Transform.WorldPosition()) + terrain.Size.Length());
+            if (terrain.Contains(eye)) clearance = MathF.Max(MathF.Abs(eye.Y - terrain.HeightAt(eye)), 0.1f);
+        }
+        return camera with { Clearance = clearance, Reach = reach };
+    }
+
+    /// <summary>
+    /// Turns round, pans and zooms by what is in the middle of the picture rather than by a point left in the air somewhere. Looking at nothing (the sky) it goes by the height above the
+    /// ground, so that zooming there still gets somewhere.
+    /// </summary>
+    public static OrbitCamera Aimed(OrbitCamera camera, Scene scene)
+    {
+        var eye = camera.Position;
+        if (SceneRenderer.PickDistance(scene, new Ray(eye, Vector3.Normalize(camera.Target - eye))) is { } ahead) return camera.LookingAt(ahead);
+        return camera.Clearance > 0 ? camera.LookingAt(MathF.Max(camera.Clearance, 8)) : camera;
+    }
+
+    /// <summary>Zooming that would go into the ground goes along it instead, a little above. (Flying may still go under it, and comes back up freely.)</summary>
+    public static OrbitCamera AboveGround(OrbitCamera before, OrbitCamera after, Scene scene)
+    {
+        const float Above = .5f;
+        var (from, to) = (before.Position, after.Position);
+        foreach (var (_, terrain) in TerrainRenderer.In(scene))
+        {
+            if (!terrain.Contains(from) || !terrain.Contains(to) || from.Y < terrain.HeightAt(from)) continue;
+            var lift = terrain.HeightAt(to) + Above - to.Y;
+            if (lift > 0) after = after with { Target = after.Target + Vector3.UnitY * lift };
+        }
+        return after;
     }
 
     /// <summary>
@@ -246,6 +322,8 @@ public sealed class SceneViewPanel : EditorPanel
             Item("Grid", ref _showGrid);
             Item("Axes", ref _showAxes);
             Item("Effects", ref _showEffects);
+            Item("Smooth edges", ref _smoothEdges);
+            gui.Tooltip("Smooths edges and leaves over several frames, in scenes with camera effects (a Volume)");
             Item("Icons", ref _showIcons);
             Item("Debug", ref _showDebug);
             Item("Camera preview", ref _showCameraPreview);
@@ -255,12 +333,15 @@ public sealed class SceneViewPanel : EditorPanel
             gui.NextItemWidth(140);
             gui.Slider("Exposure", ref _exposure, -4, 4);
             gui.Tooltip("Brighter or darker than this view meters for itself (stops). The game's camera is not changed");
-            if (gui.MenuItem("Reset View")) _camera = OrbitCamera.DefaultFor(Editor.Scenes.Active);
+            gui.NextItemWidth(140);
+            gui.Slider("Fly speed", ref _flySpeed, 0.1f, 10);
+            gui.Tooltip("How fast WASD goes: 1 is by the height above the ground. Scrolling while holding the right button changes it too");
+            if (gui.MenuItem("Reset View")) (_camera, _flySpeed) = (OrbitCamera.DefaultFor(Editor.Scenes.Active), 1);
             gui.EndContextMenu();
         }
         gui.SameLine();
         if (gui.Button("Frame")) FrameSelected();
-        gui.Tooltip("Frame the selection (F). Click: select · Drag: orbit · Right-drag: look · WASD: fly (Q down, E up, Shift faster) · Shift+drag: pan · Scroll: zoom");
+        gui.Tooltip("Frame the selection (F). Click: select · Drag: orbit · Right-drag: look · WASD: fly (Q down, E up, Shift faster) · Shift+drag: pan · Scroll: zoom · Right button + scroll: flying speed");
     }
 
     protected override void OnGui(Gui gui)
@@ -273,12 +354,15 @@ public sealed class SceneViewPanel : EditorPanel
         var scene = Editor.Scenes.Active;
         var selected = Editor.Selection.Objects.OfType<Entity>().Where(e => e.Scene == scene).ToList();
         var density = Editor.Graphics.PixelDensity;
+        _camera = Surveyed(_camera, scene);
         var viewProjection = _camera.ViewProjection(size.X / size.Y);
         ParticlePreview.Tick(selected, Editor.PlayMode.IsPlaying); // what's selected plays, so you see what you're editing
+        // (only where a volume has the picture finished as light anyway: smoothing alone would put a plain scene through that, and change its colours)
+        var smooth = _smoothEdges && _showEffects && scene.Active<Volume>().Any(v => v.Enabled) ? Antialiasing.TAA : Antialiasing.None;
         _target.Render((int)(size.X * density), (int)(size.Y * density), context =>
         {
             using (DebugViews.Use((DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
-                SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects) with { EditingExposure = _exposure });
+                SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects, smooth) with { EditingExposure = _exposure });
             if (_showGrid) context.DrawLines(_showAxes ? GridWithAxes : PlainGrid, viewProjection);
             if (_showAxes) context.DrawLines(AxisGizmo, viewProjection);
             SceneRenderer.DrawGizmos(context, scene, selected, viewProjection);
@@ -316,13 +400,29 @@ public sealed class SceneViewPanel : EditorPanel
         if (DetectClick(input))
             Select(SceneIcons.Pick(icons, input.MousePosition) ?? SceneRenderer.Pick(scene, SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection)), input.Modifiers);
         if (_showCameraPreview) DrawCameraPreview(gui, scene, selected, size, density);
-        _camera = _camera.Apply(input, size.Y);
+        var dragging = input.MouseDelta != Vector2.Zero && (input.LeftDown || input.MiddleDown || input.RightDown);
+        var zooming = input.Scroll != 0 && !input.RightDown;
+        if (zooming || _wandered && dragging)
+        {
+            _camera = Aimed(_camera, scene);
+            _wandered = false;
+        }
+        var moved = _camera.Apply(input, size.Y);
+        _camera = zooming ? AboveGround(_camera, moved, scene) : moved;
+        if (input.Scroll != 0 && input.RightDown)
+        {
+            _flySpeed = Math.Clamp(_flySpeed * MathF.Pow(1.15f, input.Scroll), 0.1f, 10);
+            _speedShownUntil = Environment.TickCount64 + 1200;
+        }
+        if (Environment.TickCount64 < _speedShownUntil) gui.OverlayText(new Vector2(12, size.Y - 26), $"Flying speed ×{_flySpeed:0.0#}", new Vector4(1, 1, 1, 0.9f));
         // WASD flies while the pointer is over the view (or a drag started in it); 1, 2 and 3 pick the tools there, where W and E are for moving.
         var over = input.Hovered || input.Active;
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         var seconds = _flownAt == 0 ? 0.016f : Math.Min((float)System.Diagnostics.Stopwatch.GetElapsedTime(_flownAt, now).TotalSeconds, 0.1f);
         _flownAt = now;
-        _camera = _camera.Fly(gui.FlyKeys(over, out var fast), seconds, fast);
+        var flying = gui.FlyKeys(over, out var fast);
+        _camera = _camera.Fly(flying, seconds, fast, _camera.FlySpeed * _flySpeed);
+        if (flying != Vector3.Zero || dragging && input.RightDown) _wandered = true;   // (not a drag to pan or orbit: those keep hold of what they have)
         if (over)
         {
             if (gui.KeyPressed("_1")) _tool = TransformTool.Move;

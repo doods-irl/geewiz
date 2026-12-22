@@ -103,7 +103,10 @@ public static class SceneRenderer
         if (view.PostProcessing && view.EditingExposure is { } stops) post.ForEditing(stops);
         // Water mirrors what is around it from the frame on screen, which needs last frame's picture kept: ask for it (too faint to change anything else) where there is water that reflects
         // and the frame is already being drawn as light (a scene with no volume or physical camera keeps its plain pipeline, and its water reflects the sky).
-        if (!post.IsNeutral && post.Reflections <= 0 && scene.Active<Water>().Any(w => w.Enabled && w.Reflection > 0)) post.Reflections = 0.001f;
+        if (!post.IsNeutral && post.Reflections <= 0 &&
+            (scene.Active<Water>().Any(w => w.Enabled && w.Reflection > 0) ||
+             scene.Active<River>().Any(r => r.Enabled && r.Reflection > 0)))
+            post.Reflections = 0.001f;
         var hdr = !post.IsNeutral;
         var background = new Vector3(view.Background.X, view.Background.Y, view.Background.Z);
         // Under water there is no sky: the background is the colour of the water far away.
@@ -213,6 +216,7 @@ public static class SceneRenderer
             scene.Environment is { Sky: SkyMode.Physical, AerialPerspectiveLut: true } environment &&
             (rawSky || DebugViews.Current is DebugView.AirTransmission or DebugView.AirScattering) && !_mirroring)
         {
+            using var airTime = Profiler.Scope("Render: Air");
             var atmosphere = Atmosphere.From(environment);
             var table = AirPaths.GetValue(scene, _ => new AerialPerspective());
             float exposure = MathF.Pow(2, Math.Clamp(environment.Exposure,-10,10));
@@ -228,10 +232,17 @@ public static class SceneRenderer
         }
         if (scene.Environment.LandscapeBounce > 0 && sunShadow?.Terrain is { Length: > 0 } levels)
         {
+            using var bounceTime = Profiler.Scope("Render: Landscape bounce");
             var field = BounceFields.GetValue(scene, _ => new LandscapeBounce());
             var landGrid = levels[Math.Min(1, levels.Length-1)];
             view = view with { LandLight = field.Update(landGrid, scene), LandBounds = field.Bounds,
                 LandStrength = Math.Clamp(scene.Environment.LandscapeBounce, 0, 2) };
+        }
+        if (ShadedByCrowns(scene))
+        {
+            var crowns = CanopySkies.GetValue(scene, _ => new CanopySky());
+            if (crowns.Update(scene) is { } sky)
+                view = view with { CanopySky = sky, CanopySkyBounds = crowns.Bounds, CanopySkyStrength = Math.Clamp(scene.Environment.CanopyShade, 0, 1) };
         }
         // The canopy map, for the plants on the ground under the trees (the terrain reads its own copy through its material).
         if (scene.Active<Terrain>().FirstOrDefault(t => t.Landscape is { CanopyWidth: > 0, CanopyMap.Length: > 0 }) is { } wooded
@@ -440,7 +451,10 @@ public static class SceneRenderer
         foreach (var (renderer, instances, shader) in copies.Where(c => c.Shader.Blend == ShaderBlend.Opaque))
             DrawCopies(context, renderer, instances, view, frustum, probes, skyCaptured, solids);
         using (Profiler.Scope("Objects: Vegetation"))
+        {
+            GatherAhead(painted.Select(p => p.Layers), view, frustum);
             foreach (var (owner, source) in painted) if (source is not AnimatedCrowd) DrawLayers(context, owner, source, view, frustum, probes, skyCaptured, opaque: true, solids);
+        }
         using (Profiler.Scope("Objects: Terrain")) TerrainRenderer.Draw(context, scene, view, probes, skyCaptured);
         // Current-frame depth must include the landscape before testing the crowd.
         using (Profiler.Scope("Objects: Crowds"))
@@ -463,7 +477,9 @@ public static class SceneRenderer
     static void DrawLayers(IRenderContext context, Entity owner, IInstanceLayers source, in RenderView view, in Frustum frustum, IReadOnlyList<ReflectionProbe>? probes, bool skyCaptured, bool opaque, List<InstancedSolid>? solids = null)
     {
         // A mirror image has no water in it (it is what the water shows) and no grass or ground cover (too much to draw twice, too small to see in ripples).
-        if (_mirroring && source is Water) return;
+        // The reflected camera looks up at the underside of adjoining rivers.
+        // Capturing those faces paints a dark rectangle over the receiving water.
+        if (_mirroring && source is Water or River or ShallowWater) return;
         var mirrors = !_mirroring && source is Water surface && _mirrorLevel is { } level && MathF.Abs(surface.Level - level) < 0.5f;
         foreach (var layer in source.InstanceLayers())
         {
@@ -476,10 +492,7 @@ public static class SceneRenderer
             var mask = solid ? MaskOf(layer.Settings) : null;
             if (mirrors) context.UsePlanar(true);
             // In the water's mirror image (drawn at half size and seen through ripples) the copies go coarser sooner, and switch level outright rather than fading across.
-            layer.Field.FadeAtOrigin = shader.Reference=="Character";
-            float width = source is AnimatedCrowd actors ? Math.Clamp(actors.GeometryFade,0,.5f) : .15f;
-            layer.Field.Dissolve = shader.Dissolves && !_mirroring ? width : 0;
-            layer.Field.LodScale = _mirroring ? MirrorLodScale : 1;
+            SetLevels(layer, shader, source);
             foreach (var draw in layer.Field.Visible(frustum, view.CameraPosition, layer.DrawDistance, view.Origin))
             {
                 if (opaque && view.Hdr && !_mirroring && source is AnimatedCrowd crowd)
@@ -490,6 +503,43 @@ public static class SceneRenderer
             layer.Field.LodScale = 1;
             if (mirrors) context.UsePlanar(false);
         }
+    }
+
+    static void SetLevels(InstanceLayer layer, Shader shader, IInstanceLayers source)
+    {
+        layer.Field.FadeAtOrigin = shader.Reference == "Character";
+        var width = source is AnimatedCrowd actors ? Math.Clamp(actors.GeometryFade, 0, .5f) : .35f;   // (a third of the distance: a tree is some seconds in the band as you walk, so no single moment shows)
+        layer.Field.Dissolve = shader.Dissolves && !_mirroring ? width : 0;
+        layer.Field.LodScale = _mirroring ? MirrorLodScale : 1;
+    }
+
+    // A forest is a few hundred fields of thousands of copies each. Which are in view, at which level, is worked out for each field alone, so all the cores do it at
+    // once; the draws are then recorded in order on this thread, which finds the work done.
+    static void GatherAhead(IEnumerable<IInstanceLayers> sources, in RenderView view, Frustum frustum)
+    {
+        var fields = new List<(InstanceField Field, float Distance)>();
+        var seen = new HashSet<InstanceField>(ReferenceEqualityComparer.Instance);
+        foreach (var source in sources)
+        {
+            if (source is AnimatedCrowd) continue;
+            foreach (var layer in source.InstanceLayers())
+            {
+                if (!layer.Field.GathersAhead || _mirroring && layer.ShadowDistance > 0) continue;
+                var shader = ShaderOf(layer.Settings);
+                if (shader.Blend != ShaderBlend.Opaque || !seen.Add(layer.Field)) continue;
+                SetLevels(layer, shader, source);
+                fields.Add((layer.Field, layer.DrawDistance));
+            }
+        }
+        var (camera, origin) = (view.CameraPosition, view.Origin);
+        Spread(fields, f => f.Field.GatherVisible(frustum, camera, f.Distance, origin));
+    }
+
+    // One at a time to whichever core is free: some fields hold a hundred times what others do.
+    static void Spread<T>(List<T> work, Action<T> act)
+    {
+        if (work.Count < 4) { foreach (var item in work) act(item); return; }
+        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(work, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), act);
     }
 
     /// <summary>The copies of a <see cref="MeshInstances"/> that are in view, drawn with the renderer's shaders (the base one, then its layers) in one call each.</summary>
@@ -663,6 +713,16 @@ public static class SceneRenderer
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, AerialPerspective> AirPaths = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, LandscapeBounce> BounceFields = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, CanopySky> CanopySkies = new();
+
+    // (land that comes with a canopy map of its own is shaded by that)
+    static bool ShadedByCrowns(Scene scene) => scene.Environment.CanopyShade > 0 && !scene.Active<Terrain>().Any(t => t.Landscape is { CanopyWidth: > 0, CanopyMap.Length: > 0 });
+
+    /// <summary>Works out how much of the sky a scene's trees hide before it is first drawn (see <see cref="ScenePreparation"/>).</summary>
+    internal static void PrepareShade(Scene scene)
+    {
+        if (ShadedByCrowns(scene)) CanopySkies.GetValue(scene, _ => new CanopySky()).Update(scene, wait: true);
+    }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, TerrainShadows> GroundShadows = new();
 
     /// <summary>
@@ -702,6 +762,19 @@ public static class SceneRenderer
             if (!InShadowReach(mesh.Bounds, world, cameraPosition, cutoff)) continue;
             casters.Add(new ShadowCaster(mesh.ShadowMesh, world));
         }
+        var ahead = new List<(InstanceField Field, float Reach)>();
+        var gathered = new HashSet<InstanceField>(ReferenceEqualityComparer.Instance);
+        foreach (var source in items.Layers)
+        {
+            if (source is AnimatedCrowd) continue;
+            foreach (var layer in source.InstanceLayers())
+            {
+                if (!layer.CastShadows || !layer.Field.GathersAhead || ShaderOf(layer.Settings).Blend is ShaderBlend.Transparent or ShaderBlend.Additive or ShaderBlend.Multiply || !gathered.Add(layer.Field)) continue;
+                layer.Field.LodScale = ShadowLodScale;
+                ahead.Add((layer.Field, Math.Clamp(layer.ShadowDistance > 0 ? Math.Min(reach, layer.ShadowDistance) : reach, 1f, 1000f)));
+            }
+        }
+        Spread(ahead, f => f.Field.GatherNear(cameraPosition, f.Reach, origin));
         foreach (var source in items.Layers)
             foreach (var layer in source.InstanceLayers())
             {
@@ -1576,7 +1649,12 @@ public static class SceneRenderer
     }
 
     /// <summary>The nearest active entity with a mesh under the ray, or null.</summary>
-    public static Entity? Pick(Scene scene, Ray ray)
+    public static Entity? Pick(Scene scene, Ray ray) => Nearest(scene, ray)?.Entity;
+
+    /// <summary>How far along a ray (of unit length) the first mesh or ground is, or null when it meets nothing.</summary>
+    public static float? PickDistance(Scene scene, Ray ray) => Nearest(scene, ray)?.Distance;
+
+    static (Entity Entity, float Distance)? Nearest(Scene scene, Ray ray)
     {
         Entity? nearest = null;
         var nearestDistance = float.MaxValue;
@@ -1596,8 +1674,8 @@ public static class SceneRenderer
                 nearest = entity;
             }
         }
-        if (TerrainRenderer.Pick(scene, ray) is { } ground && ground.Distance < nearestDistance) nearest = ground.Entity;
-        return nearest;
+        if (TerrainRenderer.Pick(scene, ray) is { } ground && ground.Distance < nearestDistance) (nearest, nearestDistance) = ground;
+        return nearest is null ? null : (nearest, nearestDistance);
     }
 
     /// <summary>World-space box around an entity's mesh, terrain or water (or a small box at its position).</summary>

@@ -403,7 +403,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     static byte[]? _vertexCode, _fragmentCode;
 
     /// <summary>GLSL 4.50 to SPIR-V with the system's glslc (for now: the backend proper compiles in-process with shaderc). Compiled once a process.</summary>
-    internal static byte[] Compile(string source, string stage)
+    internal static byte[] Compile(string source, string stage, params string[] options)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"geewiz-spirv-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -414,7 +414,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         {
             var tool = Path.Combine(AppContext.BaseDirectory,OperatingSystem.IsWindows() ? "glslc.exe" : "glslc");
             var local = File.Exists(tool);
-            var start = new ProcessStartInfo(local ? tool : "glslc", ["-O", input, "-o", output])
+            var start = new ProcessStartInfo(local ? tool : "glslc", ["-O", .. options, input, "-o", output])
                 { RedirectStandardError = true, UseShellExecute = false };
             if (local && OperatingSystem.IsLinux()) start.Environment["LD_LIBRARY_PATH"] = AppContext.BaseDirectory;
             using var process = Process.Start(start)
@@ -1097,6 +1097,9 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     public static bool CompileInBackground { get; set; }
 
     readonly Dictionary<Shader, Task> _compiling = [];
+
+    /// <summary>How many shaders are being compiled in the background now.</summary>
+    public int Compiling => _compiling.Values.Count(t => !t.IsCompleted);
 
     /// <summary>Whether the shader's stages are compiled; if not, starts compiling them (once) and says no until they are.</summary>
     bool Compiled(Shader shader)

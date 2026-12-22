@@ -84,7 +84,9 @@ public sealed unsafe partial class VkGpu
 
     DeviceMemory? AllocateMemory(ulong size, uint type)
     {
-        var alloc = new MemoryAllocateInfo { SType = StructureType.MemoryAllocateInfo, AllocationSize = size, MemoryTypeIndex = type };
+        // Rays read meshes by their address on the card, which memory has to be asked to give.
+        var addressed = new MemoryAllocateFlagsInfo { SType = StructureType.MemoryAllocateFlagsInfo, Flags = MemoryAllocateFlags.DeviceAddressBit };
+        var alloc = new MemoryAllocateInfo { SType = StructureType.MemoryAllocateInfo, AllocationSize = size, MemoryTypeIndex = type, PNext = TracesRays ? &addressed : null };
         DeviceMemory memory;
         var result = Vk.AllocateMemory(Device, &alloc, null, &memory);
         if (result is Result.ErrorOutOfDeviceMemory or Result.ErrorOutOfHostMemory) return null;

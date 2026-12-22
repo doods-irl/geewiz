@@ -233,8 +233,9 @@ public static class FogShaderCode
             if (len <= 0.0) return 0.0;
             if (!above) return uDensity * len;
             float kv = uHeightFalloff * vy;
-            float along = abs(kv) < 1e-5 ? len : (1.0 - exp(-kv * len)) / kv;
-            return uDensity * exp(-max(h, 0.0) * uHeightFalloff) * along;
+            // From how thick it is at each end: starting from the thin end and growing it by exp(k * the drop) runs out of numbers looking down from a kilometre up (nothing times infinity: black).
+            float from = exp(-max(h, 0.0) * uHeightFalloff), to = exp(-max(h + vy * len, 0.0) * uHeightFalloff);
+            return uDensity * (abs(kv * len) < 1e-3 ? from * len : (from - to) / kv);
         }
 
         float OpticalDepth(float y0, float vy, float t0, float t1)

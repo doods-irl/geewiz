@@ -170,6 +170,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         h.Add(Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity);
         foreach (var l in Layers) { h.Add(l.Kind); h.Add(l.Density); h.Add(l.Size); h.Add(l.PatchScale); h.Add(l.PatchStrength); h.Add(l.UnderTrees); }
         h.Add(TreeSignature());
+        h.Add(River.Sheets(Entity?.Scene).Version);          // nothing grows under water, so when that moves
         return h.ToHashCode() | 1;
     }
 
@@ -359,6 +360,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         var trees = layer.UnderTrees > 0 ? TreesNear(cx, cz) : [];
         var stand = StandCanopy.ForChunk(scene, cx, cz);
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
+        var rivers = layer.Kind == CoverKind.Pebbles ? [] : River.Sheets(scene).Rivers;
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
         float low = float.MaxValue, high = float.MinValue;
         var offset = new Vector2(11.3f, -7.1f) * (layerIndex + 1);
@@ -425,7 +427,7 @@ public sealed class GroundCover : Component, IInstanceLayers
                     if (trees.Count>0) canopy = Math.Max(canopy,UnderCrowns(trees,x,z));
                     keep *= 1 + layer.UnderTrees*(canopy-1);
                 }
-                if (rank >= keep) continue;
+                if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z))) continue;
 
                 var placed = layer.LiesFlat
                     ? Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(yaw) * Align(up) * Matrix4x4.CreateTranslation(x, y, z)

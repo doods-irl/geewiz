@@ -196,6 +196,23 @@ public class TerrainProvinceTests
     }
 
     [Fact]
+    public void UnderstoryGrowsOnAPlainTerrainToo()
+    {
+        var scene = new Scene();
+        var e = new Entity();
+        var t = new Terrain { Resolution=129, Size=new(48,30,48) };
+        e.Add(t);
+        scene.Attach(e,null);
+        var grass = TerrainUnderstory.Meadow(t);
+        var cover = TerrainUnderstory.Floor(t);
+        Assert.False(grass.Regional);
+        Assert.False(cover.Regional);
+        e.Add(grass);
+        grass.Warm(Vector3.Zero);
+        Assert.True(grass.ClumpsLoaded > 0);
+    }
+
+    [Fact]
     public void HighlandWalk()
     {
         if (Environment.GetEnvironmentVariable("GEEWIZ_TERRAIN_DUMP") is not { Length: >0 } folder) return;

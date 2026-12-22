@@ -243,7 +243,7 @@ public sealed class SceneFlowPanel : EditorPanel
             SceneFlowCache.Invalidate();
         }
 
-        if (result.Activated is { } activated && model.Node(activated) is { ScenePath: { } path }) Editor.Scenes.Open(path);
+        if (result.Activated is { } activated && model.Node(activated) is { ScenePath: { } path }) Editor.Scenes.OpenWithProgress(path);
 
         if (result.DroppedOnEmpty is { } drop)
         {
@@ -312,7 +312,7 @@ public sealed class SceneFlowPanel : EditorPanel
 
         if (node is { Kind: FlowNodeKind.Scene, ScenePath: { } scenePath })
         {
-            if (gui.MenuItem("Open Scene")) Editor.Scenes.Open(scenePath);
+            if (gui.MenuItem("Open Scene")) Editor.Scenes.OpenWithProgress(scenePath);
             if (gui.MenuItem("Set as Game Start", model.StartScene != scenePath)) { FlowFiles.SaveStart(root, scenePath); SceneFlowCache.Invalidate(); }
             gui.Separator();
             if (node.SceneKind == SceneKind.Loading)
@@ -341,7 +341,7 @@ public sealed class SceneFlowPanel : EditorPanel
                 SceneFlowCache.Invalidate();
             }
             if (gui.MenuItem("Show When Scene Starts", !node.StartVisible)) { SceneFlowEditor.ShowMenuAtStart(Editor, menuScene, menuEntity); SceneFlowCache.Invalidate(); }
-            if (gui.MenuItem("Open Scene")) Editor.Scenes.Open(menuScene);
+            if (gui.MenuItem("Open Scene")) Editor.Scenes.OpenWithProgress(menuScene);
             return;
         }
 

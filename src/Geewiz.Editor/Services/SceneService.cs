@@ -155,8 +155,14 @@ public sealed class SceneService : IScenes
 
         var main = $"{DefaultFolder}/Main{SceneFile.Extension}";
         var candidate = File.Exists(Absolute(root, main)) ? main : FindFirstScene(root);
+        if (candidate is not null && LoadsInBackground)
+        {
+            Replace(Scene.CreateDefault(System.IO.Path.GetFileNameWithoutExtension(candidate)), path: null, dirty: false);   // something to look at until it is in
+            Loading = new SceneLoad(Absolute(root, candidate), candidate);
+            return;
+        }
         if (candidate is null || !TryLoad(root, candidate))
-            Replace(Scene.CreateDefault("Main"), path: null, dirty: true); // a fresh project gets a scene to save
+            Replace(Scene.CreateNatural("Main"), path: null, dirty: true); // a fresh project gets a scene to save
     }
 
     static string? FindFirstScene(string root)
@@ -172,7 +178,7 @@ public sealed class SceneService : IScenes
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return; }
         Leave("make a new scene", () =>
         {
-            Replace(Scene.CreateDefault(), path: null, dirty: false);
+            Replace(Scene.CreateNatural(), path: null, dirty: false);
             Log.Info("New scene.");
             return true;
         });
@@ -224,6 +230,52 @@ public sealed class SceneService : IScenes
         if (projectRelativePath == Path) return true;
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
         return Leave($"open {System.IO.Path.GetFileNameWithoutExtension(projectRelativePath)}", () => TryLoad(root, projectRelativePath));
+    }
+
+    // ---------------------------------------------------------------- opening with a progress bar
+
+    /// <summary>Read scenes in the background when nothing waits for them (the interactive editor). Off by default: a script, capture or test has its scene at once.</summary>
+    public bool LoadsInBackground { get; set; }
+
+    /// <summary>The scene being read, or null.</summary>
+    public SceneLoad? Loading { get; private set; }
+
+    public bool OpenWithProgress(string projectRelativePath)
+    {
+        if (!LoadsInBackground) return Open(projectRelativePath);
+        if (_project.Root is not { } root) return false;
+        if (Loading?.Path == projectRelativePath) return true;
+        if (projectRelativePath == Path && Loading is null) return true;
+        if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
+        return Leave($"open {System.IO.Path.GetFileNameWithoutExtension(projectRelativePath)}", () =>
+        {
+            CancelLoading();
+            Loading = new SceneLoad(Absolute(root, projectRelativePath), projectRelativePath);
+            return true;
+        });
+    }
+
+    /// <summary>Stays with the scene that is open.</summary>
+    public void CancelLoading()
+    {
+        Loading?.Dispose();
+        Loading = null;
+    }
+
+    /// <summary>Once a frame: shows the scene that was being read, if it is ready.</summary>
+    public void Tick()
+    {
+        if (Loading is not { Work.IsCompleted: true } load || IsPlaying || _pending is not null) return;
+        // (something may have been changed in the moment before the window about it came up)
+        Loading = null;
+        if (load.Work.IsCompletedSuccessfully)
+            Leave($"open {load.Name}", () =>
+            {
+                Replace(load.Work.Result, load.Path, dirty: false);
+                Log.Info($"Opened scene {load.Path} ({load.Elapsed / 1000f:0.0} s)");
+                return true;
+            });
+        else Log.Error($"Couldn't open scene {load.Path}: {load.Work.Exception?.GetBaseException().Message ?? "it was cancelled"}");
     }
 
     bool TryLoad(string root, string relative)
@@ -314,6 +366,7 @@ public sealed class SceneService : IScenes
             _quiet = false;
         }
         _pending = null;
+        CancelLoading();
         _scene = scene;
         Path = path;
         HasUnsavedChanges = dirty;

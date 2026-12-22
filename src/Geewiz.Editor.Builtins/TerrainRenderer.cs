@@ -70,7 +70,7 @@ public static class TerrainRenderer
     static float PrefetchRadius(Terrain terrain) => Terrain.ChunkCells * MathF.Max(terrain.CellSize.X, terrain.CellSize.Y) * MathF.Max(terrain.DetailDistance * 2, 4);
 
     /// <summary>The shader a terrain is drawn with: the four-layer Terrain shader, or TerrainLayers when it has more layers.</summary>
-    public static Shader? ShaderFor(Terrain terrain) => Shaders.Find(terrain.UsesLayerAtlas ? "TerrainLayers" : "Terrain");
+    public static Shader? ShaderFor(Terrain terrain) => Shaders.Find(terrain.RichGround ? "RichGround" : terrain.UsesLayerAtlas ? "TerrainLayers" : "Terrain");
 
     /// <summary>The terrain shader's values and textures for a terrain's layers and paint.</summary>
     public static (Vector4[] Values, string?[] Textures) Settings(Shader shader, Terrain terrain)
@@ -81,6 +81,7 @@ public static class TerrainRenderer
         {
             var p = shader.Properties[i];
             values[i] = p.Kind == ShaderPropertyKind.Texture ? new Vector4(1, 1, 0, 0) : p.Default;
+            if (terrain.RichGround && terrain.RichSetting(p.Name, ref values[i], ref textures[i])) continue;
             switch (p.Name)
             {
                 case "CanopyMap" when terrain.Landscape is { CanopyWidth: >0, CanopyMap: { Length: >0 } map } land:
@@ -188,7 +189,8 @@ public static class TerrainRenderer
                 reaches = (min, max) => (Vector3.Clamp(lamp, min, max) - lamp).Length() <= reach;
             }
             nodes.Clear();
-            terrain.SelectNodes(camera, nodes, reaches, 1, DrawLimit(terrain, scale));
+            // The sun's shadows come from the ground as it is drawn: a coarser copy stands proud of it here and there, and shades open slopes in patches. (A lamp's few metres can take the coarser one.)
+            terrain.SelectNodes(camera, nodes, reaches, light is null ? 0 : 1, DrawLimit(terrain, scale));
             foreach (var node in nodes) casters.Add(new ShadowCaster(terrain.NodeMesh(node), world));
         }
     }
@@ -217,7 +219,7 @@ public static class TerrainRenderer
     {
         (Entity, float)? nearest = null;
         foreach (var (entity, terrain) in In(scene))
-            if (terrain.Raycast(ray.Origin, ray.Direction, 5000, out _, out var distance) && (nearest is null || distance < nearest.Value.Item2))
+            if (terrain.Raycast(ray.Origin, ray.Direction, 60000, out _, out var distance) && (nearest is null || distance < nearest.Value.Item2))
                 nearest = (entity, distance);
         return nearest;
     }

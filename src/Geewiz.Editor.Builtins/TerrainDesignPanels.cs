@@ -62,6 +62,7 @@ public sealed class TerrainToolsPanel : EditorPanel
         state.Applied = () => { if (state.AddLakes) design.AddLakes(terrain); };
         TerrainSimulationInspector.Draw(gui, Editor, terrain);
         TerrainErosionInspector.Draw(gui, Editor, terrain);
+        LivingLandInspector.Draw(gui, Editor, terrain);
         TerrainInspector.DrawGenerate(gui, Editor, terrain);
     }
 
@@ -346,14 +347,15 @@ public sealed class TerrainToolsPanel : EditorPanel
         if (gui.Button("Grow Forest")) design.GrowForest(terrain);
         gui.Tooltip(design.TreeLayer is { Entity: { } e } ? $"Regrow the simulated forest on {e.Name}" : "Makes a Forest of pine, oak, birch and bush");
         gui.Separator();
-        if (terrain.Landscape != null && terrain.Entity is { } owner)
+        if (terrain.Entity is { } owner)
         {
             bool grass = owner.Get<Grass>() == null, cover = owner.Get<GroundCover>() == null;
             if (grass || cover)
             {
-                if (gui.Button("Add regional ground cover"))
+                var label = terrain.Landscape != null ? "Add regional ground cover" : "Add meadow and ground cover";
+                if (gui.Button(label))
                 {
-                    using var group = Editor.Undo.BeginGroup("Add regional ground cover");
+                    using var group = Editor.Undo.BeginGroup(label);
                     if (grass) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Meadow(terrain));
                     if (cover) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Floor(terrain));
                 }

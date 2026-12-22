@@ -20,7 +20,9 @@ public class BillboardAndKindsTests
     [Fact]
     public void ATreeBillboard_IsTheTreeItselfDrawnFromThreeSides_OnThreeCrossedCards()
     {
-        var tree = TreeGenerator.Generate(Trees.BuiltIn("Oak")!, 4);
+        var oak = Trees.BuiltIn("Oak")!;
+        oak.BillboardViews = 0;
+        var tree = TreeGenerator.Generate(oak, 4);
         var billboard = tree.Billboard!;
         Assert.NotNull(billboard);
         Assert.Same(billboard, tree.Billboard);                                            // drawn once
@@ -57,7 +59,7 @@ public class BillboardAndKindsTests
     [Fact]
     public void BillboardsCanBeSwitchedOff_AndTheShaderIsBuiltIn()
     {
-        Assert.Equal(220f, new TreeDefinition().BillboardDistance);
+        Assert.Equal(320f, new TreeDefinition().BillboardDistance);
         var none = Trees.BuiltIn("Pine")!;
         none.BillboardDistance = 0;
         Assert.Null(TreeGenerator.Generate(none, 1).Billboard);
@@ -76,10 +78,10 @@ public class BillboardAndKindsTests
         var scene = new Scene { Name = "Far" };
         var tree = new Tree { Seed = 2 };
         tree.Use("Oak");
-        tree.Definition.BillboardDistance = 200;
+        (tree.Definition.LodDistance2, tree.Definition.BillboardDistance) = (130, 200);
         Add(scene, "Oak", Vector3.Zero, tree);
         var layers = tree.InstanceLayers();
-        Assert.Equal(["Bark", "Leaves", "Billboard"], layers.Select(l => l.Settings.Shader));
+        Assert.Equal(["Bark", "Leaves", "Impostor"], layers.Select(l => l.Settings.Shader));
         Assert.True(layers[0].CastShadows && layers[1].CastShadows);
         Assert.True(layers[2].CastShadows);                                                 // the cards cast too: the shadow pass switches to them at half the distance
         var far = Math.Max(200f, tree.Definition.LodDistance2 + 10);
@@ -113,7 +115,7 @@ public class BillboardAndKindsTests
         Assert.Contains(near.Instanced, d => ReferenceEquals(d.Mesh, tree.Grown.Lods[0].Bark));
 
         var far = new RecordingContext();
-        SceneRenderer.Render(far, scene, new SceneView(View(300), Vector4.One));
+        SceneRenderer.Render(far, scene, new SceneView(View(400), Vector4.One));
         Assert.Contains(far.Instanced, d => ReferenceEquals(d.Mesh, cards) && d.Count == 1);
         Assert.DoesNotContain(far.Instanced, d => ReferenceEquals(d.Mesh, tree.Grown.Lods[0].Bark) || ReferenceEquals(d.Mesh, tree.Grown.Lods[2].Bark));
     }
@@ -126,8 +128,7 @@ public class BillboardAndKindsTests
         painted.Items.Add(new ScatterInstance(0, new Vector3(5, 0, 5), Quaternion.Identity, 1));
         Add(scene, "Forest", Vector3.Zero, painted);
         var layers = painted.InstanceLayers();
-        Assert.Contains(layers, l => l.Settings.Shader == "Billboard");
-        Assert.Contains(layers, l => l.Settings.Shader == "Billboard");
+        Assert.Contains(layers, l => l.Settings.Shader == "Impostor");
         Assert.All(layers, l => Assert.True(l.CastShadows));
     }
 
@@ -145,18 +146,18 @@ public class BillboardAndKindsTests
     [Fact]
     public void TheHandOver_IsCentredOnTheBillboardDistance_AndNeverReachesBackPastTheLastMeshLevel()
     {
-        var oak = Trees.BuiltIn("Oak")!;                                                   // billboard at 220, fade 40, last mesh level from 130
+        var oak = Trees.BuiltIn("Oak")!;                                                   // billboard at 320, fade 100, last mesh level from 270
         var tree = TreeGenerator.Generate(oak, 1);
-        Assert.Equal((200f, 240f), (tree.BillboardFrom, tree.BillboardTo));
+        Assert.Equal((270f, 370f), (tree.BillboardFrom, tree.BillboardTo));
 
         oak.BillboardFade = 0;
         var hard = TreeGenerator.Generate(oak, 1);
-        Assert.Equal((220f, 220f), (hard.BillboardFrom, hard.BillboardTo));
+        Assert.Equal((320f, 320f), (hard.BillboardFrom, hard.BillboardTo));
         Assert.False(hard.BarkMaterial.Properties.ContainsKey("FadeFrom"));                // nothing to fade
 
         oak.BillboardFade = 5000;
         var wide = TreeGenerator.Generate(oak, 1);
-        Assert.Equal((130f, 310f), (wide.BillboardFrom, wide.BillboardTo));               // as wide as it can be: from the last level to as far past as before it
+        Assert.Equal((270f, 370f), (wide.BillboardFrom, wide.BillboardTo));               // as wide as it can be: from the last level to as far past as before it
 
         oak.BillboardDistance = 0;
         var none = TreeGenerator.Generate(oak, 1);
@@ -170,12 +171,12 @@ public class BillboardAndKindsTests
         var tree = TreeGenerator.Generate(Trees.BuiltIn("Oak")!, 1);
         foreach (var material in new[] { tree.BarkMaterial, tree.LeafMaterial, tree.Billboard!.Material })
         {
-            Assert.Equal(200f, material.Properties["FadeFrom"][0]);
-            Assert.Equal(240f, material.Properties["FadeTo"][0]);
+            Assert.Equal(270f, material.Properties["FadeFrom"][0]);
+            Assert.Equal(370f, material.Properties["FadeTo"][0]);
         }
-        Assert.Contains("Dither() < smoothstep(FadeFrom, FadeTo", Shaders.Find("Leaves")!.Surface);          // the meshes drop pixels more and more with distance
-        Assert.Contains("Dither() < smoothstep(FadeFrom, FadeTo", Shaders.Find("Bark")!.Surface);
-        Assert.Contains("Dither() >= smoothstep(FadeFrom, FadeTo", Shaders.Find("Billboard")!.Surface);       // and the cards keep just the pixels they drop
+        Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Leaves")!.Surface);          // the meshes drop pixels more and more with distance
+        Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Bark")!.Surface);
+        Assert.Contains("Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5", Shaders.Find("Billboard")!.Surface);       // and the cards keep just the pixels they drop
         Assert.True(Shaders.Find("Bark")!.Surface.IndexOf("BumpNormal(", StringComparison.Ordinal) < Shaders.Find("Bark")!.Surface.IndexOf("Dither()", StringComparison.Ordinal));   // after the relief, which needs derivatives
         foreach (var name in new[] { "Leaves", "Bark", "Billboard" })
         {
@@ -207,10 +208,10 @@ public class BillboardAndKindsTests
             SceneRenderer.Render(context, scene, new SceneView(View(distance), Vector4.One));
             return (context.Instanced.Any(d => meshes.Any(m => ReferenceEquals(m, d.Mesh))), context.Instanced.Any(d => ReferenceEquals(d.Mesh, cards)));
         }
-        Assert.Equal((true, false), Drawn(150));                                           // before the band: the (simpler) meshes
-        Assert.Equal((true, true), Drawn(205));                                            // in it: both, each fading as the other comes in
-        Assert.Equal((true, true), Drawn(235));
-        Assert.Equal((false, true), Drawn(260));                                           // after it: the cards
+        Assert.Equal((true, false), Drawn(240));                                           // before the band: the (simpler) meshes
+        Assert.Equal((true, true), Drawn(275));                                            // in it: both, each fading as the other comes in
+        Assert.Equal((true, true), Drawn(365));
+        Assert.Equal((false, true), Drawn(390));                                           // after it: the cards
     }
 
     [Fact]
@@ -230,10 +231,10 @@ public class BillboardAndKindsTests
             SceneRenderer.Render(context, scene, new SceneView(View(distance), Vector4.One));
             return context.Instanced.Any(d => ReferenceEquals(d.Mesh, cards));
         }
-        Assert.False(Cards(215));
-        Assert.True(Cards(225));
+        Assert.False(Cards(315));
+        Assert.True(Cards(325));
         Assert.Equal(0f, TreeDefinition.FromJson(tree.Definition.ToJson(), out _)!.BillboardFade);
-        Assert.Equal(40f, new TreeDefinition().BillboardFade);
+        Assert.Equal(100f, new TreeDefinition().BillboardFade);
     }
 
     // ---------------------------------------------------------------- the other kinds of cover

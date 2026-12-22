@@ -111,6 +111,11 @@ All three features are opt-in. The Hillside benchmark enables them together at f
   follows terrain changes, paint and stand edits, and checks external materials at one-second intervals.
   It estimates one diffuse bounce. It omits seasonal shader effects, trees without crowns, wetness and
   arbitrary mesh materials. A slope-based fallback covers missing paint. Probe coverage reduces the contribution.
+- **Environment → Ambient Light → Canopy Shade** (0–1) keeps the sky's light from what is under and inside painted
+  trees' crowns. A 512 × 512 map holds the share of the sky that reaches level and upright surfaces on the ground through the
+  crowns, followed along 32 rays, and the heights the crowns begin and end at; surfaces part of the way up get part of that shade.
+  It is rebuilt in the background when trees are painted. Terrain with a canopy map of its own keeps using that,
+  and baked probes replace it where they reach. It leaves out standalone Tree components.
 - **Volume → Ambient Occlusion → Horizon Sampling** scans eight directions at three distances in half-resolution
   depth. Open sectors steer diffuse sky lighting toward the visible hemisphere. Enable **Indirect Only** for
   directional shading. Hillside uses intensity 0.78 and radius 1.6. Filtered visibility and direction reuse the

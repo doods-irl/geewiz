@@ -128,12 +128,12 @@ public static class CoverMesh
         MushroomGroup("Mushrooms (far)", size * 1.2f, seed, sides: 4, rings: 1),
     ];
 
-    /// <summary>Pebbles: four stones of different sizes, rough in outline, half buried; the biggest about <paramref name="size"/> × 14 cm across.</summary>
+    /// <summary>Pebbles: five stones of quite different sizes and proportions, rough in outline, half buried; the biggest about <paramref name="size"/> × 14 cm across.</summary>
     public static Mesh[] Pebbles(float size, int seed = 1) =>
     [
-        PebbleGroup("Pebbles", size, seed, sides: 8, rings: 4, stones: 4),
-        PebbleGroup("Pebbles (mid)", size, seed, sides: 6, rings: 3, stones: 3),
-        PebbleGroup("Pebbles (far)", size, seed, sides: 5, rings: 2, stones: 2),
+        PebbleGroup("Pebbles", size, seed, sides: 8, rings: 4, stones: 5),
+        PebbleGroup("Pebbles (mid)", size, seed, sides: 6, rings: 3, stones: 4),
+        PebbleGroup("Pebbles (far)", size, seed, sides: 5, rings: 2, stones: 3),
     ];
 
     /// <summary>A fallen branch about <paramref name="size"/> metres long, bent, with twigs: round in section, thinning to its end.</summary>
@@ -145,7 +145,7 @@ public static class CoverMesh
     ];
 
     /// <summary>
-    /// Turns a profile (radius and height pairs, in order along it) round the vertical axis at (<paramref name="ox"/>, <paramref name="oz"/>). Normals are the profile's own, so a dome
+    /// Turns a profile (radius and height pairs, in order up its outside) round the vertical axis at (<paramref name="ox"/>, <paramref name="oz"/>). Normals are the profile's own, so a dome
     /// is smooth. V is <paramref name="part"/> plus 0.01 + 0.97 of how far along the profile a ring is; U goes round. <paramref name="rough"/> scales a vertex's radius (for stones).
     /// </summary>
     static void Lathe(MeshBuilder builder, (float Radius, float Y)[] profile, int sides, int part, float ox, float oz, Func<int, int, float>? rough = null)
@@ -210,22 +210,25 @@ public static class CoverMesh
     {
         var builder = new MeshBuilder();
         var random = new RandomStream((ulong)(uint)seed * 71 + 5);
-        float[] scales = [1f, 0.7f, 0.55f, 0.4f];
+        float[] scales = [1f, 0.55f, 0.36f, 0.62f, 0.26f];
         for (var p = 0; p < stones; p++)
         {
             var s = size * scales[p] * random.Range(0.85f, 1.15f);
             var (width, height) = (0.07f * s, 0.045f * s * random.Range(0.7f, 1.2f));
             var angle = random.Range(0, MathF.Tau);
-            var (ox, oz) = p == 0 ? (0f, 0f) : (MathF.Cos(angle) * 0.085f * size * random.Range(0.8f, 1.4f), MathF.Sin(angle) * 0.085f * size * random.Range(0.8f, 1.4f));
+            var away = 0.1f * size * random.Range(0.75f, 2.3f);
+            var (ox, oz) = p == 0 ? (0f, 0f) : (MathF.Cos(angle) * away, MathF.Sin(angle) * away);
+            // Longer one way than the other, as river stones are.
+            var (stretch, lie) = (random.Range(0.08f, 0.3f), random.Range(0, MathF.Tau));
             var jitter = new float[(rings + 1) * sides];
             for (var k = 0; k < jitter.Length; k++) jitter[k] = random.Range(0.78f, 1.18f);
             var profile = new (float, float)[rings + 1];
             for (var k = 0; k <= rings; k++)
             {
-                var a = MathF.PI * 0.55f * k / rings;                        // from the top down a little past the equator: the rest is under the ground
-                profile[k] = (width * MathF.Sin(a), height * (MathF.Cos(a) * 0.9f + 0.35f));
+                var a = MathF.PI * 0.55f * k / rings;                        // from a little past the equator up to the top: the rest is under the ground (upwards, or its slopes would face in)
+                profile[rings - k] = (width * MathF.Sin(a), height * (MathF.Cos(a) * 0.9f + 0.35f));
             }
-            Lathe(builder, profile, sides, 0, ox, oz, (ring, side) => jitter[ring * sides + side]);
+            Lathe(builder, profile, sides, 0, ox, oz, (ring, side) => jitter[ring * sides + side] * (1 + stretch * MathF.Cos(2 * MathF.Tau * side / sides + lie)));
         }
         return builder.ToMesh(name);
     }

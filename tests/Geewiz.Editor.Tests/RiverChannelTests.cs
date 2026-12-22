@@ -52,6 +52,31 @@ public class RiverChannelTests
         Assert.Contains(((IRibbon)river).Pieces()[0].Mesh.Dynamics!, d => d.Y > .65f);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RibbonJoinsTheReceivingSurface(bool lake)
+    {
+        var scene = new Scene();
+        var e = new Entity();
+        if (lake) e.Add(new WaterBody { Box = new(20, 2, 20), Fill = .5f, Spread = WaterSpread.Everywhere });
+        else e.Add(new Water { Size = new(20, 20) });
+        scene.Attach(e, null);
+        var stream = Stream(scene, 3, new(0, 1, -20), new(0, -.2f, -10), new(0, -.3f, 0));
+        var mesh = ((IRibbon)stream).Pieces()[0].Mesh;
+        Assert.Equal(1, mesh.Dynamics![0].W);
+        Assert.Contains(mesh.Dynamics!, p => p.W > 0 && p.W < 1);
+        Assert.Equal(0, mesh.Dynamics![^1].W);
+        Assert.Equal(0, mesh.Positions[^1].Y, 4);
+        Assert.Equal(0, stream.HeightAt(Vector3.Zero), 4);
+        Assert.True(mesh.Indices.Max() < mesh.Positions.Count - River.Cross);
+        // A river crossing an entire lake should reappear downstream.
+        var crossing = Stream(scene, 2, new(0, 0, -20), new(0, 0, 20));
+        var through = ((IRibbon)crossing).Pieces()[0].Mesh;
+        Assert.Equal(1, through.Dynamics![^1].W);
+        Assert.Contains(through.Dynamics!, d => d.W == 0);
+    }
+
     [Fact]
     public void TributaryBlendsOutInsideLargerRiver()
     {

@@ -156,6 +156,12 @@ public sealed class TreeDefinition
     /// <summary>How long a leaf (or tuft, or frond, or card of leaves) is, in metres.</summary>
     public float LeafSize { get; set; } = 0.5f;
 
+    /// <summary>How far leaves turn to the light, as they do on a living tree: 1 lie level on top of the crown and tilt outwards at its sides, 0 point every way.</summary>
+    public float LeafFacing { get; set; } = 0.85f;
+
+    /// <summary>How far leaves hang down from their twig under their own weight: 0 held straight out, 1 straight down as on a weeping willow.</summary>
+    public float LeafDroop { get; set; } = 0.12f;
+
     /// <summary>How many leaves (or cards) grow on each of the last generation's branches (or fronds, at the top of the trunk for a palm).</summary>
     public int LeavesPerBranch { get; set; } = 12;
 
@@ -173,14 +179,23 @@ public sealed class TreeDefinition
     // ---------------------------------------------------------------- levels of detail
 
     /// <summary>How far from the camera, in metres, a tree switches to its simpler versions (each drops a generation of branches and has bigger, fewer leaves).</summary>
-    public float LodDistance1 { get; set; } = 45;
-    public float LodDistance2 { get; set; } = 130;
+    public float LodDistance1 { get; set; } = 60;
+    public float LodDistance2 { get; set; } = 270;
 
     /// <summary>How far from the camera, in metres, the tree is drawn as a few crossed cards showing the tree itself (0: never; it is then drawn as meshes to the end).</summary>
-    public float BillboardDistance { get; set; } = 220;
+    public float BillboardDistance { get; set; } = 320;
 
     /// <summary>How wide the hand-over from the meshes to the billboard is, in metres, centred on the billboard distance: across it the meshes fade out and the cards fade in, pixel by pixel (0: they swap at once).</summary>
-    public float BillboardFade { get; set; } = 40;
+    public float BillboardFade { get; set; } = 100;
+
+    /// <summary>
+    /// How the far tree is drawn: 0 as three crossed cards with the light painted on; from 2 up, as one card with this many pictures each way of the tree seen from all round and above
+    /// (<see cref="TreeImpostor"/>), lit as its leaves are. 8 suits a big tree, 6 a bush. Takes this times <see cref="BillboardPixels"/>, squared, of video memory for each shape of tree.
+    /// </summary>
+    public int BillboardViews { get; set; } = 8;
+
+    /// <summary>With <see cref="BillboardViews"/>, how many pixels wide each picture is: about as tall as the tree is on the screen where it takes over.</summary>
+    public int BillboardPixels { get; set; } = 96;
 
     // ---------------------------------------------------------------- what it is made of
 

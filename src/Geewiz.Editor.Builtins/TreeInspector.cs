@@ -117,6 +117,11 @@ public static class TreeInspector
             if (def.Leaves != LeafKind.None)
             {
                 Field(nameof(TreeDefinition.LeafSize), "How long a leaf (or tuft, or frond) is, in metres", 0.05f, 6);
+                if (def.Leaves != LeafKind.Frond)
+                {
+                    Field(nameof(TreeDefinition.LeafFacing), "How far leaves turn to the light: 1 lie level on top of the crown and tilt outwards at its sides, 0 point every way", 0, 1);
+                    Field(nameof(TreeDefinition.LeafDroop), "How far leaves hang from their twig under their own weight: 0 held straight out, 1 straight down (a weeping willow)", 0, 1);
+                }
                 Field(nameof(TreeDefinition.LeavesPerBranch), "How many grow on each last-generation branch (fronds on a palm)", 1, 45);
             }
         }

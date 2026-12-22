@@ -6,7 +6,7 @@ public class DebugViewTests
     [Fact]
     public void EveryViewHasAName_AndOnlyTheLightingViewsKeepPostProcessing()
     {
-        Assert.Equal(Enum.GetValues<DebugView>().Length, DebugViews.Names.Length);
+        Assert.Equal((int)DebugView.ProbeLight + 1, DebugViews.Names.Length);               // (the captures after it are for tools, and aren't in the menu)
         Assert.False(DebugViews.ShowsData(DebugView.Lit));
         Assert.False(DebugViews.ShowsData(DebugView.LightingOnly));
         Assert.True(DebugViews.ShowsData(DebugView.Normals));

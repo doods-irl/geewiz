@@ -3,14 +3,18 @@ using System.Runtime.CompilerServices;
 
 namespace Geewiz;
 
-/// <summary>Terrain-bound presets. The existing grass and ground cover stream their own chunks.</summary>
+/// <summary>
+/// Terrain-bound presets. The existing grass and ground cover stream their own chunks. On a regional terrain they use its baked
+/// habitat and tree and rock footprints; on any other they grow on the terrain under them, thinned by the erosion bake's soil and
+/// banks when there is one.
+/// </summary>
 public static class TerrainUnderstory
 {
     public static Grass Meadow(Terrain t)
     {
         var g = new Grass
         {
-            Area = new(t.Size.X,t.Size.Z), Regional = true, AvoidRoads = true,
+            Area = new(t.Size.X,t.Size.Z), Regional = t.Landscape != null, AvoidRoads = true,
             Seed = t.Landscape?.Province.ScatterSeed ?? 1, Distance = 44, NearDistance = 10, MidDistance = 23,
             Height = .36f, Width = .017f, HeightVariation = .52f, LengthVariation = .85f, LengthPatchScale = 3.4f,
             Density = 19, Blades = 14, ClumpRadius = .19f, FarWidth = 1.4f, FarDensity = .32f,
@@ -43,7 +47,7 @@ public static class TerrainUnderstory
         litter.Size = .42f;
         litter.UnderTrees = 1;
         litter.Material.Properties["Color"] = [.57f,.53f,.43f,1];
-        return new GroundCover { Area = new(t.Size.X,t.Size.Z), Regional = true, MaxSlope = 50,
+        return new GroundCover { Area = new(t.Size.X,t.Size.Z), Regional = t.Landscape != null, MaxSlope = 50,
             Seed = t.Landscape?.Province.ScatterSeed ?? 1, Layers = [ferns,clover,stones,litter,branches] };
     }
 

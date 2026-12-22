@@ -1027,4 +1027,15 @@ public sealed class Scene
         light.Add<Light>();
         return scene;
     }
+
+    /// <summary>What a new scene in the editor starts as: <see cref="CreateDefault"/> in natural light (see <see cref="NaturalLook"/>), its edges smoothed over time.</summary>
+    public static Scene CreateNatural(string name = "Untitled")
+    {
+        var scene = CreateDefault(name);
+        NaturalLook.Sky(scene.Environment);
+        NaturalLook.Sun(scene.Active<Light>().Single());
+        scene.Active<Camera>().Single().Antialiasing = Antialiasing.TAA;
+        scene.Create(NaturalLook.VolumeName).Add(NaturalLook.Effects());
+        return scene;
+    }
 }

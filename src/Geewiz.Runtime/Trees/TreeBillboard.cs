@@ -26,10 +26,14 @@ public sealed class TreeBillboard
     /// <summary>The picture again, kept so that it can be put back if the texture cache was cleared.</summary>
     public required Texture Picture { get; init; }
 
+    /// <summary>The impostor's pictures and their keys, if it is one.</summary>
+    (string Key, Texture Picture)[] _more = [];
+
     /// <summary>Makes sure the picture can be found (it is not, after the textures were cleared).</summary>
     public void Ensure()
     {
         if (Textures.Load(TextureKey) is null) Textures.AddEmbedded(TextureKey, Picture);
+        foreach (var (key, picture) in _more) if (Textures.Load(key) is null) Textures.AddEmbedded(key, picture);
     }
 
     /// <summary>A mesh that draws nothing: one triangle with no area. It is the "level" of a tree's bark and leaves that is used where a billboard takes over.</summary>
@@ -132,7 +136,7 @@ public sealed class TreeBillboard
         {
             Textures.AddEmbedded(textureKey, texture);
             Recent.Enqueue(textureKey);
-            while (Recent.Count > 160) Textures.RemoveEmbedded(Recent.Dequeue());   // the oldest pictures go (a billboard still in use puts its own back: see Ensure)
+            while (Recent.Count > 400) Textures.RemoveEmbedded(Recent.Dequeue());   // the oldest pictures go (a billboard still in use puts its own back: see Ensure)
         }
 
         var builder = new MeshBuilder();
@@ -146,6 +150,30 @@ public sealed class TreeBillboard
             var (bl, br, tr, tl) = (Corner(-1, 0, 0, 1), Corner(1, 0, 1, 1), Corner(1, 1, 1, 0), Corner(-1, 1, 0, 0));
             builder.AddTriangle(bl, br, tr);
             builder.AddTriangle(bl, tr, tl);
+        }
+        if (tree.BillboardViews >= 2)
+        {
+            var n = Math.Clamp(tree.BillboardViews, 2, 16);
+            var drawn = TreeImpostor.Get(tree, n, tree.BillboardPixels);
+            TreeImpostor.AddCard(builder, drawn.Outline);
+            var number = Interlocked.Increment(ref _counter);
+            (string Key, Texture Picture)[] more = [($"generated:impostor-{number}", drawn.Colour), ($"generated:impostor-shape-{number}", drawn.Shape)];
+            lock (Recent)
+                foreach (var (name, picture) in more) { Textures.AddEmbedded(name, picture); Recent.Enqueue(name); }
+            var leaf = tree.LeafMaterial.Properties;
+            var material = new ShaderLayer
+            {
+                Shader = "Impostor",
+                Properties = new()
+                {
+                    ["Grid"] = [n], ["Pixels"] = [drawn.Colour.Width / n], ["Middle"] = [drawn.Centre.X, drawn.Centre.Y, drawn.Centre.Z, drawn.Radius],
+                    ["Height"] = [top], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo],
+                },
+                Textures = new() { ["Cutout"] = textureKey, ["Views"] = more[0].Key, ["Shape"] = more[1].Key },
+            };
+            foreach (var name in new[] { "Crown", "CrownSize", "Variation", "CanopyShade", "Softness", "Translucency" })
+                if (leaf.TryGetValue(name, out var value)) material.Properties[name] = value;
+            return new TreeBillboard { Mesh = builder.ToMesh("Tree impostor"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top), Material = material, _more = more };
         }
         return new TreeBillboard
         {

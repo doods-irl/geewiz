@@ -246,6 +246,8 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
                     pictures[i] = new VkTextureSource(view.AirPaths, Vector4.Zero);
                 if (slots[i].Sampler.Name == "uLandLight" && view.LandLight != null)
                     pictures[i] = new VkTextureSource(view.LandLight, Vector4.Zero);
+                if (slots[i].Sampler.Name == "uCanopySky" && view.CanopySky != null)
+                    pictures[i] = new VkTextureSource(view.CanopySky, Vector4.One);
                 if (slots[i].Sampler.Name == "uCanopyMap" && view.Canopy != null)
                     pictures[i] = new VkTextureSource(view.Canopy, Vector4.One);
                 continue;
@@ -419,6 +421,11 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
             Set("uLandBounds", V4(view.LandBounds));
             Set("uLandStrength", [view.LandStrength]);
         }
+        if (view.CanopySky != null)
+        {
+            Set("uCanopySkyBounds", V4(view.CanopySkyBounds));
+            Set("uCanopySkyStrength", [view.CanopySkyStrength]);
+        }
         Set("uAmbient", V3(lighting.Ambient));
         Set("uAmbientBelow", V3(lighting.AmbientBelow ?? lighting.Ambient * 0.4f));
         if (lighting.AmbientSh is { Length: SkyIrradiance.Count } sh)
@@ -475,7 +482,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
         var clustered = material.HasLights ? LightsFor(lighting, origin, view.CameraPosition) : null;
         if (receiveShadows || DebugViews.Current == DebugView.LinearDepth) Set("uCameraForward", V3(RenderView.ForwardOf(view.ViewProjection)));
         if (DebugViews.Current == DebugView.GeometryLod) Set("uGeometryLevel", [view.DebugLevel]);
-        Set("uDebugView", [(float)DebugViews.Current]);
+        Set("uDebugView", [(float)DebugViews.Current + (DebugViews.Current == DebugView.Lit ? 0 : DebugViews.Slide * .49f)]);
         Set("uSkyTop", V3(lighting.SkyTop));
         Set("uSkyHorizon", V3(lighting.SkyHorizon));
         Set("uSkyGround", V3(lighting.SkyGround));
@@ -526,11 +533,21 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     VkBlocker[] Snapshot(ReadOnlySpan<ShadowCaster> casters)
     {
         var result = new List<VkBlocker>(casters.Length);
+        var copying = new List<(Matrix4x4[] From, Matrix4x4[] To)>();
         foreach (var c in casters)
         {
-            Matrix4x4[] worlds = c.Instances is { } copies ? copies.AsSpan(0, c.InstanceCount).ToArray() : [c.World];
-            if (worlds.Length > 0) result.Add(new(c.Mesh, worlds, MaterialImage(c.Mask)));
+            Matrix4x4[] worlds;
+            if (c.Instances is { } copies)
+            {
+                if (c.InstanceCount == 0) continue;
+                worlds = GC.AllocateUninitializedArray<Matrix4x4>(c.InstanceCount);
+                copying.Add((copies, worlds));
+            }
+            else worlds = [c.World];
+            result.Add(new(c.Mesh, worlds, MaterialImage(c.Mask)));
         }
+        if (copying.Sum(c => (long)c.To.Length) > 4096) Parallel.ForEach(copying, c => c.From.AsSpan(0, c.To.Length).CopyTo(c.To));
+        else foreach (var (from, to) in copying) from.AsSpan(0, to.Length).CopyTo(to);
         return result.ToArray();
     }
 
@@ -538,7 +555,7 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
     {
         _maps.RemoveAll(m => m.Slot == -1);
         if (shadow.Cascades.Length == 0) return;
-        _maps.Add(new(-1, Math.Max(1, shadow.Resolution), shadow.Cascades.Take(4).Select(c => c.LightViewProjection).ToArray(), Snapshot(casters), default, shadow.Terrain));
+        _maps.Add(new(-1, Math.Max(1, shadow.Resolution), shadow.Cascades.Take(4).Select(c => c.LightViewProjection).ToArray(), Snapshot(casters), default, shadow.Terrain, shadow.Cascades.Take(4).Select(c => c.Slice).ToArray()));
     }
 
     public void RenderLocalShadows(Vector3[] positions, float[] ranges, int[] resolutions, ShadowCaster[][] casters)

@@ -174,7 +174,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
             gui.SameLine();
         }
         if (IsScene && editor.Project.Root is { } root && gui.Button("Open Scene"))
-            editor.Scenes.Open(System.IO.Path.GetRelativePath(root, Path).Replace('\\', '/'));
+            editor.Scenes.OpenWithProgress(System.IO.Path.GetRelativePath(root, Path).Replace('\\', '/'));
         if (IsScene) gui.SameLine();
         if (gui.Button("Show in Finder")) editor.Project.Reveal(Path);
 
@@ -810,7 +810,7 @@ public sealed class ProjectPanel : EditorPanel
     void OpenFile(string root, string file)
     {
         var item = new ProjectItem(file);
-        if (item.IsScene) Editor.Scenes.Open(Relative(root, file));
+        if (item.IsScene) Editor.Scenes.OpenWithProgress(Relative(root, file));
         else if (Models.IsModel(file)) PrefabCommands.PlaceModel(Editor, Relative(root, file));
         else if (file.EndsWith(UniverseFile.Extension, StringComparison.OrdinalIgnoreCase)) UniverseEditorPanel.OpenFile(Editor, Relative(root, file));
         else if (file.EndsWith(ShaderGraph.Extension, StringComparison.OrdinalIgnoreCase)) ShaderGraphPanel.OpenFile(Editor, Relative(root, file));

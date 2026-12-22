@@ -50,7 +50,7 @@ public sealed record TerrainLandscape
         return this with { Habitat=mask, Blocks=Replace(Blocks,patch.Blocks), Trees=Replace(Trees,patch.Trees) };
     }
 
-    internal static TerrainLandscape Bake(TerrainSimulationResult map, TerrainProvince p, TerrainSimulationSettings settings, CancellationToken token)
+    internal static TerrainLandscape Bake(TerrainSimulationResult map, TerrainProvince p, TerrainSimulationSettings settings, CancellationToken token, RiparianMap? banks = null)
     {
         int n = map.Resolution;
         var fields = map.Geology = [new(n,n),new(n,n),new(n,n),new(n,n),new(n,n)];
@@ -69,7 +69,10 @@ public sealed record TerrainLandscape
                 var normal = Vector3.Normalize(new Vector3((map.Height[x-1,z]-map.Height[x+1,z])*map.Size.Y/(2*dx),1,
                     (map.Height[x,z-1]-map.Height[x,z+1])*map.Size.Y/(2*dz)));
                 float sun = Math.Clamp(Vector3.Dot(normal, Vector3.Normalize(new Vector3(.3f,.65f,-.7f))),0,1);
-                float wet = map.Wetness.Data[i];
+                float fresh = banks?.Sample(x/(n-1f), z/(n-1f)) ?? 0;
+                var soilMix = banks?.SoilAt(x/(n-1f), z/(n-1f)) ?? default;
+                float seep = banks?.SeepAt(x/(n-1f), z/(n-1f)) ?? 0;
+                float wet = Maths.Lerp(map.Wetness.Data[i], 1, .75f * Math.Max(Math.Max(soilMix.W, fresh), seep));
                 float elevation = settings.BaseElevation + map.Height.Data[i]*map.Size.Y;
                 float warm = Maths.SmoothStep(-6,7,map.Temperature.Data[i]);
                 float growth = (1-exposed) * Maths.SmoothStep(.03f,.52f,soil) * (.25f+.75f*warm)
@@ -77,7 +80,7 @@ public sealed record TerrainLandscape
                 fields[0].Data[i] = hardness;
                 fields[1].Data[i] = exposed;
                 fields[2].Data[i] = sun;
-                fields[3].Data[i] = map.Water.Data[i] > .05f || map.River.Data[i] > .55f ? 0 : Math.Clamp(growth*p.Vegetation,0,1);
+                fields[3].Data[i] = (banks != null ? fresh < 0 : map.Water.Data[i] > .05f || map.River.Data[i] > .55f) ? 0 : Math.Clamp(growth*p.Vegetation*RiparianMap.Fertility(soilMix, seep),0,1);
             }
         }
 
@@ -95,7 +98,8 @@ public sealed record TerrainLandscape
                 float gx = u*(n-1), gz = v*(n-1);
                 float mx = (u-.5f)*map.Size.X, mz = (v-.5f)*map.Size.Z;
                 float choice = random.NextSingle(), scale = random.NextSingle(), yaw = random.NextSingle();
-                if (map.Water.Sample(gx,gz) > .05f || map.River.Sample(gx,gz) > .35f) continue;
+                float access = banks?.Sample(u,v) ?? 0;
+                if (banks != null ? access < 0 : map.Water.Sample(gx,gz) > .05f || map.River.Sample(gx,gz) > .35f) continue;
                 float exposed = fields[1].Sample(gx,gz);
                 float cluster = Maths.SmoothStep(-.08f,.32f,noise.Fbm((mx+p.East)/125,(mz+p.North)/125,91,3));
                 if (choice < p.BlockDensity * cluster * exposed * exposed * (.5f+fields[0].Sample(gx,gz)))
@@ -127,7 +131,7 @@ public sealed record TerrainLandscape
                     // Large contiguous stands, broken by openings and feathered edges.
                     float east = mx+p.East, north = mz+p.North;
                     float patch = noise.Fbm(east/245,north/245,108,4) + .34f*noise.Fbm(east/67,north/67,110,3);
-                    float grove = Maths.SmoothStep(-.09f,.21f,patch);
+                    float grove = Maths.Lerp(Maths.SmoothStep(-.09f,.21f,patch), 1, .55f * access);
                     if (choice < MathF.Sqrt(fields[3].Sample(gx,gz))*grove*.95f)
                         trees.Add(new(mx,mz,(p.Island ? 1.12f : .83f)+.92f*scale,yaw*MathF.Tau));
                 }
@@ -170,7 +174,25 @@ public sealed partial class Terrain : IInstanceLayers
 {
     [Hide, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TerrainLandscape? Landscape { get; set; }
-    public float HabitatAtLocal(float x, float z) => Landscape?.Suitability(x/Size.X+.5f,z/Size.Z+.5f) ?? 1;
+    [Hide, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RiparianMap? Banks { get; set; }
+
+    /// <summary>Bank moisture from the last erosion bake, 0..1 on land and -1 in water.</summary>
+    public float FreshwaterAtLocal(float x, float z) => Banks?.Sample(x/Size.X+.5f, z/Size.Z+.5f) ?? 0;
+
+    /// <summary>Gravel, sand, silt cover and shallow groundwater from the last bake.</summary>
+    public Vector4 SoilAtLocal(float x, float z) => Banks?.SoilAt(x/Size.X+.5f, z/Size.Z+.5f) ?? default;
+
+    /// <summary>Groundwater surfacing from upslope, 0..1: seeps, spring lines and wetlands from the last bake.</summary>
+    public float SeepAtLocal(float x, float z) => Banks?.SeepAt(x/Size.X+.5f, z/Size.Z+.5f) ?? 0;
+
+    public float HabitatAtLocal(float x, float z)
+    {
+        float fresh = FreshwaterAtLocal(x, z);
+        if (fresh < 0) return 0;
+        // Province habitat already incorporates bank moisture in the bake.
+        return Landscape?.Suitability(x/Size.X+.5f,z/Size.Z+.5f) ?? (1 + .35f * fresh) * RiparianMap.Fertility(SoilAtLocal(x,z), SeepAtLocal(x,z));
+    }
 
     // The renderer and the collision tile use the same variant, dip, ground contact and triangles.
     static int Variant(Vector4 v, int count) => (int)(Hashing.Mix(BitConverter.SingleToUInt32Bits(v.X)
@@ -231,9 +253,12 @@ public sealed partial class Terrain : IInstanceLayers
     readonly List<InstanceLayer> _dressing = [];
     readonly List<TreeBillboard> _treeCards = [];
     (TerrainLandscape? Bake, int Version, Matrix4x4 Transform, string? Texture, Vector4 Color, float Tile, string? NormalMap) _built;
+    static readonly TerrainLandscape Bare = new();
+    RiparianMap? _builtBanks;
     public IReadOnlyList<InstanceLayer> InstanceLayers()
     {
-        if (Landscape is not { } bake)
+        var bake = Landscape ?? Bare;
+        if (Landscape == null && Banks is not { Stones.Length: > 0 })
         {
             _dressing.Clear();
             _treeCards.Clear();
@@ -243,7 +268,7 @@ public sealed partial class Terrain : IInstanceLayers
         var world = World;
         var rock = Layers.FirstOrDefault(l => l.IsRock);
         var key = (bake, HeightVersion, world, rock?.Texture, rock?.Color ?? new Vector4(.41f,.39f,.35f,1), rock?.Tiling ?? 6, rock?.NormalMap);
-        if (ReferenceEquals(_built.Bake,bake) && _built == key)
+        if (ReferenceEquals(_builtBanks, Banks) && ReferenceEquals(_built.Bake,bake) && _built == key)
         {
             foreach (var cards in _treeCards) cards.Ensure();
             return _dressing;
@@ -279,7 +304,9 @@ public sealed partial class Terrain : IInstanceLayers
         if (rock?.Texture is { Length: >0 } texture) stone.Textures["Texture"] = texture;
         for (int variant=0; variant<4; ++variant)
         {
-            var copies = bake.Blocks.Where(p => (p.Z<0 ? 3 : Variant(p,3))==variant).Select(p => Placement(p,true) * world).ToArray();
+            IEnumerable<Vector4> blocks = variant == 3 && Banks is { Stones.Length: > 0 } alluvium
+                ? bake.Blocks.Concat(alluvium.Stones) : bake.Blocks;
+            var copies = blocks.Where(p => (p.Z<0 ? 3 : Variant(p,3))==variant).Select(p => Placement(p,true) * world).ToArray();
             if (copies.Length>0) Add(stone,copies,variant == 3 ? RockGenerator.Generate(bake.Province.Seed,.27f,.65f,1)
                 : OutcropMesh(variant), variant == 3 ? 380 : 2400,
                     variant == 3 ? null : RockOutcropGenerator.Block(variant,bake.Province.Dip,coarse:true));
@@ -328,6 +355,7 @@ public sealed partial class Terrain : IInstanceLayers
                 _dressing.Add(new(cards.Material,false,true,field,2600));
             }
         }
+        _builtBanks = Banks;
         _built = key;
         return _dressing;
     }

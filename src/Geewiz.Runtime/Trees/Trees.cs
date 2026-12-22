@@ -64,7 +64,7 @@ public static class Trees
         Name = "Pine", TrunkStiffness = 0.6f, BranchSway = 0.7f, LeafFlutter = 0.5f, Height = 14, TrunkRadius = 0.3f, TrunkTaper = 0.06f, TrunkBend = 2.5f, Flare = 0.4f,
         Levels = 2, Crown = TreeCrown.Conical, Branches = 24, BranchStart = 0.16f, BranchEnd = 0.98f, BranchLength = 0.42f, BranchAngle = 78, BranchAngleVariance = 8,
         BranchRadius = 0.28f, ChildBranches = 4, ChildLength = 0.4f, ChildAngle = 55, ChildRadius = 0.5f, Gravity = 0.45f, Upward = 0.08f, Twist = 20,
-        Leaves = LeafKind.Spray, LeafSize = 1.4f, LeavesPerBranch = 9, LodDistance1 = 55, LodDistance2 = 150,
+        Leaves = LeafKind.Spray, LeafSize = 1.4f, LeavesPerBranch = 9, LodDistance1 = 70, LodDistance2 = 270,
         Method = TreeMethod.Growth, Apical = 0.9f, Reach = 0.3f, Vigour = 1.1f, Shedding = 0.4f, Competition = 0.9f, Phototropism = 0.4f, Foliage = 1000, GrowthCycles = 20,
         Bark = BarkMaterial(0.4f, 0.27f, 0.2f, ("Sway", 0.25f), ("Furrow", 1f), ("Ridges", 15), ("Moss", 0.15f)),
         Leaf = LeafMaterial(0.13f, 0.27f, 0.16f, ("Sway", 0.9f), ("Variation", 0.35f), ("CanopyShade", 0.5f), ("Translucency", 0.35f), ("Softness", 0.3f)),
@@ -84,7 +84,7 @@ public static class Trees
     static TreeDefinition Palm() => new()
     {
         Name = "Palm", TrunkStiffness = 0.3f, BranchSway = 1.2f, LeafFlutter = 1.1f, Height = 9, TrunkRadius = 0.2f, TrunkTaper = 0.6f, TrunkBend = 3, TrunkLean = 9, Flare = 0.9f, Sides = 8, SegmentLength = 1.1f,
-        Levels = 0, Crown = TreeCrown.Umbrella, Leaves = LeafKind.Frond, LeafSize = 3.4f, LeavesPerBranch = 12, LodDistance1 = 50, LodDistance2 = 140,
+        Levels = 0, Crown = TreeCrown.Umbrella, Leaves = LeafKind.Frond, LeafSize = 3.4f, LeavesPerBranch = 12, LodDistance1 = 60, LodDistance2 = 270,
         Bark = BarkMaterial(0.5f, 0.4f, 0.28f, ("Sway", 0.3f), ("Furrow", 0.35f), ("Ridges", 7), ("Rings", 0.9f), ("Moss", 0f)),
         Leaf = LeafMaterial(0.28f, 0.5f, 0.17f, ("Sway", 1.2f), ("Variation", 0.3f), ("CanopyShade", 0.25f), ("Translucency", 0.9f)),
     };
@@ -103,7 +103,7 @@ public static class Trees
         Name = "Bush", TrunkStiffness = 0.2f, BranchSway = 1.2f, LeafFlutter = 1.0f, Height = 1.5f, TrunkRadius = 0.04f, TrunkTaper = 0.5f, TrunkBend = 10, Flare = 0, Sides = 6, SegmentLength = 0.35f,
         Levels = 2, Crown = TreeCrown.Round, Branches = 9, BranchStart = 0.05f, BranchEnd = 0.7f, BranchLength = 0.85f, BranchAngle = 38, BranchAngleVariance = 14,
         BranchRadius = 0.6f, ChildBranches = 4, ChildLength = 0.55f, ChildAngle = 45, ChildRadius = 0.6f, Gravity = 0.15f, Upward = 0.1f, Twist = 40,
-        Leaves = LeafKind.Cluster, LeafSize = 0.6f, LeavesPerBranch = 12, LodDistance1 = 30, LodDistance2 = 80,
+        Leaves = LeafKind.Cluster, LeafSize = 0.6f, LeavesPerBranch = 12, LodDistance1 = 30, LodDistance2 = 120, BillboardDistance = 150, BillboardFade = 50, BillboardViews = 6, BillboardPixels = 64,
         Method = TreeMethod.Growth, Apical = 0.1f, Reach = 0.6f, Vigour = 1.2f, Shedding = 0.2f, Competition = 0.7f, Phototropism = 0.5f, Foliage = 260, GrowthCycles = 14,
         Bark = BarkMaterial(0.32f, 0.24f, 0.17f, ("Sway", 0.5f), ("Furrow", 0.4f), ("Ridges", 5), ("Moss", 0f)),
         Leaf = LeafMaterial(0.2f, 0.34f, 0.15f, ("Sway", 1.0f), ("Variation", 0.5f), ("CanopyShade", 0.6f), ("Translucency", 0.7f)),

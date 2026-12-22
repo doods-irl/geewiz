@@ -109,6 +109,8 @@ public sealed class EnvironmentPanel : EditorPanel
             Field(nameof(EnvironmentSettings.AmbientIntensity), 0, 2);
             Field(nameof(EnvironmentSettings.LandscapeBounce), 0, 2);
             gui.Tooltip("Regional terrain and crown bounce. Requires terrain shadows. Zero disables the field.");
+            Field(nameof(EnvironmentSettings.CanopyShade), 0, 1);
+            gui.Tooltip("How much painted trees keep the sky's light from what is under and in them. Zero lights the floor of a wood as brightly as an open field.");
             if (environment.Ambient == AmbientMode.Sky) Field(nameof(EnvironmentSettings.DirectionalAmbient), 0, 1);
             if (environment.Ambient == AmbientMode.Sky && environment.Sky == SkyMode.Physical)
             {

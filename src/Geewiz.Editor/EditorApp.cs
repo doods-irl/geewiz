@@ -73,6 +73,10 @@ public sealed class EditorApp : IDisposable
         var framebuffer = _window.FramebufferSize;
         _presenter = new VkPresenter(_gpu, framebuffer.X, framebuffer.Y, vsync: !Benchmarking.Active, offscreen: Hidden);
         _ui = new VkInterface(_gpu, _presenter.Pass);
+        // Shaders compile in the background in the interactive editor (objects appear when theirs are ready, instead of the editor freezing
+        // for seconds); a capture, benchmark, scripted run or game draws complete frames. GEEWIZ_BACKGROUND_SHADERS=1 forces it on, to check it.
+        VkSceneRenderer.CompileInBackground = Environment.GetEnvironmentVariable("GEEWIZ_BACKGROUND_SHADERS") == "1"
+            || !Hidden && !_options.Player && !Benchmarking.Active && _options.ExecSteps.Count == 0 && _options.CapturePath is null;
         _shell = new EditorShell(_window, _input, _options, new Graphics.VulkanGraphics(_gpu, _renderer, _ui)) { Pointer = _shellPointer };
         // A scripted run (--exec) can take over the pointer; otherwise ImGui gets the real input as it is.
         _imgui = new VulkanImGui(_window, _options.ExecSteps.Count > 0 ? new DevInputContext(_input, _shellPointer) : _input, _ui, ConfigureImGui);
@@ -84,12 +88,9 @@ public sealed class EditorApp : IDisposable
         // Scripts stopped at a breakpoint keep the editor alive through this loop.
         ScriptDebugger.MainThreadId = Environment.CurrentManagedThreadId;
         if (!_options.Player) ScriptDebugger.PauseLoop = RunWhilePaused;
-        // Shaders compile in the background in the interactive editor (objects appear when theirs are ready, instead of the editor freezing
-        // for seconds); a capture, benchmark, scripted run or game draws complete frames. GEEWIZ_BACKGROUND_SHADERS=1 forces it on, to check it.
-        VkSceneRenderer.CompileInBackground = Environment.GetEnvironmentVariable("GEEWIZ_BACKGROUND_SHADERS") == "1"
-            || !Hidden && !_options.Player && !Benchmarking.Active && _options.ExecSteps.Count == 0 && _options.CapturePath is null;
         // The same for a terrain's far shadows: worked out in the background, showing a moment after a scene opens instead of holding up its first frame.
         TerrainShadows.Background = VkSceneRenderer.CompileInBackground;
+        if (VkSceneRenderer.CompileInBackground) _shell.CompilingShaders = () => _renderer.Compiling;
     }
 
     bool _justResumed;

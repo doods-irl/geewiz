@@ -1217,6 +1217,10 @@ A `Terrain` is a square of ground made from a grid of heights, painted with up t
 
 Select a terrain and open **Erode Over Time** in the Inspector (or the Terrain tab's Generate mode). Pick a number of years and press the button: rain gathers into stream networks that cut valleys, carry soil down to flood plains and deltas, wander in meanders and cut off loops, and a **River** object is laid in each channel under *Eroded Rivers*. It runs in the background with progress and Cancel, applies as one undo step, and gives the same land for the same ground, settings and seed. A scene's `Water` ocean is taken as sea level. About 8 s for 20,000 years on a 513 grid and 30 s on 1025 (a 12-thread desktop).
 
+**River prominence** controls how early channels begin and how wide they grow. At 1 the catchment slider sets the threshold. At 2 the required area is a quarter as large and the channels are about 41% wider before width limits. Zero keeps rainfall erosion and omits the final channels. **Most rivers** still caps the network. Undo before comparing different settings on the same land.
+
+**Coastal drift** diverts part of the sediment reaching the sea to one side of the outlet. Positive goes right looking downstream, negative goes left, and zero keeps the submerged delta alone. Start around 0.55 on a shallow shelf. Bars need sediment, deposition and time to build up. With **Repaint the ground** on, a layer named **Sand** receives extra weight on gentle deposits close to sea level. [River generation and coastal sediment](docs/river-hydrology.md) describes the settings, bake and limitations.
+
 Try it: open the sample project's `Erosion Demo` scene, select **Land** and run it. The code is `Terrain/LandscapeEvolution*.cs` (`LandscapeEvolution.Run` works on plain height arrays).
 
 ## Particles

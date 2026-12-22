@@ -87,6 +87,22 @@ public class ErosionDemoSceneBuilder
         var seconds = clock.Elapsed.TotalSeconds;
         Geewiz.Editor.Builtins.TerrainErosionInspector.Collect(editor, terrain, state);
         Console.WriteLine($"EROSION AFTER {seconds:0.0} s, applied in {clock.Elapsed.TotalSeconds - seconds:0.0} s: {state.Report}");
+        if (Environment.GetEnvironmentVariable("GEEWIZ_EROSION_FOREST") == "1")
+        {
+            var design = Geewiz.Editor.Builtins.TerrainDesign.Of(editor);
+            design.ForestYears = 13;
+            var previous = Textures.ProjectRoot;
+            try
+            {
+                Textures.ProjectRoot = folder;
+                int count = design.GrowForest(terrain);
+                Console.WriteLine($"EROSION forest {count} plants");
+                Assert.True(count > 0);
+                var layer = editor.Scenes.Active.Active<PaintedInstances>().First();
+                Assert.True(File.Exists(Path.Combine(folder, layer.Data!)));
+            }
+            finally { Textures.ProjectRoot = previous; }
+        }
         Assert.True(editor.Scenes.Save());
     }
 }

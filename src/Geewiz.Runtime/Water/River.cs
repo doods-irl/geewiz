@@ -23,6 +23,12 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     /// <summary>How deep the water is in the middle, in metres (the channel is a smooth bowl, shallower towards the banks).</summary>
     public float Depth { get; set; } = 1.2f;
 
+    /// <summary>Scales <see cref="Depth"/> from the river's start (0) to its end (1): deep pools, shallow riffles, a braided reach spread thin.</summary>
+    public Curve DepthProfile { get; set; } = Curve.Constant(1);
+
+    /// <summary>The depth scale this far along the path, in metres from the start.</summary>
+    float DepthScale(float distance) => Math.Max(0, DepthProfile.Evaluate(_length > 0 ? Math.Clamp(distance / _length, 0, 1) : 0));
+
     /// <summary>How fast the water runs along the path, in metres a second (in the middle; it slows towards the banks).</summary>
     public float Speed { get; set; } = 2;
 
@@ -89,8 +95,11 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     /// <summary>The depth, in metres, over which the water fades clear at the banks.</summary>
     public float ShoreFade { get; set; } = 0.12f;
 
-    /// <summary>How much foam there is: along the banks, and in rapids. 0 none.</summary>
-    public float FoamAmount { get; set; } = 0.6f;
+    /// <summary>How much foam there is: along the banks, and in rapids. 0 is quiet water with none; about 0.6 suits a mountain stream.</summary>
+    public float FoamAmount { get; set; } = 0;
+
+    /// <summary>How many fallen leaves drift on the water, thickest in the slack near the banks: 0 none, 1 many.</summary>
+    public float FloatingLeaves { get; set; }
 
     /// <summary>How deep, in metres, the bank foam reaches (a wider band of it as the bank gets shallower).</summary>
     public float FoamBankWidth { get; set; } = 0.25f;
@@ -103,6 +112,10 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
 
     /// <summary>How much of the sky shows in the surface at a low angle, how strongly the sun glitters, and how tight the highlights are.</summary>
     public float Reflection { get; set; } = 1;
+
+    /// <summary>How much the banks and the trees on them hide the sky from the water, where the screen can't show what it reflects: 0 for open country, 1 for a wooded valley. Matters less the wider the river is.</summary>
+    public float Shelter { get; set; } = 0.75f;
+
     public float Glitter { get; set; } = 1;
     public float Smoothness { get; set; } = 0.85f;
 
@@ -113,7 +126,6 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
 
     [JsonIgnore, Hide] Row[] _rows = [];
     [JsonIgnore, Hide] Mesh[] _chunks = [];
-    [JsonIgnore, Hide] (int First, int Last)[] _chunkRows = [];
     [JsonIgnore, Hide] int _signature;
     [JsonIgnore, Hide] long _checkedAt;
     [JsonIgnore, Hide] float _length, _drop;
@@ -134,11 +146,19 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     {
         var h = new HashCode();
         h.Add(spline.Signature()); h.Add(Width); h.Add(Detail);
-        h.Add(TraceFromSpring); h.Add(Rise); h.Add(Depth); h.Add(FollowValley); h.Add(BankHeight); h.Add(FloodplainReach); h.Add(DeflectAroundRocks);
+        h.Add(TraceFromSpring); h.Add(FitToBanks); h.Add(Rise); h.Add(Depth); h.Add(FollowValley); h.Add(BankHeight); h.Add(FloodplainReach); h.Add(DeflectAroundRocks);
         h.Add(Entity!.Transform.WorldMatrix());
         if (Entity.Scene is { } scene)
         {
-            if (FollowValley || Rise > BankHeight)
+            var hasReceiver = false;
+            foreach (var water in scene.Active<Water>())
+            {
+                if (!water.Enabled) continue;
+                hasReceiver = true;
+                h.Add(water.Entity!.Transform.WorldMatrix()); h.Add(water.Level); h.Add(water.Infinite); h.Add(water.Size);
+                if (water is WaterBody lake) { h.Add(lake.Box); h.Add(lake.Spread); }
+            }
+            if (hasReceiver || FollowValley || Rise > BankHeight)
                 foreach (var land in scene.Active<Terrain>())
                     if (land.Enabled) h.Add(land.HeightVersion);
             if (DeflectAroundRocks)
@@ -152,6 +172,7 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
                 }
         }
         foreach (var key in WidthProfile.Keys) h.Add(key);
+        foreach (var key in DepthProfile.Keys) h.Add(key);
         return h.ToHashCode() | 1;
     }
 
@@ -166,7 +187,7 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
         var now = Environment.TickCount64;
         if (_signature != 0 && now - _checkedAt < 100) return;
         _checkedAt = now;
-        if (ChannelPath is not { Enabled: true, Points.Count: >= 2 } spline) { _rows = []; _chunks = []; _chunkRows = []; _signature = 0; _length = _drop = 0; return; }
+        if (ChannelPath is not { Enabled: true, Points.Count: >= 2 } spline) { _rows = []; _chunks = []; _signature = 0; _length = _drop = 0; return; }
         var signature = Sign(spline);
         if (signature == _signature) return;
         _signature = signature;
@@ -220,11 +241,55 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
         }
     }
 
+    // Sample still-water footprints only when constructing the mesh. A sea plane can
+    // extend under the whole island, so its footprint alone is not a wet shoreline.
+    float[]? JoinStillWater(Matrix4x4 world)
+    {
+        if (Entity?.Scene is not { } scene || !Matrix4x4.Invert(world, out var inverse)) return null;
+        var waters = scene.Active<Water>().Where(w => w.Enabled).OrderByDescending(w => w.Level).ToArray();
+        if (waters.Length == 0) return null;
+        var cover = new float[_rows.Length];
+        var reach = Math.Max(Detail * 2, Math.Min(Width, 12));
+        var run = 0f;
+        for (int i = 0; i < _rows.Length; i++)
+        {
+            var row = _rows[i];
+            var p = Vector3.Transform(row.Centre, world);
+            foreach (var water in waters)
+            {
+                float delta = water.Level - p.Y;
+                if (delta < -.35f || !water.Contains(p)) continue;
+                if (_ground != null && _ground.Contains(p) && _ground.HeightAt(p) >= water.Level) continue;
+                float match = Maths.SmoothStep(-.35f, 0, delta);
+                p.Y += delta * match;
+                _rows[i] = row with { Centre = Vector3.Transform(p, inverse) };
+                cover[i] = match;
+                break;
+            }
+            if (cover[i] == 0) run = 0;
+            else if (i == 0) run = reach;
+            else run += row.Distance - _rows[i-1].Distance;
+            cover[i] *= Maths.SmoothStep(0, reach, run);
+        }
+        // A lake may also have an outlet. Restore the ribbon as it emerges.
+        run = reach;
+        for (int i = _rows.Length - 1; i >= 0; i--)
+        {
+            if (cover[i] == 0) run = 0;
+            else if (i + 1 < _rows.Length) run += _rows[i+1].Distance - _rows[i].Distance;
+            cover[i] *= Maths.SmoothStep(0, reach, run);
+        }
+        _drop = _rows[0].Centre.Y - _rows[^1].Centre.Y;
+        return cover;
+    }
+
     void BuildChunks()
     {
         var world = Entity!.Transform.WorldMatrix();
+        var coverage = JoinStillWater(world);
+        _sheet = null;
+        if (FitToBanks && _ground != null && _rows.Length > 1) { BuildSheet(world, coverage); return; }
         var chunks = new List<Mesh>();
-        var ranges = new List<(int, int)>();
         for (var first = 0; first < _rows.Length - 1; first += ChunkRows)
         {
             var last = Math.Min(first + ChunkRows, _rows.Length - 1);
@@ -245,22 +310,9 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
                     var p = positions[i] = row.Centre + right * side;
                     var velocity = Deflect(p, row.Flow, out float foam, out float offset);
                     normals[i] = velocity.LengthSquared() > 1e-6f ? Vector3.Normalize(velocity) : row.Flow;
-                    float fade = 1;
-                    if (_receiver is { } main && _length - row.Distance < main.WettedWidth * 2)
-                    {
-                        var at = Vector3.Transform(p, world);
-                        int radius = (int)MathF.Ceiling(main.WettedWidth * 3 / Math.Max(.05f, main.Detail)) + 2;
-                        if (main.LocatePrepared(at, out int segment, out float u, out float lateral, out float bank,
-                            Math.Max(0, _joinRow - radius), _joinRow + radius))
-                        {
-                            float blend = 1 - Maths.SmoothStep(-.25f, Math.Max(1, bank * .5f), lateral - bank);
-                            var centre = Vector3.Lerp(main._rows[segment].Centre, main._rows[segment+1].Centre, u);
-                            float level = Vector3.Transform(centre, main.Entity!.Transform.WorldMatrix()).Y;
-                            positions[i].Y += (level - at.Y) * blend;
-                            fade = Maths.SmoothStep(-Math.Max(1, bank * .45f), 0, lateral - bank);
-                        }
-                    }
-                    channel[i] = new(side + offset, foam, SectionDepth(Vector3.Transform(p, world), Math.Abs(side), row.HalfWidth), fade);
+                    float fade = JoinReceiver(ref positions[i], row.Distance, world);
+                    if (coverage != null) fade *= 1 - coverage[first + r];
+                    channel[i] = new(side + offset, foam, SectionDepth(Vector3.Transform(p, world), Math.Abs(side), row.HalfWidth, row.Distance), fade);
                     uvs[i] = new Vector2((a + 1) / 2, row.Distance);
                 }
             }
@@ -270,14 +322,177 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
                 for (var c = 0; c < Cross - 1; c++)
                 {
                     uint a = (uint)(r * Cross + c), b = a + 1, d = a + Cross, e = d + 1;
+                    // Fully submerged quads must also disappear from depth and reflection passes.
+                    if (coverage != null && coverage[first + r] >= 1 && coverage[first + r + 1] >= 1) continue;
                     indices[k++] = a; indices[k++] = b; indices[k++] = d;
                     indices[k++] = b; indices[k++] = e; indices[k++] = d;
                 }
+            if (k == 0) continue;
+            if (k != indices.Length) Array.Resize(ref indices, k);
             chunks.Add(new Mesh($"River {first}", positions, normals, indices, uvs, dynamics: channel));
-            ranges.Add((first, last));
         }
         _chunks = [.. chunks];
-        _chunkRows = [.. ranges];
+    }
+
+    // Near its mouth a tributary takes the level of the river it joins, and fades out over it. Returns how much of it is left.
+    float JoinReceiver(ref Vector3 position, float distance, Matrix4x4 world)
+    {
+        if (_receiver is not { } main || _length - distance >= main.WettedWidth * 2) return 1;
+        var at = Vector3.Transform(position, world);
+        int radius = (int)MathF.Ceiling(main.WettedWidth * 3 / Math.Max(.05f, main.Detail)) + 2;
+        if (!main.LocatePrepared(at, out int segment, out float u, out float lateral, out float bank, Math.Max(0, _joinRow - radius), _joinRow + radius)) return 1;
+        float blend = 1 - Maths.SmoothStep(-.25f, Math.Max(1, bank * .5f), lateral - bank);
+        var centre = Vector3.Lerp(main._rows[segment].Centre, main._rows[segment+1].Centre, u);
+        float level = Vector3.Transform(centre, main.Entity!.Transform.WorldMatrix()).Y;
+        position.Y += (level - at.Y) * blend;
+        return Maths.SmoothStep(-Math.Max(1, bank * .45f), 0, lateral - bank);
+    }
+
+    // Where the sheet is wet, by grid point in the object's own space, for plants to keep out of it.
+    [JsonIgnore, Hide] (float Cell, HashSet<(int X, int Z)> Wet, Dictionary<(int X, int Z), float> Depths, Matrix4x4 Inverse)? _sheet;
+
+    /// <summary>The scene's rivers that are fitted to their banks, ready to be asked <see cref="Wading"/>, and a number that changes when one of them does.</summary>
+    internal static (River[] Rivers, int Version) Sheets(Scene? scene)
+    {
+        if (scene is null) return ([], 0);
+        var rivers = scene.Active<River>().Where(r => r.Enabled && r.FitToBanks).ToArray();
+        var hash = new HashCode();
+        foreach (var river in rivers) { river.Prepare(); hash.Add(river._signature); }
+        return (rivers, rivers.Length == 0 ? 0 : hash.ToHashCode());
+    }
+
+    /// <summary>How deep the water stands over the ground at a point, in metres; 0 where it is dry. Quick: read from the surface's own grid.</summary>
+    internal float Wading(Vector3 world)
+    {
+        if (_sheet is not { } sheet) return 0;
+        var p = Vector3.Transform(world, sheet.Inverse);
+        var key = ((int)MathF.Round(p.X / sheet.Cell), (int)MathF.Round(p.Z / sheet.Cell));
+        return sheet.Wet.Contains(key) ? sheet.Depths[key] : 0;
+    }
+
+    internal static bool UnderWater(River[] rivers, Vector3 world)
+    {
+        foreach (var river in rivers) if (river.Wading(world) > .04f) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The surface of a river fitted to its banks: a level sheet that spreads out from the middle of the river until it meets the ground, so its edge is the ground's own outline. A ribbon
+    /// can't do that: it is cut off square wherever a bend, a pool or an inlet is wider than its rows, and folds over itself on the inside of tight bends.
+    /// </summary>
+    void BuildSheet(Matrix4x4 world, float[]? coverage)
+    {
+        var ground = _ground!;
+        float widest = 0, area = 0;
+        static float Reach(float half) => half + Math.Max(3, half * .75f);
+        for (int i = 0; i < _rows.Length; i++)
+        {
+            widest = Math.Max(widest, _rows[i].HalfWidth);
+            if (i > 0) area += (_rows[i].Distance - _rows[i-1].Distance) * 2 * Reach(_rows[i].HalfWidth);
+        }
+        // Half a metre for a creek, over a metre for a wide river, and coarser when it would come to a silly number of cells.
+        float cell = Math.Max(Math.Clamp(widest / 9, .5f, 1.4f), MathF.Sqrt(area / 300_000));
+
+        // The nearest place on the path to every grid point in reach of it.
+        var near = new Dictionary<(int X, int Z), (float Distance2, int Row, float Along)>();
+        for (int i = 0; i < _rows.Length - 1; i++)
+        {
+            Vector3 a = _rows[i].Centre, b = _rows[i+1].Centre;
+            float reach = Reach(Math.Max(_rows[i].HalfWidth, _rows[i+1].HalfWidth)), dx = b.X - a.X, dz = b.Z - a.Z, length2 = dx * dx + dz * dz;
+            int x0 = (int)MathF.Floor((Math.Min(a.X, b.X) - reach) / cell), x1 = (int)MathF.Ceiling((Math.Max(a.X, b.X) + reach) / cell);
+            int z0 = (int)MathF.Floor((Math.Min(a.Z, b.Z) - reach) / cell), z1 = (int)MathF.Ceiling((Math.Max(a.Z, b.Z) + reach) / cell);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float px = x * cell - a.X, pz = z * cell - a.Z;
+                    float along = length2 > 1e-10f ? (px * dx + pz * dz) / length2 : 0;
+                    if ((i == 0 && along < 0) || (i == _rows.Length - 2 && along > 1)) continue;      // no river before its spring or past its mouth
+                    along = Math.Clamp(along, 0, 1);
+                    float ox = px - dx * along, oz = pz - dz * along, d2 = ox * ox + oz * oz;
+                    if (d2 > reach * reach || (near.TryGetValue((x, z), out var was) && was.Distance2 <= d2)) continue;
+                    near[(x, z)] = (d2, i, along);
+                }
+        }
+
+        // The water: every point below the river's level there that can be reached from the middle through others that are.
+        float Level(int row, float along) => float.Lerp(_rows[row].Centre.Y, _rows[row+1].Centre.Y, along);
+        var depths = new Dictionary<(int X, int Z), float>(near.Count);
+        var drops = new Dictionary<(int X, int Z), float>();
+        foreach (var (key, at) in near)
+        {
+            var p = Vector3.Transform(new Vector3(key.X * cell, Level(at.Row, at.Along), key.Z * cell), world);
+            float depth = ground.Contains(p) ? p.Y - ground.HeightAt(p) : 0;
+            // Where the ground falls away beside a steep stream the water runs down it: it doesn't stand level in the air. Past the river's own width there is none.
+            float distance = float.Lerp(_rows[at.Row].Distance, _rows[at.Row+1].Distance, at.Along), most = WettedDepth * DepthScale(distance) * 1.4f + .25f;
+            if (depth > most)
+            {
+                drops[key] = depth - most;
+                depth = MathF.Sqrt(at.Distance2) < float.Lerp(_rows[at.Row].HalfWidth, _rows[at.Row+1].HalfWidth, at.Along) ? most : 0;
+            }
+            depths[key] = depth;
+        }
+        var wet = new HashSet<(int X, int Z)>();
+        var open = new Queue<(int X, int Z)>();
+        foreach (var (key, at) in near)
+            if (at.Distance2 < cell * cell && depths[key] > 0 && wet.Add(key)) open.Enqueue(key);
+        while (open.TryDequeue(out var here))
+            foreach (var next in new[] { (here.X - 1, here.Z), (here.X + 1, here.Z), (here.X, here.Z - 1), (here.X, here.Z + 1) })
+                if (depths.TryGetValue(next, out var depth) && depth > 0 && wet.Add(next)) open.Enqueue(next);
+
+        _sheet = Matrix4x4.Invert(world, out var inverse) ? (cell, wet, depths, inverse) : null;
+
+        // Cells with any water, grouped into pieces along the river that are culled on their own. Corners in the bank go below ground, where the terrain hides them.
+        var pieces = new SortedDictionary<int, List<(int X, int Z)>>();
+        foreach (var (key, at) in near)
+        {
+            (int X, int Z) right = (key.X + 1, key.Z), down = (key.X, key.Z + 1), far = (key.X + 1, key.Z + 1);
+            if (!near.ContainsKey(right) || !near.ContainsKey(down) || !near.ContainsKey(far)) continue;
+            if (!wet.Contains(key) && !wet.Contains(right) && !wet.Contains(down) && !wet.Contains(far)) continue;
+            if (coverage != null && coverage[at.Row] >= 1 && coverage[at.Row + 1] >= 1) continue;
+            var piece = at.Row / ChunkRows;
+            if (!pieces.TryGetValue(piece, out var cells)) pieces[piece] = cells = [];
+            cells.Add(key);
+        }
+        var chunks = new List<Mesh>();
+        foreach (var (piece, cells) in pieces)
+        {
+            var index = new Dictionary<(int X, int Z), uint>();
+            List<Vector3> positions = [], normals = [];
+            List<Vector2> uvs = [];
+            List<Vector4> channel = [];
+            uint Corner((int X, int Z) key)
+            {
+                if (index.TryGetValue(key, out var known)) return known;
+                var (d2, k, along) = near[key];
+                Row from = _rows[k], to = _rows[k+1];
+                float distance = float.Lerp(from.Distance, to.Distance, along), half = float.Lerp(from.HalfWidth, to.HalfWidth, along), lateral = MathF.Sqrt(d2);
+                var p = new Vector3(key.X * cell, Level(k, along) - drops.GetValueOrDefault(key) - (depths[key] <= 0 && drops.ContainsKey(key) ? .3f : 0), key.Z * cell);
+                var flow = Vector3.Normalize(Vector3.Lerp(from.Flow, to.Flow, along));
+                int sign = Vector3.Dot(p - Vector3.Lerp(from.Centre, to.Centre, along), Across(from)) < 0 ? -1 : 1;
+                var edges = sign < 0 ? _left : _right;
+                float bank = Math.Max(.5f, float.Lerp(edges[k], edges[k+1], along));
+                var velocity = Deflect(p, flow, out float foam, out float offset);
+                var placed = p;
+                float fade = JoinReceiver(ref placed, distance, world);
+                if (coverage != null) fade *= 1 - float.Lerp(coverage[k], coverage[k+1], along);
+                float reach = Reach(half);
+                fade *= 1 - Maths.SmoothStep(reach * .85f, reach - cell, lateral);        // low ground beyond the river's reach: thin out instead of stopping dead
+                index[key] = known = (uint)positions.Count;
+                positions.Add(placed);
+                normals.Add(velocity.LengthSquared() > 1e-6f ? Vector3.Normalize(velocity) : flow);
+                uvs.Add(new Vector2((Math.Clamp(sign * lateral / bank, -.95f, .95f) + 1) / 2, distance));
+                channel.Add(new Vector4(sign * lateral + offset, foam, depths[key], fade));      // (depth below zero inside the bank, so that it passes zero just where the ground does)
+                return known;
+            }
+            var indices = new List<uint>(cells.Count * 6);
+            foreach (var key in cells)
+            {
+                uint a = Corner(key), b = Corner((key.X + 1, key.Z)), c = Corner((key.X, key.Z + 1)), d = Corner((key.X + 1, key.Z + 1));
+                indices.AddRange([a, c, b, b, c, d]);
+            }
+            chunks.Add(new Mesh($"River sheet {piece}", [.. positions], [.. normals], [.. indices], [.. uvs], dynamics: [.. channel]));
+        }
+        _chunks = [.. chunks];
     }
 
     /// <summary>How long the river is, in metres, and how far its first point is above its last (the fall that makes it flow).</summary>
@@ -368,13 +583,15 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
         var centre = Vector3.Lerp(_rows[row].Centre, _rows[row+1].Centre, u);
         float width = float.Lerp(_rows[row].HalfWidth, _rows[row+1].HalfWidth, u);
         var at = world with { Y = Vector3.Transform(centre, Entity!.Transform.WorldMatrix()).Y };
-        return SectionDepth(at, lateral, width);
+        return SectionDepth(at, lateral, width, float.Lerp(_rows[row].Distance, _rows[row+1].Distance, u));
     }
 
-    float SectionDepth(Vector3 at, float lateral, float width)
+    float SectionDepth(Vector3 at, float lateral, float width, float distance)
     {
+        // Fitted to its banks, the water is as deep as the ground under it says, so it thins to nothing exactly where the two meet.
+        if (FitToBanks && _ground != null && _ground.Contains(at)) return Math.Max(0, at.Y - _ground.HeightAt(at));
         float across = Math.Min(1, lateral / Math.Max(.001f, width));
-        float depth = WettedDepth * (1 - across * across);
+        float depth = WettedDepth * DepthScale(distance) * (1 - across * across);
         if (Rise > BankHeight && _ground != null && _ground.Contains(at))
             depth = Math.Max(depth, Math.Min(Rise, at.Y - _ground.HeightAt(at)));
         return depth;
@@ -456,7 +673,7 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
                 if (lateral <= half)
                 {
                     var across = lateral / half;
-                    target = centreY - Depth * (1 - across * across);
+                    target = centreY - Depth * DepthScale(float.Lerp(_rows[row].Distance, _rows[row + 1].Distance, along)) * (1 - across * across);
                     weight = 1;
                 }
                 else
@@ -496,12 +713,12 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
         float flow = CurrentSpeed;
         var p = new Dictionary<string, float[]>
         {
-            ["Clock"] = [Water.Clock + (HasRunoff && flow > 0.001f ? _phaseOffset / flow : 0)], ["Flow"] = [flow], ["Width"] = [MathF.Max(WettedWidth, 0.01f)], ["MaxDepth"] = [MathF.Max(WettedDepth, 0.01f)],
+            ["Clock"] = [Water.Clock + (HasRunoff && flow > 0.001f ? _phaseOffset / flow : 0)], ["Flow"] = [flow], ["Width"] = [MathF.Max(WettedWidth, 0.01f)], ["MaxDepth"] = [MathF.Max(WettedDepth * Math.Max(1, DepthProfile.MaxValue), 0.01f)],
             ["Ripple"] = [Ripple], ["RippleScale"] = [MathF.Max(RippleLength, 0.1f)], ["Rapids"] = [rapids],
             ["ShallowColor"] = [shallow.X, shallow.Y, shallow.Z, shallow.W], ["DeepColor"] = [deep.X, deep.Y, deep.Z, deep.W],
             ["FoamColor"] = [FoamColor.X, FoamColor.Y, FoamColor.Z, FoamColor.W],
             ["Clarity"] = [Visibility], ["Opacity"] = [Opacity], ["ShoreFade"] = [ShoreFade], ["FoamAmount"] = [FoamAmount], ["FoamShoreWidth"] = [FoamBankWidth],
-            ["Reflection"] = [Reflection], ["Glitter"] = [Glitter], ["Smoothness"] = [Smoothness],
+            ["Reflection"] = [Reflection], ["Glitter"] = [Glitter], ["Smoothness"] = [Smoothness], ["Leaves"] = [FloatingLeaves], ["Shelter"] = [Shelter],
         };
         if (Patch is { } patch) p["LocalRect"] = patch.Rect;
         if (grid) p["LocalGrid"] = [Patch?.ShowDeposits == true ? 2 : 1];

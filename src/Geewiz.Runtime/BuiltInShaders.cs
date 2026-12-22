@@ -82,7 +82,7 @@ public static partial class Shaders
                     float FadeTo = 0  range 0..5000  tooltip "Where the fade is complete (the tree sets this)"
                     float Smoothness = 0.1  range 0..1  tooltip "How tight and bright the highlight is"
                 }
-                options { cull off }
+                options { cull off  normals fixed }
                 vertex {
                     // A grown tree sways as one: the trunk bends, the branches turn on it, the twigs on them (the leaves are moved the same way, so they stay on).
                     if (Dynamics.x > 0.5) Position += TreeSway(Height, TrunkFlex, BranchFlex);
@@ -120,7 +120,7 @@ public static partial class Shaders
                     rgb = mix(rgb, Color.rgb * 0.18, marks * (1.0 - moss));
                     rgb *= 1.0 - Rings * 0.45 * pow(abs(sin(v * 6.2831)), 6.0);
                     // (after the relief: it needs the screen's derivatives, which a discarded pixel can spoil) handing over to the billboard
-                    if (FadeTo > FadeFrom && Dither() < smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;
+                    if (FadeTo > FadeFrom && Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;
                     return vec4(Lit(rgb) + SunSpecular(Smoothness) * 0.08 * (1.0 - moss), 1.0);
                 }
                 """),
@@ -173,7 +173,7 @@ public static partial class Shaders
                     // A bush or young tree (under 3 m) isn't in the canopy map (StandCanopy gives crowns only to taller trees), so any cover the map shows over
                     // it is someone else's crown: its sky light comes through that, leaf-coloured. A tall tree's own leaves are the canopy and are left alone.
                     if (Height < 3.0) UnderCanopy();
-                    if (FadeTo > FadeFrom && Dither() < smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // handing over to the billboard
+                    if (FadeTo > FadeFrom && Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // handing over to the billboard
                     float rnd = fract(sin((leaf + 1.0) * 12.9898 + Phase * 78.233) * 43758.5453);   // this leaf's own number
                     float tree = fract(Phase * 7.13 + 0.3);                                         // and this tree's
                     vec3 rgb = Color.rgb * cut.rgb * mix(0.8, 1.1, t);                               // a leaf is darker where it joins the twig
@@ -241,12 +241,15 @@ public static partial class Shaders
                     vec4 cut = Sample_Cutout(UV);
                     if (cut.a < 0.5) discard;
                     ShadeAfterCutout();
-                    if (FadeTo > FadeFrom && Dither() >= smoothstep(FadeFrom, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;   // the meshes' pixels (the opposite test) are where these are not
+                    if (FadeTo > FadeFrom && Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5, distance(vRelativePosition, uCameraRelative))) discard;   // all there by the middle of the band, and only then do the meshes go: sharing the pixels out left thin crowns full of holes
                     vec3 rgb = cut.rgb * Color.rgb * Brightness;
                     vec3 light = Ambient + LightColor * (0.4 + 0.3 * Shadow) + OtherSuns() + OtherLights();
                     return vec4(ToSrgb(ToLinear(rgb) * (1.0 - 0.4 * Wetness()) * light * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
+
+            TreeImpostor.Source,
+            RockMaker.Source,
 
             ("Grass", """
                 shader "Grass"
@@ -498,7 +501,9 @@ public static partial class Shaders
                     vec3 rgb = part < 0.5 ? (Stem > 0.5 ? Color2.rgb : Color.rgb) : part < 1.5 ? Color.rgb : Color2.rgb * 0.9;
                     rgb *= 1.0 + (r - 0.5) * Variation;
                     float h = Noise2((LocalPosition.xz * 55.0 + LocalPosition.y * 40.0) * Grain) * 0.6 + Noise2((LocalPosition.xz * 130.0 + 7.0) * Grain) * 0.4;
-                    BumpNormal(h * 0.012 / max(Grain, 0.05), Roughness * 16.0 * (1.0 - far));
+                    // Slopes of about 20 degrees at full roughness, gone where a bump is under a pixel (each pixel would take a slope of its own).
+                    float fine = 1.0 - smoothstep(0.15, 0.6, length(fwidth(LocalPosition)) * 60.0 * Grain);
+                    BumpNormal(h * 0.012 / max(Grain, 0.05), Roughness * 1.1 * fine * (1.0 - far));
                     rgb *= 1.0 - 0.3 * Roughness * (0.5 - h);
                     float top = clamp(Normal.y, 0.0, 1.0);
                     float moss = Moss * smoothstep(0.55, 0.95, top) * smoothstep(0.45, 0.7, Noise2(LocalPosition.xz * 22.0 * Grain + Phase * 30.0));
@@ -507,6 +512,7 @@ public static partial class Shaders
                     rgb = mix(rgb, ground * 0.8, GroundBlend * low * has);
                     rgb = mix(rgb, ground, far);
                     float ao = mix(1.0 - Dark * low, 1.0, far);
+                    dbgAlbedo = rgb; dbgMaterial = 1.0; dbgOcclusion = ao; dbgSmooth = Smoothness;
                     float wrapped = clamp((dot(Normal, LightDirection) + Softness) / (1.0 + Softness), 0.0, 1.0) * Shadow;
                     vec3 light = Ambient * ao + LightColor * wrapped * Caustics() * mix(1.0, ao, 0.5) + OtherSuns() + OtherLights();
                     return vec4(ToSrgb(ToLinear(rgb) * (1.0 - 0.4 * Wetness()) * light * WaterLight(WorldPosition.y)) + SunSpecular(Smoothness) * 0.1 * (1.0 - moss) * (1.0 - far), 1.0);
@@ -742,9 +748,8 @@ public static partial class Shaders
                     {
                         vec2 p1 = WorldPosition.xz * 1.9 + vec2(Time * 0.31, Time * 0.17);
                         vec2 p2 = WorldPosition.xz * 4.3 - vec2(Time * 0.23, -Time * 0.36);
-                        float na = Noise2(p1), nax = Noise2(p1 + vec2(0.2, 0.0)), naz = Noise2(p1 + vec2(0.0, 0.2));
-                        float nb = Noise2(p2), nbx = Noise2(p2 + vec2(0.2, 0.0)), nbz = Noise2(p2 + vec2(0.0, 0.2));
-                        vec2 slope = (vec2(nax - na, naz - na) + 0.5 * vec2(nbx - nb, nbz - nb)) * 3.0;
+                        // Gradient noise and its exact slope: a sine-hashed value noise here broke into moving squares away from the origin.
+                        vec2 slope = (GradientNoise(p1).yz + 0.5 * GradientNoise(p2).yz) * 0.6;
                         Normal = normalize(Normal + vec3(slope.x, 0.0, slope.y) * 0.4 * rippleFade);
                     }
 
@@ -863,7 +868,7 @@ public static partial class Shaders
 
             ("River", $$"""
                 shader "River"
-                description "Flowing water for the River component: ripples and foam streaks that run downstream, colour by the depth of the channel (deepest in the middle, clear at the banks), bank foam and whitewater in rapids, sky reflection and sun glitter. The River component sets everything; its mesh carries the flow direction and the position across and along."
+                description "Flowing water for the River component: a calm surface whose small ripples drift downstream, colour by the depth of the channel (deepest in the middle, clear at the banks), bank foam and whitewater in rapids where asked for, sky reflection and sun glitter. The River component sets everything; its mesh carries the flow direction and the position across and along."
                 properties {
                     float Clock = 0
                     float Flow = 2  range 0..20  tooltip "How fast the water runs, in metres a second (the River sets this)"
@@ -880,8 +885,10 @@ public static partial class Shaders
                     float Clarity = 1.5  range 0.05..50
                     float Opacity = 0.92  range 0..1
                     float ShoreFade = 0.12  range 0..2
-                    float FoamAmount = 0.6  range 0..2
+                    float FoamAmount = 0  range 0..2
                     float FoamShoreWidth = 0.25  range 0..3
+                    float Shelter = 0.75  range 0..1  tooltip "How much the banks and trees hide the sky from the water, where the screen doesn't show them"
+                    float Leaves = 0  range 0..1  tooltip "Fallen leaves drifting on the water"
                     float Reflection = 1  range 0..1
                     float Glitter = 1  range 0..2
                     float Smoothness = 0.85  range 0..1
@@ -893,10 +900,11 @@ public static partial class Shaders
                     vChannel = Dynamics;
                     if (LocalGrid > 0.5) return;
                     float across = Dynamics.x;
-                    float calm = 1.0 - a * a;                         // smaller ripples towards the banks
+                    float calm = (1.0 - a * a) * Dynamics.w;                         // smaller ripples towards the banks
                     float k = 6.2831853 / max(RippleScale, 0.05);
                     float f1 = k * (s - Clock * Flow * 0.85) + across * k * 0.7;
                     float f2 = k * 1.7 * (s - Clock * Flow * 1.15) - across * k * 1.3;
+                    calm *= 0.45;                                                     // a low swell: the surface shader's ripples are what is seen
                     float h = Ripple * calm * (0.6 * sin(f1) + 0.4 * sin(f2));
                     float dAlong = Ripple * calm * (0.6 * k * cos(f1) + 0.4 * k * 1.7 * cos(f2));
                     float dAcross = Ripple * calm * (0.6 * k * 0.7 * cos(f1) - 0.4 * k * 1.3 * cos(f2));
@@ -906,9 +914,14 @@ public static partial class Shaders
                     Normal = normalize(vec3(0.0, 1.0, 0.0) - flowDir * dAlong - right * dAcross);
                 }
                 surface {
-                    {{WaterFromBelow}}
+                    // The way the water really faces: a steep stream stands above the eye and is still seen from outside.
+                    vec3 plane = cross(dFdx(vRelativePosition), dFdy(vRelativePosition));
+                    plane = dot(plane, plane) > 1e-14 ? normalize(plane) : vec3(0.0, 1.0, 0.0);
+                    if (plane.y < 0.0) plane = -plane;
+                    {{WaterFromBelow.Replace("ViewDirection.y < 0.0", "dot(plane, ViewDirection) < 0.0")}}
+                    Normal = normalize(mix(Normal, plane, smoothstep(0.02, 0.15, 1.0 - plane.y)));
                     float a = UV.x * 2.0 - 1.0;
-                    float depth = vChannel.z;
+                    float depth = max(vChannel.z, 0.0);
                     if (LocalGrid > 1.5)
                         return vec4(mix(vec3(0.03, 0.12, 0.16), vec3(1.0, 0.66, 0.08), sqrt(clamp(vChannel.w * 100.0, 0.0, 1.0))), 0.9);
                     float gridBlend = 0.0;
@@ -922,13 +935,19 @@ public static partial class Shaders
                         if (LocalGrid < 0.5 && gridBlend >= 1.0) discard;
                         if (LocalGrid > 0.5 && depth < 0.005) discard;
                     }
-                    float deepness = 1.0 - exp(-depth / max(Clarity, 0.01));
-                    vec3 water = mix(ShallowColor.rgb, DeepColor.rgb, deepness);
-                    float alpha = mix(0.35, 1.0, deepness) * Opacity * smoothstep(0.0, max(ShoreFade, 0.001), depth);
+                    // How much of the bed's light gets out: the way back up is longer at a glancing angle (bent by the surface, so never very long).
+                    float facing = clamp(dot(Normal, ViewDirection), 0.0, 1.0);
+                    float slant = sqrt(1.0 - (1.0 - facing * facing) / 1.777);
+                    float through = exp(-depth * (0.5 + 0.5 / slant) / max(Clarity, 0.01));
+                    float deepness = (1.0 - through) * Opacity;
+                    vec3 water = mix(ShallowColor.rgb, DeepColor.rgb, 1.0 - exp(-depth / max(Clarity, 0.01)));
 
                     // Foam: streaks stretched along the flow that travel with it, at the banks and in rapids.
                     if (LocalGrid > 0.5)
                         water = mix(water, vec3(0.38, 0.26, 0.14), vChannel.w * exp(-depth));
+                    float foam = 0.0;
+                    if (FoamAmount > 0.0)
+                    {
                     float eddy = vChannel.y;
                     float travel = UV.y - Clock * Flow * 0.7;
                     float shear = sin(travel * 0.65 + vChannel.x * 0.8) + sin(travel * 1.37 - vChannel.x);
@@ -949,15 +968,84 @@ public static partial class Shaders
                     noise = clamp(noise / 0.96, 0.0, 1.0);
                     float bank = 1.0 - smoothstep(0.0, max(FoamShoreWidth, 0.001), depth);
                     float white = smoothstep(0.56, 0.88, noise) * Rapids + eddy * (0.38 + 0.94 * noise);
-                    float foam = clamp((bank * (0.35 + 0.65 * noise) + white) * FoamAmount * 1.6, 0.0, 1.0);
+                    // Froth breaks into lace: more of it closes the holes, instead of laying a thin white veil over everything. None in the last film of water at the edge.
+                    float froths = clamp((bank * 0.8 + white) * FoamAmount * 1.6, 0.0, 1.0);
+                    foam = smoothstep(1.0 - froths, 1.35 - froths, noise) * sqrt(froths) * smoothstep(0.005, 0.05, depth);
+                    }
 
-                    vec3 rgb = PBR(water, 0.0, Smoothness, vec3(0.0));
-                    float sparkle = pow(noise, 4.0) * 5.0 + 0.2;
-                    rgb += SunSpecular(0.97) * Glitter * 0.25 * sparkle;
-                    float mirror = Fresnel(5.0);
-                    rgb = mix(rgb, FoamColor.rgb, foam);
-                    alpha = clamp(max(alpha, mirror * Reflection * 0.9), 0.0, 1.0);
-                    alpha = max(alpha, foam * 0.85 * smoothstep(0.0, 0.03, depth));
+                    // Small ripples, their crests across the current, carried downstream. Along-channel metres take them round bends. The middle runs faster than the
+                    // edges as two layers at different speeds, instead of time scaled by a per-pixel speed, which would stretch the banks forever. A second set
+                    // drifts more slowly through the first, so the surface keeps changing instead of sliding past like a picture. All fade as they shrink to a few pixels.
+                    float footprint = max(fwidth(UV.y), fwidth(vChannel.x));
+                    float fine = 1.0 - smoothstep(0.06, 0.4, footprint);
+                    float scale = 1.0 / clamp(RippleScale * 0.22, 0.3, 0.9);
+                    float edge = smoothstep(0.35, 1.0, abs(a));
+                    float run = UV.y - Clock * Flow, idle = UV.y - Clock * Flow * 0.54;
+                    vec3 swell = mix(GradientNoise(vec2(vChannel.x * 0.42, run * 0.6) * scale), GradientNoise(vec2(vChannel.x * 0.38 + 31.0, idle * 0.55) * scale), edge);
+                    vec3 small = mix(GradientNoise(vec2(vChannel.x * 1.5 + swell.x * 0.5, run * 2.7) * scale), GradientNoise(vec2(vChannel.x * 1.4 + 11.0, idle * 2.5) * scale), edge);
+                    vec3 slow = GradientNoise(vec2(vChannel.x * 2.6 - 7.0, (UV.y - Clock * Flow * 0.7) * 3.9 + swell.x) * scale);
+                    // Smooth water between riffled patches, which float down with the rest: they are what shows from afar which way it runs.
+                    float patches = GradientNoise(vec2(vChannel.x * 0.16 + 5.0, (UV.y - Clock * Flow * 0.85) * 0.09)).x;
+                    float riffled = mix(0.3, 1.0, smoothstep(-0.22, 0.28, patches));
+                    vec2 tilt = swell.yz * vec2(0.3, 0.45) + (small.yz * vec2(0.5, 1.0) + slow.yz * vec2(0.4, 0.75)) * fine * riffled;
+                    float lively = clamp(Ripple * 6.5, 0.0, 0.6) * (0.55 + 0.45 * clamp(Flow * 0.5, 0.0, 1.0)) * smoothstep(0.0, 0.2, depth);
+                    if (LocalGrid < 0.5) lively *= vChannel.w;
+                    // The flow's direction over the ground, from how far along the river changes with position.
+                    vec3 px = dFdx(WorldPosition), py = dFdy(WorldPosition);
+                    float span = px.x * py.z - px.z * py.x;
+                    vec2 along = abs(span) > 1e-9 ? vec2(dFdx(UV.y) * py.z - dFdy(UV.y) * px.z, dFdy(UV.y) * px.x - dFdx(UV.y) * py.x) / span : vec2(0.0, 1.0);
+                    along = dot(along, along) > 1e-6 ? normalize(along) : vec2(0.0, 1.0);
+                    vec2 lean = along * tilt.y + vec2(-along.y, along.x) * tilt.x;
+                    Normal = normalize(Normal + vec3(-lean.x, 0.0, -lean.y) * lively);
+
+                    // As for the ocean, scatter daylight in the water column. The specular
+                    // lobe and reflections respond to the moving normal separately.
+                    float sunUp = max(LightDirection.y, 0.0);
+                    vec3 sky = mix(Ambient, vec3(dot(Ambient, vec3(0.3, 0.59, 0.11))), 0.65);
+                    vec3 body = ToLinear(water) * (sky + LightColor * Shadow * sunUp * 0.45);
+                    float gloss = clamp(Smoothness + 0.08 * fine - 0.3 * foam, 0.0, 0.96);
+                    float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(Normal, ViewDirection), 0.0, 1.0), 5.0);
+                    // What the surface itself sends back: the lights' highlights, then the sky, and the banks where the screen shows them. Where it doesn't, a low
+                    // reflection over a narrow river is of its banks and trees and not of open sky, so it is darker.
+                    PBR(vec3(0.0), 0.0, gloss, vec3(0.0));
+                    vec3 surface = dbgDirect * 0.5 + ToLinear(SunSpecular(gloss)) * Glitter * 0.16 * mix(0.35, 0.2 + 0.6 * riffled, fine);
+                    vec3 ray = reflect(-ViewDirection, Normal);
+                    ray.y = max(abs(ray.y), 0.06);                    // (never along the surface, where it would find the ripples and stones it starts among)
+                    float shelter = Shelter * (1.0 - smoothstep(8.0, 60.0, Width));
+                    float open = smoothstep(0.4 * Shelter, 0.5 + 0.45 * Shelter, ray.y);
+                    vec3 mirrored = mix(vec3(0.05, 0.07, 0.035) * (Ambient + LightColor * 0.25), SkyReflection(ray, 1.0 - gloss), mix(1.0, open, shelter));
+                    vec4 bankImage = ScreenReflectionTo(ray, 1.0 - gloss, 60.0);
+                    surface += mix(mirrored, bankImage.rgb, bankImage.a) * mirror * Reflection;
+                    // Light adds up: reflection on top of what the water scatters, on top of what is left of the bed. Blending multiplies the colour by alpha, so divide it out here.
+                    float alpha = clamp(1.0 - (1.0 - mirror * Reflection) * (1.0 - deepness), 0.004, 1.0);
+                    vec3 rgb = (surface + body * deepness * (1.0 - mirror)) / alpha;
+                    dbgAlbedo = water;
+                    // Foam is white because it is lit, so it is grey in the shade.
+                    vec3 froth = ToLinear(FoamColor.rgb) * (Ambient + LightColor * Shadow * sunUp) * 0.8;
+                    float cover = max(alpha, foam * 0.85);
+                    rgb = mix(rgb, froth, foam);
+                    // Leaves lying on the water, all carried at one speed so that they keep their shape. In rafts, and more of them near the banks.
+                    if (Leaves > 0.0 && footprint < 0.12)
+                    {
+                        vec2 q = vec2(vChannel.x, UV.y - Clock * Flow * 0.7) / 0.34;
+                        vec2 cell = floor(q);
+                        float lot = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453), other = fract(lot * 91.7), third = fract(lot * 613.3);
+                        float raft = smoothstep(-0.1, 0.5, GradientNoise(q * 0.09 + 3.0).x) * (0.25 + 0.75 * edge);
+                        if (lot < Leaves * raft * 0.6)
+                        {
+                            float turn = third * 6.2831853;
+                            vec2 at = q - cell - 0.5 - (vec2(other, third) - 0.5) * 0.5;
+                            at = vec2(at.x * cos(turn) - at.y * sin(turn), at.x * sin(turn) + at.y * cos(turn)) / (0.09 + 0.09 * other);
+                            float outline = length(vec2(at.x, at.y * (1.9 + 0.8 * abs(at.x))));
+                            float blur = clamp(footprint / 0.34 / 0.12, 0.05, 1.0);
+                            float leaf = (1.0 - smoothstep(1.0 - blur, 1.0 + blur, outline)) * smoothstep(0.02, 0.06, depth) * (1.0 - smoothstep(0.05, 0.12, footprint));
+                            vec3 tone = mix(vec3(0.16, 0.075, 0.025), vec3(0.42, 0.29, 0.06), other) * (0.75 + 0.25 * smoothstep(0.0, 0.12, abs(at.y)));
+                            rgb = mix(rgb, tone * (Ambient + LightColor * Shadow * sunUp), leaf);
+                            cover = max(cover, leaf);
+                        }
+                    }
+                    rgb = ToSrgb(rgb);
+                    alpha = cover * smoothstep(0.0, max(ShoreFade * 0.5, 0.001), depth);
                     if (LocalGrid > 0.5)
                         alpha *= gridBlend * smoothstep(0.005, 0.055, depth);
                     else
@@ -1297,7 +1385,8 @@ public static partial class Shaders
                     // Ground is never smooth: tone that wanders at several scales, relief in the light up close, and on steep faces the bands and streaks of layered rock.
                     // The terrain's own pictures only repeat every few metres; this is what keeps a hillside from looking printed. It fades out with distance.
                     float away = distance(vRelativePosition, uCameraRelative);
-                    float canopyCover = 0.0;   // how much of the sky the woodland's canopy hides here (from the canopy map): its light, not its colour
+                    float canopyCover = 0.0;   // how much of the sky the crowns overhead hide here (from the canopy map): its light, not its colour
+                    float canopySun = 0.0;     // and how much of the sun the crowns between here and it do
                     float near = 1.0 - smoothstep(25.0, 260.0, away);
                     float steep = 1.0 - clamp(terrainUp.y, 0.0, 1.0);
                     vec2 w2 = WorldPosition.xz;
@@ -1353,8 +1442,14 @@ public static partial class Shaders
                                 sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).rg;
                             float edge = max(abs(forestUV.x-.5),abs(forestUV.y-.5));
                             float fade = 1.0-smoothstep(.475,.5,edge);
-                            // Red is the ground's visibility (137/255 under a full crown), green the woodland's cover past where crowns are drawn.
-                            canopyCover = clamp(max((1.0-canopy.r)/.46,(1.0-canopy.g)/.67),0.0,1.0)*fade;
+                            // Red is the ground's visibility (137/255 under a full crown). Green is where woodland grows, a smooth shape that reaches well past the trees: it colours
+                            // the far hills below, but shading by it put a dark halo round every clump.
+                            canopyCover = clamp((1.0-canopy.r)/.46,0.0,1.0)*fade;
+                            // A crown's shadow lies on the far side of it from the sun: what is overhead towards the sun, at the heights crowns are.
+                            vec2 toSun = -uLightDirection.xz/max(-uLightDirection.y,.3);
+                            vec2 lowUV = clamp(forestUV+toSun*4.0*p_CanopyMap.xy,0.0,1.0), highUV = clamp(forestUV+toSun*8.0*p_CanopyMap.xy,0.0,1.0);
+                            canopySun = clamp((1.0-min(textureGrad(t_CanopyMap,lowUV,sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).r,
+                                textureGrad(t_CanopyMap,highUV,sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).r))/.46,0.0,1.0)*fade;
                             float stand = smoothstep(.03,.69,canopy.r-canopy.g)*fade
                                         * smoothstep(460.0,1050.0,away)*(1.0-smoothstep(.08,.33,steep))
                                         * (1.0-smoothstep(.72*RegionOffset.z,max(1.0,RegionOffset.z),LocalPosition.y));
@@ -1417,7 +1512,7 @@ public static partial class Shaders
                     }
                     // A shallow film fills the small grooves but leaves the broad surface slope.
                     Normal = normalize(mix(Normal, groundNormal, Wetness() * 0.72));
-                    if (canopyCover > 0.0)
+                    if (max(canopyCover, canopySun) > 0.0)
                     {
                         // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
                         // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
@@ -1426,13 +1521,15 @@ public static partial class Shaders
                         vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
                         Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
                         float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
-                        Shadow *= mix(1.0, Gaps, canopyCover * beyond);
+                        Shadow *= mix(1.0, Gaps, canopySun * beyond);
                     }
                     if (Bedding.z > 0.0)
                         return vec4(PBR(c,0.0,clamp(Smoothness + 0.09*faces - 0.055*meadow + 0.06*(macro-0.5),0.0,1.0),vec3(0.0)),1.0);
                     return vec4(Lit(c) + SunSpecular(Smoothness) * 0.05, 1.0);
                 }
                 """),
+
+            RichGroundShader.Source,
 
             ("TerrainLayers", """
                 shader "TerrainLayers"
@@ -1514,7 +1611,8 @@ public static partial class Shaders
                     // Ground is never smooth: tone that wanders at several scales, relief in the light up close, and on steep faces the bands and streaks of layered rock.
                     // The terrain's own pictures only repeat every few metres; this is what keeps a hillside from looking printed. It fades out with distance.
                     float away = distance(vRelativePosition, uCameraRelative);
-                    float canopyCover = 0.0;   // how much of the sky the woodland's canopy hides here (from the canopy map): its light, not its colour
+                    float canopyCover = 0.0;   // how much of the sky the crowns overhead hide here (from the canopy map): its light, not its colour
+                    float canopySun = 0.0;     // and how much of the sun the crowns between here and it do
                     float near = 1.0 - smoothstep(25.0, 260.0, away);
                     float steep = 1.0 - clamp(terrainUp.y, 0.0, 1.0);
                     vec2 w2 = WorldPosition.xz;
@@ -1570,8 +1668,14 @@ public static partial class Shaders
                                 sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).rg;
                             float edge = max(abs(forestUV.x-.5),abs(forestUV.y-.5));
                             float fade = 1.0-smoothstep(.475,.5,edge);
-                            // Red is the ground's visibility (137/255 under a full crown), green the woodland's cover past where crowns are drawn.
-                            canopyCover = clamp(max((1.0-canopy.r)/.46,(1.0-canopy.g)/.67),0.0,1.0)*fade;
+                            // Red is the ground's visibility (137/255 under a full crown). Green is where woodland grows, a smooth shape that reaches well past the trees: it colours
+                            // the far hills below, but shading by it put a dark halo round every clump.
+                            canopyCover = clamp((1.0-canopy.r)/.46,0.0,1.0)*fade;
+                            // A crown's shadow lies on the far side of it from the sun: what is overhead towards the sun, at the heights crowns are.
+                            vec2 toSun = -uLightDirection.xz/max(-uLightDirection.y,.3);
+                            vec2 lowUV = clamp(forestUV+toSun*4.0*p_CanopyMap.xy,0.0,1.0), highUV = clamp(forestUV+toSun*8.0*p_CanopyMap.xy,0.0,1.0);
+                            canopySun = clamp((1.0-min(textureGrad(t_CanopyMap,lowUV,sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).r,
+                                textureGrad(t_CanopyMap,highUV,sideDx.xz*p_CanopyMap.xy,sideDy.xz*p_CanopyMap.xy).r))/.46,0.0,1.0)*fade;
                             float stand = smoothstep(.03,.69,canopy.r-canopy.g)*fade
                                         * smoothstep(460.0,1050.0,away)*(1.0-smoothstep(.08,.33,steep))
                                         * (1.0-smoothstep(.72*RegionOffset.z,max(1.0,RegionOffset.z),LocalPosition.y));
@@ -1634,7 +1738,7 @@ public static partial class Shaders
                     }
                     // A shallow film fills the small grooves but leaves the broad surface slope.
                     Normal = normalize(mix(Normal, groundNormal, Wetness() * 0.72));
-                    if (canopyCover > 0.0)
+                    if (max(canopyCover, canopySun) > 0.0)
                     {
                         // Under a canopy the ground sees the sky only through its gaps (plus what the leaves pass and bounce down), and the sun only through
                         // them too: the shadow maps show that near by; past where they reach, the canopy's cover stands in for the trees' own shadows.
@@ -1643,7 +1747,7 @@ public static partial class Shaders
                         vec3 leafLight = vec3(dot(Ambient, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.78, 1.12, 0.52) * 0.18;
                         Ambient = mix(Ambient, Ambient * Gaps + leafLight, canopyCover);
                         float beyond = uShadowOn > 0.5 ? smoothstep(uShadowFade.x * 0.8, uShadowFade.y, away) : 1.0;
-                        Shadow *= mix(1.0, Gaps, canopyCover * beyond);
+                        Shadow *= mix(1.0, Gaps, canopySun * beyond);
                     }
                     if (Bedding.z > 0.0)
                         return vec4(PBR(c,0.0,clamp(Smoothness + 0.09*faces - 0.055*meadow + 0.06*(macro-0.5),0.0,1.0),vec3(0.0)),1.0);

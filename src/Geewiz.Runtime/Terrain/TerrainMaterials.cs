@@ -45,7 +45,7 @@ public sealed class TerrainMaterialSet
     /// <summary>A copy that shares nothing with this one.</summary>
     public TerrainMaterialSet Clone() => new()
     {
-        Layers = Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, NormalMap = l.NormalMap, Tiling = l.Tiling }).ToList(),
+        Layers = Layers.Select(l => new TerrainLayer { Name = l.Name, Color = l.Color, Texture = l.Texture, NormalMap = l.NormalMap, SurfaceMap = l.SurfaceMap, HeightMap = l.HeightMap, Tiling = l.Tiling }).ToList(),
         Rules = Rules.Select(r => new TerrainMaterialRule { Name = r.Name, Layer = r.Layer, Weight = r.Weight, Conditions = [.. r.Conditions] }).ToList(),
     };
 

@@ -202,7 +202,8 @@ public class UnderwaterTests
             var shader = Shaders.Find(name)!;
             Assert.Null(shader.Error);
             Assert.Contains("refract(", shader.Surface);                                      // the sky seen through the window
-            Assert.Contains("ViewDirection.y < 0.0", shader.Surface);
+            // (Open water lies level; a river can slope up past the eye and still be seen from outside, so it goes by its own plane.)
+            Assert.Contains(name == "River" ? "dot(plane, ViewDirection) < 0.0" : "ViewDirection.y < 0.0", shader.Surface);
             Assert.Contains("SkyReflection(", shader.Surface);
             Assert.True(shader.UsesReflections);
         }

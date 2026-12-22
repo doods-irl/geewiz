@@ -2,6 +2,7 @@ using System.Numerics;
 using Geewiz.Editor.Builtins;
 using Geewiz.Editor.Host;
 using Geewiz.Editor.Host.Extensions;
+using Geewiz.Editor.Host.Graphics;
 
 namespace Geewiz.Editor.Tests;
 
@@ -132,8 +133,41 @@ public class FogHazeTests
             Assert.Contains("uDistant", source);
             Assert.Contains("uNormalDepth", source);                                               // from the pixel's own depth, not the half-size fog's
             Assert.Contains("uHazeAway", source);                                                  // the colour distant things fade into, so the haze and the sky meet without a seam
-            Assert.Contains("(1.0 - exp(-kv * len)) / kv", source);                                 // the closed form of the height falloff
+            Assert.Contains("(from - to) / kv", source);                                            // the closed form of the height falloff
         }
+    }
+
+    [Fact]
+    public void LookingDownThroughIt_FromFarAboveIt_TheGroundIsStillThere()
+    {
+        using var gpu = TestVulkan.Device(out _);
+        if (gpu is null) return;
+        var scene = new Scene { Name = "High up" };
+        scene.Environment.Sky = SkyMode.Color;
+        Add(scene, "Sun", Vector3.Zero, new Light { Shadows = ShadowMode.None }).Transform.Rotation = new(-60, 0, 0);
+        Add(scene, "Ground", Vector3.Zero, new MeshRenderer()).Transform.Scale = new(20000, 1, 20000);
+        AddVolume(scene, v =>
+        {
+            var fog = v.VolumetricFog;
+            (fog.Active, fog.Density, fog.HeightFalloff, fog.MaxDistance, fog.Distant) = (true, .0008f, .082f, 155, .022f);
+        });
+        using var renderer = new Geewiz.Vulkan.VkSceneRenderer(gpu);
+        using var target = renderer.CreateTarget(64, 48);
+        byte[] From(float height)
+        {
+            var view = SceneView.From(new(0, height, 0), Matrix4x4.CreateLookAt(Vector3.Zero, new(0, -1, .2f), Vector3.UnitZ), Matrix4x4.CreatePerspectiveFieldOfView(1, 4f / 3, 1, 60000), new(0, 0, 0, 1));
+            var context = new VulkanContext(64, 48, renderer);
+            SceneRenderer.Render(context, scene, view);
+            renderer.Draw(target, context.Frame());
+            return renderer.ReadBack(target);
+        }
+        var near = From(400);
+        foreach (var height in new[] { 1300f, 2500f, 9000f })                                       // (past about 1070 m it was black, with a white rim)
+        {
+            var far = From(height);
+            for (var i = 0; i < far.Length; i += 4) Assert.InRange(far[i], near[i] - 40, near[i] + 40);
+        }
+        Assert.True(near.Where((_, i) => i % 4 == 0).Average(v => v) > 60);
     }
 
     // ---------------------------------------------------------------- water, for fog, focus and occlusion

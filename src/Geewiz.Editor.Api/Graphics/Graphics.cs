@@ -789,7 +789,11 @@ public readonly record struct ShadowCaster(Mesh Mesh, Matrix4x4 World, Matrix4x4
 /// <param name="End">Where the slice ends: metres in front of the camera.</param>
 /// <param name="TexelWorldSize">Metres per shadow-map pixel (surfaces are pushed out by about this, against acne).</param>
 /// <param name="Bias">Depth bias, in shadow-map depth units.</param>
-public readonly record struct ShadowCascade(Matrix4x4 LightViewProjection, float End, float TexelWorldSize, float Bias);
+public readonly record struct ShadowCascade(Matrix4x4 LightViewProjection, float End, float TexelWorldSize, float Bias)
+{
+    /// <summary>The corners of the part of the camera's view this cascade is read for. What casts no shadow into it (seen along the light, it stands outside them) need not be drawn. Null: draw all the box holds.</summary>
+    public Vector3[]? Slice { get; init; }
+}
 
 /// <summary>
 /// A directional light's shadow: up to four cascades (detail levels by distance, all the same resolution, near
@@ -838,7 +842,7 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
 
         var nearPlane = DepthOf(rays[0].Near);
         var cascades = new ShadowCascade[ends.Count];
-        var start = nearPlane;
+        var (start, before) = (nearPlane, nearPlane);
         Span<Vector3> corners = stackalloc Vector3[8];
         for (var c = 0; c < ends.Count; c++)
         {
@@ -853,8 +857,13 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
             var matrix = FitSphere(lightDirection, center, radius, resolution, reach);
             var texel = radius * 2 / resolution;
             var depthRange = radius * 2 + reach;
-            cascades[c] = new ShadowCascade(matrix, end, texel, bias / depthRange * 0.5f + 0.00005f);
-            start = end;
+            // The last half of the slice before, at most, blends into this one (see Blend).
+            var from = (start + before) / 2;
+            cascades[c] = new ShadowCascade(matrix, end, texel, bias / depthRange * 0.5f + 0.00005f)
+            {
+                Slice = [At(rays[0], from), At(rays[1], from), At(rays[2], from), At(rays[3], from), corners[4], corners[5], corners[6], corners[7]],
+            };
+            (before, start) = (start, end);
         }
         return cascades;
     }
@@ -954,6 +963,10 @@ public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 Camer
     public Texture? LandLight { get; init; }
     public Vector4 LandBounds { get; init; }
     public float LandStrength { get; init; }
+    /// <summary>How much of the sky the trees' crowns hide (see <see cref="CanopySky"/>), where the map lies, and how much of it to use.</summary>
+    public Texture? CanopySky { get; init; }
+    public Vector4 CanopySkyBounds { get; init; }
+    public float CanopySkyStrength { get; init; }
     public RenderView AtLevel(int level) => DebugViews.Current == DebugView.GeometryLod
         ? this with { DebugLevel = Math.Max(0, level) + 1 } : this;
 

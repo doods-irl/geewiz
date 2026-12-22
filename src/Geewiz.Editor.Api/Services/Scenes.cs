@@ -25,6 +25,12 @@ public interface IScenes
     /// <summary>Saves the current scene if needed, then opens a .scene file (path relative to the project).</summary>
     bool Open(string projectRelativePath);
 
+    /// <summary>
+    /// Opens a scene as the person at the window wants it: read in the background with a progress bar, and in place of the current one a moment later. Use <see cref="Open"/> where the
+    /// next line needs the scene. False when it couldn't start.
+    /// </summary>
+    bool OpenWithProgress(string projectRelativePath) => Open(projectRelativePath);
+
     /// <summary>Reload a clean scene after a batch edit on disk.</summary>
     bool ReloadSaved() => false;
 

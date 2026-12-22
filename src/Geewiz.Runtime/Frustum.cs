@@ -6,7 +6,7 @@ namespace Geewiz;
 /// The six planes of what a camera sees, for skipping what is certainly off screen. Built from a view-projection matrix (System.Numerics conventions: the one
 /// the renderer is given). Tests are conservative: they may say "maybe visible" for something just outside, never "hidden" for something inside.
 /// </summary>
-public readonly struct Frustum
+public readonly record struct Frustum
 {
     // Each plane: a unit normal pointing into the view and the offset, so a point is inside when dot(normal, point) + offset >= 0.
     readonly Vector4 _left, _right, _bottom, _top, _near, _far;

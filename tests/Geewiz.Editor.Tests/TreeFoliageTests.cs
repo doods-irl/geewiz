@@ -51,26 +51,78 @@ public class TreeFoliageTests
     // ---------------------------------------------------------------- the cards
 
     [Fact]
-    public void ACardTree_HasACardOfTwoTrianglesForEachLeafCluster_WithTheCardsNumberInV()
+    public void ACardTree_HasAFoldedCardForEachLeafCluster_WithTheCardsNumberInV()
     {
         var oak = Trees.BuiltIn("Oak")!;
         Assert.Equal(LeafKind.Cluster, oak.Leaves);
         var leaves = TreeGenerator.Generate(oak, 2).Lods[0].Leaves!;
-        Assert.Equal(0, leaves.Positions.Count % 4);
-        Assert.Equal(leaves.Positions.Count / 2, leaves.TriangleCount);                    // four corners, two triangles each
+        Assert.Equal(0, leaves.Positions.Count % 6);
+        Assert.Equal(leaves.Positions.Count / 6 * 4, leaves.TriangleCount);                // two halves folded along the twig, two triangles each
         var cards = leaves.UVs!.Select(uv => GrassMesh.Blade(uv.Y)).Distinct().Count();
-        Assert.Equal(Math.Min(leaves.Positions.Count / 4, 4000), cards);                   // every card its own number (they wrap at 4,000)
+        Assert.Equal(Math.Min(leaves.Positions.Count / 6, 4000), cards);                   // every card its own number (they wrap at 4,000)
         Assert.All(leaves.UVs!, uv => { Assert.InRange(uv.X, 0, 1); Assert.InRange(GrassMesh.Along(uv.Y), 0, 1); });
         // Of a card the twig end is at V's 0 and the far end at 1, with the far end further from the twig.
         Assert.Contains(leaves.UVs!, uv => GrassMesh.Along(uv.Y) > 0.99f);
         Assert.Contains(leaves.UVs!, uv => GrassMesh.Along(uv.Y) < 0.01f);
     }
 
+    /// <summary>How level the leaves lie (1 flat, 0 on edge) and how far they face away from the trunk, over the crown's top and its sides.</summary>
+    static (float Level, float Outward) Lie(TreeDefinition oak, bool top)
+    {
+        var tree = TreeGenerator.Generate(oak, 2);
+        var leaves = tree.Lods[1].Leaves!;                                                  // (its cards are flat)
+        var box = leaves.Bounds;
+        var (level, outward, count) = (0f, 0f, 0);
+        for (var i = 0; i < leaves.Positions.Count; i += 4)
+        {
+            var at = leaves.Positions[i];
+            var n = Vector3.Normalize(Vector3.Cross(leaves.Positions[i + 1] - at, leaves.Positions[i + 2] - at));
+            if (n.Y < 0) n = -n;
+            var side = new Vector3(at.X, 0, at.Z);
+            var far = side.Length() / (box.Size.X / 2);
+            if (top ? far > 0.3f || at.Y < box.Center.Y : far < 0.6f) continue;
+            (level, outward, count) = (level + n.Y, outward + Vector3.Dot(n, Vector3.Normalize(side)), count + 1);
+        }
+        Assert.True(count > 20);
+        return (level / count, outward / count);
+    }
+
+    [Fact]
+    public void LeavesTurnToTheLight_LevelOnTop_AndTiltedOutwardsAtTheSides()
+    {
+        var oak = Trees.BuiltIn("Oak")!;
+        oak.LeafDroop = 0;
+        var (top, side) = (Lie(oak, true), Lie(oak, false));
+        Assert.True(top.Level > 0.85f, $"{top}");
+        Assert.True(side.Outward > 0.3f && side.Outward > top.Outward + 0.15f, $"{top} {side}");
+        oak.LeafFacing = 0;
+        Assert.True(Lie(oak, true).Level < 0.65f);                                          // every way: half as level on average
+    }
+
+    [Fact]
+    public void AWeepingTreesLeavesHang()
+    {
+        float Drop(float droop)
+        {
+            var willow = Trees.BuiltIn("Oak")!;
+            willow.LeafDroop = droop;
+            var leaves = TreeGenerator.Generate(willow, 2).Lods[1].Leaves!;
+            var fall = 0f;
+            for (var i = 0; i < leaves.Positions.Count; i += 4)
+            {
+                var along = Vector3.Normalize((leaves.Positions[i + 2] + leaves.Positions[i + 3] - leaves.Positions[i] - leaves.Positions[i + 1]) / 2);
+                fall -= along.Y;
+            }
+            return fall / (leaves.Positions.Count / 4);
+        }
+        Assert.True(Drop(0.9f) > 0.6f && Drop(0) < 0.4f);
+    }
+
     [Fact]
     public void FarCardTrees_HaveFewerBiggerCards()
     {
         var tree = TreeGenerator.Generate(Trees.BuiltIn("Oak")!, 2);
-        var counts = tree.Lods.Select(l => l.Leaves!.Positions.Count / 4).ToList();
+        var counts = tree.Lods.Select((l, i) => l.Leaves!.Positions.Count / (i == 0 ? 6 : 4)).ToList();
         Assert.True(counts[0] > counts[1] && counts[1] > counts[2], string.Join(", ", counts));
         Assert.True(tree.Lods[2].Triangles < tree.Lods[0].Triangles / 2);
     }

@@ -46,6 +46,9 @@ public enum TerrainMask
     /// <summary>Where in a rock band the ground is: a repeating 0..1 along height, for banded cliffs.</summary>
     Strata,
     Hardness, RockExposure, SolarExposure, Habitat, Canopy,
+    Gravel, Sand, Silt, Groundwater,
+    /// <summary>Groundwater reaching the surface from upslope after Erode Over Time: seeps, spring lines and wetlands.</summary>
+    Seepage,
 }
 
 /// <summary>What a mask measures, for editing rules: its natural range and unit.</summary>
@@ -87,6 +90,11 @@ public static class TerrainMaskInfo
         TerrainMask.RockExposure => "Steep ground with little soil",
         TerrainMask.SolarExposure => "Sun-facing slopes under a reference sky",
         TerrainMask.Habitat => "Ground cover after climate, drainage, rocks and canopy shade",
+        TerrainMask.Gravel => "Coarse deposits after Erode Over Time",
+        TerrainMask.Sand => "Sand cover after Erode Over Time",
+        TerrainMask.Silt => "Fine deposits after Erode Over Time",
+        TerrainMask.Groundwater => "Shallow groundwater availability after Erode Over Time",
+        TerrainMask.Seepage => "Springs and wetlands where groundwater surfaces, after Erode Over Time",
         TerrainMask.Canopy => "Tree crown cover for woodland floor and understory paint",
         TerrainMask.Moisture => "Rainfall: wet on the windward side of ranges, dry behind them",
         _ => "Where in a rock band the ground is, repeating along height, for banded cliffs",
@@ -239,9 +247,13 @@ public sealed class TerrainSimulationResult(int resolution, Vector3 size, float 
     public float SeaLevel { get; } = seaLevel;
     public float StrataBands { get; } = strataBands;
 
+    internal Field2D[]? Subsoil;
+
     /// <summary>The mask by name.</summary>
     public Field2D Mask(TerrainMask mask) => mask switch
     {
+        TerrainMask.Gravel or TerrainMask.Sand or TerrainMask.Silt or TerrainMask.Groundwater or TerrainMask.Seepage =>
+            Subsoil?.ElementAtOrDefault((int)mask - (int)TerrainMask.Gravel) ?? (_empty ??= new(Resolution, Resolution)),
         TerrainMask.Height => Height,
         TerrainMask.Slope => Slope,
         TerrainMask.Curvature => Curvature,
@@ -273,6 +285,9 @@ public static partial class TerrainSimulator
 
     /// <summary>Runs the simulation. <paramref name="progress"/> gets 0..1 and a step name; cancelling throws <see cref="OperationCanceledException"/>.</summary>
     public static TerrainSimulationResult Run(TerrainSimulationSettings settings, Action<float, string>? progress = null, CancellationToken cancel = default)
+        => RunCore(settings, progress, cancel, null);
+
+    static TerrainSimulationResult RunCore(TerrainSimulationSettings settings, Action<float, string>? progress, CancellationToken cancel, RiparianMap? banks)
     {
         var s = settings;
         var kept = Math.Clamp(s.Resolution, 33, 2049);
@@ -438,7 +453,7 @@ public static partial class TerrainSimulator
         if (province != null)
         {
             progress?.Invoke(.96f, "Mapping habitat and jointed outcrops");
-            result.Landscape = TerrainLandscape.Bake(result, province, s, cancel);
+            result.Landscape = TerrainLandscape.Bake(result, province, s, cancel, banks);
         }
         progress?.Invoke(1, "Done");
         return result;
@@ -602,7 +617,7 @@ public static partial class TerrainSimulator
     /// Works out where water goes from every cell: its receiver (the neighbour it drains to) and an order with receivers first, filling pits on the way
     /// (Barnes' priority flood), so every cell drains to the map's edge. Cheaper than a sort of the heights and it handles flat ground and basins.
     /// </summary>
-    static void Route(float[] h, int n, int[] receiver, int[] order, float[] filled, float epsilon = 1e-4f, TerrainBoundary? boundary = null)
+    internal static void Route(float[] h, int n, int[] receiver, int[] order, float[] filled, float epsilon = 1e-4f, TerrainBoundary? boundary = null)
     {
         Array.Copy(h, filled, h.Length);
         var closed = new bool[h.Length];
@@ -695,7 +710,7 @@ public static partial class TerrainSimulator
     /// The masks for land that already exists (heights as 0..1 of <paramref name="size"/>'s height), so it can be painted by the same rules as simulated land.
     /// <paramref name="settled"/> says where loose material lies.
     /// </summary>
-    internal static TerrainSimulationResult Describe(float[] heights, int n, Vector3 size, TerrainSimulationSettings s, float[] settled)
+    internal static TerrainSimulationResult Describe(float[] heights, int n, Vector3 size, TerrainSimulationSettings s, float[] settled, RiparianMap? banks = null)
     {
         var settings = s.Clone();
         settings.Size = size;
@@ -704,7 +719,7 @@ public static partial class TerrainSimulator
             settings.Resolution = n;
             settings.Start = heights;
             settings.ThermalPasses = settings.Iterations = 0;
-            var measured = Run(settings);
+            var measured = RunCore(settings, null, default, banks);
             measured.Landscape = measured.Landscape! with { Recipe = s.Clone() };
             return measured;
         }

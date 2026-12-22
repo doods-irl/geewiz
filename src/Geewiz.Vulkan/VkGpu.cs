@@ -36,6 +36,12 @@ public sealed unsafe partial class VkGpu : IDisposable
     public ulong StorageAlignment { get; private set; } = 256;
 
 
+    /// <summary>Whether the device was made able to trace rays (see <see cref="VkPathTracer"/>).</summary>
+    public bool TracesRays { get; private set; }
+
+    /// <summary>Set before a device is made to have it trace rays, where the card can. Off by default: only the reference path tracer wants it.</summary>
+    [ThreadStatic] public static bool WantRays;
+
     VkGpu() { }
 
     /// <summary>
@@ -260,6 +266,17 @@ public sealed unsafe partial class VkGpu : IDisposable
             if (extensions.Any(p => SilkMarshal.PtrToString((nint)p.ExtensionName) == "VK_KHR_portability_subset"))
                 enabled = [.. enabled, "VK_KHR_portability_subset"];
         }
+        if (WantRays)
+        {
+            uint n = 0;
+            Vk.EnumerateDeviceExtensionProperties(Physical, (byte*)null, &n, null);
+            var extensions = new ExtensionProperties[n];
+            fixed (ExtensionProperties* p = extensions) Vk.EnumerateDeviceExtensionProperties(Physical, (byte*)null, &n, p);
+            var there = extensions.Select(p => SilkMarshal.PtrToString((nint)p.ExtensionName)).ToHashSet();
+            string[] rays = ["VK_KHR_deferred_host_operations", "VK_KHR_acceleration_structure", "VK_KHR_ray_query"];
+            TracesRays = rays.All(there.Contains);
+            if (TracesRays) enabled = [.. enabled, .. rays];
+        }
         var names = (byte**)SilkMarshal.StringArrayToPtr(enabled);
         try
         {
@@ -269,6 +286,10 @@ public sealed unsafe partial class VkGpu : IDisposable
             {
                 SType = StructureType.DeviceCreateInfo, QueueCreateInfoCount = 1, PQueueCreateInfos = &queueInfo, EnabledExtensionCount = (uint)enabled.Length, PpEnabledExtensionNames = names,
             };
+            var address = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features, BufferDeviceAddress = true };
+            var structures = new PhysicalDeviceAccelerationStructureFeaturesKHR { SType = StructureType.PhysicalDeviceAccelerationStructureFeaturesKhr, PNext = &address, AccelerationStructure = true };
+            var queries = new PhysicalDeviceRayQueryFeaturesKHR { SType = StructureType.PhysicalDeviceRayQueryFeaturesKhr, PNext = &structures, RayQuery = true };
+            if (TracesRays) deviceInfo.PNext = &queries;
             Device device;
             Check(Vk.CreateDevice(Physical, &deviceInfo, null, &device), "creating the device");
             Device = device;

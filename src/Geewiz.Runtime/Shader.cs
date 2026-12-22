@@ -327,6 +327,12 @@ public static partial class Shaders
                     float z = clamp(round(length(vRelativePosition-uCameraRelative)*512.0),1.0,65535.0);
                     shown = vec3(floor(z/256.0)/255.0,mod(z,256.0)/255.0,Shadow);
                 }
+                else if (view == 44) shown = vec3(dbgThin, clamp(dbgSmooth, 0.0, 1.0), clamp(dbgMetal, 0.0, 1.0));
+                else if (view == 43)
+                {
+                    uint z = uint(clamp(length(vRelativePosition-uCameraRelative)*4096.0,1.0,16777215.0));
+                    shown = vec3(uvec3(z>>16u,(z>>8u)&255u,z&255u))/255.0;
+                }
                 else if (view == 41)
                 {
                     // What the light probes change against the open sky's light: warm where they add (bounce), blue where they take away (walls, roofs). Black: no probes.
@@ -1097,8 +1103,9 @@ public static partial class Shaders
         s.AppendLine("uniform float uDebugView; uniform float uGeometryLevel; // the editor's debug views (DebugView): 0 the finished picture");
         s.AppendLine("uniform sampler2D uLandLight; uniform vec4 uLandBounds; uniform float uLandStrength; vec3 landBounce = vec3(0);");
         s.AppendLine("uniform sampler2D uCanopyMap; uniform vec4 uCanopyRect; uniform float uCanopyOn; // the scene's canopy map: red the ground's visibility under crowns, green woodland cover");
+        s.AppendLine("uniform sampler2D uCanopySky; uniform vec4 uCanopySkyBounds; uniform float uCanopySkyStrength; float canopySky = 1.0; // the sky the crowns overhead let through (CanopySky.cs)");
         s.AppendLine("vec3 skyBend = vec3(0); float localVisibility = 1.0; vec3 localBounce = vec3(0.0), skyFilter = vec3(1.0);");
-        s.AppendLine("vec3 dbgDirect = vec3(0), dbgIndirect = vec3(0), dbgTransmission = vec3(0); float dbgOcclusion = 1.0;");
+        s.AppendLine("vec3 dbgDirect = vec3(0), dbgIndirect = vec3(0), dbgTransmission = vec3(0); float dbgOcclusion = 1.0, dbgThin = 0.0;");
         s.AppendLine("vec3 dbgAlbedo = vec3(0.0); float dbgMetal = 0.0, dbgSmooth = 0.0, dbgMaterial = 0.0; // what Lit and PBR were given, for the material views");
         s.AppendLine("uniform vec4 uUnderwater; uniform vec3 uWaterAbsorb; // x: 1 when the camera is under water, y: the surface's world height, z: how strongly caustics show; the light each colour loses per metre of water");
         // Reflections: the sky's cube and a probe's cube (with its box), and screen-space reflections' inputs.
@@ -1172,13 +1179,25 @@ public static partial class Shaders
             // The sky's light on a surface facing n: from the sky's spherical-harmonic coefficients (nine colours, basis constants already folded in) when the scene has them, else blended
             // from the ground's colour below to the sky's above.
             // How much canopy is overhead here, from the scene's canopy map: 0 open sky, 1 under full crowns (as the terrain reads it).
+            // The share of the sky's light that gets here through the crowns of the trees: what reaches the ground, or more part of the way up through them (the leaves
+            // still overhead are that share of all of them, and light falls off by the same factor through each layer). up: how far up the surface (or a ray from it) faces.
+            float CanopyOpenness(float up)
+            {
+                if (uCanopySkyStrength <= 0.0) return 1.0;
+                vec2 uv = (WorldPosition.xz - uCanopySkyBounds.xy) * uCanopySkyBounds.zw;
+                vec2 border = min(uv, 1.0 - uv);
+                if (min(border.x, border.y) <= 0.0) return 1.0;
+                vec4 crowns = textureLod(uCanopySky, uv, 0.0);
+                float under = clamp((crowns.b - WorldPosition.y) / max(crowns.b - crowns.g, 1.0), 0.0, 1.0);
+                float open = pow(clamp(mix(crowns.a, crowns.r, clamp(up, 0.0, 1.0)), 0.001, 1.0), under);   // (what faces sideways looks through more of them)
+                return mix(1.0, open, uCanopySkyStrength * smoothstep(0.0, 0.03, min(border.x, border.y)));
+            }
             float CanopyCoverHere()
             {
                 if (uCanopyOn < 0.5) return 0.0;
                 vec2 uv = (WorldPosition.xz - uCanopyRect.xy) * uCanopyRect.zw + 0.5;
                 if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
-                vec2 canopy = textureLod(uCanopyMap, uv, 0.0).rg;
-                return clamp(max((1.0 - canopy.r) / 0.46, (1.0 - canopy.g) / 0.67), 0.0, 1.0);
+                return clamp((1.0 - textureLod(uCanopyMap, uv, 0.0).r) / 0.46, 0.0, 1.0);   // (red: under the crowns themselves)
             }
             // For plants on the ground: under a canopy they see the sky only through its gaps, and what the leaves pass and bounce down is leaf-coloured
             // (green-gold), not sky blue. The terrain does the same with its own copy of the map.
@@ -1283,7 +1302,7 @@ public static partial class Shaders
             // A pattern of numbers from 0 to 1 that is fixed on the screen and evenly spread (interleaved gradient noise): to fade something in or out by throwing away that share of its
             // pixels, `if (Dither() < amount) discard;`. Two things faded with opposite tests (< and >=) never both show or both hide at a pixel, so one can replace the other.
             uniform vec4 uLevelFade;
-            float Dither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+            float Dither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + 2.0 * fract(uDebugView)); }    // (a capture for a tool slides it: see DebugViews.Slide)
             // A colour packed into one number as r * 65536 + g * 256 + b (8 bits each), such as a component puts in InstanceData.x. Black for 0.
             vec3 UnpackColour(float colour)
             {
@@ -1317,6 +1336,30 @@ public static partial class Shaders
                 vec2 f = fract(p);
                 f = f*f*f*(f*(f*6.0-15.0)+10.0);
                 return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+            }
+            // Gradient noise (Perlin) with its derivatives: x is the value (about -0.7 to 0.7), yz its slope along x and y.
+            // Integer hashing keeps it exact far from the origin, where a sine hash breaks into blocks, and gradient noise
+            // has no grid-aligned creases, so a normal bent by it shows no squares.
+            vec3 GradientNoise(vec2 p)
+            {
+                ivec2 cell = ivec2(floor(p));
+                vec2 f = fract(p);
+                uvec4 keys = uvec4(uvec2(cell.x) + uvec2(0u,1u), uvec2(cell.x) + uvec2(0u,1u)) * 0x8da6b343u
+                           + uvec4(uvec2(cell.y), uvec2(cell.y) + uvec2(1u)) * 0xd8163841u;
+                keys ^= keys >> 16u;
+                keys *= 0x7feb352du;
+                keys ^= keys >> 15u;
+                keys *= 0x846ca68bu;
+                keys ^= keys >> 16u;
+                vec4 angle = vec4(keys) * (6.2831853 / 4294967296.0);
+                vec2 ga = vec2(cos(angle.x), sin(angle.x)), gb = vec2(cos(angle.y), sin(angle.y));
+                vec2 gc = vec2(cos(angle.z), sin(angle.z)), gd = vec2(cos(angle.w), sin(angle.w));
+                float va = dot(ga, f), vb = dot(gb, f - vec2(1.0, 0.0)), vc = dot(gc, f - vec2(0.0, 1.0)), vd = dot(gd, f - vec2(1.0));
+                vec2 u = f*f*f*(f*(f*6.0-15.0)+10.0), du = 30.0*f*f*(f*(f-2.0)+1.0);
+                float k = va - vb - vc + vd;
+                float v = va + u.x*(vb-va) + u.y*(vc-va) + u.x*u.y*k;
+                vec2 d = ga + u.x*(gb-ga) + u.y*(gc-ga) + u.x*u.y*(ga-gb-gc+gd) + du*(u.yx*k + vec2(vb, vc) - va);
+                return vec3(v, d);
             }
             // In metres, continuous across terrain triangles and instanced outcrops.
             // Returns a colour multiplier and a displacement for the lighting normal.
@@ -1489,6 +1532,7 @@ public static partial class Shaders
             // behind it. Far off, where a few pixels hold many leaves, their planes average out: half of them have the sun behind.
             float ThinTransmission(float spread)
             {
+                dbgThin = 1.0;
                 vec3 n = cross(dFdx(vRelativePosition), dFdy(vRelativePosition));
                 float len = length(n);
                 float behind = 0.5;
@@ -1699,7 +1743,7 @@ public static partial class Shaders
             vec3 SkyReflection(vec3 direction, float roughness)
             {
                 vec3 environment;
-                if (uSkyCube > 0.5) environment = textureLod(uReflectionSky, direction, roughness * uSkyLods).rgb; // the captured sky, clouds and all
+                if (uSkyCube > 0.5) environment = textureLod(uReflectionSky, direction, roughness * uSkyLods).rgb * CanopyOpenness(direction.y); // the captured sky, clouds and all, through the trees overhead
                 else
                 {
                     // No capture yet: a few colours standing in for the sky, horizon and ground.
@@ -1805,7 +1849,7 @@ public static partial class Shaders
                 if (longest < 1e-20) return Normal; // no texture coordinates here
                 float scale = inversesqrt(longest);
                 Normal = normalize(tangent * scale * t.x + bitangent * scale * t.y + Normal * max(t.z, 0.001));
-                Ambient = (AmbientAt(normalize(Normal + skyBend)) * localVisibility + localBounce) * skyFilter;
+                Ambient = (AmbientAt(normalize(Normal + skyBend)) * localVisibility * canopySky + localBounce) * skyFilter;
                 Ambient += landBounce * localVisibility * clamp(1.0-Normal.y,.12,1.0);
                 return Normal;
             }
@@ -2229,8 +2273,11 @@ public static partial class Shaders
         if (shader.Dissolves)
         {
             string distance = shader.Reference=="Character" ? "vInstance.w" : "length(vRelativePosition - uCameraRelative)";
-            s.AppendLine($"    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, uLevelFade.y, {distance})) discard;");
-            s.AppendLine($"    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep(uLevelFade.z, uLevelFade.w, {distance})) discard;");
+            // (a crowd's people share the pixels out; the leaves of two levels are in different places, so there the next level is all in by the middle of the band before this one goes)
+            bool shared = shader.Reference=="Character";
+            string inBy = shared ? "uLevelFade.y" : "(uLevelFade.x + uLevelFade.y) * 0.5", outFrom = shared ? "uLevelFade.z" : "(uLevelFade.z + uLevelFade.w) * 0.5";
+            s.AppendLine($"    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, {inBy}, {distance})) discard;");
+            s.AppendLine($"    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep({outFrom}, uLevelFade.w, {distance})) discard;");
         }
         // Which material this is, for the Material ID view: a stable number from the shader's name (not string.GetHashCode, which changes between runs).
         var key = shader.Name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
@@ -2286,6 +2333,17 @@ public static partial class Shaders
     static void AppendSurfaceLighting(StringBuilder s)
     {
         s.AppendLine("    Ambient = AmbientAt(Normal); // the sky's light from the way this surface faces (or sky above, ground below)");
+        s.AppendLine("    canopySky = CanopyOpenness(Normal.y);");
+        s.AppendLine("""
+                // Baked probes already know what is over them.
+                if (canopySky < 1.0 && uProbeBlend.x > 0.0)
+                {
+                    vec3 cell = (vRelativePosition-uProbeMin.xyz)/uProbeMin.w;
+                    vec3 edge = min(cell,uProbeSize.xyw-1.0-cell)*uProbeMin.w;
+                    canopySky = mix(canopySky, 1.0, uProbeBlend.x*smoothstep(0.0,max(.01,uProbeBlend.y),min(edge.x,min(edge.y,edge.z))));
+                }
+                Ambient *= canopySky;
+            """);
         s.AppendLine("    Shadow = ComputeShadow() * CloudShadow();");
         s.AppendLine("""
                 if (uLandStrength > 0.0)
@@ -2304,7 +2362,7 @@ public static partial class Shaders
                             vec3 edge = min(cell,uProbeSize.xyw-1.0-cell)*uProbeMin.w;
                             weight *= 1.0-uProbeBlend.x*smoothstep(0.0,max(.01,uProbeBlend.y),min(edge.x,min(edge.y,edge.z)));
                         }
-                        landBounce = source.rgb*LightColor*incidentCloud*weight*uLandStrength;
+                        landBounce = source.rgb*LightColor*incidentCloud*weight*uLandStrength*canopySky;
                     }
                 }
             """);
@@ -2339,7 +2397,7 @@ public static partial class Shaders
                                 bent.xy -= clamp(-bent.z,0.0,1.0)*sign(bent.xy);
                                 bent = normalize(bent);
                                 skyBend = (bent-Normal)*min(.45,2.0*(1.0-ao))*smoothstep(.0,.6,dot(Normal,bent));
-                                Ambient = AmbientAt(normalize(Normal+skyBend));
+                                Ambient = AmbientAt(normalize(Normal+skyBend))*canopySky;
                             }
                         }
                         Ambient = Ambient * localVisibility + localBounce;

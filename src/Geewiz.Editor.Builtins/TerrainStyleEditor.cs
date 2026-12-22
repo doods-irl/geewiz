@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Builtins;
 /// </summary>
 public static class TerrainStyleEditor
 {
-    static readonly string[] MaskNames = ["Height", "Slope", "Curvature", "Flow", "Rivers", "Water", "Wetness", "Sediment", "Soil depth", "Temperature", "Rainfall", "Rock strata", "Rock hardness", "Exposed rock", "Sun exposure", "Plant habitat", "Tree canopy"];
+    static readonly string[] MaskNames = ["Height", "Slope", "Curvature", "Flow", "Rivers", "Water", "Wetness", "Sediment", "Soil depth", "Temperature", "Rainfall", "Rock strata", "Rock hardness", "Exposed rock", "Sun exposure", "Plant habitat", "Tree canopy", "Gravel", "Sand", "Silt", "Groundwater", "Seepage"];
     static readonly string[] ShapeNames = ["Hills", "Mountains", "Canyon desert", "Islands"];
 
     enum Op { None, Remove, Move, Duplicate, Add }

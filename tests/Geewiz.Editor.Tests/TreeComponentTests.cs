@@ -42,7 +42,7 @@ public class TreeComponentTests
         Add(scene, "Pine", Vector3.Zero, tree);
         var layers = tree.InstanceLayers();
         Assert.Equal(3, layers.Count);                                              // bark, leaves, and the billboard for great distances
-        Assert.Equal(["Bark", "Leaves", "Billboard"], layers.Select(l => l.Settings.Shader));      // furrowed bark that sways; leaves with a tone each, a crown and light through them; a picture of the tree
+        Assert.Equal(["Bark", "Leaves", "Impostor"], layers.Select(l => l.Settings.Shader));      // furrowed bark that sways; leaves with a tone each, a crown and light through them; a picture of the tree
         Assert.Equal(1, layers[0].Field.Count);
         Assert.Equal(14f, layers[1].Settings.Properties["Height"][0]);
         Assert.Equal("Pine", tree.Source);
@@ -52,7 +52,7 @@ public class TreeComponentTests
 
         var dead = MakeTree("Dead Tree");
         Add(scene, "Dead", Vector3.Zero, dead);
-        Assert.Equal(["Bark", "Billboard"], dead.InstanceLayers().Select(l => l.Settings.Shader));   // no leaves, no leaf layer (but bark, and a billboard)
+        Assert.Equal(["Bark", "Impostor"], dead.InstanceLayers().Select(l => l.Settings.Shader));   // no leaves, no leaf layer (but bark, and a billboard)
         Assert.False(tree.Use("Nothing like it"));
         Assert.Equal("Pine", tree.Source);
     }
@@ -108,6 +108,7 @@ public class TreeComponentTests
     {
         var scene = new Scene { Name = "Tree" };
         var tree = MakeTree("Pine");
+        tree.Definition.LodDistance2 = 150;
         Add(scene, "Pine", new Vector3(0, 0, -20), tree);
 
         var near = Render(scene, new Vector3(0, 4, -5), new Vector3(0, 4, -20));
@@ -115,7 +116,7 @@ public class TreeComponentTests
         var nearTriangles = near.Instanced.Sum(d => d.Mesh.TriangleCount);
         Assert.Equal(tree.TrianglesByLevel[0], nearTriangles);
 
-        var far = Render(scene, new Vector3(0, 4, 160), new Vector3(0, 4, -20));         // 180 m away: past both distances
+        var far = Render(scene, new Vector3(0, 4, 220), new Vector3(0, 4, -20));         // 240 m away: past both distances, and the bands round them
         Assert.Equal(2, far.Instanced.Count);
         Assert.Equal(tree.TrianglesByLevel[2], far.Instanced.Sum(d => d.Mesh.TriangleCount));
 

@@ -43,6 +43,39 @@ public class RiverTests
     }
 
     [Fact]
+    public void FittedToItsBanks_TheWaterEndsWhereTheGroundMeetsIt_AndNothingGrowsUnderIt()
+    {
+        var scene = new Scene { Name = "Valley" };
+        var terrain = new Terrain { Resolution = 129, Size = new Vector3(64, 20, 64) };
+        Add(scene, "Terrain", Vector3.Zero, terrain);
+        // A level valley, steeper on one side than the other: water at 3 m stands 1 m deep over its floor, 1 m out on the left and 4 m on the right.
+        for (var z = 0; z < 129; z++)
+            for (var x = 0; x < 129; x++) { var m = (x - 64) * .5f; terrain.SetHeightAtGrid(x, z, 2 + (m < 0 ? -m : m * .25f)); }
+        var river = Make(50, setup: r => { r.Width = 14; r.Depth = 1; r.FitToBanks = true; }, at: new Vector3(0, 3, 25), scene: scene);
+        var mesh = river.InstanceLayers()[0].Field.Visible(new Frustum(Matrix4x4.CreateOrthographic(2000, 2000, -2000, 2000)), Vector3.Zero, 0).ToArray()[0].Mesh;
+        Assert.NotEmpty(mesh.UVs!);
+
+        var (rivers, version) = River.Sheets(scene);
+        Assert.Same(river, Assert.Single(rivers));
+        Assert.NotEqual(0, version);
+        var level = river.Wading(new Vector3(0, 0, 0));
+        Assert.True(level > .3f, $"{level} m deep in the middle");
+        var right = Enumerable.Range(0, 80).Select(i => i * .1f).Last(x => river.Wading(new Vector3(x, 0, 0)) > .04f);
+        var left = Enumerable.Range(0, 80).Select(i => i * .1f).Last(x => river.Wading(new Vector3(-x, 0, 0)) > .04f);
+        Assert.True(right > left * 2, $"reaches {left} m left and {right} m right: the banks decide, not one width");
+        Assert.Equal(0, river.Wading(new Vector3(0, 0, 60)));
+
+        var cover = new GroundCover { Area = new Vector2(60, 60), MaxSlope = 89, Layers = [CoverLayer.Preset(CoverKind.Ferns)] };
+        cover.Layers[0].PatchStrength = 0; cover.Layers[0].UnderTrees = 0; cover.Layers[0].Density = 4;
+        Add(scene, "Cover", Vector3.Zero, cover);
+        var ferns = cover.MakeChunk(0, 0, 0).Items.Concat(cover.MakeChunk(0, -1, 0).Items).ToArray();
+        Assert.NotEmpty(ferns);
+        Assert.All(ferns, m => Assert.True(river.Wading(m.Translation) <= .04f));
+        river.Enabled = false;
+        Assert.True(cover.MakeChunk(0, 0, 0).Items.Length + cover.MakeChunk(0, -1, 0).Items.Length > ferns.Length);
+    }
+
+    [Fact]
     public void AVeryLongRiver_GetsCoarserRows_InsteadOfAStalledFrame()
     {
         var river = Make(50_000, setup: r => r.Detail = 0.1f);
@@ -78,6 +111,18 @@ public class RiverTests
         Assert.True(river.Contains(new Vector3(4.5f, 0, -38)));                             // nearly 10 m wide at the end
         Assert.False(river.Contains(new Vector3(5.6f, 0, -38)));
         Assert.NotNull(scene);
+    }
+
+    [Fact]
+    public void TheDepthCurve_ScalesTheBowlAlongItsLength()
+    {
+        var river = Make(40, setup: r => { r.Depth = 2; r.DepthProfile = Curve.Linear(.25f, 1); r.Detail = 1; });
+        float shallow = river.DepthAt(new Vector3(0, 0, -2)), deep = river.DepthAt(new Vector3(0, 0, -38));
+        Assert.InRange(shallow, .45f, .75f);   // 2 m × about 0.28 near the start
+        Assert.InRange(deep, 1.8f, 2.05f);
+        // Changing the curve rebuilds the surface.
+        river.DepthProfile = Curve.Constant(1);
+        Assert.InRange(river.DepthAt(new Vector3(0, 0, -2)), 1.9f, 2.05f);
     }
 
     // ---------------------------------------------------------------- asking about the water

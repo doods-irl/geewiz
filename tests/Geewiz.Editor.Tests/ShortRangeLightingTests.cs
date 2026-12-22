@@ -68,7 +68,7 @@ public class ShortRangeLightingTests
         Assert.Contains("texture(uSsContact, ssUv)", glsl);
         Assert.Contains("localVisibility = min(ao, mix(1.0, ssGi.a, ssBounce))", glsl);
         Assert.Contains("Ambient = Ambient * localVisibility + localBounce", glsl);
-        Assert.Contains("(AmbientAt(normalize(Normal + skyBend)) * localVisibility + localBounce) * skyFilter", glsl);
+        Assert.Contains("(AmbientAt(normalize(Normal + skyBend)) * localVisibility * canopySky + localBounce) * skyFilter", glsl);
         Assert.Contains("float LocalDepth(int index, vec3 direction)", glsl);
         Assert.Contains("float penumbra = s.z * max(distance - blocker, 0.0) / max(blocker, 0.05);", glsl);
     }

@@ -271,6 +271,7 @@ public sealed class Grass : Component, IInstanceLayers
     {
         var h = new HashCode();
         h.Add(AvoidRoads);
+        h.Add(River.Sheets(Entity?.Scene).Version);          // nothing grows under water, so when that moves
         if (Entity?.Scene is { } world)
             foreach (var layer in world.Active<PaintedInstances>())
                 if (layer.Enabled && layer.Items.HasCanopy) { h.Add(layer.Items); h.Add(layer.Items.Revision); }
@@ -424,6 +425,7 @@ public sealed class Grass : Component, IInstanceLayers
         var stand = StandCanopy.ForChunk(scene, cx, cz);
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
         _roads.TryGetValue((cx, cz), out var roads);
+        var rivers = River.Sheets(scene).Rivers;
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
         float low = float.MaxValue, high = float.MinValue;
 
@@ -495,7 +497,7 @@ public sealed class Grass : Component, IInstanceLayers
                 if (roads is not null && rank < keep)
                     foreach (var p in roads)
                         if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) <= p.Y) { keep = 0; break; }
-                if (rank >= keep) continue;                                                       // thinned: the same clumps go first, so it is stable
+                if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z))) continue;                                                       // thinned: the same clumps go first, so it is stable
 
                 // How long it grows here: patches of long and short, finer differences within them, and now and then a tuft standing above the rest.
                 var tall = 1f;

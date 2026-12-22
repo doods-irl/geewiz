@@ -40,7 +40,7 @@ public class InstanceField
     public int[] DrawnByLevel { get; protected set; } = [];
 
     /// <summary>Forgets everything.</summary>
-    public void Clear() => (_sorted, _cells, _lods, _lodSignature) = ([], [], [], 0);
+    public void Clear() { (_sorted, _cells, _lods, _lodSignature) = ([], [], [], 0); (_visibleAhead, _nearAhead) = (null, null); }
 
     /// <summary>Sorts copies into cells, for a mesh of this size.</summary>
     public void Build(IReadOnlyList<Matrix4x4> copies, Mesh mesh) => Build(copies,mesh.Bounds);
@@ -79,6 +79,7 @@ public class InstanceField
             start = end;
         }
         (_sorted, _cells) = (sorted, [.. cells]);
+        (_visibleAhead, _nearAhead) = (null, null);
     }
 
     // ---------------------------------------------------------------- levels of detail
@@ -108,6 +109,7 @@ public class InstanceField
             lods.Add((coarser, level.Distance));
         }
         _lods = [.. lods];
+        (_visibleAhead, _nearAhead) = (null, null);
         _lodFromSquared = [.. lods.Select(l => l.Item2 * l.Item2)];
     }
 
@@ -121,6 +123,7 @@ public class InstanceField
         if (signature == _lodSignature && _lods.Length == meshes.Count) return;
         _lodSignature = signature;
         _lods = [.. meshes.OrderBy(m => m.From)];
+        (_visibleAhead, _nearAhead) = (null, null);
         _lodFromSquared = [.. _lods.Select(l => l.From * l.From)];
     }
 
@@ -246,6 +249,31 @@ public class InstanceField
         return draws;
     }
 
+    // ---------------------------------------------------------------- gathered ahead
+
+    // What the buffers already hold, when they were filled before being asked for: used once, and only for the very same question.
+    readonly record struct Asked(Frustum Frustum, Vector3 From, float Radius, Vector3 Lod, Vector3 Origin, float LodScale, float Dissolve, bool FadeAtOrigin);
+    Asked? _visibleAhead, _nearAhead;
+
+    /// <summary>Whether <see cref="GatherVisible"/> and <see cref="GatherNear"/> do anything: not for fields that make their copies in their own way.</summary>
+    public bool GathersAhead => GetType() == typeof(InstanceField) && _lods.Length > 0 && _sorted.Length > 0;
+
+    /// <summary>Does the work of the next <see cref="Visible"/> with these arguments now. Different fields may do it at once on different threads; one field may not.</summary>
+    public void GatherVisible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
+    {
+        if (!GathersAhead) return;
+        Collect(_mainBuckets, true, frustum, frustumOrigin, camera, drawDistance, camera, Vector3.Zero);
+        _visibleAhead = new(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin);
+    }
+
+    /// <summary>Does the work of the next <see cref="Near"/> with these arguments now, as <see cref="GatherVisible"/> does.</summary>
+    public void GatherNear(Vector3 centre, float radius, Vector3 origin)
+    {
+        if (!GathersAhead) return;
+        Collect(_shadowBuckets, false, default, Vector3.Zero, centre, radius, centre, origin);
+        _nearAhead = new(default, centre, radius, centre, origin, LodScale, Dissolve, FadeAtOrigin);
+    }
+
     // ---------------------------------------------------------------- what the renderer asks for
 
     /// <summary>
@@ -256,7 +284,9 @@ public class InstanceField
     public virtual ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
     {
         if (_lods.Length == 0) return default;
-        Collect(_mainBuckets, true, frustum, frustumOrigin, camera, drawDistance, camera, Vector3.Zero);
+        if (_visibleAhead != new Asked(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin))
+            Collect(_mainBuckets, true, frustum, frustumOrigin, camera, drawDistance, camera, Vector3.Zero);
+        _visibleAhead = null;
         _mainBuckets.Draws = Finish(_mainBuckets, _lods, true);
         DrawnLast = 0;
         TrianglesLast = 0;
@@ -279,7 +309,9 @@ public class InstanceField
     public virtual ReadOnlySpan<InstanceDraw> Near(Vector3 centre, float radius, Vector3 origin, Vector3? lodPoint = null)
     {
         if (_lods.Length == 0) return default;
-        Collect(_shadowBuckets, false, default, Vector3.Zero, centre, radius, lodPoint ?? centre, origin);
+        if (_nearAhead != new Asked(default, centre, radius, lodPoint ?? centre, origin, LodScale, Dissolve, FadeAtOrigin))
+            Collect(_shadowBuckets, false, default, Vector3.Zero, centre, radius, lodPoint ?? centre, origin);
+        _nearAhead = null;
         _shadowBuckets.Draws = Finish(_shadowBuckets, _lods, false);
         return _shadowBuckets.Draws;
     }

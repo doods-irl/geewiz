@@ -141,6 +141,8 @@ public sealed class EditorShell
         window.FileDrop += paths => Defer(() => _projects.HandleDrop(paths, PackagePanels.OpenImport(_editor)));
 
         // Compiling starts on the first frame; script panels in the saved workspace wait as dormant until then.
+        // Scenes are read with a progress bar where someone is watching; one opened by a script or a capture is wanted at once.
+        _editor.Scenes.LoadsInBackground = Geewiz.Vulkan.VkSceneRenderer.CompileInBackground;
         _projects.OpenStartupProject(options.ProjectPath);
         // Dev: GEEWIZ_START_SCENE=Assets/Scenes/X.scene makes --player start there (for captures of a scene as a game shows it).
         if (options.Player && _editor.Project.Root is { } root && (Environment.GetEnvironmentVariable("GEEWIZ_START_SCENE") is { Length: > 0 } forced ? forced : BuildSettings.Load(root).StartScene) is { Length: > 0 } start) _editor.Scenes.Open(start);
@@ -283,7 +285,7 @@ public sealed class EditorShell
         if (_editor.Project.Root is not { } root) return;
         var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(path)) return;
-        if (path.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase)) _editor.Scenes.Open(relative);
+        if (path.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase)) _editor.Scenes.OpenWithProgress(relative);
         else if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) Builtins.CodePanel.Open(_editor, path, 1, 1);
         else
         {
@@ -360,6 +362,11 @@ public sealed class EditorShell
         }
         // Dev hooks for captures of the code editor: "open-code:Assets/Scripts/A.cs:7:5" opens a file with the caret there (1-based),
         // "type:Maths." types into the focused editor like a keyboard would (~ stands for a comma, which --exec can't carry), "mouse:600:400" moves the pointer there.
+        if (commandId.StartsWith("load-scene:", StringComparison.Ordinal)) // dev hook: as a double-click opens it, with the progress bar
+        {
+            _editor.Scenes.OpenWithProgress(commandId["load-scene:".Length..]);
+            return;
+        }
         if (commandId.StartsWith("open-code:", StringComparison.Ordinal) && _editor.Project.Root is { } projectRoot)
         {
             var parts = commandId["open-code:".Length..].Split(':');
@@ -537,6 +544,7 @@ public sealed class EditorShell
     {
         _gui.EndFrame();
         TickRecovery();
+        _editor.Scenes.Tick();
         if (_pendingState is { } state)
         {
             _pendingState = null;
@@ -601,6 +609,7 @@ public sealed class EditorShell
             _menu.Draw();
             _toolbar.Draw();
             DrawScenePrompt();
+            DrawSceneLoading();
             DrawPreferences();
         }
         if (!_options.Player && !_tabs.ClassicShowing)
@@ -741,6 +750,49 @@ public sealed class EditorShell
             scenes.ResolvePending(answer);
         }
         ImGui.EndPopup();
+    }
+
+    /// <summary>How many shaders are still being compiled for what is on screen (what uses them appears as they are done).</summary>
+    public Func<int>? CompilingShaders { get; set; }
+    int _mostCompiling;
+
+    /// <summary>The bar while a scene is read, over everything because what is done to the old scene now would be lost; then a small one while its shaders compile, over nothing.</summary>
+    void DrawSceneLoading()
+    {
+        const string title = "Opening scene";
+        var load = _editor.Scenes.Loading;
+        if (load is { Elapsed: > 150 } && _editor.Scenes.PendingLeave is null)
+        {
+            if (!ImGui.IsPopupOpen(title)) ImGui.OpenPopup(title);
+        }
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos + viewport.Size / 2, ImGuiCond.Always, new Vector2(.5f, .5f));
+        if (ImGui.BeginPopupModal(title, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
+        {
+            if (load is null) ImGui.CloseCurrentPopup();
+            else
+            {
+                ImGui.TextUnformatted(load.Name);
+                ImGui.ProgressBar(load.Progress, new Vector2(360, 0), $"{load.Progress * 100:0}%");
+                ImGui.TextDisabled(load.Stage + "...");
+                ImGui.SameLine(360 - 80);
+                if (ImGui.Button("Cancel", new Vector2(88, 0)) || ImGui.IsKeyPressed(ImGuiKey.Escape))
+                {
+                    _editor.Scenes.CancelLoading();
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+            ImGui.EndPopup();
+        }
+
+        var left = load is null ? CompilingShaders?.Invoke() ?? 0 : 0;
+        _mostCompiling = left == 0 ? 0 : Math.Max(_mostCompiling, left);
+        if (left == 0) return;
+        ImGui.SetNextWindowPos(viewport.Pos + new Vector2(viewport.Size.X / 2, viewport.Size.Y - 48), ImGuiCond.Always, new Vector2(.5f, 1));
+        ImGui.SetNextWindowBgAlpha(.9f);
+        if (ImGui.Begin("##compiling", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.AlwaysAutoResize))
+            ImGui.ProgressBar((_mostCompiling - left) / (float)_mostCompiling, new Vector2(300, 0), left == 1 ? "Preparing 1 shader" : $"Preparing {left} shaders");
+        ImGui.End();
     }
 
     void DrawPreferences()

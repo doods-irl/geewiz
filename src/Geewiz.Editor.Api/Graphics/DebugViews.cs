@@ -67,6 +67,12 @@ public enum DebugView
     CloudDepth = 40,
     /// <summary>The light probes' own share, in stops against the open sky's light: warm where they add (+2 full), blue where they take away (−4 full), black without probes.</summary>
     ProbeLight = 41,
+    /// <summary>For tools, not for looking at: distance in RG and the sun's shadow in B (see tools/PathTrace).</summary>
+    CaptureRange = 42,
+    /// <summary>For tools: the distance from the eye in 1/4096 m, over the three colours' 24 bits (0: sky).</summary>
+    CaptureFineRange = 43,
+    /// <summary>For tools: whether light comes through it (a leaf, a blade), its smoothness and its metal, in the three colours.</summary>
+    CaptureKind = 44,
 }
 
 public static class DebugViews
@@ -74,13 +80,17 @@ public static class DebugViews
     /// <summary>What the view being drawn now shows (set by the view around its drawing; the finished picture otherwise).</summary>
     [ThreadStatic] public static DebugView Current;
 
+    /// <summary>For tools that add up many captures: 0 to 1, how far the pattern that dissolves one level of detail into the next is moved along, so that over many captures it averages out.</summary>
+    [ThreadStatic] public static float Slide;
+
     /// <summary>Shows a property as it is: no fog, post-processing or sky colour in the way.</summary>
     public static bool ShowsData(DebugView view) => view is not (DebugView.Lit or DebugView.LightingOnly or DebugView.DiffuseLight or DebugView.Specular or DebugView.Exposure or DebugView.ScreenOcclusion or DebugView.BentNormals or DebugView.TemporalHistory);
 
+    // (the captures for tools at the end of the enum have no name: they aren't for a menu)
     public static readonly string[] Names =
     [
         "Lit", "Albedo", "Lighting Only", "Diffuse Light", "Specular", "Normals", "Smoothness", "Metallic", "Shadows", "Ambient", "UV Checker", "Overdraw", "Light Count",
-        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals", "TAA history", "Cloud optical depth", "Probe light",
+        "Geometric normals", "Vertex normals", "Roughness", "Depth (0–10 km)", "Direct sun", "Indirect diffuse", "Direct specular", "Indirect specular", "Terrain visibility", "Cloud transmission", "Shadow cascades", "Air transmission", "Air in-scattering", "Surface HDR (log)", "Above unit white", "Foliage transmission", "Material occlusion", "Surface wetness", "Material ID", "Texture mip level", "Sky visibility", "Geometry LOD", "Exposure (stops)", "Screen occlusion", "Landscape bounce", "Bent normals", "TAA history", "Cloud optical depth", "Probe light"
     ];
 
     /// <summary>Draws with a view for the length of a using block.</summary>
