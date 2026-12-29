@@ -3,6 +3,34 @@ namespace Geewiz;
 /// <summary>Shared volume integration and distant haze. Alpha holds transmission.</summary>
 public static class FogShaderCode
 {
+    const string VolumeCode = """
+        uniform int uVolumeCount;
+        uniform mat4 uVolumeToLocal[8];
+        uniform vec4 uVolumeHalf[8], uVolumeLook[8];
+        uniform vec2 uVolumeEdge[8];
+
+        // How thick the fog volumes are at a point, and the colour their scattering takes (weighted by how thick each is).
+        float VolumeDensity(vec3 p, out vec3 tint)
+        {
+            float sigma = 0.0;
+            tint = vec3(0.0);
+            for (int j = 0; j < 8; j++)
+            {
+                if (j >= uVolumeCount) break;
+                vec3 q = (uVolumeToLocal[j] * vec4(p, 1.0)).xyz;
+                vec3 half_ = uVolumeHalf[j].xyz;
+                float inside = uVolumeHalf[j].w > 0.5 ? (1.0 - length(q / half_)) * min(half_.x, min(half_.y, half_.z)) : min(half_.x - abs(q.x), min(half_.y - abs(q.y), half_.z - abs(q.z)));
+                if (inside <= 0.0) continue;
+                float edge = uVolumeEdge[j].x > 1e-4 ? smoothstep(0.0, 1.0, inside / uVolumeEdge[j].x) : 1.0;
+                float s = uVolumeLook[j].a * edge * exp(-max(q.y + half_.y, 0.0) * uVolumeEdge[j].y);
+                sigma += s;
+                tint += uVolumeLook[j].rgb * s;
+            }
+            if (sigma > 0.0) tint /= sigma;
+            return sigma;
+        }
+        """;
+
     public static readonly string FogFragment = $$"""
         #version 330 core
         {{CloudShaderCode.Uniforms}}
@@ -45,31 +73,7 @@ public static class FogShaderCode
             vec3 average = textureLod(uProbes, vec3((g.x + 0.5) / uProbeSize.x, (g.y + 0.5) / uProbeSize.y, (g.z + 0.5) / (7.0 * uProbeSize.z)), 0.0).xyz;
             return max(average, vec3(0.0));
         }
-        uniform int uVolumeCount;
-        uniform mat4 uVolumeToLocal[8];
-        uniform vec4 uVolumeHalf[8], uVolumeLook[8];
-        uniform vec2 uVolumeEdge[8];
-
-        // How thick the fog volumes are at a point, and the colour their scattering takes (weighted by how thick each is).
-        float VolumeDensity(vec3 p, out vec3 tint)
-        {
-            float sigma = 0.0;
-            tint = vec3(0.0);
-            for (int j = 0; j < 8; j++)
-            {
-                if (j >= uVolumeCount) break;
-                vec3 q = (uVolumeToLocal[j] * vec4(p, 1.0)).xyz;
-                vec3 half_ = uVolumeHalf[j].xyz;
-                float inside = uVolumeHalf[j].w > 0.5 ? (1.0 - length(q / half_)) * min(half_.x, min(half_.y, half_.z)) : min(half_.x - abs(q.x), min(half_.y - abs(q.y), half_.z - abs(q.z)));
-                if (inside <= 0.0) continue;
-                float edge = uVolumeEdge[j].x > 1e-4 ? smoothstep(0.0, 1.0, inside / uVolumeEdge[j].x) : 1.0;
-                float s = uVolumeLook[j].a * edge * exp(-max(q.y + half_.y, 0.0) * uVolumeEdge[j].y);
-                sigma += s;
-                tint += uVolumeLook[j].rgb * s;
-            }
-            if (sigma > 0.0) tint /= sigma;
-            return sigma;
-        }
+        {{VolumeCode}}
 
         // Where a ray (from the camera, along dir) is inside a fog volume's box (the ball's box, for a ball): (enter, leave), enter > leave when it misses.
         vec2 VolumeSpan(int j, vec3 origin, vec3 dir)
@@ -324,13 +328,15 @@ public static class FogShaderCode
 
     // GL blends with the current framebuffer. Vulkan reads the scene into a separate HDR target.
     public const string FogCombineFragment = Combine + "\nvoid main() { fragColor = FogAtPixel(); }";
-    public const string CompositeScene = Combine + "\n" + """
+    public const string CompositeScene = Combine + "\n" + VolumeCode + "\n" + LaserShaderCode.Functions + "\n" + """
         uniform sampler2D picture;
         void main()
         {
             vec4 fog = FogAtPixel();
             vec3 scene = texture(picture, vNdc * 0.5 + 0.5).rgb;
-            fragColor = vec4(fog.rgb + scene * fog.a, 1.0);
+            vec3 beams = vec3(0.0);
+            if (uBeamCount + uDotCount > 0) scene += Lasers(fog.a, beams);
+            fragColor = vec4(fog.rgb + scene * fog.a + beams, 1.0);
         }
         """;
 }

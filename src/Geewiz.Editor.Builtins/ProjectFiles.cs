@@ -60,6 +60,15 @@ public static partial class ProjectFiles
         return path;
     }
 
+    /// <summary>A new visual script (it turns its object round) in the folder, for the Visual Script editor.</summary>
+    public static string NewGraph(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var path = UniquePath(folder, "New Graph", VisualGraph.Extension);
+        File.WriteAllText(path, VisualGraph.Starter().ToJson());
+        return path;
+    }
+
     public static string NewShader(string folder)
     {
         var path = UniquePath(folder, "New Shader", Shaders.Extension);

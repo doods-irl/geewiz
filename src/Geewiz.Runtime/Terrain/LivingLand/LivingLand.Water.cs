@@ -286,7 +286,7 @@ public static partial class LivingLand
                 if (foot >= h) continue;
                 var far = (Math.Abs(i % N - to % N) + Math.Abs(i / N - to / N) == 2 ? 1.4142135f : 1) * Cell;
                 var push = k * MathF.Sqrt(power) / far;
-                var held = 1 - .8f * Cover[i];
+                var held = (1 - .8f * Cover[i]) * (1 - _shelter[i]);          // roots, and rocks it has to go round
                 var time = 1f;
                 var at = i * Kinds;
                 var guard = 0;

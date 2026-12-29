@@ -141,7 +141,14 @@ public sealed class EnvironmentPanel : EditorPanel
                 gui.Tooltip("Which way the light points: X is how high the sun stands, Y is where around the horizon");
             }
             gui.Separator();
-            Part(gui, sun as Component, "sun", () => Editor.Scenes.CreateEntity("Sun", setup: e => { e.Transform.Rotation = new(-40, 30, 0); e.Add(new Light()); }));
+            DrawNaturalSun(gui, scene, sun as Light);
+            Part(gui, sun as Component, "sun", () => Editor.Scenes.CreateEntity("Sun", setup: e =>
+            {
+                e.Transform.Rotation = new(-40, 30, 0);
+                var added = new Light();
+                if (environment.Sky == SkyMode.Physical) NaturalLook.Sun(added);     // (under the sky's own light, a sun as strong as the sun is)
+                e.Add(added);
+            }));
         }
 
         if (page == "Camera")
@@ -188,6 +195,15 @@ public sealed class EnvironmentPanel : EditorPanel
                     Field(nameof(EnvironmentSettings.FogStart), 0, 200);
                     Field(nameof(EnvironmentSettings.FogEnd), 1, 500);
                 }
+                else if (environment.Fog == FogMode.Falloff)
+                {
+                    Field(nameof(EnvironmentSettings.FogStart));
+                    gui.Tooltip("How far from the camera the fog begins, in metres");
+                    Field(nameof(EnvironmentSettings.FogEnd));
+                    gui.Tooltip("Where the falloff's far end is, in metres. Everything beyond has as much fog as there");
+                    var (from, to) = (MathF.Max(environment.FogStart, 0), MathF.Max(environment.FogEnd, environment.FogStart + .01f));
+                    _members.Draw(gui, Editor, environment, all[nameof(EnvironmentSettings.FogFalloff)], custom: MemberEditor.Falloff(gui, "Falloff", from, to, "m"));
+                }
                 else if (environment.Fog == FogMode.Atmosphere)
                 {
                     Field(nameof(EnvironmentSettings.AtmosphereFogScale), 1, 1000);
@@ -223,6 +239,39 @@ public sealed class EnvironmentPanel : EditorPanel
         if (gui.Button("Select")) { Editor.Selection.Select((object)entity); Editor.Panels.Open("geewiz.inspector"); }
         gui.Tooltip("Selects it in the scene, to move it or see everything on it in the Inspector");
         EntityInspector.DrawComponent(gui, Editor, part, _parts);
+    }
+
+    /// <summary>What keeps a physical sky's sun from looking like one: shadows that stop short or let sunlight through, and a strength its sky does not have. One button puts it right.</summary>
+    void DrawNaturalSun(Gui gui, Scene scene, Light? sun)
+    {
+        if (sun is null || scene.Environment.Sky != SkyMode.Physical) return;
+        var natural = new Light();
+        NaturalLook.Sun(natural);
+        var land = scene.Active<Terrain>().Where(t => t.Enabled).Select(t => MathF.Max(t.Size.X, t.Size.Z)).DefaultIfEmpty(0).Max();
+        var wrong = new List<string>();
+        if (sun.Shadows == ShadowMode.None) wrong.Add("it casts no shadows");
+        else
+        {
+            if (land > 0 && sun.ShadowDistance < MathF.Min(land / 4, 120)) wrong.Add($"its shadows are fine only near the camera (Shadow Distance {sun.ShadowDistance:0} m)");
+            if (sun.ShadowStrength < .97f) wrong.Add($"{1 - sun.ShadowStrength:P0} of its light leaks into the shade");
+        }
+        if (sun.Intensity > natural.Intensity * 1.5f) wrong.Add($"it is {sun.Intensity / natural.Intensity:0.0} times as strong as daylight");
+        if (wrong.Count == 0) return;
+        gui.Paragraph("This sun won't look natural: " + string.Join(", and ", wrong) + ".", TextTone.Warning);
+        if (gui.Button("Make It Natural"))
+        {
+            var (before, after) = (Look(sun), Look(natural));
+            void Set((Vector4, float, ShadowMode, float, float, ShadowResolution) look)
+            {
+                (sun.Color, sun.Intensity, sun.Shadows, sun.ShadowStrength, sun.ShadowDistance, sun.ShadowResolution) = look;
+                Editor.Scenes.MarkDirty();
+            }
+            Set(after);
+            Editor.Undo.Record(new UndoableAction("Natural Sun", () => Set(after), () => Set(before)));
+        }
+        gui.Tooltip("Daylight's own strength and colour, with full, fine shadows, as in a new Living Land");
+        gui.Separator();
+        static (Vector4, float, ShadowMode, float, float, ShadowResolution) Look(Light l) => (l.Color, l.Intensity, l.Shadows, l.ShadowStrength, l.ShadowDistance, l.ShadowResolution);
     }
 
     static void DrawDrivers(Gui gui, Weather? weather, EnvironmentDirector? director)

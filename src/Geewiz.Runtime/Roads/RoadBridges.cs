@@ -73,6 +73,7 @@ public sealed partial class Road
     {
         if (scene is null) return _ => null;
         var rivers = scene.Active<River>().Where(r => r.Enabled).ToArray();
+        var flowing = FlowingWater.In(scene).Waters;
         var waters = scene.Active<Water>().Where(w => w.Enabled).ToArray();
         var lakes = scene.Active<WaterBody>().Where(w => w.Enabled).ToArray();
         // A river is searched row by row, so only for points in one of the boxes round its pieces.
@@ -83,6 +84,8 @@ public sealed partial class Road
             foreach (var (river, boxes) in reaches)
                 if (boxes.Any(b => point.X >= b.Min.X && point.X <= b.Max.X && point.Z >= b.Min.Y && point.Z <= b.Max.Y) && river.Contains(point))
                     level = MathF.Max(level ?? float.MinValue, river.HeightAt(point));
+            foreach (var water in flowing)
+                if (water.Contains(point)) level = MathF.Max(level ?? float.MinValue, water.HeightAt(point));
             foreach (var water in waters.Concat(lakes).Distinct())
                 if (water.Contains(point with { Y = water.Level - 0.05f })) level = MathF.Max(level ?? float.MinValue, water.Level);
             return level;
@@ -109,6 +112,7 @@ public sealed partial class Road
     internal static int WaterState(Scene? scene)
     {
         var h = new HashCode();
+        h.Add(FlowingWater.In(scene).Version);
         foreach (var river in scene?.Active<River>().Where(r => r.Enabled) ?? [])
             if (river.Entity?.Get<Spline>() is { } spline) { h.Add(spline.Signature()); h.Add(river.Entity.Transform.WorldMatrix()); h.Add(river.Width); }
         foreach (var water in (scene?.Active<Water>() ?? []).Cast<Water>().Concat(scene?.Active<WaterBody>() ?? []).Where(w => w.Enabled))

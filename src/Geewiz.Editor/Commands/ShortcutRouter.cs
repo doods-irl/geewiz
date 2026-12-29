@@ -38,6 +38,7 @@ public sealed class ShortcutRouter
 
         // Let text fields keep their own shortcuts (Cmd+Z inside a text box undoes text, not the editor).
         if (ImGui.GetCurrentContext() != 0 && ImGui.GetIO().WantTextInput) return;
+        if (Input.IsTyping) return; // the same for a text box in the running game
 
         var chord = new Shortcut(key.ToString(), ReadModifiers(keyboard));
         if ((chord.Modifiers & (KeyModifiers.Primary | KeyModifiers.Alt)) == 0 && LeavePlainKeysToGame()) return;

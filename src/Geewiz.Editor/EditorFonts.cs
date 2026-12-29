@@ -13,9 +13,12 @@ public static unsafe class EditorFonts
     /// <summary>Text size in logical (point) pixels.</summary>
     public const float Size = 15f;
 
-    // Basic Latin + Latin-1 (accents, ·, ©), General Punctuation (…, –, —, “ ”), zero-terminated.
+    // Latin with every accent, general punctuation (…, –, —, “ ”), currency, arrows and mathematical signs (→, −, ≠), zero-terminated.
     // ImGui keeps a pointer to this until the font atlas is built, so it lives for the whole app.
-    static readonly ushort* GlyphRanges = AllocRanges([0x0020, 0x00FF, 0x2000, 0x206F, 0]);
+    static readonly ushort* GlyphRanges = AllocRanges([0x0020, 0x024F, 0x2000, 0x206F, 0x20A0, 0x20CF, 0x2190, 0x22FF, 0]);
+
+    // What Figtree lacks, from the system's own font when it has one: Greek, Cyrillic, and signs and shapes. An object can be called anything.
+    static readonly ushort* OtherRanges = AllocRanges([0x0100, 0x024F, 0x0370, 0x052F, 0x2190, 0x22FF, 0x2300, 0x23FF, 0x25A0, 0x27BF, 0]);
 
     /// <summary>Code size in logical pixels (VS Code's default is 12-14).</summary>
     public const float MonoSize = 14f;
@@ -59,6 +62,18 @@ public static unsafe class EditorFonts
 
     /// <summary>The size <see cref="Game"/> is rasterized at, before the screen's density.</summary>
     public const float GameSize = 48f;
+    static readonly float[] LabelSizes = [10, 11, 12, 13, 14, 16, 18, 22, 28];
+    static ImFontPtr[] _labels = [];
+
+    /// <summary>The font to draw a label of any size with: made at that size if it's a usual one, else the next larger.</summary>
+    public static ImFontPtr Label(float size)
+    {
+        if (_labels.Length != LabelSizes.Length || size > LabelSizes[^1]) return Game;
+        var i = 0;
+        while (LabelSizes[i] < size - 0.05f) i++;
+        return _labels[i];
+    }
+
     static bool _monoLoaded;
 
     /// <summary>True once Figtree loaded; otherwise ImGui's built-in font is used.</summary>
@@ -84,21 +99,31 @@ public static unsafe class EditorFonts
         var config = new ImFontConfigPtr(ImGuiNative.ImFontConfig_ImFontConfig());
         try
         {
-            config.OversampleH = 2;
+            // One sample per pixel: letters always start on a whole pixel, and more would only smear them sideways.
+            config.OversampleH = 1;
             config.OversampleV = 1;
             config.PixelSnapH = true;
 
+            // Each font, then the system's merged into it for the characters it lacks.
+            var others = OtherFontPaths();
+            ImFontPtr Add(string path, float pixels)
+            {
+                var font = io.Fonts.AddFontFromFileTTF(path, pixels, config, (nint)GlyphRanges);
+                config.MergeMode = true;
+                foreach (var other in others) io.Fonts.AddFontFromFileTTF(other, pixels, config, (nint)OtherRanges);
+                config.MergeMode = false;
+                return font;
+            }
+
             io.Fonts.Clear();
-            Regular = io.Fonts.AddFontFromFileTTF(regularPath, Size * scale, config, (nint)GlyphRanges); // first = default
-            SemiBold = io.Fonts.AddFontFromFileTTF(semiBoldPath, Size * scale, config, (nint)GlyphRanges);
-            config.OversampleH = 1; // already big
-            Game = io.Fonts.AddFontFromFileTTF(semiBoldPath, GameSize * scale, config, (nint)GlyphRanges);
-            config.OversampleH = 2;
+            Regular = Add(regularPath, Size * scale); // first = default
+            SemiBold = Add(semiBoldPath, Size * scale);
+            Game = Add(semiBoldPath, GameSize * scale);
+            _labels = [.. LabelSizes.Select(size => Add(semiBoldPath, size * scale))];
 
             if (MonoFontPath() is { } mono)
             {
-                config.OversampleH = 1; // a monospace grid doesn't benefit from horizontal oversampling
-                _monoFonts = [.. MonoSizes.Select(size => io.Fonts.AddFontFromFileTTF(mono, size * scale, config, (nint)GlyphRanges))];
+                _monoFonts = [.. MonoSizes.Select(size => Add(mono, size * scale))];
                 Mono = _monoFonts[Array.IndexOf(MonoSizes, MonoSize)];
             }
             else
@@ -152,6 +177,17 @@ public static unsafe class EditorFonts
             : OperatingSystem.IsWindows() ? [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "consola.ttf")]
             : ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"];
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>The system's fonts for letters and signs Figtree doesn't have: at most two, the first for what both have.</summary>
+    static string[] OtherFontPaths()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        string[] candidates = OperatingSystem.IsMacOS() ? ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/Library/Fonts/Arial Unicode.ttf"]
+            : OperatingSystem.IsWindows() ? [Path.Combine(windows, "segoeui.ttf"), Path.Combine(windows, "seguisym.ttf")]
+            : ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+               "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"];
+        return [.. candidates.Where(File.Exists).Take(2)];
     }
 
     static ushort* AllocRanges(ushort[] ranges)

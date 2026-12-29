@@ -85,6 +85,24 @@ public sealed class BloomOverride : VolumeOverride
     public Vector4 Tint { get; set; } = Vector4.One;
 }
 
+/// <summary>
+/// Long streaks across the picture from bright things, as wide-screen (anamorphic) film lenses make: headlights at night, neon, the sun. Unlike a light's own <see cref="Light.LensFlare"/>,
+/// anything bright enough has one.
+/// </summary>
+public sealed class StreaksOverride : VolumeOverride
+{
+    public float Intensity { get; set; } = 0.5f;
+
+    /// <summary>Only light brighter than this streaks (1 is white, as the picture comes out).</summary>
+    public float Threshold { get; set; } = 2f;
+
+    /// <summary>How far across the picture they reach, 0..1.</summary>
+    public float Length { get; set; } = 0.8f;
+
+    /// <summary>Blue is the usual one.</summary>
+    public Vector4 Tint { get; set; } = new(0.45f, 0.65f, 1f, 1f);
+}
+
 public sealed class ColorAdjustmentsOverride : VolumeOverride
 {
     /// <summary>Stops brighter or darker, after everything else.</summary>
@@ -167,6 +185,22 @@ public sealed class AmbientOcclusionOverride : VolumeOverride
 
     /// <summary>How far away things can darken a spot, in metres.</summary>
     public float Radius { get; set; } = 0.6f;
+}
+
+/// <summary>
+/// Lightens edges and darkens creases, as the cavity shading of a modelling program's viewport does: shapes read clearly without textures, and corners look worn and grimy.
+/// Worked out from the picture's depth, so it follows any shape, but only as seen from the camera.
+/// </summary>
+public sealed class CavityOverride : VolumeOverride
+{
+    /// <summary>How much lighter edges get.</summary>
+    public float Ridge { get; set; } = 0.5f;
+    /// <summary>How much darker creases get.</summary>
+    public float Valley { get; set; } = 0.6f;
+    /// <summary>How wide the lines are, in pixels of a picture 1080 high.</summary>
+    public float Width { get; set; } = 1.5f;
+    /// <summary>How far from the camera it reaches, in metres, fading out over the last part.</summary>
+    public float Distance { get; set; } = 80;
 }
 
 /// <summary>
@@ -300,6 +334,7 @@ public sealed class Volume : Component
     public ExposureOverride Exposure { get; set; } = new();
     public TonemappingOverride Tonemapping { get; set; } = new();
     public BloomOverride Bloom { get; set; } = new();
+    public StreaksOverride Streaks { get; set; } = new();
     public ColorAdjustmentsOverride ColorAdjustments { get; set; } = new();
     public WhiteBalanceOverride WhiteBalance { get; set; } = new();
     public LiftGammaGainOverride LiftGammaGain { get; set; } = new();
@@ -307,6 +342,7 @@ public sealed class Volume : Component
     public VignetteOverride Vignette { get; set; } = new();
     public FilmGrainOverride FilmGrain { get; set; } = new();
     public AmbientOcclusionOverride AmbientOcclusion { get; set; } = new();
+    public CavityOverride Cavity { get; set; } = new();
     public ScreenSpaceReflectionsOverride ScreenSpaceReflections { get; set; } = new();
     public VolumetricFogOverride VolumetricFog { get; set; } = new();
     public DepthOfFieldOverride DepthOfField { get; set; } = new();
@@ -358,6 +394,8 @@ public sealed class PostSettings
     public Tonemapping Tonemapping = Tonemapping.None;
     public float BloomIntensity, BloomThreshold = 1, BloomScatter = 0.7f;
     public Vector4 BloomTint = Vector4.One;
+    public float StreakIntensity, StreakThreshold = 2, StreakLength = 0.8f;
+    public Vector4 StreakTint = new(0.45f, 0.65f, 1f, 1f);
     public float PostExposure, Contrast, Saturation;
     public Vector4 ColorFilter = Vector4.One;
     public float Temperature, Tint;
@@ -366,9 +404,14 @@ public sealed class PostSettings
     public float GrainIntensity;
     public bool IndirectOcclusion, HorizonSampling, ShowBentNormals;
     public float AmbientOcclusion, AmbientOcclusionRadius = 0.6f;
+    public float CavityRidge, CavityValley, CavityWidth = 1.5f, CavityDistance = 80;
+    public bool HasCavity => CavityRidge > 0 || CavityValley > 0;
     public float Reflections, ReflectionDistance = 25f;
     /// <summary>The fog volumes near the camera (<see cref="FogVolume"/>), drawn by the volumetric fog pass (even when the scene's own fog is off).</summary>
     public FogVolumeView[] FogVolumes = [];
+
+    /// <summary>The beams and dots of the scene's lasers (<see cref="LightType.Laser"/>), drawn over the fog they shine through.</summary>
+    public LaserFrame Lasers = LaserFrame.None;
 
     public float FogDensity, FogAnisotropy = 0.6f, FogIntensity = 1f, FogMaxDistance = 120f, FogBaseHeight, FogHeightFalloff, FogAmbient = 0.4f, FogDistant;
     public float FocusDistance = 10f, FocusRange = 2f, BlurSize;
@@ -397,8 +440,14 @@ public sealed class PostSettings
     /// <summary>Dirt, drops and frost on the camera's lens (null: a clean lens).</summary>
     public LensOverlay? Overlay;
 
+    /// <summary>How the camera's lens bends the picture (null: it doesn't). The view's projection must be the camera's own, which is wide enough for it.</summary>
+    public LensBend? Bend;
+
     /// <summary>The lights the lens makes flares of.</summary>
     public FlareSource[] Flares = [];
+
+    /// <summary>Air that bends what is seen through it.</summary>
+    public Distortion.Shown[] Distortions = [];
 
     /// <summary>The camera's lens, when it is a physical one: it then sets the exposure (the volume's exposure compensation still counts) and, if asked, the depth of field.</summary>
     public LensSettings? Lens;
@@ -416,10 +465,10 @@ public sealed class PostSettings
 
     /// <summary>Nothing to do: the frame can be drawn straight to the screen, as without post-processing.</summary>
     public bool IsNeutral => !ShowExposure && !ShowOcclusion &&
-        Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0
+        Lens is null && ExposureMode == ExposureMode.Fixed && ExposureCompensation == 0 && Tonemapping == Tonemapping.None && BloomIntensity <= 0 && StreakIntensity <= 0
         && PostExposure == 0 && Contrast == 0 && Saturation == 0 && ColorFilter == Vector4.One && Temperature == 0 && Tint == 0
-        && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None
-        && CameraGrade is null && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0;
+        && VignetteIntensity <= 0 && GrainIntensity <= 0 && AmbientOcclusion <= 0 && !HasCavity && Reflections <= 0 && FogDensity <= 0 && BlurSize <= 0 && Antialiasing == Antialiasing.None
+        && CameraGrade is null && !HasLiftGammaGain && LookupAWeight <= 0 && LookupBWeight <= 0 && Overlay is null && Flares.Length == 0 && Distortions.Length == 0 && ShaftIntensity <= 0 && ScreenShaders.Length == 0 && ScreenBounce <= 0 && ContactShadows <= 0 && FogVolumes.Length == 0 && Lasers.IsEmpty;
 
     /// <summary>Lift, gamma or gain changes something.</summary>
     public bool HasLiftGammaGain => Lift != 0 || Gamma != 0 || Gain != 0 || LiftColor != Vector4.One || GammaColor != Vector4.One || GainColor != Vector4.One;
@@ -446,6 +495,7 @@ public sealed class PostSettings
     /// </summary>
     public void ForEditing(float stops)
     {
+        Bend = null;                               // straight lines, as this view's own projection draws them
         Overlay = null;                            // nothing on the lens of a view to work in
         ScreenShaders = [];                        // and none of the game camera's screen shaders: the scene as it is
         if (Lens is null && Tonemapping == Tonemapping.None && ExposureMode == ExposureMode.Fixed)
@@ -474,11 +524,13 @@ public sealed class PostSettings
         var camera=(cameraId==Guid.Empty ? null : scene.Find(cameraId)?.Get<Camera>()) ?? Camera.MainIn(scene);
         var result = new PostSettings
         {
-            Antialiasing = antialiasing, Lens = camera?.Lens, Overlay = camera?.Overlay,
+            Antialiasing = antialiasing, Lens = camera?.Lens, Overlay = camera?.Overlay, Bend = cameraId == Guid.Empty ? null : camera?.Bend,
             CameraGrade = camera?.Grade,
             Flares = LensEffects.Flares(scene),
+            Distortions = Distortion.Near(scene, cameraPosition),
             ScreenShaders = ScreenPass.For(camera),
             FogVolumes = FogVolume.Near(scene, cameraPosition),
+            Lasers = Laser.Frame(scene, cameraPosition, Water.Clock),
         };
         var volumes = scene.Active<Volume>().Where(v => v.Enabled)
             .OrderBy(v => v.Priority).ToList();
@@ -563,6 +615,20 @@ public sealed class PostSettings
                 result.VignetteColor = Vector4.Lerp(result.VignetteColor, vignette.Color, k);
             }
             if (volume.FilmGrain is { Active: true } grain) result.GrainIntensity = Mix(result.GrainIntensity, Math.Clamp(grain.Intensity, 0, 1), k);
+            if (volume.Streaks is { Active: true } streaks)
+            {
+                result.StreakIntensity = Mix(result.StreakIntensity, MathF.Max(0, streaks.Intensity), k);
+                result.StreakThreshold = Mix(result.StreakThreshold, MathF.Max(0, streaks.Threshold), k);
+                result.StreakLength = Mix(result.StreakLength, Math.Clamp(streaks.Length, 0, 1), k);
+                result.StreakTint = Vector4.Lerp(result.StreakTint, streaks.Tint, k);
+            }
+            if (volume.Cavity is { Active: true } cavity)
+            {
+                result.CavityRidge = Mix(result.CavityRidge, Math.Clamp(cavity.Ridge, 0, 4), k);
+                result.CavityValley = Mix(result.CavityValley, Math.Clamp(cavity.Valley, 0, 4), k);
+                result.CavityWidth = Mix(result.CavityWidth, Math.Clamp(cavity.Width, 1, 10), k);
+                result.CavityDistance = Mix(result.CavityDistance, Math.Clamp(cavity.Distance, 1, 1000), k);
+            }
             if (volume.AmbientOcclusion is { Active: true } occlusion)
             {
                 result.IndirectOcclusion = occlusion.IndirectOnly;

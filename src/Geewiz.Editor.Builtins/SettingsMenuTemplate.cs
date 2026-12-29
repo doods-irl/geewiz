@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>Ready-made Video, Graphics and Audio menus, already bound to live project settings.</summary>
+/// <summary>Ready-made Video, Graphics, Audio and Controls menus, already bound to live project settings.</summary>
 public static class SettingsMenuTemplate
 {
     public static Entity Create(IEditorContext editor)
@@ -10,9 +10,11 @@ public static class SettingsMenuTemplate
         using var group = editor.Undo.BeginGroup("Create Settings Menus");
         var canvas = editor.Scenes.CreateEntity("Settings Canvas", null, e => e.Add(new Canvas()));
         var home = Menu(editor, canvas, "Settings", true);
-        Button(editor, home, "Video", "Video");
-        Button(editor, home, "Graphics", "Graphics");
-        Button(editor, home, "Audio", "Audio");
+        Button(editor, home, "Video", "Video", -180);
+        Button(editor, home, "Graphics", "Graphics", -90);
+        Button(editor, home, "Audio", "Audio", 0);
+        Button(editor, home, "Subtitles", "Subtitles", 90);
+        Button(editor, home, "Controls", "Controls", 180);
 
         var video = Menu(editor, canvas, "Video");
         Slider(editor, video, "Render Scale", GameSetting.RenderScale, .25f, 1, GraphicsSettings.Current.RenderScale, -55);
@@ -28,6 +30,14 @@ public static class SettingsMenuTemplate
         Slider(editor, audio, "Music Volume", GameSetting.MusicVolume, 0, 1, AudioSettings.Current.Bus("Music")?.Volume ?? 1, 0);
         Slider(editor, audio, "Effects Volume", GameSetting.EffectsVolume, 0, 1, AudioSettings.Current.Bus("Effects")?.Volume ?? 1, 75);
         Button(editor, audio, "Back", "Settings", 145);
+
+        var subtitles = Menu(editor, canvas, "Subtitles");
+        Toggle(editor, subtitles, "Subtitles", GameSetting.Subtitles, Subtitles.On, -150);
+        Toggle(editor, subtitles, "Sounds Too", GameSetting.SoundCaptions, Subtitles.Sounds, -75);
+        Slider(editor, subtitles, "Size", GameSetting.SubtitleSize, .75f, 2, Subtitles.Size, 0);
+        Slider(editor, subtitles, "Background", GameSetting.SubtitleBackground, 0, 1, Subtitles.Background, 75);
+        Button(editor, subtitles, "Back", "Settings", 145);
+        ControlsMenuTemplate.Build(editor, canvas, start: false, back: "Settings");
         editor.Selection.Select(canvas);
         return canvas;
     }

@@ -18,6 +18,48 @@ public sealed class MinAttribute(float min) : Attribute
     public float Min { get; } = min;
 }
 
+/// <summary>
+/// A slider whose ends can be changed in the Inspector: a number field stands at each end of it. The two ends are fields of the same object, so they are saved with it and code can read them:
+/// <c>public float slowest = 1, fastest = 10; [SliderBetween(nameof(slowest), nameof(fastest))] public float speed = 4;</c>. The two are shown with the slider and not again on their own.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class SliderBetweenAttribute(string min, string max) : Attribute
+{
+    public string Min { get; } = min;
+    public string Max { get; } = max;
+}
+
+/// <summary>A <see cref="System.Numerics.Vector2"/> that holds a lowest and a highest value becomes one slider with two handles: <c>[MinMaxSlider(0, 100)] public Vector2 damage = new(10, 25);</c>.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class MinMaxSliderAttribute(float min, float max) : Attribute
+{
+    public float Min { get; } = min;
+    public float Max { get; } = max;
+}
+
+/// <summary>A colour field (Color, Vector4, or Vector3 for one without transparency) shows its colour wheel open in the Inspector, instead of a swatch that opens one.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ColorWheelAttribute(bool alpha = true) : Attribute
+{
+    public bool Alpha { get; } = alpha;
+}
+
+/// <summary>A Vector3 field is a colour (red, green and blue from 0 to 1) and is edited as one.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ColorRgbAttribute : Attribute;
+
+/// <summary>
+/// A <see cref="Curve"/> field is edited as a falloff: a bar that shows how much there is from one end to the other, with stops to drag along it, as the stops of a gradient. The ends' names are
+/// what the bar says there, such as a distance in metres.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class FalloffAttribute(float from = 0, float to = 1, string unit = "") : Attribute
+{
+    public float From { get; } = from;
+    public float To { get; } = to;
+    public string Unit { get; } = unit;
+}
+
 /// <summary>Shown when the mouse rests on the field in the Inspector.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class TooltipAttribute(string text) : Attribute
@@ -42,6 +84,22 @@ public sealed class SpaceAttribute(float height = 8) : Attribute
 /// <summary>Shown greyed out and can't be edited in the Inspector (code can still change it, and it's still saved).</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class ReadOnlyAttribute : Attribute;
+
+/// <summary>This script field is kept in saved games (see <see cref="SavedGame"/>), without a <see cref="SaveThis"/> tick: <c>[Saved] public int coins;</c></summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class SavedAttribute : Attribute;
+
+/// <summary>A text field holds an image's path in the project, and is a slot to drop or choose one in: <c>[PictureFile] public string icon = "";</c></summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class PictureFileAttribute : Attribute;
+
+/// <summary>A text field holds a prefab's path in the project, and is a slot to drop or choose one in: <c>[PrefabFile] public string enemy = "";</c> then <c>Spawn(enemy)</c>.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class PrefabFileAttribute : Attribute;
+
+/// <summary>A text field, or a list of them, holds sounds' paths in the project, and is a slot to drop or choose one in: <c>[SoundFile] public string shot = "";</c></summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class SoundFileAttribute : Attribute;
 
 /// <summary>A text field becomes a box of <paramref name="lines"/> lines, for longer text.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
@@ -140,6 +198,25 @@ public sealed class OnChangedAttribute(string method) : Attribute
 public sealed class RequiredAttribute(string? message = null) : Attribute
 {
     public string? Message { get; } = message;
+}
+
+/// <summary>
+/// The field fills itself with the component of its type on the script's own object, before <c>Start</c>: <c>[FromSelf] Rigidbody body;</c> instead of
+/// <c>body = Get&lt;Rigidbody&gt;();</c>. On a list or array: with every one that fits. A component chosen in the Inspector is kept instead. To look in the
+/// children too, use <see cref="FromChildrenAttribute"/>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field)]
+public class FromSelfAttribute : Attribute
+{
+    /// <summary>Whether the object's children (and theirs) are looked through after the object itself.</summary>
+    public virtual bool Children => false;
+}
+
+/// <summary>Like <see cref="FromSelfAttribute"/>, looking on the script's own object first and then through its children: <c>[FromChildren] Light lamp;</c>.</summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class FromChildrenAttribute : FromSelfAttribute
+{
+    public override bool Children => true;
 }
 
 /// <summary>How an <see cref="InfoBoxAttribute"/> looks.</summary>

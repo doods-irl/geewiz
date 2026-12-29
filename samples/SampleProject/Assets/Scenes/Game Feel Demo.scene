@@ -1,0 +1,3770 @@
+{
+  "format": 1,
+  "name": "Game Feel Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 9.4,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "2e6778de-724f-4d9b-8954-a0433c32e88f",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.4,
+          "z": 7.6
+        },
+        "rotation": {
+          "x": -15,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        },
+        {
+          "type": "Script",
+          "script": "FeelShow",
+          "fields": {}
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e59727e3-4925-4424-a95a-512fc0168607",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "55e0c25f-4200-49ad-8689-9163dca55638",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "437f0277-cf0d-4023-a886-3041cc55e52c",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 60,
+          "y": 1,
+          "z": 60
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.3,
+              0.32,
+              0.37,
+              1
+            ],
+            "Smoothness": [
+              0.4
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ea7e2d6b-6f4b-43b7-be86-fed225964cc1",
+      "name": "Back Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 24,
+          "y": 5,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.38,
+              0.41,
+              0.5,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9b280141-9656-4326-8f77-817b8e1da3b7",
+      "name": "Things",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "7be5a462-5ece-410e-8a9a-60740537e601",
+          "name": "Hit",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.6,
+              "y": 1.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.9,
+              "y": 0.9,
+              "z": 0.9
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.35,
+                  0.25,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Freeze",
+                  "seconds": 0.05,
+                  "length": 0.05,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Flash",
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "amount": 1,
+                  "glow": 1,
+                  "duration": 0.12,
+                  "children": true,
+                  "length": 0.12,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": 0.2,
+                    "y": -0.2,
+                    "z": 0.2
+                  },
+                  "motion": "Punch",
+                  "duration": 0.3,
+                  "swings": 3,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.3,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "ShakeCamera",
+                  "amount": 0.25,
+                  "reach": 0,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Sparks",
+                  "count": 12,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "FloatingText",
+                  "text": "10",
+                  "color": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.25,
+                    "w": 1
+                  },
+                  "size": 54,
+                  "rise": 1,
+                  "spread": 0.3,
+                  "offset": {
+                    "x": 0,
+                    "y": 0.5,
+                    "z": 0
+                  },
+                  "duration": 0.9,
+                  "length": 0.9,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 0.3,
+                  "high": 0.5,
+                  "seconds": 0.1,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 1.38,
+                  "pitchMax": 1.6200001,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3f62495f-8922-47ef-8365-fe151eb9dfcf",
+          "name": "Heavy Hit",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2.3,
+              "y": 1.6500001,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.1,
+              "y": 1.1,
+              "z": 1.1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.2,
+                  0.5,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Freeze",
+                  "seconds": 0.11,
+                  "length": 0.11,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Flash",
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "amount": 1,
+                  "glow": 2,
+                  "duration": 0.2,
+                  "children": true,
+                  "length": 0.2,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": 0.4,
+                    "y": -0.4,
+                    "z": 0.4
+                  },
+                  "motion": "Punch",
+                  "duration": 0.5,
+                  "swings": 4,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.5,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Turn",
+                  "degrees": {
+                    "x": 10,
+                    "y": 10,
+                    "z": 10
+                  },
+                  "motion": "Shake",
+                  "duration": 0.4,
+                  "swings": 3,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.4,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "ShakeCamera",
+                  "amount": 0.55,
+                  "reach": 0,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Zoom",
+                  "degrees": -6,
+                  "duration": 0.3,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.25,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.3,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Sparks",
+                  "count": 40,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "FloatingText",
+                  "text": "10",
+                  "color": {
+                    "x": 1,
+                    "y": 0.45,
+                    "z": 0.15,
+                    "w": 1
+                  },
+                  "size": 80,
+                  "rise": 1,
+                  "spread": 0.3,
+                  "offset": {
+                    "x": 0,
+                    "y": 0.5,
+                    "z": 0
+                  },
+                  "duration": 0.9,
+                  "length": 0.9,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 0.9,
+                  "high": 0.6,
+                  "seconds": 0.2,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 0.92,
+                  "pitchMax": 1.08,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "dfcef432-a817-47fc-ba14-55eae1172178",
+          "name": "Explosion",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 1.6500001,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 0.55,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.8,
+                  0.5,
+                  0.1,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "FlashScreen",
+                  "color": {
+                    "x": 1,
+                    "y": 0.9,
+                    "z": 0.7,
+                    "w": 0.45
+                  },
+                  "duration": 0.18,
+                  "length": 0.18,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Light",
+                  "color": {
+                    "x": 1,
+                    "y": 0.75,
+                    "z": 0.4,
+                    "w": 1
+                  },
+                  "intensity": 120,
+                  "range": 18,
+                  "duration": 0.5,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0.5,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Explosion",
+                  "count": 60,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Smoke",
+                  "count": 14,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0.05,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "ShakeCamera",
+                  "amount": 1,
+                  "reach": 40,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "SlowMotion",
+                  "speed": 0.35,
+                  "seconds": 0.5,
+                  "easeIn": 0.05,
+                  "easeOut": 0.3,
+                  "length": 0.5,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 1,
+                  "high": 0.8,
+                  "seconds": 0.45,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 0.55200005,
+                  "pitchMax": 0.64800006,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "a9c3d5a7-06b2-47fa-83cc-76b3afe28693",
+          "name": "Gunshot",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 2.3,
+              "y": 1.25,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.25,
+              "y": 0.3,
+              "z": 1.2
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.21,
+                  0.23,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "amount": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0.06
+                  },
+                  "motion": "Curve",
+                  "duration": 0.18,
+                  "swings": 3,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.15,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.18,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Light",
+                  "color": {
+                    "x": 1,
+                    "y": 0.75,
+                    "z": 0.4,
+                    "w": 1
+                  },
+                  "intensity": 25,
+                  "range": 6,
+                  "duration": 0.06,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0.06,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "KickCamera",
+                  "degrees": {
+                    "x": 1.2,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "move": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "duration": 0.2,
+                  "length": 0.2,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "ShakeCamera",
+                  "amount": 0.15,
+                  "reach": 0,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Sparks",
+                  "count": 6,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 0.2,
+                  "high": 0.7,
+                  "seconds": 0.06,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 2.0240002,
+                  "pitchMax": 2.3760002,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "a56d1f4d-70bf-496a-bd29-aa9b6f486e25",
+          "name": "Jump",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.6,
+              "y": 1.6500001,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.65,
+              "y": 0.55,
+              "z": 0.65
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Capsule",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.25,
+                  0.6,
+                  0.9,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": -0.2,
+                    "y": 0.3,
+                    "z": -0.2
+                  },
+                  "motion": "Punch",
+                  "duration": 0.35,
+                  "swings": 2,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.35,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "fcee1e54-323d-448c-9b33-e65b7ce181ec",
+          "name": "Land",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3.4499998,
+              "y": 0.95000005,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.65,
+              "y": 0.55,
+              "z": 0.65
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Capsule",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.7,
+                  0.6,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": 0.3,
+                    "y": -0.35,
+                    "z": 0.3
+                  },
+                  "motion": "Punch",
+                  "duration": 0.35,
+                  "swings": 3,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.35,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "KickCamera",
+                  "degrees": {
+                    "x": -0.8,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "move": {
+                    "x": 0,
+                    "y": -0.05,
+                    "z": 0
+                  },
+                  "duration": 0.25,
+                  "length": 0.25,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Smoke",
+                  "count": 5,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 0.4,
+                  "high": 0,
+                  "seconds": 0.08,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 1.656,
+                  "pitchMax": 1.944,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f91be5e7-de69-4b3b-b5cb-95aa5804c824",
+          "name": "Hurt",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.15,
+              "y": 0.95000005,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.65,
+              "y": 0.55,
+              "z": 0.65
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Capsule",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.75,
+                  0.65,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "ScreenPulse",
+                  "edges": 0.55,
+                  "edgeColor": {
+                    "x": 0.6,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "saturation": -35,
+                  "exposure": 0,
+                  "duration": 0.6,
+                  "length": 0.6,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "ShakeCamera",
+                  "amount": 0.45,
+                  "reach": 0,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "KickCamera",
+                  "degrees": {
+                    "x": 1,
+                    "y": 0,
+                    "z": 2.5
+                  },
+                  "move": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "duration": 0.3,
+                  "length": 0.3,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Blink",
+                  "duration": 0.8,
+                  "rate": 9,
+                  "length": 0.8,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Rumble",
+                  "low": 0.8,
+                  "high": 0.4,
+                  "seconds": 0.25,
+                  "length": 0,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Thump.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 1.1040001,
+                  "pitchMax": 1.2960001,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e918d999-a38e-4f57-ad17-1199241d9cdf",
+          "name": "Pickup",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.15,
+              "y": 0.70000005,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.6,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.75,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": 0.35,
+                    "y": 0.35,
+                    "z": 0.35
+                  },
+                  "motion": "Punch",
+                  "duration": 0.25,
+                  "swings": 2,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.25,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Light",
+                  "color": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.4,
+                    "w": 1
+                  },
+                  "intensity": 12,
+                  "range": 4,
+                  "duration": 0.3,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0.3,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Magic",
+                  "count": 16,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "FloatingText",
+                  "text": "\u002B1",
+                  "color": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.25,
+                    "w": 1
+                  },
+                  "size": 44,
+                  "rise": 1,
+                  "spread": 0.3,
+                  "offset": {
+                    "x": 0,
+                    "y": 0.5,
+                    "z": 0
+                  },
+                  "duration": 0.9,
+                  "length": 0.9,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Beep.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 1.472,
+                  "pitchMax": 1.728,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6f2857e2-0644-4ef9-87d9-1ee80c5e3bf0",
+          "name": "Level Up",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3.4499998,
+              "y": 0.8,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.8,
+              "y": 0.8,
+              "z": 0.8
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Hexagon",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.35,
+                  0.75,
+                  0.35,
+                  1
+                ],
+                "Smoothness": [
+                  0.45
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            },
+            {
+              "type": "Feedback",
+              "effects": [
+                {
+                  "effect": "Squash",
+                  "amount": {
+                    "x": 0.3,
+                    "y": 0.3,
+                    "z": 0.3
+                  },
+                  "motion": "Punch",
+                  "duration": 0.7,
+                  "swings": 4,
+                  "speed": 25,
+                  "path": {
+                    "keys": [
+                      {
+                        "time": 0,
+                        "value": 0,
+                        "linear": false
+                      },
+                      {
+                        "time": 0.5,
+                        "value": 1,
+                        "linear": false
+                      },
+                      {
+                        "time": 1,
+                        "value": 0,
+                        "linear": false
+                      }
+                    ]
+                  },
+                  "length": 0.7,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Flash",
+                  "color": {
+                    "x": 1,
+                    "y": 0.9,
+                    "z": 0.5,
+                    "w": 1
+                  },
+                  "amount": 1,
+                  "glow": 2,
+                  "duration": 0.5,
+                  "children": true,
+                  "length": 0.5,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Light",
+                  "color": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "intensity": 40,
+                  "range": 10,
+                  "duration": 0.8,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0.8,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Particles",
+                  "preset": "Magic",
+                  "count": 60,
+                  "offset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "length": 0,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "FloatingText",
+                  "text": "Level Up!",
+                  "color": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.25,
+                    "w": 1
+                  },
+                  "size": 80,
+                  "rise": 1.4,
+                  "spread": 0,
+                  "offset": {
+                    "x": 0,
+                    "y": 0.5,
+                    "z": 0
+                  },
+                  "duration": 1.6,
+                  "length": 1.6,
+                  "actsOnObject": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                },
+                {
+                  "effect": "Sound",
+                  "clip": "Assets/Sounds/Beep.wav",
+                  "others": [],
+                  "volume": 0.7,
+                  "pitchMin": 0.92,
+                  "pitchMax": 1.08,
+                  "inWorld": true,
+                  "bus": "Effects",
+                  "length": 0,
+                  "actsOnObject": true,
+                  "previews": true,
+                  "enabled": true,
+                  "delay": 0,
+                  "chance": 100,
+                  "repeat": 1,
+                  "interval": 0
+                }
+              ],
+              "strength": 1,
+              "whenPlaying": "Restart",
+              "cooldown": 0,
+              "playOnStart": false,
+              "loop": false,
+              "realTime": false
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "a3ad471f-79e8-4797-a130-8a4bdf45030c",
+      "name": "Stands",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "d6ca99bf-1c4b-4595-9edf-031cdeda5495",
+          "name": "Hit Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -4.6,
+              "y": 0.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.1,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0614da0f-3916-4d6e-81f5-9e68b6d95fb1",
+          "name": "Heavy Hit Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2.3,
+              "y": 0.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.1,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "da420c9c-d5f9-4fd1-a57d-f42f035d1c68",
+          "name": "Explosion Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.1,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "908220c6-6321-4d30-ac2c-391b77636761",
+          "name": "Gunshot Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 2.3,
+              "y": 0.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.1,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "642ab171-c304-4fe8-9665-ffc31f2f4c26",
+          "name": "Jump Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.6,
+              "y": 0.55,
+              "z": -1.8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.1,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2487f764-8184-4a56-9cd7-b6d7511c6a8f",
+          "name": "Land Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3.4499998,
+              "y": 0.2,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 0.4,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b8945f09-17dc-4590-a652-6ea840653ed6",
+          "name": "Hurt Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.15,
+              "y": 0.2,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 0.4,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1b035b46-fd3d-4810-835b-179212c5278e",
+          "name": "Pickup Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.15,
+              "y": 0.2,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 0.4,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1ce9f4f8-4793-4bad-b956-1ab7277a71ee",
+          "name": "Level Up Stand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3.4499998,
+              "y": 0.2,
+              "z": 0.9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 0.4,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.62,
+                  0.62,
+                  0.66,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "12865970-b1ba-4fd8-8143-16b09b0de116",
+      "name": "Words",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "cccc9811-acce-47f0-880c-fcf64e514538",
+          "name": "Now",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 56,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 3,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.7
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 40
+              },
+              "size": {
+                "x": 900,
+                "y": 80
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3c9e0a8c-6ffb-44db-8da4-b8b3db820b65",
+          "name": "Help",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "Click a thing to play it.  F turns the feel off, to compare.",
+              "fontSize": 26,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.7
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -30
+              },
+              "size": {
+                "x": 1200,
+                "y": 50
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

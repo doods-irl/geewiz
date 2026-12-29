@@ -102,9 +102,19 @@ public sealed class GameViewPanel : EditorPanel
         return (pixels, pixels * scale / MathF.Max(density, 0.01f));
     }
 
-    protected override void OnOpen() => _target = Editor.Graphics.CreateGameTexture();
+    protected override void OnOpen()
+    {
+        _target = Editor.Graphics.CreateGameTexture();
+        _pictures = new UIPictures(Editor.Graphics.CreateRenderTexture);
+    }
 
-    protected override void OnClose() => _target?.Dispose();
+    protected override void OnClose()
+    {
+        _target?.Dispose();
+        _pictures?.Dispose();
+    }
+
+    UIPictures? _pictures;
 
     protected override void OnGui(Gui gui)
     {
@@ -150,9 +160,12 @@ public sealed class GameViewPanel : EditorPanel
             pixels = drawn;
             if (exact is { } image) { shown = image; uiPixels = image * Editor.Graphics.PixelDensity; }
         }
+        // A lens that bends the picture squeezes the middle of a wider one into it: drawn larger, so the middle stays sharp.
+        else if (!benchmark && camera?.Bend is { } bent) pixels *= Math.Clamp(bent.Stretch(pixels.X / pixels.Y), 1, 1.6f);
         _target.Sharp = lowPixels is not null && camera!.Upscale == CameraUpscale.Sharp;
         var showDebug = _showDebug && !Editor.IsPlayer && camera is not null;
         var cameraMatrix = camera is null ? Matrix4x4.Identity : camera.View() * camera.Projection(pixels.X / pixels.Y);
+        _pictures?.Render(scene, RenderScaleNow());
         _target.Render((int)pixels.X, (int)pixels.Y, context =>
         {
             if (camera is null)
@@ -181,13 +194,13 @@ public sealed class GameViewPanel : EditorPanel
             }
             using (DebugViews.Use(Editor.IsPlayer ? PlayerDebugView : (DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
                 SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: aa) with { CameraId = camera.Entity!.Id });
-            if (showDebug) DebugDrawing.DrawLines(context, viewProjection);
+            if (showDebug) DebugDrawing.DrawLines(context, viewProjection, camera);
         });
         var input = exact is { } exactSize ? gui.Viewport("##game", _target, area, exactSize) : gui.Viewport("##game", _target, area, preset.Aspect);
         // (Mouse positions and the UI are in the view's own pixels, however few the picture is drawn with: menus stay crisp on a pixelated game.)
         Screen.SetGameView(input.Origin, shown, uiPixels); // for Input.MousePosition, Camera.ScreenPointToRay, ...
         DrawUI(gui, scene, input, shown, uiPixels);
-        if (showDebug) DebugDrawing.DrawLabels(gui, cameraMatrix, pixels, shown / pixels);
+        if (showDebug) DebugDrawing.DrawLabels(gui, cameraMatrix, pixels, shown / pixels, camera);
     }
 
     /// <summary>
@@ -204,8 +217,10 @@ public sealed class GameViewPanel : EditorPanel
             UISystem.HandlePointer(scene, pixels, pointer, input.LeftDown,input.Scroll,input.ScrollH);
             UINavigation.Update(scene, pixels); // gamepad and keyboard in menus
         }
-        var painter = new OverlayPainter(gui, toScreen);
+        TextSetter.BeginFrame();
+        var painter = new OverlayPainter(gui, toScreen, MathF.Max(0.5f, Editor.Graphics.PixelDensity), _pictures);
         UISystem.Draw(scene, pixels, painter);
+        painter.Flush();
         if (Editor.PlayMode.State != PlayState.Editing)
         {
             // Loading: a thin progress bar (if the loading scene wants one), and the fade between scenes.
@@ -263,15 +278,79 @@ public sealed class GameViewPanel : EditorPanel
             gui.OverlayRect(lost.ScreenPosition * toScreen, (lost.ScreenPosition + lost.ScreenSize) * toScreen, deadEnd, 0, 2);
     }
 
-    /// <summary>Draws game UI with the Gui's overlay, scaling game pixels to the panel.</summary>
-    sealed class OverlayPainter(Gui gui, Vector2 scale) : IUIPainter
+    /// <summary>
+    /// Draws game UI with the Gui's overlay, scaling game pixels to the panel. It is all noted first and drawn by <see cref="Flush"/>: by then every letter the
+    /// frame needs is in the letter textures, which are sent to the graphics card once.
+    /// </summary>
+    sealed class OverlayPainter(Gui gui, Vector2 scale, float density, UIPictures? pictures) : IUIPainter
     {
-        public void PushClip(Vector2 min,Vector2 max) => gui.PushOverlayClip(min*scale,max*scale);
-        public void PopClip() => gui.PopOverlayClip();
-        public void Rect(Vector2 min, Vector2 max, Vector4 color, float cornerRadius) => gui.OverlayRect(min * scale, max * scale, color, cornerRadius * scale.Y);
-        public void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness) =>
-            gui.OverlayRect(min * scale, max * scale, color, cornerRadius * scale.Y, MathF.Max(1, thickness * scale.Y));
-        public void Text(Vector2 position, string text, float size, Vector4 color) => gui.OverlayText(position * scale, text, color, size * scale.Y);
-        public Vector2 Measure(string text, float size) => gui.MeasureText(text, size * scale.Y) / scale;
+        enum Kind { Rect, Outline, Triangle, Shape, Glyphs, Clip, EndClip }
+        readonly record struct Step(Kind Kind, Vector2 A, Vector2 B, Vector2 C, Vector4 Color, float Rounding, float Thickness, int From, int To);
+
+        [ThreadStatic] static List<Step>? _steps;
+        [ThreadStatic] static List<GlyphQuad>? _glyphs;
+        [ThreadStatic] static List<UIVertex>? _corners;
+        [ThreadStatic] static List<(Texture? Image, RenderTexture? Rendered)>? _sources;
+        readonly List<UIVertex> _shapes = Start(_corners ??= []);
+        readonly List<(Texture? Image, RenderTexture? Rendered)> _filled = Start(_sources ??= []);
+        readonly List<Step> _list = Start(_steps ??= []);
+        readonly List<GlyphQuad> _letters = Start(_glyphs ??= []);
+        readonly bool _sets = gui.DrawsGlyphs;
+
+        static List<T> Start<T>(List<T> list) { list.Clear(); return list; }
+        void Add(Kind kind, Vector2 a = default, Vector2 b = default, Vector2 c = default, Vector4 color = default, float rounding = 0, float thickness = 0) =>
+            _list.Add(new Step(kind, a * scale, b * scale, c * scale, color, rounding * scale.Y, thickness * scale.Y, 0, 0));
+
+        public bool Kerns => _sets;
+        public void PushClip(Vector2 min, Vector2 max) => Add(Kind.Clip, min, max);
+        public void PopClip() => Add(Kind.EndClip);
+        public void Rect(Vector2 min, Vector2 max, Vector4 color, float cornerRadius) => Add(Kind.Rect, min, max, color: color, rounding: cornerRadius);
+        public void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness) => Add(Kind.Outline, min, max, color: color, rounding: cornerRadius, thickness: thickness);
+        public void Triangle(Vector2 a, Vector2 b, Vector2 c, Vector4 color) => Add(Kind.Triangle, a, b, c, color);
+        public void Shape(in UISource source, List<UIVertex> triangles)
+        {
+            var rendered = source.Texture is null ? pictures?.For(source) : null;
+            if (triangles.Count == 0 || rendered is null && (source.Camera is not null || source.Map is not null)) return; // not drawn yet
+            var from = _shapes.Count;
+            foreach (var v in triangles) _shapes.Add(v with { Position = v.Position * scale });
+            _filled.Add((source.Texture, rendered));
+            _list.Add(new Step(Kind.Shape, default, default, default, default, _filled.Count - 1, 0, from, _shapes.Count));
+        }
+
+        public void Text(Vector2 position, string text, float size, Vector4 color) => Text(position, text, size, color, default);
+        public Vector2 Measure(string text, float size) => Measure(text, size, default);
+
+        public void Text(Vector2 position, string text, float size, Vector4 color, in TextLook look)
+        {
+            var from = _letters.Count;
+            if (_sets) TextSetter.Set(position * scale * density, text, size * scale.Y * density, color, look.Scaled(scale.Y * density), _letters);
+            else { Flush(); gui.OverlayText(position * scale, text, color, size * scale.Y); return; }
+            if (_letters.Count > from) _list.Add(new Step(Kind.Glyphs, default, default, default, default, 0, 0, from, _letters.Count));
+        }
+
+        public Vector2 Measure(string text, float size, in TextLook look) =>
+            _sets ? TextSetter.Measure(text, size * scale.Y * density, look.Scaled(scale.Y * density)) / (scale * density) : gui.MeasureText(text, size * scale.Y) / scale;
+
+        public void Flush()
+        {
+            TextSetter.EndFrame();
+            var letters = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_letters);
+            var corners = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_shapes);
+            foreach (var s in _list)
+                switch (s.Kind)
+                {
+                    case Kind.Rect: gui.OverlayRect(s.A, s.B, s.Color, s.Rounding); break;
+                    case Kind.Outline: gui.OverlayRect(s.A, s.B, s.Color, s.Rounding, MathF.Max(1, s.Thickness)); break;
+                    case Kind.Triangle: gui.OverlayTriangle(s.A, s.B, s.C, s.Color); break;
+                    case Kind.Shape: gui.OverlayShape(corners[s.From..s.To], _filled[(int)s.Rounding].Image, _filled[(int)s.Rounding].Rendered); break;
+                    case Kind.Glyphs: gui.OverlayGlyphs(letters[s.From..s.To], density); break;
+                    case Kind.Clip: gui.PushOverlayClip(s.A, s.B); break;
+                    case Kind.EndClip: gui.PopOverlayClip(); break;
+                }
+            _list.Clear();
+            _letters.Clear();
+            _shapes.Clear();
+            _filled.Clear();
+        }
     }
 }

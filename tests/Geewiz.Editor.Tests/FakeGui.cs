@@ -145,7 +145,7 @@ public sealed class FakeGui : Gui
     public Dictionary<string, string> Pages { get; } = [];
     public Dictionary<string, IReadOnlyList<NavItem>> Navs { get; } = [];
 
-    public override IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items)
+    public override IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items, bool samePage = false)
     {
         Navs[id] = items;
         if (Pages.TryGetValue(id, out var page)) selected = items.Select(i => i.Label).ToList().IndexOf(page);
@@ -190,6 +190,27 @@ public sealed class FakeGui : Gui
         CurveRanges[Label(label)] = (min, max);
         if (!CurveEdits.TryGetValue(Label(label), out var edit)) return false;
         edit(curve);
+        return true;
+    }
+
+    /// <summary>Colours to "pick" on a <see cref="ColorWheel"/>, by label; and the ends each <see cref="FalloffField"/> was shown with (edited through <see cref="CurveEdits"/>).</summary>
+    public Dictionary<string, Vector4> Wheels { get; } = [];
+    public Dictionary<string, (float From, float To, string Unit)> Falloffs { get; } = [];
+
+    public override bool ColorWheel(string label, ref Vector4 rgba, bool alpha = true)
+    {
+        Item(label);
+        if (!Wheels.TryGetValue(Label(label), out var picked)) return false;
+        rgba = picked;
+        return true;
+    }
+
+    public override bool FalloffField(string label, Curve falloff, float from = 0, float to = 1, string unit = "")
+    {
+        Item(label);
+        Falloffs[Label(label)] = (from, to, unit);
+        if (!CurveEdits.TryGetValue(Label(label), out var edit)) return false;
+        edit(falloff);
         return true;
     }
 
@@ -252,16 +273,37 @@ public sealed class FakeGui : Gui
 
     /// <summary>Tiles drawn, as "label:shape".</summary>
     public List<string> Tiles { get; } = [];
+    public Dictionary<string, Vector4> TileColours { get; } = [];
 
     public override bool Tile(string label, Icon icon, bool selected, float size = 72)
     {
         Tiles.Add($"{Label(label)}:{icon.Shape}");
+        TileColours[Label(label)] = icon.Color;
         return Item(label);
     }
     /// <summary>Viewports shown, by id (with the aspect ratio asked for).</summary>
     public List<(string Id, float? Aspect)> Viewports { get; } = [];
     public override ViewportInput Viewport(string id, RenderTexture texture, Vector2 size, float? aspect = null) { Viewports.Add((id, aspect)); return ViewportInput; }
     public override void SameLine() { }
+
+    /// <summary>The tints of rows, by the label of the row drawn next.</summary>
+    public Dictionary<string, (Vector4 Color, float Strength)> Tints { get; } = [];
+    (Vector4, float)? _tint;
+    public override void RowTint(Vector4 color, float strength, float height = 0) => _tint = (color, strength);
+
+    /// <summary>The pictures at the end of rows, by the row's label, and how deep the lines beside each row went.</summary>
+    public Dictionary<string, RowMark[]> Marks { get; } = [];
+    public List<int> Guides { get; } = [];
+    public override RowMark? RowMarks(string label, IReadOnlyList<RowMark> marks) { if (marks.Count > 0) Marks[label] = [.. marks]; return null; }
+    public override void RowGuides(int depth, float height = 0) => Guides.Add(depth);
+
+    /// <summary>Swatches clicked, as "id/name".</summary>
+    public HashSet<string> SwatchClicks { get; } = [];
+    public override int Swatches(string id, IReadOnlyList<(string Name, Vector4 Color)> swatches, int selected)
+    {
+        for (var i = 0; i < swatches.Count; i++) if (SwatchClicks.Contains($"{id}/{swatches[i].Name}")) return i;
+        return -1;
+    }
 
     /// <summary>Row buttons drawn, as "row label/id".</summary>
     public List<string> RowButtons { get; } = [];
@@ -391,6 +433,8 @@ public sealed class FakeGui : Gui
         return true;
     }
     public override bool KeyPressed(string key) => Keys.Contains(key);
+    public HashSet<string> Held { get; } = [];
+    public override bool KeyHeld(string key) => Held.Contains(key);
 
     public override IDisposable Table(string id, int columns, bool borders = false, bool resizable = false)
     {
@@ -413,6 +457,8 @@ public sealed class FakeGui : Gui
     public override bool TreeNode(string label, bool defaultOpen = false, bool selected = false, bool leaf = false, TextTone tone = TextTone.Normal)
     {
         Item(label);
+        if (_tint is { } tint) Tints[Label(label)] = tint;
+        _tint = null;
         _cursor += 20;
         var open = _nextOpen ?? true;
         _nextOpen = null;
@@ -434,7 +480,9 @@ public sealed class FakeGui : Gui
         return new DisabledScope(() => _disabledDepth--);
     }
     public override IDisposable ScrollArea(string id, float height = 0, bool stickToBottom = false) => Scope;
-    public override float AvailableWidth => 400;
+    /// <summary>How wide the panel is: views that lay themselves out by it can be drawn both ways.</summary>
+    public float Width { get; set; } = 400;
+    public override float AvailableWidth => Width;
     public override Vector2 AvailableSize => new(400, 300);
     public override bool ItemHovered => false;
     public override KeyModifiers Modifiers => HeldModifiers;

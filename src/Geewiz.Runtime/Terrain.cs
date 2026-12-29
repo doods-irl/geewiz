@@ -856,6 +856,55 @@ public sealed partial class Terrain : Component
         return count;
     }
 
+    // One wobble for every kind of plant, so that where one gives way to another they still meet.
+    static readonly NoiseSource EdgeWobble = new(7);
+    const float WobbleTexels = 1.3f;
+
+    /// <summary>
+    /// How much of each layer is painted at a place, for things that grow there: eased from one texel to the next, and its edges wandering a little. Read texel by texel
+    /// (<see cref="WeightsAtLocal"/>) the plants would stop along the map's squares, a couple of metres across on a big land.
+    /// </summary>
+    public int GrowingWeightsAtLocal(float x, float z, Span<float> weights)
+    {
+        var n = _splatResolution;
+        float u = (x / Size.X + .5f) * n - .5f, v = (z / Size.Z + .5f) * n - .5f;
+        u += WobbleTexels * (.7f * EdgeWobble.Perlin(u * .31f + 3.1f, v * .31f - 8.7f) + .5f * EdgeWobble.Perlin(u * .9f - 21.9f, v * .9f + 4.3f));
+        v += WobbleTexels * (.7f * EdgeWobble.Perlin(u * .31f - 47.3f, v * .31f + 15.9f) + .5f * EdgeWobble.Perlin(u * .9f + 33.7f, v * .9f - 29.1f));
+        (u, v) = (Math.Clamp(u, 0, n - 1), Math.Clamp(v, 0, n - 1));
+        int i = Math.Min((int)u, Math.Max(n - 2, 0)), j = Math.Min((int)v, Math.Max(n - 2, 0));
+        float fu = u - i, fv = v - j;
+        Span<byte> stored = stackalloc byte[MaxLayers];
+        var count = Math.Min(Data.LayerCount, weights.Length);
+        weights[..count].Clear();
+        for (var k = 0; k < 4; k++)
+        {
+            var share = ((k & 1) == 0 ? 1 - fu : fu) * (k < 2 ? 1 - fv : fv);
+            if (share <= 0) continue;
+            Data.GetWeights(Math.Min(i + (k & 1), n - 1), Math.Min(j + (k >> 1), n - 1), stored);
+            for (var l = 0; l < count; l++) weights[l] += stored[l] * share / 255f;
+        }
+        return count;
+    }
+
+    /// <summary>Whether <see cref="GrowingWeightsAtLocal"/> can find any of a layer in a rectangle: false only when there is certainly none.</summary>
+    internal bool GrowsLayerIn(int layer, Vector2 low, Vector2 high)
+    {
+        if (layer < 0 || layer >= Data.LayerCount) return false;
+        var n = _splatResolution;
+        const float Beyond = WobbleTexels * 1.2f + 1;
+        int Texel(float at, float size, float more) => Math.Clamp((int)MathF.Floor((at / size + .5f) * n - .5f + more), 0, n - 1);
+        int x0 = Texel(low.X, Size.X, -Beyond), x1 = Texel(high.X, Size.X, Beyond + 1), z0 = Texel(low.Y, Size.Z, -Beyond), z1 = Texel(high.Y, Size.Z, Beyond + 1);
+        if ((x1 - x0) * (z1 - z0) > 1600) return true;       // a fine map: looking costs as much as growing
+        Span<byte> stored = stackalloc byte[MaxLayers];
+        for (var z = z0; z <= z1; z++)
+            for (var x = x0; x <= x1; x++)
+            {
+                Data.GetWeights(x, z, stored);
+                if (stored[layer] > 0) return true;
+            }
+        return false;
+    }
+
     /// <summary>Changes how many layers the terrain has (1 to 16): new ones start empty and look grey, dropped ones stop contributing.</summary>
     public void SetLayerCount(int count)
     {

@@ -76,7 +76,7 @@ public sealed record ErosionRiver(IReadOnlyList<Vector3> Points, IReadOnlyList<f
 /// Statistics of the river network to check against real rivers: the hydraulic geometry exponent b in w ∝ Q^b (about 0.5;
 /// Leopold and Maddock 1953), length-weighted sinuosity (path over straight distance; 1.5 and more for meandering rivers),
 /// local width variation (standard deviation of width about its running mean along the river) and the share of channel
-/// length that braids.
+/// length that braids. Measured on the channels the floods shape, as the published figures are; everyday water sits lower and unevenly in them.
 /// </summary>
 public readonly record struct RiverMetrics(float WidthExponent, float Sinuosity, float WidthVariation, float BraidedShare, int Channels)
 {
@@ -276,13 +276,13 @@ public static partial class LandscapeEvolution
         var drainage = Resample(g.Area, n, resolution);
 
         progress?.Invoke(.9f, "Meandering the rivers");
-        var (rivers, cutoffs) = Rivers(g, s, years, riverArea, full, resolution, size, deposit, cancel);
+        var (rivers, cutoffs, channels) = Rivers(g, s, years, riverArea, full, resolution, size, deposit, cancel);
         progress?.Invoke(.97f, "Mapping freshwater habitat");
         var result = new ErosionResult
         {
             Resolution = resolution, Size = size, Heights = full, Deposit = deposit, Drainage = drainage, Rivers = rivers, Cutoffs = cutoffs, Steps = steps,
             Eroded = g.Eroded, Deposited = g.Deposited, Exported = g.Exported, CoastalDeposit = g.CoastalDeposit, SeaLevel = s.SeaLevel, Uplifted = uplifted,
-            RiverStats = RiverMetrics.Measure(rivers),
+            RiverStats = channels,
         };
         int side = Math.Min(1025, resolution);
         result.Banks = Banks(result, cancel, Resample(g.Gravel, n, side), Resample(g.Sand, n, side),

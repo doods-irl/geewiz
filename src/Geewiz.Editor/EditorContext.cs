@@ -25,6 +25,7 @@ public sealed class EditorContext : IEditorContext
         Project.EditorCommand = () => Core.Preferences.Get<string?>(CodeEditorLauncher.CommandPreference, null);
         Project.PreferExternal = () => Core.Preferences.Get(ProjectService.OpenExternallyPreference, false);
         Scenes = new SceneService(Undo, Selection, Project);
+        PlayMode.Before = Scenes.BeforePlay;
         Inspectors = new ComponentInspectorRegistry(() => Core.Preferences);
     }
 

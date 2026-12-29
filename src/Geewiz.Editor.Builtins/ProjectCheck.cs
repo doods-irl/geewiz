@@ -132,6 +132,76 @@ public static class ComponentChecks
         var entity = component.Entity;
         switch (component)
         {
+            case SaveThis ticks when entity is not null:
+                foreach (var lost in ticks.Values.Where(v => SaveThis.Find(entity, v) is null && !entity.Components.OfType<MissingScript>().Any(m => v.StartsWith(m.ScriptName, StringComparison.Ordinal))))
+                    yield return (Warning, $"Save This keeps {lost}, which isn't on this object any more.");
+                break;
+            case VisualScript visual:
+                if (visual.graph.Length == 0) yield return (Warning, "This Visual Script has no graph to run.");
+                else foreach (var problem in VisualGraphs.Find(visual.graph)?.Problems.Where(p => p.IsError) ?? []) yield return (Error, $"In {Path.GetFileName(visual.graph)}: {problem.Message}");
+                break;
+            case Hurts or Checkpoint when entity is not null && !entity.Components.OfType<Collider>().Any(c => c.IsTrigger || component is Hurts):
+                yield return (Warning, component is Hurts ? "It hurts what touches it, but the object has no collider." : "A checkpoint is reached by walking into it, but the object has no trigger collider.");
+                break;
+            case Spawner spawner when !spawner.Makes.Any(m => m.Prefab.Length > 0) && (spawner.Waves.Count == 0 || spawner.Waves.Any(w => !w.Makes.Any(m => m.Prefab.Length > 0))):
+                yield return (Warning, "The spawner has nothing to make: add a prefab under Makes.");
+                break;
+            case Spawner spawner when spawner.Makes.Concat(spawner.Waves.SelectMany(w => w.Makes)).FirstOrDefault(m => m.Prefab.Length > 0 && Prefabs.Load(m.Prefab) is null) is { } lost:
+                yield return (Error, $"The spawner makes {lost.Prefab}, which can't be read.");
+                break;
+            case DayAndNight { Runs: true } when entity?.Scene?.Active<Weather>().FirstOrDefault(w => w is { Enabled: true, Procedural: true, Simulated: true }) is not null:
+                yield return (Warning, "The Weather's simulation runs the clock as well, so the day goes faster than Minutes A Day. Turn off Simulated there, or Runs here.");
+                break;
+            case DailyRoutine routine when routine.Steps.Any(s => s.AtId is not null && s.At is null):
+                yield return (Warning, "A step of the routine is at a place that isn't in the scene any more.");
+                break;
+            case DailyRoutine when entity is not null && entity.Get<NavAgent>() is null:
+                yield return (Warning, "Without a Nav Agent, the character jumps from place to place instead of walking.");
+                break;
+            case WeakSpot when Health.Of(entity) is null:
+                yield return (Warning, "A weak spot belongs to a body: neither this object nor one above it has Health.");
+                break;
+            case UIHealth { OfId: not null, OverHeads: false } bar when bar.Of?.Get<Health>() is null:
+                yield return (Warning, "It shows the health of an object that has none.");
+                break;
+            case ItemPickup pickup when entity is not null:
+                if (pickup.Item is null) yield return (Warning, "Choose the item to pick up.");
+                if (pickup.OnTouch && !entity.Components.OfType<Collider>().Any(c => c.IsTrigger)) yield return (Warning, "It is picked up by walking into it, but the object has no trigger collider.");
+                break;
+            case Shop shop when shop.Money is null && (shop.Buys || shop.Sells.Count > 0):
+                yield return (Warning, "Choose the item that is paid with (Money).");
+                break;
+            case CraftStation bench when !Crafting.All.Any(bench.Can):
+                yield return (Warning, $"There is no recipe whose station is \"{bench.Kind}\".");
+                break;
+            case UIInventory { OfId: not null } grid when grid.Of?.Get<Inventory>() is null:
+                yield return (Warning, "It shows the inventory of an object that has none.");
+                break;
+            case QuestAction quest when entity is not null:
+                if (quest.When == QuestActionTrigger.OnClick && entity.Get<UIButton>() is null) yield return (Warning, "This quest action waits for a click, but there is no button on the object.");
+                if (quest.When == QuestActionTrigger.OnEnter && !entity.Components.OfType<Collider>().Any(c => c.IsTrigger)) yield return (Warning, "This quest action waits for something to come in, but the object has no trigger collider.");
+                if (quest.Does != QuestActionKind.Tell && quest.Quest is null) yield return (Warning, "Choose the quest.");
+                if (quest.Does == QuestActionKind.Tell && string.IsNullOrWhiteSpace(quest.What)) yield return (Warning, "It has nothing to tell: write the word a quest's step listens for.");
+                else if (quest.Does == QuestActionKind.Tell && Quests.All is { Count: > 0 } quests && !quests.Any(q => q.Steps.Any(s => s.ListensFor.Trim().Equals(quest.What.Trim(), StringComparison.OrdinalIgnoreCase))))
+                    yield return (Warning, $"No quest's step listens for \"{quest.What}\".");
+                break;
+            case SaveAction action when entity is not null:
+                if (action.When == SaveActionTrigger.OnClick && entity.Get<UIButton>() is null) yield return (Warning, "This save action waits for a click, and there's no UIButton on this object.");
+                if (action.When == SaveActionTrigger.OnEnter && !entity.Components.OfType<Collider>().Any(c => c.IsTrigger)) yield return (Warning, "This save action waits for something to enter, and there's no trigger collider on this object.");
+                if (action.Does is SaveActionKind.Save or SaveActionKind.Delete && !action.Slot.Any(char.IsLetterOrDigit)) yield return (Warning, "Give the saved game a name.");
+                if (action.Does == SaveActionKind.NewGame && string.IsNullOrWhiteSpace(action.Scene)) yield return (Warning, "Choose the scene a new game starts in.");
+                else if (action.Does == SaveActionKind.NewGame && sceneNames is not null && !sceneNames.Contains(action.Scene)) yield return (Error, $"The new game starts in \"{action.Scene}\", which isn't a scene in the project.");
+                break;
+            case LevelBlock block when entity is not null:
+                if (entity.Get<MeshRenderer>() is null) yield return (Warning, "This block has no Mesh Renderer, so it can't be seen.");
+                if (entity.Get<Collider>() is null) yield return (Info, "This block has no Collider, so things go through it.");
+                if (block.Shape.Faces.Count == 0) yield return (Warning, "This block has no faces left.");
+                foreach (var twice in block.Surfaces.GroupBy(s => s.Number).Where(g => g.Count() > 1)) yield return (Warning, $"Two of this block's surfaces have the number {twice.Key}. Give each its own.");
+                break;
+            case LevelBlockSurface when entity is not null:
+                if (entity.Parent?.Get<LevelBlock>() is null) yield return (Warning, "This surface isn't directly under a Level Block, so it draws nothing.");
+                else if (entity.Get<MeshRenderer>() is null) yield return (Warning, "This surface has no Mesh Renderer, so its faces can't be seen.");
+                break;
             case UIMenu menu when entity?.Scene is { } scene && menu.Enabled:
                 if (string.IsNullOrWhiteSpace(menu.Id)) yield return (Error, "Give this menu an ID so buttons can open it.");
                 else if (scene.All().Any(e => e.Get<UIMenu>() is { Enabled: true } m && m != menu && string.Equals(m.Id, menu.Id, StringComparison.OrdinalIgnoreCase)))
@@ -191,6 +261,41 @@ public static class ComponentChecks
                 else if (joint.ConnectedBody is { } other && !other.Components.OfType<Collider>().Any(c => c.Enabled)) yield return (Warning, $"The joint connects to {other.Name}, which has no enabled collider.");
                 if (entity.Get<Rigidbody>() is null || entity.Get<Collider>() is null) yield return (Warning, "A joint needs a Rigidbody and a Collider on its own object.");
                 break;
+            case Rope when entity is not null && entity.Get<MeshRenderer>() is null:
+                yield return (Warning, "The rope isn't drawn: it needs a Mesh Renderer on the same object.");
+                break;
+            case Cloth cloth when entity is not null:
+                if (cloth.Problem is { } wrong) yield return (Warning, wrong);
+                if (entity.Get<MeshRenderer>() is null) yield return (Warning, "The cloth isn't drawn: it needs a Mesh Renderer on the same object.");
+                break;
+            case Feedback feedback when entity is not null:
+                foreach (var effect in feedback.Effects.Where(e => e is { Enabled: true }))
+                {
+                    var name = ScriptTypes.DisplayName(effect.GetType());
+                    if (effect.TargetId is { } acted && entity.Scene?.Find(acted) is null) yield return (Warning, $"The feedback's {name} acts on an object that is missing.");
+                    if (effect is PlayFeedbackEffect && (effect.TargetId is null || entity.Scene?.Find(effect.TargetId.Value) is { } other && other.Get<Feedback>() is null))
+                        yield return (Warning, "The feedback's Play Another Feedback needs an object with a Feedback.");
+                    if (effect is SoundEffect { Clip: null or "", Others.Count: 0 }) yield return (Warning, "The feedback's Sound has no sound chosen.");
+                    if (effect is SpawnEffect { Prefab: null or "" }) yield return (Warning, "The feedback's Spawn Prefab has no prefab chosen.");
+                }
+                break;
+            case SpringBones when entity is not null && entity.Get<Animator>() is null:
+                yield return (Warning, "The spring bones do nothing: they need an Animator on the same object.");
+                break;
+            case UIImage { ViewId: not null } image when image.View?.Get<Camera>() is null: yield return (Error, "The picture's camera is missing."); break;
+            case UIImage image when entity is not null && image.View?.Get<Camera>() is { OnlyInPictures: false } seen && entity.Scene is { } on && Camera.MainIn(on) == seen && on.Active<Camera>().Count() > 1:
+                yield return (Warning, $"{seen.Entity!.Name} is both the game's view and a picture's camera: tick Only In Pictures on it."); break;
+            case UIMap { TargetId: not null, Target: null }: yield return (Error, "The map's target is missing."); break;
+            case LineRenderer { EndId: not null, End: null } when entity is not null:
+                yield return (Warning, "The line's End object is missing, so it isn't drawn.");
+                break;
+            case Decal decal:
+                if (decal.Texture is { Length: > 0 } picture && Textures.Load(picture) is null) yield return (Warning, $"The decal's image is missing or unreadable: {picture}.");
+                break;
+            case ScenePart part when sceneNames is not null:
+                if (string.IsNullOrWhiteSpace(part.Scene)) yield return (Warning, "The scene part has no scene to load.");
+                else if (!sceneNames.Contains(part.Scene)) yield return (Error, $"The scene part loads \"{part.Scene}\", which isn't a scene in the project.");
+                break;
             case SceneLink link when sceneNames is not null:
                 if (string.IsNullOrWhiteSpace(link.Target)) yield return (Warning, "The scene link has no target scene.");
                 else if (!sceneNames.Contains(link.Target)) yield return (Error, $"The scene link goes to \"{link.Target}\", which isn't a scene in the project.");
@@ -204,7 +309,7 @@ public static class ComponentChecks
             object? value;
             try { value = member.GetValue(component); }
             catch (Exception) { continue; }
-            if (InspectorConditions.IsEmpty(value)) yield return (Warning, required.Message ?? $"{member.Label} is required.");
+            if (InspectorConditions.IsMissing(component, member, value)) yield return (Warning, required.Message ?? $"{member.Label} is required.");
         }
     }
 }

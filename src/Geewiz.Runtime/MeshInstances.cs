@@ -198,9 +198,10 @@ public sealed class MeshInstances : Component
     /// buffers that hold them until the next call). For the main pass. When the frustum is for positions relative to a render origin, say which in
     /// <paramref name="frustumOrigin"/>.
     /// </summary>
-    public ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, Vector3 frustumOrigin = default)
+    public ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, Vector3 frustumOrigin = default, OcclusionBuffer? occlusion = null)
     {
         Prepare();
+        _field.Occlusion = occlusion;
         return _field.Visible(frustum, camera, DrawDistance, frustumOrigin);
     }
 

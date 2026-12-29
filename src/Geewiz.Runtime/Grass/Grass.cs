@@ -146,6 +146,22 @@ public sealed class Grass : Component, IInstanceLayers
         _flowerField.Stale();
     }
 
+    /// <summary>Whether any of the terrains has a paint layer anywhere in a chunk.</summary>
+    internal static bool HasLayer(Terrain.Placed[] terrains, int layer, int cx, int cz)
+    {
+        foreach (var t in terrains)
+        {
+            Vector2 low = new(float.MaxValue), high = new(float.MinValue);
+            for (var k = 0; k < 4; k++)
+            {
+                var p = t.Local(new Vector3((cx + (k & 1)) * ChunkSize, 0, (cz + (k >> 1)) * ChunkSize));
+                (low, high) = (Vector2.Min(low, new(p.X, p.Z)), Vector2.Max(high, new(p.X, p.Z)));
+            }
+            if (t.Terrain.GrowsLayerIn(layer, low, high)) return true;
+        }
+        return false;
+    }
+
     /// <summary>How much of a place the colonies hold (1 without clustering).</summary>
     public float CoverAt(float x, float z)
     {
@@ -271,7 +287,7 @@ public sealed class Grass : Component, IInstanceLayers
     {
         var h = new HashCode();
         h.Add(AvoidRoads);
-        h.Add(River.Sheets(Entity?.Scene).Version);          // nothing grows under water, so when that moves
+        h.Add(River.Sheets(Entity?.Scene).Version); h.Add(FlowingWater.In(Entity?.Scene).Version);          // nothing grows under water, so when that moves
         if (Entity?.Scene is { } world)
             foreach (var layer in world.Active<PaintedInstances>())
                 if (layer.Enabled && layer.Items.HasCanopy) { h.Add(layer.Items); h.Add(layer.Items.Revision); }
@@ -381,7 +397,22 @@ public sealed class Grass : Component, IInstanceLayers
         }
     }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture,Swatch> Swatches=new();
-    internal static Vector3[] GroundTints(Terrain terrain) => terrain.Layers.Select(l=>
+    // Asked for every chunk of every layer: looked up again a few times a second (each look asks the disk whether the pictures have changed).
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Terrain, KeptTint> KeptTints = new();
+    sealed record KeptTint(long At, string?[] Of, Vector3[] Tints);
+    internal static Vector3[] GroundTints(Terrain terrain)
+    {
+        if (KeptTints.TryGetValue(terrain, out var kept) && Environment.TickCount64 - kept.At < 250 && kept.Of.Length == terrain.Layers.Count)
+        {
+            var same = true;
+            for (var i = 0; i < kept.Of.Length && same; i++) same = kept.Of[i] == terrain.Layers[i].Texture;
+            if (same) return kept.Tints;
+        }
+        var tints = FindTints(terrain);
+        KeptTints.AddOrUpdate(terrain, new(Environment.TickCount64, [.. terrain.Layers.Select(l => l.Texture)], tints));
+        return tints;
+    }
+    static Vector3[] FindTints(Terrain terrain) => terrain.Layers.Select(l=>
         l.Texture is { Length:>0 } path && Textures.Load(path) is { } tex
             ? Swatches.GetValue(tex,static t=>new Swatch(t)).Color : Vector3.One).ToArray();
 
@@ -415,8 +446,9 @@ public sealed class Grass : Component, IInstanceLayers
         if (Regional && (region == null || owner is not { Enabled:true })) return ([],0,0);
         Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
             : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
-        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var placed = terrains.Select(t => new Terrain.Placed(t)).ToArray();
+        if (Layer >= 0 && placed.Length > 0 && !HasLayer(placed, Layer, cx, cz)) return ([], 0, 0);
+        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(ChunkSize * MathF.Sqrt(MathF.Max((flowers ? FlowerDensity : Density) * Math.Clamp(GraphicsSettings.Current.VegetationDensity, 0.1f, 2f), 0.01f))), 1, 64);
@@ -426,6 +458,7 @@ public sealed class Grass : Component, IInstanceLayers
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
         _roads.TryGetValue((cx, cz), out var roads);
         var rivers = River.Sheets(scene).Rivers;
+        var waters = FlowingWater.In(scene).Waters;
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
         float low = float.MaxValue, high = float.MinValue;
 
@@ -456,7 +489,7 @@ public sealed class Grass : Component, IInstanceLayers
                     var terrainLocal = placed[underIndex].Local(new Vector3(x, y, z));
                     if (region != null && under.Landscape?.Recipe is { SeaLevel:>0 } recipe && terrainLocal.Y <= recipe.SeaLevel*under.Size.Y) continue;
                     keep *= under.HabitatAtLocal(terrainLocal.X, terrainLocal.Z);
-                    var count = under.WeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
+                    var count = under.GrowingWeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
                     if (Layer >= 0) keep *= Layer < count ? Math.Clamp(weights[Layer] * 1.4f, 0, 1) : 0; // grass thins out where the paint does
                     if (region != null)
                     {
@@ -496,7 +529,7 @@ public sealed class Grass : Component, IInstanceLayers
                 if (roads is not null && rank < keep)
                     foreach (var p in roads)
                         if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) <= p.Y) { keep = 0; break; }
-                if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z))) continue;                                                       // thinned: the same clumps go first, so it is stable
+                if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z)) || FlowingWater.Covers(waters, new Vector3(x, y, z))) continue;                                                       // thinned: the same clumps go first, so it is stable
 
                 // How long it grows here: patches of long and short, finer differences within them, and now and then a tuft standing above the rest.
                 var tall = 1f;
@@ -564,6 +597,7 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
         _chunks.Clear();
         _stale.Clear();
         _grownAhead = false;
+        _filled = null;
     }
 
     /// <summary>The ground changed: every chunk is grown again as there is time, nearest first, and until then draws as it was (so grass doesn't blink away while sculpting).</summary>
@@ -665,15 +699,27 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
         return grown;
     }
 
-    public override ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
+    // What the buffers already hold (see InstanceField.GatherVisible).
+    (Frustum, Vector3, float, Vector3, OcclusionBuffer?)? _filled;
+
+    // (Only once it has been grown for this frame: growing reads the scene and is shared out by GrowAhead.)
+    public override void GatherVisible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
     {
-        if (_meshes.Length == 0 || drawDistance <= 0) return default;
+        if (!_grownAhead || _meshes.Length == 0 || drawDistance <= 0) return;
+        Fill(frustum, camera, drawDistance, frustumOrigin);
+        _filled = (frustum, camera, drawDistance, frustumOrigin, Occlusion);
+    }
+
+    void Fill(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin)
+    {
         var watch = Stopwatch.StartNew();
         var budget = _grownAhead ? -1 : BudgetMilliseconds;
         _grownAhead = false;
         Array.Clear(_counts);
-        var visible = Around(camera, drawDistance).OrderBy(c => c.Distance).ToList();
-        foreach (var (x, z, distance) in visible)
+        _around.Clear();
+        _around.AddRange(Around(camera, drawDistance));
+        _around.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        foreach (var (x, z, distance) in _around)
         {
             if (!_chunks.TryGetValue((x, z), out var chunk))
             {
@@ -682,6 +728,7 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
             }
             else if (_stale.Count > 0 && _stale.Contains((x, z)) && watch.Elapsed.TotalMilliseconds <= budget) chunk = Grow(x, z);
             if (chunk.Clumps.Length == 0 || !frustum.Intersects(chunk.Min - frustumOrigin, chunk.Max - frustumOrigin)) continue;
+            if (Occlusion?.Hides(chunk.Min - frustumOrigin, chunk.Max - frustumOrigin) == true) continue;
 
             var lod = distance < _near ? 0 : distance < _mid ? 1 : 2;
             // Further out, fewer of the clumps (the first in their order, so the same ones stay), down to a third at the edge.
@@ -692,6 +739,15 @@ internal sealed class GrassField(Func<int, int, (Matrix4x4[] Clumps, float MinY,
             _counts[lod] += count;
         }
         Evict(camera, drawDistance);
+    }
+
+    readonly List<(int X, int Z, float Distance)> _around = [];
+
+    public override ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
+    {
+        if (_meshes.Length == 0 || drawDistance <= 0) return default;
+        if (_filled != (frustum, camera, drawDistance, frustumOrigin, Occlusion)) Fill(frustum, camera, drawDistance, frustumOrigin);
+        _filled = null;
 
         var draws = new List<InstanceDraw>(3);
         DrawnLast = 0;

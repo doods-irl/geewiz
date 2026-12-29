@@ -12,7 +12,7 @@ namespace Geewiz.Editor.Builtins;
 public static class LivingLandInspector
 {
     /// <summary>The objects a result makes besides the ground. The next result on the same terrain replaces them.</summary>
-    public const string RiversName = "Living Land Rivers", TreesName = "Living Land Trees", SeaName = "Living Land Sea";
+    public const string RiversName = "Living Land Rivers", TreesName = "Living Land Trees", SeaName = "Living Land Sea", WaterName = "Rivers and Lakes";
 
     public sealed class State
     {
@@ -26,15 +26,17 @@ public static class LivingLandInspector
 
         /// <summary>How full the woods are: 0 the simulation's own trees only, 1 closed woods with full edges, 2 as thick as it goes.</summary>
         public float Lushness = 1;
+        /// <summary>How much of the low ground beside rivers and lakes is marsh: 0 none, 1 stretches of it, 2 nearly all.</summary>
+        public float Marshes = 1;
 
-        /// <summary>How stony the land is and how much dead wood lies about (1: about what such country has), and whether animals have worn trails.</summary>
-        public float Stoniness = 1, Deadwood = 1;
+        /// <summary>How much dead wood lies about (1: about what such country has), and whether animals have worn trails.</summary>
+        public float Deadwood = 1;
         public bool Trails = true;
 
         /// <summary>What stands and lies on the land, and what it was worked out for.</summary>
         internal Dressed? Woods;
 
-        internal (LivingLandResult, float, float, float, bool, bool) Wanted => (Result!, Lushness, Stoniness, Deadwood, Trails, Trees);
+        internal (LivingLandResult, float, float, float, bool, bool) Wanted => (Result!, Lushness, Marshes, Deadwood, Trails, Trees);
 
         internal Job<int>? Fetch;
         internal float Fetched;
@@ -49,6 +51,12 @@ public static class LivingLandInspector
         public volatile string Step = "";
         public string? Report;
         public int Runs;
+
+        /// <summary>The result goes on the terrain by itself when the run ends (it was started on blank ground), unless the ground was changed meanwhile.</summary>
+        public bool ApplyWhenDone;
+
+        /// <summary>The run (see <see cref="Runs"/>) whose land was put to use last: its picture need not be offered again.</summary>
+        public int Used;
         internal int Version;
         internal readonly Stopwatch Clock = new();
         internal Texture? Preview;
@@ -68,8 +76,8 @@ public static class LivingLandInspector
     static Dressed Dressing(State state)
     {
         var (land, dry, seed) = (state.Result!, state.Made == LivingLandStart.Drylands, state.Settings.Seed);
-        var site = new LivingLandSite(land, seed, state.Trails);
-        var stones = LivingLandStones.Lay(land, site, dry, seed, state.Stoniness);
+        var site = new LivingLandSite(land, seed, state.Trails, dry ? 0 : state.Marshes);
+        var stones = LivingLandStones.Lay(land, site, dry, seed, land.Stoniness);
         var plants = state.Trees ? LivingLandFlora.Fill(land, site, stones, dry, state.Settings.Temperature, state.Settings.LapseRate, seed, state.Lushness) : [];
         return new(state.Wanted, site, plants, stones, LivingLandStones.Fall(land, site, plants, seed, state.Deadwood));
     }
@@ -84,7 +92,7 @@ public static class LivingLandInspector
     {
         if (!gui.Section("Living Land", defaultOpen: false)) return;
         var state = StateOf(terrain);
-        Collect(terrain, state);
+        Poll(editor, terrain, state);
         var running = state.Job is not null;
         var s = state.Settings;
 
@@ -96,7 +104,7 @@ public static class LivingLandInspector
             {
                 var was = s;
                 s = state.Settings = LivingLandSettings.For((LivingLandStart)start, was.Seed);
-                (s.Resolution, s.Width) = (was.Resolution, was.Width);
+                (s.Resolution, s.Width, s.Rocks) = (was.Resolution, was.Width, was.Rocks);
             }
             gui.Tooltip("Only the broad plan of the high ground, and a climate to suit. This terrain carries on from the ground as it is now");
             var seed = s.Seed;
@@ -144,9 +152,9 @@ public static class LivingLandInspector
                 var lush = state.Lushness;
                 if (gui.Slider("Lushness##living", ref lush, 0, 2)) state.Lushness = lush;
                 gui.Tooltip("How full the woods are: canopy, young trees and shrubs filled in round the simulation's own trees. 0 leaves only those. Lower it if the view is slow to draw. Used by the next Apply");
-                var stony = state.Stoniness;
-                if (gui.Slider("Rocks##living", ref stony, 0, 2)) state.Stoniness = stony;
-                gui.Tooltip("Outcrops where soil is thin, blocks and scree under cliffs, round stones along rivers, and a few boulders in the open");
+                var marshes = state.Marshes;
+                if (gui.Slider("Marshes##living", ref marshes, 0, 2)) state.Marshes = marshes;
+                gui.Tooltip("How much of the low, level ground beside rivers and lakes is marsh: black wet earth with cattails, rushes, sedge and lilies, alders, willows and swamp cypress, and few other trees. None in drylands");
                 var wood = state.Deadwood;
                 if (gui.Slider("Dead wood##living", ref wood, 0, 2)) state.Deadwood = wood;
                 gui.Tooltip("Fallen trunks and stumps in the woods, and drift along the water");
@@ -155,12 +163,16 @@ public static class LivingLandInspector
             }
             gui.Toggle("Land beyond the edges##living", ref state.Beyond);
             gui.Tooltip("Carries the country on to the horizon, to look at rather than walk on. Not used round a sea");
-            gui.Toggle("Make river objects##living", ref state.Rivers);
+            gui.Toggle("Rivers and lakes##living", ref state.Rivers);
+            gui.Tooltip("Lets rain run over the finished land until it settles: streams cut their own beds, join, fill hollows and run out into the sea. Off leaves the beds dry. Used by the next run");
             gui.Toggle("Place the trees##living", ref state.Trees);
             gui.Tooltip("Every tree that was standing when the run ended, as a painted layer");
 
             if (gui.Section("Rock and water##living", defaultOpen: false))
             {
+                var rocks = s.Rocks;
+                if (gui.Slider("Rocks##living", ref rocks, 0, 2)) s.Rocks = rocks;
+                gui.Tooltip("How much rock the land sheds while it is made. Blocks break from cliffs, roll down, get buried and uncovered, and are rounded by rivers. Used by the next run");
                 var uplift = s.Uplift;
                 if (gui.Slider("Uplift (mm a year)##living", ref uplift, 0, 6)) s.Uplift = uplift;
                 gui.Tooltip("Land rising while it is worn down keeps mountains steep");
@@ -174,6 +186,9 @@ public static class LivingLandInspector
                 var momentum = s.Momentum;
                 if (gui.Slider("Water momentum##living", ref momentum, 0, 1)) s.Momentum = momentum;
                 gui.Tooltip("How much water keeps its direction and joins currents already running, which makes rivers swing. 0 falls straight downhill");
+                var main = s.MainRiver;
+                if (gui.Slider("Main river (m wide)##living", ref main, 0, 60)) s.MainRiver = main;
+                gui.Tooltip("How wide the biggest river gets; it is deeper and slower the wider it is, with a valley of its own. Others follow by how much land they drain, and headwaters stay small. 0 is only the rain that falls here, which makes streams. Used by the next run");
                 var banks = s.BankErosion;
                 if (gui.Slider("Bank erosion##living", ref banks, 0, 4)) s.BankErosion = banks;
                 gui.Tooltip("How fast rivers eat the outside of their bends, widening valleys. Roots slow it");
@@ -238,6 +253,8 @@ public static class LivingLandInspector
     {
         if (state.Job is not null) return;
         var settings = state.Settings.Clone();
+        var water = state.Rivers;
+        settings.CutRivers = !water;
         if (settings.Start == LivingLandStart.ThisTerrain)
         {
             // The run wants one more than a multiple of four points a side; any other grid is read at the nearest such size.
@@ -274,6 +291,7 @@ public static class LivingLandInspector
                 // The rivers have already cut their beds.
                 fine = TerrainDetailer.Build(land.Map, materials, new TerrainDetailSettings { Resolution = points, Seed = settings.Seed, Detail = crags, RiverDepth = 0 }, 4,
                     (p, step) => { state.Progress = .9f + p * .1f; state.Step = step; }, token);
+            if (water) LivingLand.Rain(land, fine, settings, p => { state.Progress = .96f + p * .04f; state.Step = "Letting the rivers run"; }, token);
             state.Fine = fine;
             return land;
         });
@@ -289,11 +307,29 @@ public static class LivingLandInspector
         state.Result = job.Result;
         state.Runs++;
         var land = job.Result;
-        state.Report = $"{state.Clock.Elapsed.TotalSeconds:0.0} s: {land.Trees.Count:N0} plants, {land.Rivers.Count} rivers. {land.Balance.Exported / 1000:N0} thousand m³ carried off the map, {land.Balance.Uplifted / 1000:N0} thousand risen.";
+        state.Report = $"{state.Clock.Elapsed.TotalSeconds:0.0} s: {land.Trees.Count:N0} plants, {land.Rivers.Count} rivers, {land.Rocks.Count:N0} rocks. {land.Balance.Exported / 1000:N0} thousand m³ carried off the map, {land.Balance.Uplifted / 1000:N0} thousand risen.";
         if (state.Made == LivingLandStart.ThisTerrain && terrain.Version != state.Version) state.Report += " The ground was changed while this ran: applying it here undoes those changes.";
     }
 
-    static Texture Preview(State state)
+    /// <summary>Takes a finished run and, if that was asked for, puts it on the terrain. For a view that keeps going while another step is showing. True when the land changed.</summary>
+    public static bool Poll(IEditorContext editor, Terrain terrain, State state)
+    {
+        if (state.Job is not { IsDone: true }) return false;
+        var runs = state.Runs;
+        Collect(terrain, state);
+        var wanted = state.ApplyWhenDone;
+        state.ApplyWhenDone = false;
+        if (!wanted || state.Runs == runs) return false;         // only a preview, or it failed or was cancelled
+        if (terrain.Version != state.Version)
+        {
+            state.Report = "The ground was changed while this was made, so it was not used. It is shown here if you want it.";
+            return false;
+        }
+        Apply(editor, terrain, state);
+        return true;
+    }
+
+    internal static Texture Preview(State state)
     {
         var key = (state.Runs, state.View);
         if (state.Preview is not null && state.PreviewKey == key) return state.Preview;
@@ -326,6 +362,7 @@ public static class LivingLandInspector
     public static void Apply(IEditorContext editor, Terrain terrain, State state)
     {
         if (state.Result is not { } land) return;
+        state.Used = state.Runs;
         using var group = editor.Undo.BeginGroup("Living Land");
         var was = (terrain.RichGround, terrain.DrawDistance);
         TerrainInspector.Change(editor, terrain, "Living Land", () => Lay(editor, terrain, state, land));
@@ -361,7 +398,8 @@ public static class LivingLandInspector
         if (state.Installed && state.Dress && state.Paint)
         {
             if (state.Woods is null || !state.Woods.For.Equals(state.Wanted)) state.Woods = Dressing(state);
-            LivingLandBanks.Apply(terrain, state.Woods.Site);
+            if (land.Water is null) LivingLandBanks.Apply(terrain, state.Woods.Site);     // water that formed by itself has shaped its own
+            LivingLandStones.Bed(terrain, state.Woods.Site, state.Woods.Stones);
             LivingLandPaint.Apply(terrain, land, state.Woods.Site, state.Woods.Plants, state.Woods.Stones, state.Made == LivingLandStart.Drylands, state.Settings.Seed);
         }
         if (state.Installed && state.Paint && (editor.Project.Root ?? Textures.ProjectRoot) is { } root) LivingLandDressing.Clothe(terrain, root, state.Made == LivingLandStart.Drylands);
@@ -374,23 +412,30 @@ public static class LivingLandInspector
     static void Furnish(IEditorContext editor, Terrain terrain, State state, LivingLandResult land)
     {
         if (terrain.Entity is not { } ground) return;
-        var old = ground.Children.Where(e => e.Name == RiversName || e.Name == SeaName || e.Name == TreesName || e.Name.StartsWith(LivingLandDressing.MeadowName, StringComparison.Ordinal)
-            || e.Name.StartsWith(LivingLandDressing.FloorName, StringComparison.Ordinal) || e.Name == LivingLandDressing.StonesName || e.Name == LivingLandFlora.ShrubsName
-            || e.Name is LivingLandStones.RocksName or LivingLandStones.RubbleName or LivingLandStones.DeadwoodName).ToList();
-        if (old.Count > 0) editor.Scenes.Delete(old);
+        // By their tag; and by name what was made before there were tags.
+        TerrainLayout.Clear(editor, ground, TerrainLayout.LivingLandTag, e => e.Parent == ground && (e.Name is RiversName or SeaName or TreesName or LivingLandDressing.StonesName or LivingLandFlora.ShrubsName
+            or LivingLandStones.RocksName or LivingLandStones.RubbleName or LivingLandStones.DeadwoodName
+            || e.Name.StartsWith(LivingLandDressing.MeadowName, StringComparison.Ordinal) || e.Name.StartsWith(LivingLandDressing.FloorName, StringComparison.Ordinal)));
 
         if (land.SeaLevel > 0)
         {
             var span = new Vector2(land.Map.Size.X, land.Map.Size.Z);
-            editor.Scenes.CreateEntity(SeaName, ground, e =>
+            Put(editor, ground, TerrainLayout.Seas, SeaName, e =>
             {
                 e.Transform.Position = new Vector3(0, land.SeaLevel, 0);
-                e.Add(new Water { Size = span, DepthArea = span, WaveHeight = .3f, WaveLength = 20, MaxDepth = 20, Clarity = 4 });
+                e.Add(new Water { Infinite = true, Size = span, DepthArea = span, WaveHeight = .3f, WaveLength = 20, MaxDepth = 20, Clarity = 4 });
             });
         }
-        if (state.Rivers && land.Rivers.Count > 0)
+        if (state.Rivers && land.Water is { } formed)
+            Put(editor, ground, TerrainLayout.Rivers, WaterName, e =>
+            {
+                var water = new FlowingWater { Runoff = LivingLand.Runoff(state.Settings), SmallestCatchment = LivingLand.Catchment(state.Settings), MainWidth = state.Settings.MainRiver, Seed = state.Settings.Seed, Shelter = state.Made == LivingLandStart.Drylands ? .4f : .8f };
+                water.Set(formed);
+                e.Add(water);
+            });
+        else if (state.Rivers && land.Rivers.Count > 0)
         {
-            var parent = editor.Scenes.CreateEntity(RiversName, ground);
+            var parent = TerrainLayout.Group(editor, ground, TerrainLayout.Rivers);
             for (var k = 0; k < land.Rivers.Count; k++) AddRiver(editor, parent, state, $"River {k + 1}", land.Rivers[k]);
         }
         var dressed = state.Installed && state.Dress && state.Paint ? state.Woods : null;
@@ -402,6 +447,10 @@ public static class LivingLandInspector
         }
         if (state.Dress && state.Paint) LivingLandDressing.Plant(editor, terrain, editor.Project.Root ?? Textures.ProjectRoot, state.Made == LivingLandStart.Drylands);
     }
+
+    /// <summary>Something the land grew, in the terrain's group for it, marked so that growing the land again replaces it. Its place is the terrain's own space.</summary>
+    internal static Entity Put(IEditorContext editor, Entity ground, string group, string name, Action<Entity> setup) =>
+        editor.Scenes.CreateEntity(name, TerrainLayout.Group(editor, ground, group), e => { setup(e); e.Tags.Add(TerrainLayout.LivingLandTag); });
 
     static void AddRiver(IEditorContext editor, Entity parent, State state, string name, ErosionRiver river)
     {
@@ -424,6 +473,7 @@ public static class LivingLandInspector
         editor.Scenes.CreateEntity(name, parent, e =>
         {
             e.Transform.Position = origin;
+            e.Tags.Add(TerrainLayout.LivingLandTag);
             e.Add(new Spline { Points = [.. points.Select(p => p - origin)] });
             e.Add(new River
             {
@@ -452,7 +502,7 @@ public static class LivingLandInspector
             var placed = brush.Place(tree.Species, at, Vector3.UnitY, random);
             items.Add(placed with { Scale = placed.Scale * (.35f + .65f * tree.Grown), ForestGenerated = true });
         }
-        var layer = editor.Scenes.CreateEntity(TreesName, ground, e => e.Add(new PaintedInstances { Palette = palette, DrawDistance = 2500 })).Get<PaintedInstances>()!;
+        var layer = Put(editor, ground, TerrainLayout.Trees, TreesName, e => e.Add(new PaintedInstances { Palette = palette, DrawDistance = 2500 })).Get<PaintedInstances>()!;
         NatureTools.EnsureFile(editor, layer);
         void Swap(List<ScatterInstance> add, List<ScatterInstance> remove)
         {

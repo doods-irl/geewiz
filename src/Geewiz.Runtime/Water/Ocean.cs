@@ -57,6 +57,9 @@ public sealed class Ocean
     /// <summary>The standard deviation of the wave height the spectrum was scaled to, in metres (the tallest waves are about 2.6 times this).</summary>
     public float HeightDeviation { get; }
 
+    /// <summary>How steep the short waves' tile is on the whole (the root mean square of its slope). The shader lays smaller copies of that tile over the sea as ripples, and divides by this to make them as steep as asked for.</summary>
+    public float FineSteepness { get; private set; }
+
     public Ocean(in WaveSettings settings, int seed, int resolution = 128)
     {
         Waves = settings;
@@ -124,7 +127,14 @@ public sealed class Ocean
             // The short waves' slopes also go in the blue and alpha of the long waves' picture, so the shader reads both from one texture slot.
             var into = _cascades[0].SlopeTexture;
             var from = _cascades[1].SlopeTexture.Floats!;
-            for (var i = 0; i < from.Length; i += 4) { into.Floats![i + 2] = from[i]; into.Floats[i + 3] = from[i + 1]; }
+            var steep = 0.0;
+            for (var i = 0; i < from.Length; i += 4)
+            {
+                into.Floats![i + 2] = from[i];
+                into.Floats[i + 3] = from[i + 1];
+                steep += from[i] * from[i] + from[i + 1] * from[i + 1];
+            }
+            FineSteepness = (float)Math.Sqrt(steep / (from.Length / 4));
             into.Touch();
         }
     }

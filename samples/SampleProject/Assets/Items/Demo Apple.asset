@@ -1,0 +1,18 @@
+{
+  "type": "GameItem",
+  "fields": {
+    "Title": "Apple",
+    "About": "Right-click to eat it.",
+    "Picture": "Assets/Textures/Icons/Apple.png",
+    "Color": {
+      "x": 1,
+      "y": 1,
+      "z": 1,
+      "w": 1
+    },
+    "Kind": "Food",
+    "Stack": 20,
+    "Worth": 1,
+    "UsedUp": true
+  }
+}

@@ -172,7 +172,7 @@ public static class Trees
 
     static readonly Dictionary<(int Signature, int Seed), Lazy<GeneratedTree>> Grown = [];
     static readonly Queue<(int, int)> Order = new();
-    const int GrownLimit = 96;
+    const int GrownLimit = 160;
 
     /// <summary>The tree this definition grows with this seed (made once and kept: the same seed is the same tree).</summary>
     public static GeneratedTree Grow(TreeDefinition definition, int seed) => Grow(definition, definition.Signature(), seed);

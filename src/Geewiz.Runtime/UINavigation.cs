@@ -24,6 +24,7 @@ public static class UINavigation
     const float SliderStep = 0.05f;
 
     [ThreadStatic] static UIElement? _focused;
+    [ThreadStatic] static List<UIMenu>? _showing;
     [ThreadStatic] static bool _visible;
     [ThreadStatic] static int _heldDirection; // 0 none, else 1 up, 2 down, 3 left, 4 right
     [ThreadStatic] static float _heldFor;
@@ -34,10 +35,13 @@ public static class UINavigation
     /// <summary>Highlights an element (a menu's default button, say). It shows once the player uses a gamepad or the keyboard.</summary>
     public static void Focus(UIElement? element) => _focused = element;
 
+    /// <summary>Highlights an element at once.</summary>
+    internal static void Show(UIElement element) => (_focused, _visible) = (element, true);
+
     /// <summary>Whether a menu that can be navigated is showing.</summary>
     public static bool IsActive(Scene scene) => NavigableMenus(scene).Count > 0;
 
-    internal static void Reset() => (_focused, _visible, _heldDirection, _heldFor) = (null, false, 0, 0);
+    internal static void Reset() => (_focused, _visible, _heldDirection, _heldFor, _showing) = (null, false, 0, 0, null);
 
     /// <summary>
     /// Once per frame while playing, after <see cref="UISystem.HandlePointer"/>: reads the gamepad and keyboard
@@ -45,9 +49,11 @@ public static class UINavigation
     /// </summary>
     public static void Update(Scene scene, Vector2 screen, float? deltaSeconds = null)
     {
-        var menus = NavigableMenus(scene);
-        if (menus.Count == 0) { Reset(); return; }
         var dt = deltaSeconds ?? Time.UnscaledDelta;
+        if (UISystem.HandleKeys(scene, screen, dt)) return; // typing, an open list or the on-screen keyboard
+        UIInventory.Keys(scene);
+        var menus = NavigableMenus(scene);
+        if (menus.Count == 0) { Reset(); _showing = menus; return; }
 
         var candidates = UISystem.Layout(scene, screen).SelectMany(c => c.Elements)
             .Where(e => e.Interactive && !InsideLeftAlone(scene, e.Entity)).ToList();
@@ -59,12 +65,17 @@ public static class UINavigation
 
         var direction = HeldDirection();
         var submit = Input.RawPressed("Gamepad A") || Input.RawPressed("Enter");
-        var cancel = Input.RawPressed("Gamepad B") || Input.RawPressed("Escape");
+        // (Not the press that opened this menu: a game's Pause is often on Escape too.)
+        var cancel = (Input.RawPressed("Gamepad B") || Input.RawPressed("Escape")) && (_showing is null || menus.Any(_showing.Contains));
+        _showing = menus;
         var tab = Input.RawPressed("Tab") ? (Input.Raw("Shift") >= 0.5f ? -1 : 1) : 0;
         var steps = direction == 0 ? 0 : RepeatedStep(direction, dt);
         if (direction == 0) (_heldDirection, _heldFor) = (0, 0);
 
-        var used = steps > 0 || submit || cancel || tab != 0;
+        var empty = _focused is UIKeyBinding && (Input.RawPressed("Gamepad Y") || Input.RawPressed("Delete") || Input.RawPressed("Backspace"));
+
+        var (half, use) = _focused is UIInventory ? (Input.RawPressed("Gamepad X"), Input.RawPressed("Gamepad Y") || Input.RawPressed("U")) : (false, false);
+        var used = half || use || steps > 0 || submit || cancel || empty || tab != 0;
         var mouse = Input.MousePressed(0) || Input.MouseDelta.LengthSquared() > 0.25f;
         if (mouse && !used) _visible = false;
 
@@ -76,7 +87,7 @@ public static class UINavigation
                 _visible = true;
                 _focused ??= candidates.FirstOrDefault();
                 steps = 0;
-                submit = false;
+                submit = empty = half = use = false;
                 tab = 0;
             }
             else
@@ -84,12 +95,28 @@ public static class UINavigation
                 if (steps > 0) Step(candidates, direction);
                 if (tab != 0) Tab(candidates, tab);
                 if (submit && _focused is not null) UISystem.Activate(scene, _focused);
+                if (half || use) (_focused as UIInventory)?.Button(half, use);
+                if (empty) ((UIKeyBinding)_focused!).Clear();
             }
             if (_focused!=null) UISystem.Reveal(_focused);
             if (cancel) GoBack(scene, menus);
         }
 
+        // The right stick scrolls the list the highlight is in.
+        var push = Input.RawVector("Gamepad Right Stick");
+        if (_visible && _focused is not null && push.Length() > 0.2f)
+            for (var parent = _focused.Entity?.Parent; parent is not null; parent = parent.Parent)
+                if (parent.Get<UILayoutGroup>() is { Enabled: true, MaxScroll: > 0 } list) { list.Move((list.Horizontal ? push.X : -push.Y) * 1400 * dt); break; }
+
         if (_visible && _focused is not null) _focused.Hovered = true; // looks hovered
+    }
+
+    /// <summary>The direction that moves one step now (1 up, 2 down, 3 left, 4 right), or 0: at once when pushed, then repeating.</summary>
+    internal static int Stepped(float dt)
+    {
+        var direction = HeldDirection();
+        if (direction == 0) { (_heldDirection, _heldFor) = (0, 0); return 0; }
+        return RepeatedStep(direction, dt) > 0 ? direction : 0;
     }
 
     // ---------------------------------------------------------------- input
@@ -129,6 +156,8 @@ public static class UINavigation
             UISystem.SetSlider(slider, slider.Value + (direction == 4 ? 1 : -1) * (slider.Max - slider.Min) * SliderStep);
             return;
         }
+        if (_focused is UIInventory slots && slots.Step(direction)) return;
+        if (_focused is UITrade lines && lines.Step(direction)) return;
         var way = direction switch { 1 => new Vector2(0, -1), 2 => new Vector2(0, 1), 3 => new Vector2(-1, 0), _ => new Vector2(1, 0) }; // screen Y runs down
         if (Nearest(candidates, _focused, way) is { } next) _focused = next;
     }

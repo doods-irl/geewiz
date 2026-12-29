@@ -1,0 +1,18 @@
+{
+  "type": "GameItem",
+  "fields": {
+    "Title": "Cellar Key",
+    "About": "It must open something.",
+    "Picture": "Assets/Textures/Icons/Key.png",
+    "Color": {
+      "x": 1,
+      "y": 1,
+      "z": 1,
+      "w": 1
+    },
+    "Kind": "Key",
+    "Stack": 1,
+    "Worth": 0,
+    "UsedUp": false
+  }
+}

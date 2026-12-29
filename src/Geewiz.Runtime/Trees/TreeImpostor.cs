@@ -62,7 +62,7 @@ public static class TreeImpostor
     // ---------------------------------------------------------------- kept on disk
 
     /// <summary>Raise it when the pictures would come out different, so ones kept from before are not used.</summary>
-    const int Version = 1;
+    const int Version = 2;
 
     /// <summary>
     /// The pictures of a tree: the ones kept in the project's Library folder if this very tree has been drawn before, or drawn now and kept. Without a project, or where it can't be written
@@ -169,6 +169,16 @@ public static class TreeImpostor
         radius *= 1.05f;
 
         var barkColour = Colour(tree.BarkMaterial, new Vector3(.4f, .3f, .22f)) * .85f;
+        // Where the bark is a photograph, its average.
+        if (Value(tree.BarkMaterial, "BarkStrength", 0) is > 0 and var photo && tree.BarkMaterial.Textures.TryGetValue("BarkMap", out var barkKey) && Textures.Load(barkKey) is { Pixels.Length: > 0 } scan)
+        {
+            var sum = Vector3.Zero;
+            var step = Math.Max(1, scan.Pixels.Length / 4 / 20_000) * 4;
+            var many = 0;
+            for (var i = 0; i + 3 < scan.Pixels.Length; i += step, many++) sum += new Vector3(scan.Pixels[i], scan.Pixels[i + 1], scan.Pixels[i + 2]);
+            var tint = tree.BarkMaterial.Properties.TryGetValue("BarkTint", out var c) && c.Length >= 3 ? new Vector3(c[0], c[1], c[2]) : Vector3.One;
+            barkColour = Vector3.Lerp(barkColour, sum / MathF.Max(1, many) / 255 * tint, Math.Clamp(photo, 0, 1));
+        }
         var leafColour = Colour(tree.LeafMaterial, new Vector3(.3f, .5f, .2f));
         var variation = Value(tree.LeafMaterial, "Variation", .4f);
         var cutout = tree.LeafMaterial.Textures.TryGetValue("Cutout", out var key) ? Textures.Load(key) : null;
@@ -537,13 +547,13 @@ public static class TreeImpostor
                     ray /= reach;
                     float b = dot(fromMiddle, ray), c = dot(fromMiddle, fromMiddle) - 1.0;
                     float through = max(0.0, -b + sqrt(max(b * b - c, 0.0)));
-                    float own = mix(0.12, 1.0, exp(-2.4 * max(0.0, through - 0.1)));
+                    float own = mix(0.07, 1.0, exp(-3.0 * max(0.0, through - 0.1)));
                     float shade = Shadow * own;
                     float wrapped = clamp((dot(Normal, LightDirection) + Softness) / (1.0 + Softness), 0.0, 1.0) * shade;
-                    vec3 light = Ambient * ao + LightColor * wrapped * mix(1.0, ao, 0.6) + OtherSuns() + OtherLights();
+                    vec3 light = Ambient * ao * 0.82 + LightColor * wrapped * mix(1.0, ao, 0.6) + OtherSuns() + OtherLights();
                     vec3 leafFilter = ToLinear(rgb * vec3(1.1, 1.05, 0.55));
                     float glow = pow(clamp(-dot(ViewDirection, LightDirection), 0.0, 1.0), 3.0);
-                    float passed = 0.5 * (0.3 + 0.7 * glow) * 2.4 * mix(0.35, 1.0, outer);
+                    float passed = 0.5 * (0.3 + 0.35 * glow) * 2.4 * mix(0.35, 1.0, outer);
                     vec3 transmitted = leafFilter * LightColor * passed * Translucency * 0.9 * (shade + (1.0 - shade) * 0.3 * ao * leafFilter) * leafy;
                     // The leaves' waxy skin, as many leaves turned every way show it together: a little sky and a little sun, without colour of its own.
                     vec3 sheen = (Ambient * 0.021 * ao * ao + LightColor * shade * 0.009) * leafy;

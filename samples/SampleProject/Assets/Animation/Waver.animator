@@ -1,0 +1,17 @@
+# The wave comes from a file with nothing but animations in it, made for a skeleton with other names and proportions.
+animator Waver
+param tired float = 1
+
+state Walk
+  clip Walk
+
+layer Wave
+  mask right arm, head 0.6
+  state Wave
+    clip Assets/Animation/Other Moves.glb#Wave
+
+layer Breath
+  additive                       # added to whatever is playing beneath
+  weight tired
+  state Breathe
+    clip Breathe

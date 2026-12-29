@@ -20,6 +20,12 @@ public enum CoverKind
     Branches,
     /// <summary>Upright grass fans sharing one root, with a cutout texture.</summary>
     Tussocks,
+    /// <summary>Cattails: tall sheaves of blades with brown heads, in the edge of the water and beside it.</summary>
+    Cattails,
+    /// <summary>Rushes: dense tufts of thin upright stems, on wet ground.</summary>
+    Rushes,
+    /// <summary>Water lilies: leaves and flowers lying on slow fresh water. They grow nowhere else.</summary>
+    WaterLilies,
 }
 
 /// <summary>One kind of ground cover in a <see cref="GroundCover"/>: how much, how big, how far, where it likes to grow, and what it is drawn with.</summary>
@@ -45,6 +51,10 @@ public sealed class CoverLayer
 
     /// <summary>How much it keeps to the ground under trees (their crowns): 0 everywhere alike, 1 only under them.</summary>
     public float UnderTrees { get; set; } = 0.6f;
+
+    /// <summary>How deep it stands in water, in metres: 0 for what keeps to dry land. For water lilies, the deepest water they reach up through.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float Wading { get; set; }
 
     /// <summary>The shader and settings (the built-in Cover shader; its Height and fade distances are filled in from here).</summary>
     public ShaderLayer Material { get; set; } = new() { Shader = "Cover" };
@@ -88,12 +98,50 @@ public sealed class CoverLayer
             Kind = kind, Density = 1.8f, Size = 1.2f, Distance = 28, PatchScale = 6, PatchStrength = 0.3f, UnderTrees = 0.9f,
             Material = new ShaderLayer { Shader = "Cover", Properties = new() { ["Color"] = [0.82f, 0.78f, 0.72f, 1f], ["Sway"] = [0f], ["Dark"] = [0f], ["Softness"] = [0.1f], ["Translucency"] = [0f], ["GroundLight"] = [0.9f] } },
         },
+        CoverKind.Cattails => new CoverLayer
+        {
+            Kind = kind, Density = 1.7f, Size = 2.1f, Distance = 150, FadeFraction = .5f, PatchScale = 11, PatchStrength = 0.92f, UnderTrees = 0, Wading = .6f,
+            Material = Stems(new(.17f, .27f, .1f), new(.13f, .085f, .05f), .45f, .5f),
+        },
+        CoverKind.Rushes => new CoverLayer
+        {
+            Kind = kind, Density = 2.4f, Size = 0.85f, Distance = 80, FadeFraction = .5f, PatchScale = 6, PatchStrength = 0.8f, UnderTrees = 0, Wading = .2f,
+            Material = Stems(new(.12f, .21f, .08f), new(.2f, .1f, .045f), .35f, .3f),
+        },
+        CoverKind.WaterLilies => new CoverLayer
+        {
+            Kind = kind, Density = 0.5f, Size = 1.5f, Distance = 90, FadeFraction = .3f, PatchScale = 13, PatchStrength = 0.97f, UnderTrees = 0, Wading = 2.2f,
+            Material = new ShaderLayer { Shader = "Detail", Properties = new() { ["Color"] = [0.9f, 0.84f, 0.86f, 1f], ["Color2"] = [0.15f, 0.27f, 0.09f, 1f], ["Stem"] = [1f], ["Variation"] = [0.4f], ["Roughness"] = [0.15f], ["Smoothness"] = [0.62f], ["GroundBlend"] = [0f], ["FarBlend"] = [0f], ["GroundLight"] = [0f], ["Dark"] = [0f], ["Height"] = [0.08f] } },
+        },
         _ => new CoverLayer
         {
             Kind = kind, Density = 0.35f, Size = 0.95f, Distance = 40, PatchScale = 8, PatchStrength = 0.65f, UnderTrees = 0.6f,
             Material = new ShaderLayer { Shader = "Cover", Properties = new() { ["Color"] = [0.2f, 0.42f, 0.14f, 1f], ["Sway"] = [0.6f], ["Dark"] = [0.5f], ["Softness"] = [0.4f], ["Translucency"] = [0.8f], ["GroundLight"] = [0.4f] } },
         },
     };
+
+    static ShaderLayer Stems(Vector3 green, Vector3 heads, float tips, float sway) => new()
+    {
+        Shader = "Detail",
+        Properties = new()
+        {
+            ["Color"] = [heads.X, heads.Y, heads.Z, 1], ["Color2"] = [green.X, green.Y, green.Z, 1], ["Stem"] = [1], ["Variation"] = [.45f], ["Roughness"] = [0], ["Softness"] = [.55f], ["Dark"] = [.55f],
+            ["GroundBlend"] = [.3f], ["GroundLight"] = [.3f], ["FarBlend"] = [.45f], ["Smoothness"] = [.3f], ["Height"] = [1], ["Sway"] = [sway], ["Tips"] = [tips],
+        }
+    };
+
+    /// <summary>What grows together in a marsh: cattails in the water's edge, rushes and sedge tussocks on the wet ground behind, ferns under what trees there are, and lilies out on slow water.</summary>
+    public static List<CoverLayer> Marsh()
+    {
+        var sedge = Preset(CoverKind.Tussocks);
+        (sedge.Density, sedge.Size, sedge.Distance, sedge.PatchStrength, sedge.Wading) = (4.5f, .95f, 70, .5f, .1f);
+        (sedge.Material.Properties["Color"], sedge.Material.Properties["Dark"]) = ([.5f, .56f, .27f, 1], [.6f]);
+        var young = Preset(CoverKind.Cattails);
+        (young.Density, young.Size, young.PatchScale, young.PatchStrength) = (.5f, 1.5f, 5, .85f);
+        var ferns = Preset(CoverKind.Ferns);
+        (ferns.Density, ferns.Size, ferns.UnderTrees) = (.5f, 1.2f, .5f);
+        return [Preset(CoverKind.Cattails), young, Preset(CoverKind.Rushes), sedge, ferns, Preset(CoverKind.WaterLilies)];
+    }
 }
 
 /// <summary>
@@ -112,6 +160,13 @@ public sealed class GroundCover : Component, IInstanceLayers
 
     /// <summary>Grow on the terrain under each place (its height, slope and paint); off, on flat ground at this object's height.</summary>
     public bool OnTerrain { get; set; } = true;
+
+    /// <summary>
+    /// Keep to wet ground: only where it lies less than this many metres above the fresh water of a river or lake near by. 0 grows anywhere. What makes a cover a marsh: put it on a
+    /// terrain and it finds the banks and hollows for itself.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float NearWater { get; set; }
 
     /// <summary>Use the regional terrain on the same entity, with its exact tree and rock footprints.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -163,14 +218,17 @@ public sealed class GroundCover : Component, IInstanceLayers
     NoiseSource _noise = new(1);
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> _treeHeights = new(StringComparer.Ordinal);   // (chunks are grown on several threads)
 
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), WetGround?> _wet = new();       // the water round each chunk; null: none near
+
     int Sign()
     {
         var h = new HashCode();
-        h.Add(Regional); h.Add(Area); h.Add(OnTerrain); h.Add(Layer); h.Add(MinSlope); h.Add(MaxSlope); h.Add(MinHeight); h.Add(MaxHeight); h.Add(Seed);
+        h.Add(Regional); h.Add(Area); h.Add(OnTerrain); h.Add(Layer); h.Add(MinSlope); h.Add(MaxSlope); h.Add(MinHeight); h.Add(MaxHeight); h.Add(Seed); h.Add(NearWater);
         h.Add(Entity?.Transform.WorldMatrix() ?? Matrix4x4.Identity);
-        foreach (var l in Layers) { h.Add(l.Kind); h.Add(l.Density); h.Add(l.Size); h.Add(l.PatchScale); h.Add(l.PatchStrength); h.Add(l.UnderTrees); }
+        foreach (var l in Layers) { h.Add(l.Kind); h.Add(l.Density); h.Add(l.Size); h.Add(l.PatchScale); h.Add(l.PatchStrength); h.Add(l.UnderTrees); h.Add(l.Wading); }
         h.Add(TreeSignature());
-        h.Add(River.Sheets(Entity?.Scene).Version);          // nothing grows under water, so when that moves
+        h.Add(River.Sheets(Entity?.Scene).Version); h.Add(FlowingWater.In(Entity?.Scene).Version);          // nothing grows under water, so when that moves
+        if (NearWater > 0 || Layers.Any(l => l.Wading > 0)) h.Add(WetGround.LakesVersion(Entity?.Scene));
         return h.ToHashCode() | 1;
     }
 
@@ -194,6 +252,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         {
             _landSeen = land;
             foreach (var field in _fields) field.Stale();      // the land moved or was repainted
+            _wet.Clear();
         }
         var signature = Sign();
         if (_prepared && signature == _signature) return;
@@ -201,6 +260,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         _signature = signature;
         _noise = new NoiseSource(Seed);
         _treeHeights.Clear();
+        _wet.Clear();
         _fields.Clear();
         for (var i = 0; i < Layers.Count; i++)
         {
@@ -214,6 +274,9 @@ public sealed class GroundCover : Component, IInstanceLayers
                 CoverKind.Mushrooms => CoverMesh.Mushrooms(layer.Size, Seed + i),
                 CoverKind.Pebbles => CoverMesh.Pebbles(layer.Size, Seed + i),
                 CoverKind.Branches => CoverMesh.Branches(layer.Size, Seed + i),
+                CoverKind.Cattails => CoverMesh.Cattails(layer.Size, Seed + i),
+                CoverKind.Rushes => CoverMesh.Rushes(layer.Size, Seed + i),
+                CoverKind.WaterLilies => CoverMesh.Lilies(layer.Size, Seed + i),
                 _ => CoverMesh.Ferns(layer.Size, Seed + i),
             };
             field.Reset(meshes, MathF.Max(layer.Distance * 0.3f, 1), MathF.Max(layer.Distance * 0.65f, 2));
@@ -228,6 +291,7 @@ public sealed class GroundCover : Component, IInstanceLayers
         CoverKind.Mushrooms => 0.15f * layer.Size + 0.05f,
         CoverKind.Pebbles => 0.1f * layer.Size + 0.05f,
         CoverKind.Branches => 0.3f * layer.Size + 0.1f,
+        CoverKind.Cattails or CoverKind.Rushes => layer.Size,
         _ => 0.15f,
     };
 
@@ -254,7 +318,7 @@ public sealed class GroundCover : Component, IInstanceLayers
                     _ => LeafTextures.EnsureFern()
                 };
             _fields[i].Thresholds(MathF.Max(layer.Distance * 0.3f, 1), MathF.Max(layer.Distance * 0.65f, 2));
-            layers.Add(new InstanceLayer(settings, CastShadows && layer.Kind is CoverKind.Ferns or CoverKind.Mushrooms or CoverKind.Pebbles or CoverKind.Branches, ReceiveShadows, _fields[i], layer.Distance * Math.Clamp(GraphicsSettings.Current.VegetationDistance, 0.25f, 3f), ShadowDistance));
+            layers.Add(new InstanceLayer(settings, CastShadows && layer.Kind is CoverKind.Ferns or CoverKind.Mushrooms or CoverKind.Pebbles or CoverKind.Branches or CoverKind.Cattails or CoverKind.Rushes, ReceiveShadows, _fields[i], layer.Distance * Math.Clamp(GraphicsSettings.Current.VegetationDistance, 0.25f, 3f), ShadowDistance));
         }
         return layers;
     }
@@ -350,8 +414,9 @@ public sealed class GroundCover : Component, IInstanceLayers
         if (Regional && (region == null || owner is not { Enabled:true })) return ([],0,0);
         Terrain[] terrains = Regional ? owner is { Enabled:true, Landscape:not null } ? [owner] : []
             : OnTerrain && scene != null ? scene.Active<Terrain>().Where(t => t.Enabled).ToArray() : [];
-        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var placed = terrains.Select(t => new Terrain.Placed(t)).ToArray();
+        if (Layer >= 0 && placed.Length > 0 && !Grass.HasLayer(placed, Layer, cx, cz)) return ([], 0, 0);
+        var tints = terrains.Select(Grass.GroundTints).ToArray();
         var half = owner != null ? new Vector2(owner.Size.X,owner.Size.Z)*.5f : new Vector2(MathF.Abs(Area.X), MathF.Abs(Area.Y)) / 2;
         var flat = world.Translation.Y;
         var cells = Math.Clamp((int)MathF.Ceiling(Grass.ChunkSize * MathF.Sqrt(MathF.Max(layer.Density, 0.01f))), 1, 64);
@@ -361,6 +426,26 @@ public sealed class GroundCover : Component, IInstanceLayers
         var stand = StandCanopy.ForChunk(scene, cx, cz);
         Span<float> weights = stackalloc float[Terrain.MaxLayers];
         var rivers = layer.Kind == CoverKind.Pebbles ? [] : River.Sheets(scene).Rivers;
+        var waters = layer.Kind == CoverKind.Pebbles ? [] : FlowingWater.In(scene).Waters;
+        // Marsh plants ask the water where it is.
+        WetGround? wet = null;
+        if (NearWater > 0)
+        {
+            // Every layer asks the same of the same square.
+            if (!_wet.TryGetValue((cx, cz), out wet))
+            {
+                wet = new WetGround(scene);
+                if (!wet.Look(cx * Grass.ChunkSize, cz * Grass.ChunkSize, Grass.ChunkSize, (x, z) =>
+                    {
+                        foreach (var t in placed) if (t.TryGround(new Vector3(x, flat, z), out var at, out _)) return at;
+                        return flat;
+                    })) wet = null;
+                if (_wet.Count > 4096) _wet.Clear();
+                _wet[(cx, cz)] = wet;
+            }
+            if (wet is null) return ([], 0, 0);
+        }
+        else if (layer.Wading > 0 || layer.Kind == CoverKind.WaterLilies) wet = new WetGround(scene);
         var picked = new List<(float Rank, Matrix4x4 World)>(cells * cells);
         float low = float.MaxValue, high = float.MinValue;
         var offset = new Vector2(11.3f, -7.1f) * (layerIndex + 1);
@@ -407,7 +492,7 @@ public sealed class GroundCover : Component, IInstanceLayers
                         };
                         if (slope>36 && layer.Kind!=CoverKind.Pebbles) continue;
                     }
-                    var count = under.WeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
+                    var count = under.GrowingWeightsAtLocal(terrainLocal.X, terrainLocal.Z, weights);
                     if (Layer >= 0) keep *= Layer < count ? Math.Clamp(weights[Layer] * 1.4f, 0, 1) : 0;
                     ground = Grass.GroundColour(under, weights[..count], tints[underIndex]);
                 }
@@ -426,7 +511,21 @@ public sealed class GroundCover : Component, IInstanceLayers
                     if (trees.Count>0) canopy = Math.Max(canopy,UnderCrowns(trees,x,z));
                     keep *= 1 + layer.UnderTrees*(canopy-1);
                 }
-                if (rank >= keep || River.UnderWater(rivers, new Vector3(x, y, z))) continue;
+                if (NearWater > 0 && rank < keep) keep *= wet!.At(new Vector3(x, y, z), NearWater);
+                if (rank >= keep) continue;
+                if (wet is null) { if (River.UnderWater(rivers, new Vector3(x, y, z)) || FlowingWater.Covers(waters, new Vector3(x, y, z))) continue; }
+                else
+                {
+                    var surface = wet.Surface(new Vector3(x, y, z));
+                    var deep = surface - y ?? 0;
+                    if (deep > MathF.Max(layer.Wading, .04f)) continue;
+                    if (layer.Kind == CoverKind.WaterLilies)
+                    {
+                        // On the water, over a bed not far down, and never where it would be carried off.
+                        if (deep < .25f || wet.SpeedAt(new Vector3(x, y, z)) > .45f) continue;
+                        (y, up, ground) = (surface!.Value, Vector3.UnitY, Vector3.Zero);
+                    }
+                }
 
                 var thing = layer.LiesFlat
                     ? Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(yaw) * Align(up) * Matrix4x4.CreateTranslation(x, y, z)

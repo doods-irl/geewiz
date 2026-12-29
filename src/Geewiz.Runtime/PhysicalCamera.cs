@@ -185,4 +185,8 @@ public sealed record LensSettings(float Aperture, float ShutterSeconds, float Is
 }
 
 /// <summary>Dirt, rain drops and frost on a camera's lens (each 0..1), and how strongly bright light lights them.</summary>
-public sealed record LensOverlay(float Dirt, float Rain, float Frost, float Glow);
+public sealed record LensOverlay(float Dirt, float Rain, float Frost, float Glow)
+{
+    /// <summary>The camera's own pictures on the lens (at most <see cref="CameraOverlay.Most"/>).</summary>
+    public CameraOverlay[] Own { get; init; } = [];
+}

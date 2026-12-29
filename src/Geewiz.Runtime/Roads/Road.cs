@@ -553,6 +553,7 @@ public sealed partial class Road : Component, IInstanceLayers, IRibbon
         var apron = FringeWidth + MathF.Max(terrain.CellSize.X, terrain.CellSize.Y) * 1.45f;
         // A river the road crosses keeps its bed: filling it to the road's height would dam it. There the road stands over it as a deck.
         var rivers = Entity?.Scene?.Active<River>().Where(river => river.Enabled).ToArray() ?? [];
+        var flowing = FlowingWater.In(Entity?.Scene).Waters;
         // The ground under another road is that road's: this one's banks (beyond its own surface) must not bury it or dig it out.
         var others = Entity?.Scene?.Active<Road>().Where(r => r != this && r.Enabled && r.Height == RoadHeight.Spline).ToArray() ?? [];
         var spare = MathF.Max(terrain.CellSize.X, terrain.CellSize.Y);
@@ -580,7 +581,7 @@ public sealed partial class Road : Component, IInstanceLayers, IRibbon
                 }
                 if (MathF.Abs(target - current) < 1e-4f) continue;
                 if (distance > half && others.Any(other => other.Covers(world, spare))) continue;
-                if (target > current && rivers.Any(river => river.Contains(new Vector3(world.X, current, world.Z)))) continue;
+                if (target > current && (rivers.Any(river => river.Contains(new Vector3(world.X, current, world.Z))) || FlowingWater.Covers(flowing, world))) continue;
                 if (spans.Length > 0 && target > current)
                 {
                     var here = r0.Distance + (r1.Distance - r0.Distance) * along;

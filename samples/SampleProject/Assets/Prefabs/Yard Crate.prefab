@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "root": {
+    "id": "9222a23e-2366-4055-b8b2-ab752ff6d567",
+    "name": "Yard Crate",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 0.8,
+        "y": 0.8,
+        "z": 0.8
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Cube",
+        "castShadows": true,
+        "receiveShadows": true,
+        "receiveDecals": true,
+        "levelsOfDetail": false,
+        "lods": [
+          {
+            "distance": 30,
+            "detail": 0.5
+          },
+          {
+            "distance": 80,
+            "detail": 0.2
+          },
+          {
+            "distance": 200,
+            "detail": 0.07
+          }
+        ],
+        "cullDistance": 0,
+        "shader": "PBR",
+        "properties": {
+          "Color": [
+            0.62,
+            0.4,
+            0.2,
+            1
+          ],
+          "Smoothness": [
+            0.3
+          ],
+          "Metallic": [
+            0
+          ]
+        }
+      },
+      {
+        "type": "Collider",
+        "shape": "Box",
+        "center": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "radius": 0.5,
+        "height": 2,
+        "direction": "Y",
+        "hullVertexLimit": 32,
+        "isTrigger": false,
+        "friction": 0.5,
+        "bounciness": 0,
+        "orientation": {
+          "isIdentity": true,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "w": 1
+        }
+      },
+      {
+        "type": "Rigidbody",
+        "mass": 10,
+        "useGravity": true,
+        "isKinematic": false,
+        "drag": 0,
+        "angularDrag": 0.05,
+        "freezeRotation": false
+      },
+      {
+        "type": "SaveThis",
+        "place": true,
+        "onOff": true,
+        "destroyed": true,
+        "movement": true,
+        "tags": true,
+        "children": false,
+        "acrossScenes": false,
+        "values": []
+      }
+    ],
+    "children": []
+  }
+}

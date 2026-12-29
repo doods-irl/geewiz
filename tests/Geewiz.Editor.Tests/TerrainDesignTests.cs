@@ -263,11 +263,12 @@ public class TerrainDesignTests
         var design = DesignOf(panel);
         foreach (var mode in Enum.GetValues<DesignMode>())
         {
-            var gui = new FakeGui { Pages = { ["terrain"] = mode.ToString() } };
+            var label = TerrainWorkflow.Steps.Single(s => s.Mode == mode).Label;
+            var gui = new FakeGui { Pages = { ["terrain"] = label } };
             panel.OnGui(gui);
-            Assert.Equal(Enum.GetNames<DesignMode>(), gui.Navs["terrain"].Select(i => i.Label));
+            Assert.Equal(TerrainWorkflow.Steps.Select(s => s.Label), gui.Navs["terrain"].Select(i => i.Label).ToArray());
             Assert.Equal(mode, design.Mode);
-            Assert.Contains(mode.ToString(), gui.Drawn);
+            Assert.Contains(label, gui.Drawn);
         }
     }
 

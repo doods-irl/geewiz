@@ -43,6 +43,12 @@ public sealed class GraphicsSettings
     /// </summary>
     public bool AdaptiveResolution { get; set; } = true;
 
+    /// <summary>
+    /// Leaves out what is wholly hidden behind walls, hills and other solid things. Works out what hides what on the processor, on its own thread. Shadows aren't affected: what is hidden
+    /// still casts them.
+    /// </summary>
+    public bool OcclusionCulling { get; set; } = true;
+
     // ---------------------------------------------------------------- level of detail, over everything's own settings
 
     /// <summary>How far grass, flowers and ground cover are drawn, as a share of what each is set to (0.25 to 3).</summary>

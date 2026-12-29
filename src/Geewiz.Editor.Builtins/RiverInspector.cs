@@ -10,9 +10,11 @@ public static class RiverInspector
     static float _bankSlope = 0.5f;
 
     [ComponentInspector(typeof(River))]
-    public static void Draw(Gui gui, IEditorContext editor, River river, MemberEditor members)
+    public static void Draw(Gui gui, IEditorContext editor, River river, MemberEditor members) => Draw(gui, editor, river, members, default);
+
+    public static void Draw(Gui gui, IEditorContext editor, River river, MemberEditor members, InspectorPage page)
     {
-        RiverBakeControls.Draw(gui, editor, river);
+        RiverBakeControls.Draw(gui, editor, river, page);
         var all = ReflectionInspector.Members(typeof(River)).ToDictionary(m => m.Name);
         void Field(string name, string tip, float? min = null, float? max = null)
         {
@@ -20,29 +22,32 @@ public static class RiverInspector
             gui.Tooltip(tip);
         }
 
-        Field(nameof(River.TraceFromSpring), "Use this object as a source. When baking, follow the Watershed drainage grid to the outlet.");
-        if (river.TraceFromSpring)
-            gui.Paragraph("Place this object above a Terrain with a Watershed. The bake generates the path. Keep the source upright and at unit scale.", TextTone.Muted);
-        else if (river.Entity?.Get<Spline>() is null)
+        if (page.ShowsTop)
         {
-            gui.Paragraph("A river follows the Spline on this object: add one (Add Component > Spline) and edit its points in the Scene view.", TextTone.Warning);
-            if (gui.Button("Add Spline##river"))
+            Field(nameof(River.TraceFromSpring), "Use this object as a source. When baking, follow the Watershed drainage grid to the outlet.");
+            if (river.TraceFromSpring)
+                gui.Paragraph("Place this object above a Terrain with a Watershed. The bake generates the path. Keep the source upright and at unit scale.", TextTone.Muted);
+            else if (river.Entity?.Get<Spline>() is null)
             {
-                var entity = river.Entity!;
-                editor.Undo.Execute("Add Spline", () => { entity.Add(new Spline()); editor.Scenes.MarkDirty(); }, () => { if (entity.Get<Spline>() is { } s) entity.Remove(s); editor.Scenes.MarkDirty(); });
+                gui.Paragraph("A river follows the Spline on this object: add one (Add Component > Spline) and edit its points in the Scene view.", TextTone.Warning);
+                if (gui.Button("Add Spline##river"))
+                {
+                    var entity = river.Entity!;
+                    editor.Undo.Execute("Add Spline", () => { entity.Add(new Spline()); editor.Scenes.MarkDirty(); }, () => { if (entity.Get<Spline>() is { } s) entity.Remove(s); editor.Scenes.MarkDirty(); });
+                }
             }
-        }
 
-        Field(nameof(River.Width), "How wide the river is, in metres (scaled along its length by the width curve)", 0.2f, 500);
-        members.Draw(gui, editor, river, all[nameof(River.WidthProfile)]);
-        gui.Tooltip("Scales the width from the start (0) to the end (1): a spring that widens into a river");
-        Field(nameof(River.Depth), "How deep the water is in the middle, in metres: the channel is a smooth bowl, shallower towards the banks", 0.05f, 30);
-        members.Draw(gui, editor, river, all[nameof(River.DepthProfile)]);
-        gui.Tooltip("Scales the depth from the start (0) to the end (1): pools, riffles and shallow braided reaches");
-        Field(nameof(River.Speed), "How fast the water runs along the path, in metres a second (slower near the banks). Floating bodies drift at about this speed", 0, 20);
-        if (river.RunoffDischarge > 0)
-            gui.Text($"Flow {river.Discharge:0.00} m³/s · Runoff {river.RunoffDischarge:0.00} m³/s · Current {river.CurrentSpeed:0.00} m/s · Silt {river.SedimentFraction:P2}", TextTone.Muted);
-        if (gui.Section("Channel and floodplain"))
+            Field(nameof(River.Width), "How wide the river is, in metres (scaled along its length by the width curve)", 0.2f, 500);
+            members.Draw(gui, editor, river, all[nameof(River.WidthProfile)]);
+            gui.Tooltip("Scales the width from the start (0) to the end (1): a spring that widens into a river");
+            Field(nameof(River.Depth), "How deep the water is in the middle, in metres: the channel is a smooth bowl, shallower towards the banks", 0.05f, 30);
+            members.Draw(gui, editor, river, all[nameof(River.DepthProfile)]);
+            gui.Tooltip("Scales the depth from the start (0) to the end (1): pools, riffles and shallow braided reaches");
+            Field(nameof(River.Speed), "How fast the water runs along the path, in metres a second (slower near the banks). Floating bodies drift at about this speed", 0, 20);
+            if (river.RunoffDischarge > 0)
+                gui.Text($"Flow {river.Discharge:0.00} m³/s · Runoff {river.RunoffDischarge:0.00} m³/s · Current {river.CurrentSpeed:0.00} m/s · Silt {river.SedimentFraction:P2}", TextTone.Muted);
+        }
+        if (page.Section(gui, "Channel and floodplain"))
         {
             Field(nameof(River.FollowValley), "Shift the channel towards lower ground inside the spline corridor.");
             Field(nameof(River.FitToBanks), "End the water where the ground rises above it, inside the width curve. The water then takes the shape of its channel.");
@@ -51,9 +56,9 @@ public static class RiverInspector
             Field(nameof(River.FloodplainReach), "Maximum connected overbank spread on each side in metres.", 0, 48);
             gui.Text($"Rise {river.Rise:0.00} m · Depth {river.WettedDepth:0.00} m · Nominal width {river.WettedWidth:0.00} m");
         }
-        Field(nameof(River.Detail), "Metres between rows of the surface along the river: smaller shows finer ripples and costs more", 0.1f, 5);
+        if (page.ShowsTop) Field(nameof(River.Detail), "Metres between rows of the surface along the river: smaller shows finer ripples and costs more", 0.1f, 5);
 
-        if (gui.Section("Look"))
+        if (page.Section(gui, "Look"))
         {
             using var indent = gui.Indent();
             Field(nameof(River.ShallowColor), "Thin water over a bright bed");
@@ -75,7 +80,7 @@ public static class RiverInspector
             Field(nameof(River.Caustics), "Under water: how strongly the sun's wandering lines of light show on the bed (0 none)", 0, 3);
         }
 
-        if (!river.TraceFromSpring && gui.Section("Fit to the land", defaultOpen: true))
+        if (!river.TraceFromSpring && page.Section(gui, "Fit to the land", defaultOpen: true))
         {
             using var indent = gui.Indent();
             gui.Slider("Height above ground (m)##riverOffset", ref _offset, -5, 5);
@@ -90,6 +95,7 @@ public static class RiverInspector
             gui.Tooltip("Cuts the river's bed into the terrain: the ground under the water drops to the channel and meets the bank smoothly (one undo step)");
         }
 
+        if (!page.ShowsTop) return;
         var rapids = river.Length > 1 ? river.Drop / river.Length : 0;
         gui.Text($"{river.Length:0.#} m long · falls {river.Drop:0.##} m ({rapids * 100:0.#}%) · {river.Triangles:N0} triangles in {river.ChunkCount} pieces" + (river.DrawnChunks > 0 ? $" · {river.DrawnChunks} drawn" : ""), TextTone.Muted);
         gui.Paragraph("The river follows the Spline on this object: drag its points in the Scene view. The water flows from the first point to the last, ripples and foam run with it, and a body with Buoyant drifts downstream. It is see-through and casts no shadows.", TextTone.Muted);

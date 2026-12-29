@@ -72,6 +72,8 @@ public sealed class EditorShell
         _window = window;
         _options = options;
         var keyboard = input.Keyboards.FirstOrDefault();
+        Clipboard.Reader = () => keyboard?.ClipboardText ?? "";
+        Clipboard.Writer = text => { if (keyboard is not null) keyboard.ClipboardText = text; };
         _gui = new ImGuiGui(() => keyboard?.ClipboardText ?? "", text => { if (keyboard is not null) keyboard.ClipboardText = text; },
             () => keyboard is null ? KeyModifiers.None : ShortcutRouter.ReadModifiers(keyboard),
             hold =>
@@ -355,6 +357,16 @@ public sealed class EditorShell
             if (_editor.Scenes.Active.All().FirstOrDefault(e => e.Name == name) is { } entity) _editor.Selection.Select(entity);
             return;
         }
+        if (commandId.StartsWith("open-prefab:", StringComparison.Ordinal))
+        {
+            _editor.Scenes.OpenPrefab(commandId["open-prefab:".Length..]);
+            return;
+        }
+        if (commandId == "close-prefab")
+        {
+            _editor.Scenes.ClosePrefab();
+            return;
+        }
         if (commandId.StartsWith("open-scene:", StringComparison.Ordinal))
         {
             _editor.Scenes.Open(commandId["open-scene:".Length..]);
@@ -390,6 +402,7 @@ public sealed class EditorShell
         {
             var xy = commandId["mouse:".Length..].Split(':');
             Pointer.Position = new Vector2(float.Parse(xy[0]), float.Parse(xy[1]));
+            _game.DevMouse = Pointer.Position;
             return;
         }
         switch (commandId)
@@ -598,7 +611,7 @@ public sealed class EditorShell
     {
         if (_reload.Poll())
         {
-            DevReload.SceneToReopen = _editor.Scenes.Path; // so the scene being worked on is the one that comes back
+            DevReload.SceneToReopen = _editor.Scenes.ScenePath; // so the scene being worked on is the one that comes back
             RequestClose(); // the latest changes are built: close, and Program starts it again
         }
         if (_options.Player) PlayerTick();
@@ -861,7 +874,7 @@ public sealed class EditorShell
             ImGui.SameLine();
             ImGui.TextDisabled("·");
             ImGui.SameLine();
-            var sceneLabel = scenes.Path is { } scenePath ? Path.GetFileName(scenePath) : $"{scenes.Active.Name} (not saved yet)";
+            var sceneLabel = scenes.EditingPrefab is { } prefab ? $"Prefab: {Path.GetFileNameWithoutExtension(prefab)}" : scenes.Path is { } scenePath ? Path.GetFileName(scenePath) : $"{scenes.Active.Name} (not saved yet)";
             if (scenes.HasUnsavedChanges) ImGui.TextColored(new Vector4(0.95f, 0.75f, 0.3f, 1f), $"{sceneLabel} •");
             else ImGui.TextDisabled(sceneLabel);
             if (Environment.TickCount64 < _savedUntil)

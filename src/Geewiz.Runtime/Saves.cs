@@ -10,7 +10,7 @@ public static class Saves
 {
     sealed record Envelope<T>(int Version, DateTime SavedUtc, T Data);
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Geewiz", "Saves");
+    public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Geewiz", "Saves");
 
     public static void Save<T>(string slot, T data, int version = 1, bool compressed = false)
     {

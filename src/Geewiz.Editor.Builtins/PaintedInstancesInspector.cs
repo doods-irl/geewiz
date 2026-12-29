@@ -180,12 +180,20 @@ public static class PaintedInstancesInspector
                 {
                     members.Draw(gui, editor, brush, ReflectionInspector.Members(typeof(ScatterBrush)).First(m => m.Name == nameof(ScatterBrush.Grows)));
                     gui.Tooltip("A plant the Terrain tab's forest simulation may spread (a dead tree or bush from a model pack, say)");
+                    members.Draw(gui, editor, brush, ReflectionInspector.Members(typeof(ScatterBrush)).First(m => m.Name == nameof(ScatterBrush.Collide)));
+                    gui.Tooltip("Solid in Play mode: things rest on it, characters walk into it and rays hit it, as the convex hull of its mesh. Only the ones near something that moves cost anything, so it suits thousands of boulders; leave it off for pebbles and plants");
                     MeshRendererInspector.DrawSettings(gui, editor, brush, members, null);
                 }
                 else
                 {
                     members.Draw(gui, editor, brush, ReflectionInspector.Members(typeof(ScatterBrush)).First(m => m.Name == nameof(ScatterBrush.TreeVariants)), min: 1, max: 12);
                     gui.Tooltip("How many different trees are grown from it: each painted tree is one of them, chosen by where it stands, so a forest is not made of clones");
+                    FellableTreesInspector.Toggle(gui, editor, layer.Entity);
+                    if (FellableTrees.Over(layer.Entity) is null)
+                    {
+                        members.Draw(gui, editor, brush, ReflectionInspector.Members(typeof(ScatterBrush)).First(m => m.Name == nameof(ScatterBrush.Collide)));
+                        gui.Tooltip("Solid in Play mode: the trunks stop characters, cars and bullets. Only the ones near something that moves cost anything");
+                    }
                     gui.Paragraph("Trees are drawn with the bark and leaf shaders of their recipe, in three levels of detail by distance.", TextTone.Muted);
                 }
             }

@@ -16,10 +16,14 @@ public sealed class PlayModeService : IPlayMode
     public event Action<PlayState>? StateChanged;
     public event Action<double>? Tick;
 
+    /// <summary>Asked before a game starts: takes over (and starts it later, or not at all) by returning true.</summary>
+    internal Func<Action, bool>? Before { get; set; }
+
     public void Play()
     {
         if (State == PlayState.Editing)
         {
+            if (Before?.Invoke(Play) == true) return;
             Reset();
             ScriptDebugger.ResetHitCounts();
         }
@@ -41,7 +45,11 @@ public sealed class PlayModeService : IPlayMode
 
     public void Step()
     {
-        if (State == PlayState.Editing) Reset();
+        if (State == PlayState.Editing)
+        {
+            if (Before?.Invoke(Step) == true) return;
+            Reset();
+        }
         SetState(PlayState.Paused);
         Advance(StepSeconds);
     }

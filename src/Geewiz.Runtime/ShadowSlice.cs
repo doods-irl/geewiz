@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Geewiz.Vulkan;
+namespace Geewiz;
 
 /// <summary>
 /// The outline, as the light sees it, of the part of the view one shadow cascade is read for. A thing's shadow falls straight along the light, so one that stands outside the outline
@@ -55,5 +55,36 @@ public sealed class ShadowSlice
             if (Cross(edge, p - a) < -reach * edge.Length()) return false;
         }
         return true;
+    }
+}
+
+/// <summary>
+/// What a sun's cascades can show between them, asked of a whole group of things at once: a wood behind the camera whose shadows all fall behind it need not even be gathered.
+/// Everything is relative to the render origin, as the cascades are.
+/// </summary>
+public sealed class ShadowSight
+{
+    readonly Frustum[] _faces;
+    readonly ShadowSlice?[] _slices;
+
+    /// <param name="cascades">Each cascade's view from the light, and the corners of the part of the camera's view it is read for (none: all of it).</param>
+    /// <param name="resolution">How many texels across a cascade is.</param>
+    public ShadowSight(IReadOnlyList<(Matrix4x4 Light, Vector3[]? Corners)> cascades, int resolution)
+    {
+        _faces = [.. cascades.Select(c => new Frustum(c.Light))];
+        // (A few pixels wider, for the soft filter and the push along the surface.)
+        _slices = [.. cascades.Select(c => c.Corners is { } corners ? new ShadowSlice(corners, c.Light, 32f / Math.Max(1, resolution)) : null)];
+    }
+
+    public int Count => _faces.Length;
+
+    /// <summary>Whether a ball's shadow can be seen in one cascade.</summary>
+    public bool Reaches(int face, Vector3 centre, float radius) => _faces[face].Intersects(centre, radius) && _slices[face]?.Reaches(centre, radius) != false;
+
+    /// <summary>Whether a ball's shadow can be seen in any of the cascades asked for (one bit each).</summary>
+    public bool Reaches(Vector3 centre, float radius, int faces)
+    {
+        for (var i = 0; i < _faces.Length; i++) if ((faces & (1 << i)) != 0 && Reaches(i, centre, radius)) return true;
+        return false;
     }
 }

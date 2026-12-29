@@ -1,0 +1,229 @@
+{
+  "description": "Opens a door while something tagged player stands here.",
+  "variables": [
+    {
+      "name": "door",
+      "kind": "Object",
+      "value": "",
+      "shown": true,
+      "saved": false
+    },
+    {
+      "name": "height",
+      "kind": "Number",
+      "value": "2",
+      "shown": true,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "89758eae",
+      "type": "note",
+      "x": 0,
+      "y": -160,
+      "set": {
+        "text": "Up when the player comes, down when they have gone. Each adds its own part, so changing your mind half way works too."
+      }
+    },
+    {
+      "id": "37bd32cb",
+      "type": "event.enter",
+      "x": 0,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "3e779f22",
+      "type": "HasTag",
+      "x": 300,
+      "y": 120,
+      "set": {
+        "tag": "player"
+      }
+    },
+    {
+      "id": "475d865f",
+      "type": "flow.if",
+      "x": 600,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "862f3cf7",
+      "type": "move.by",
+      "x": 1200,
+      "y": 0,
+      "set": {
+        "seconds": "0.6"
+      }
+    },
+    {
+      "id": "20d4cf62",
+      "type": "event.leave",
+      "x": 0,
+      "y": 360,
+      "set": {}
+    },
+    {
+      "id": "db7fc8c9",
+      "type": "HasTag",
+      "x": 300,
+      "y": 480,
+      "set": {
+        "tag": "player"
+      }
+    },
+    {
+      "id": "5e2f613f",
+      "type": "flow.if",
+      "x": 600,
+      "y": 360,
+      "set": {}
+    },
+    {
+      "id": "915be524",
+      "type": "flow.wait",
+      "x": 900,
+      "y": 360,
+      "set": {
+        "seconds": "0.5"
+      }
+    },
+    {
+      "id": "96a30e34",
+      "type": "move.by",
+      "x": 1200,
+      "y": 360,
+      "set": {
+        "seconds": "0.6"
+      }
+    },
+    {
+      "id": "8f49e652",
+      "type": "variable.get",
+      "x": 600,
+      "y": 160,
+      "set": {
+        "variable": "door"
+      }
+    },
+    {
+      "id": "8e484435",
+      "type": "variable.get",
+      "x": 600,
+      "y": 260,
+      "set": {
+        "variable": "height"
+      }
+    },
+    {
+      "id": "25b6bdba",
+      "type": "MakeVector",
+      "x": 900,
+      "y": 200,
+      "set": {}
+    },
+    {
+      "id": "55883647",
+      "type": "Times",
+      "x": 900,
+      "y": 500,
+      "set": {
+        "times": "-1"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "37bd32cb",
+      "out": "then",
+      "to": "475d865f",
+      "in": "do"
+    },
+    {
+      "from": "475d865f",
+      "out": "yes",
+      "to": "862f3cf7",
+      "in": "do"
+    },
+    {
+      "from": "20d4cf62",
+      "out": "then",
+      "to": "5e2f613f",
+      "in": "do"
+    },
+    {
+      "from": "5e2f613f",
+      "out": "yes",
+      "to": "915be524",
+      "in": "do"
+    },
+    {
+      "from": "915be524",
+      "out": "then",
+      "to": "96a30e34",
+      "in": "do"
+    },
+    {
+      "from": "37bd32cb",
+      "out": "other",
+      "to": "3e779f22",
+      "in": "on"
+    },
+    {
+      "from": "3e779f22",
+      "out": "result",
+      "to": "475d865f",
+      "in": "condition"
+    },
+    {
+      "from": "20d4cf62",
+      "out": "other",
+      "to": "db7fc8c9",
+      "in": "on"
+    },
+    {
+      "from": "db7fc8c9",
+      "out": "result",
+      "to": "5e2f613f",
+      "in": "condition"
+    },
+    {
+      "from": "8e484435",
+      "out": "value",
+      "to": "25b6bdba",
+      "in": "y"
+    },
+    {
+      "from": "25b6bdba",
+      "out": "result",
+      "to": "862f3cf7",
+      "in": "by"
+    },
+    {
+      "from": "25b6bdba",
+      "out": "result",
+      "to": "55883647",
+      "in": "vector"
+    },
+    {
+      "from": "55883647",
+      "out": "result",
+      "to": "96a30e34",
+      "in": "by"
+    },
+    {
+      "from": "8f49e652",
+      "out": "value",
+      "to": "862f3cf7",
+      "in": "on"
+    },
+    {
+      "from": "8f49e652",
+      "out": "value",
+      "to": "96a30e34",
+      "in": "on"
+    }
+  ]
+}

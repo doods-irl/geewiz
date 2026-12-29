@@ -2,7 +2,8 @@ using Silk.NET.Vulkan;
 
 namespace Geewiz.Vulkan;
 
-public sealed record VkFog(Action<SpirvBlockWriter, bool> Fill);
+/// <param name="Pictures">The pictures lasers draw as their dots (at most <see cref="LaserFrame.MaxPictures"/>).</param>
+public sealed record VkFog(Action<SpirvBlockWriter, bool> Fill, Texture[] Pictures);
 
 public sealed unsafe partial class VkSceneRenderer
 {
@@ -25,6 +26,7 @@ public sealed unsafe partial class VkSceneRenderer
         ScreenPass(cmd, _fogMarch, scene, half, _screenPass, march);
 
         _inputs["uFog"] = (half.ColorView, _textures.Clamp);
+        for (int i = 0; i < fog.Pictures.Length; ++i) _inputs[$"uDotPicture{i}"] = _textures.Sample(fog.Pictures[i], cmd);
         var combine = _fogCombine.FragmentWriter();
         fog.Fill(combine, true);
         ScreenPass(cmd, _fogCombine, scene, output, _screenPass, combine);

@@ -204,5 +204,20 @@ public sealed class MeshBuilder
         for (var i = 0; i < sums.Length; i++) _normals[i] = Maths.Normalize(sums[i]);
     }
 
+    /// <summary>Puts the triangles in order from the top down: for things drawn from above (a crown's shadow from the sun), whose lower parts are then hidden before they are drawn.</summary>
+    public void SortDownwards()
+    {
+        var count = _indices.Count / 3;
+        var keys = new float[count];
+        var triangles = new (uint A, uint B, uint C)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var t = triangles[i] = (_indices[3 * i], _indices[3 * i + 1], _indices[3 * i + 2]);
+            keys[i] = -(_positions[(int)t.A].Y + _positions[(int)t.B].Y + _positions[(int)t.C].Y);
+        }
+        Array.Sort(keys, triangles);
+        for (var i = 0; i < count; i++) (_indices[3 * i], _indices[3 * i + 1], _indices[3 * i + 2]) = triangles[i];
+    }
+
     public Mesh ToMesh(string name = "Mesh") => new(name, [.. _positions], [.. _normals], [.. _indices], [.. _uvs], dynamics: _hasDynamics ? [.. _dynamics] : null, anchors: _hasAnchors ? [.. _anchors] : null);
 }

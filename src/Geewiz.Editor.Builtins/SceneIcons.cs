@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Builtins;
 /// </summary>
 public static class SceneIcons
 {
-    public enum Kind { Camera, Sun, Point, Spot, Area, Mesh, Sound, Listener, Particles }
+    public enum Kind { Camera, Sun, Point, Spot, Area, Mesh, Laser, Sound, Listener, Particles, Decal, Line }
 
     /// <summary>An icon on screen: whose, which, where (pixels in the view) and how far from the camera.</summary>
     public readonly record struct Placed(Entity Entity, Kind Kind, Vector2 Screen, float Depth, Vector4 Color);
@@ -49,11 +49,14 @@ public static class SceneIcons
                 LightType.Spot => Kind.Spot,
                 LightType.Area => Kind.Area,
                 LightType.Mesh => Kind.Mesh,
+                LightType.Laser => Kind.Laser,
                 _ => Kind.Point,
             };
         }
         if (entity.Get<Camera>() is not null) return Kind.Camera;
         if (entity.Get<ParticleSystem>() is { Enabled: true }) { color = new Vector4(1f, 0.72f, 0.3f, 1); return Kind.Particles; }
+        if (entity.Get<Decal>() is { Enabled: true } decal) { color = new Vector4(Vector3.Lerp(new(decal.Color.X, decal.Color.Y, decal.Color.Z), Vector3.One, 0.4f), 1); return Kind.Decal; }
+        if (entity.Components.OfType<RibbonRenderer>().FirstOrDefault() is { Enabled: true } && entity.Get<MeshRenderer>() is null) { color = new Vector4(0.55f, 0.85f, 1f, 1); return Kind.Line; }
         if (entity.Get<AudioSource>() is { Enabled: true }) { color = new Vector4(0.95f, 0.55f, 0.72f, 1); return Kind.Sound; }
         if (entity.Get<AudioListener>() is { Enabled: true }) { color = new Vector4(0.95f, 0.55f, 0.72f, 1); return Kind.Listener; }
         return null;
@@ -61,7 +64,10 @@ public static class SceneIcons
 
     /// <summary>The object whose icon is under the mouse (the nearest to the camera, if several overlap), or null.</summary>
     public static Entity? Pick(IReadOnlyList<Placed> icons, Vector2 mouse) =>
-        icons.Where(i => Vector2.Distance(i.Screen, mouse) <= HitRadius).OrderBy(i => i.Depth).Select(i => i.Entity).FirstOrDefault();
+        icons.Where(i => Vector2.Distance(i.Screen, mouse) <= (IsDot(i.Kind) ? 7f : HitRadius)).OrderBy(i => i.Depth).Select(i => i.Entity).FirstOrDefault();
+
+    /// <summary>A decal shows itself, so its icon is a small dot that doesn't cover it; other things need the full size.</summary>
+    static bool IsDot(Kind kind) => kind == Kind.Decal;
 
     static readonly Vector4 Halo = new(0.08f, 0.09f, 0.11f, 0.72f);
     static readonly Vector4 SelectedRing = new(1f, 0.62f, 0.15f, 1f);
@@ -74,10 +80,10 @@ public static class SceneIcons
         foreach (var icon in icons)
         {
             var c = icon.Screen;
-            gui.OverlayCircle(c, 11.5f, Halo, filled: true);
+            gui.OverlayCircle(c, IsDot(icon.Kind) ? 4.2f : 11.5f, Halo, filled: true);
             Glyph(gui, icon.Kind, c, icon.Color);
-            if (selected.Contains(icon.Entity)) gui.OverlayCircle(c, 12.5f, SelectedRing, thickness: 2f);
-            else if (icon.Entity == hovered) gui.OverlayCircle(c, 12.5f, HoverRing, thickness: 1.5f);
+            if (selected.Contains(icon.Entity)) gui.OverlayCircle(c, IsDot(icon.Kind) ? 6f : 12.5f, SelectedRing, thickness: 2f);
+            else if (icon.Entity == hovered) gui.OverlayCircle(c, IsDot(icon.Kind) ? 6f : 12.5f, HoverRing, thickness: 1.5f);
         }
     }
 
@@ -125,9 +131,23 @@ public static class SceneIcons
                 gui.OverlayCircle(c + new Vector2(-2, -5), 1.4f, color, filled: true);
                 gui.OverlayCircle(c + new Vector2(2.5f, -5.5f), 1.4f, color, filled: true);
                 break;
+            case Kind.Decal: // a dot: the picture is there to see
+                gui.OverlayCircle(c, 2.6f, color, filled: true);
+                break;
+            case Kind.Line: // a bent line and its ends
+                gui.OverlayLine(c + new Vector2(-6, 4), c + new Vector2(-1, -4), color, 1.8f);
+                gui.OverlayLine(c + new Vector2(-1, -4), c + new Vector2(6, 2), color, 1.8f);
+                gui.OverlayCircle(c + new Vector2(-6, 4), 2.2f, color, filled: true);
+                gui.OverlayCircle(c + new Vector2(6, 2), 2.2f, color, filled: true);
+                break;
             case Kind.Listener: // an ear
                 gui.OverlayCircle(c, 6f, color, filled: false, thickness: 1.8f);
                 gui.OverlayCircle(c + new Vector2(0, 0.5f), 2.5f, color, filled: false, thickness: 1.5f);
+                break;
+            case Kind.Laser: // a beam, and the dot it makes
+                gui.OverlayRect(c + new Vector2(-8, -2.5f), c + new Vector2(-2.5f, 2.5f), color, 1f);
+                gui.OverlayLine(c + new Vector2(-2, 0), c + new Vector2(4.5f, 0), color, 1.4f);
+                gui.OverlayCircle(c + new Vector2(6, 0), 2.4f, color, filled: true);
                 break;
             case Kind.Mesh:
                 gui.OverlayCircle(c, 5.5f, color, filled: false, thickness: 1.8f);

@@ -101,7 +101,8 @@ public sealed class TransformGizmo
     public const float PickRadius = 9f;
     public const float MoveSnap = 1f, RotateSnapDegrees = 15f, ScaleSnap = 0.1f;
 
-    public enum Handle { None, X, Y, Z, XY, YZ, XZ, Uniform }
+    /// <summary><see cref="Surface"/>, the middle of the move tool, rests what's dragged on whatever is under the pointer; <see cref="Corner"/> is a corner of a mesh, picked with V held.</summary>
+    public enum Handle { None, X, Y, Z, XY, YZ, XZ, Uniform, Surface, Corner }
 
     static readonly Vector4[] AxisColors = [new(0.93f, 0.3f, 0.3f, 1f), new(0.45f, 0.85f, 0.35f, 1f), new(0.35f, 0.55f, 1f, 1f)];
     static readonly Vector4 HighlightColor = new(1f, 0.85f, 0.25f, 1f);
@@ -120,22 +121,33 @@ public sealed class TransformGizmo
     bool _hasStartHit;
     Vector2 _startMouse;
     string _feedback = "";
+    HashSet<Entity> _moving = [];
+    BoundingBox _box;
+    Vector3 _corner;
+    Vector3? _onto;
+
+    /// <summary>What moving snaps to, in metres.</summary>
+    public float MoveStep { get; set; } = MoveSnap;
+
+    /// <summary>Snaps without Cmd/Ctrl, which then lets go of it.</summary>
+    public bool AlwaysSnap { get; set; }
 
     public Handle Hovered { get; private set; }
     public bool IsDragging => _active != Handle.None;
 
     /// <summary>
     /// Draws the handles and handles dragging them. Returns true when the gizmo owns the left mouse button
-    /// this frame (over a handle, or dragging one), so the view shouldn't also orbit or pick.
+    /// this frame (over a handle, or dragging one), so the view shouldn't also orbit or pick. With <paramref name="stands"/>, it works those objects instead of the selection (and leaves undo to the caller):
+    /// stand-ins for something that isn't an object, such as the corners of a block.
     /// </summary>
     public bool Update(Gui gui, IEditorContext editor, ViewportInput input, Vector2 viewport, Vector3 cameraPosition,
-        Matrix4x4 viewProjection, TransformTool tool, TransformSpace space)
+        Matrix4x4 viewProjection, TransformTool tool, TransformSpace space, IReadOnlyList<Entity>? stands = null)
     {
         var wasDragging = IsDragging;
         var pressed = input.LeftDown && !_wasLeftDown;
         _wasLeftDown = input.LeftDown;
 
-        var targets = TopMost(editor.Selection.Objects.OfType<Entity>().Where(e => e.Scene == editor.Scenes.Active)).ToList();
+        var targets = stands?.ToList() ?? TopMost(editor.Selection.Objects.OfType<Entity>().Where(e => e.Scene == editor.Scenes.Active)).ToList();
         if (targets.Count == 0)
         {
             Cancel();
@@ -155,15 +167,37 @@ public sealed class TransformGizmo
         var currentTool = IsDragging ? _activeTool : tool;
 
         Hovered = IsDragging || !input.Hovered ? Handle.None : HitTest(currentTool, input.MousePosition, pivotScreen, length, viewProjection, viewport);
+        var scene = editor.Scenes.Active;
+        if (stands is null && !IsDragging && tool == TransformTool.Move)
+        {
+            if (input.Hovered && Vector2.Distance(input.MousePosition, pivotScreen) <= PickRadius) Hovered = Handle.Surface;       // (before the arrows, which all start there)
+            if (input.Hovered && gui.KeyHeld("V"))
+            {
+                // Holding V: the corner under the pointer has the mouse, whatever handle it is over.
+                Hovered = Handle.None;
+                if (Arrange.Corner(scene, Arrange.Whole(targets), others: false, input.MousePosition, 40, viewProjection, viewport) is { } corner) (Hovered, _corner) = (Handle.Corner, corner);
+            }
+        }
 
         if (!IsDragging && pressed && Hovered != Handle.None) Begin(targets, Hovered, currentTool, ray, input.MousePosition);
         if (IsDragging)
         {
-            if (input.LeftDown) Drag(ray, input.MousePosition, pivotScreen, length, viewProjection, viewport, input.Modifiers.HasFlag(KeyModifiers.Primary));
-            else End(editor);
+            if (input.LeftDown && _active == Handle.Surface) DragOnSurface(scene, ray, input.Modifiers);
+            else if (input.LeftDown && _active == Handle.Corner) DragCorner(scene, ray, input.MousePosition, viewProjection, viewport);
+            else if (input.LeftDown) Drag(ray, input.MousePosition, pivotScreen, length, viewProjection, viewport, input.Modifiers.HasFlag(KeyModifiers.Primary) != AlwaysSnap);
+            else if (stands is null) End(editor);
+            else (_active, _start) = (Handle.None, []);      // (whoever they stand for records it)
         }
 
-        Draw(gui, currentTool, pivotScreen, length, viewProjection, viewport);
+        // The handles go along with what they move (the drag itself is still measured from where it began).
+        var from = _pivot;
+        if (IsDragging && _activeTool == TransformTool.Move) _pivot += _start[0].Entity.Transform.WorldPosition() - _start[0].WorldPosition;
+        if (GizmoMath.TryProject(_pivot, viewProjection, viewport, out var middle))
+        {
+            Draw(gui, currentTool, middle, HandleWorldLength(_pivot, cameraPosition, viewProjection, viewport), viewProjection, viewport);
+            if (stands is null && currentTool == TransformTool.Move) DrawGrips(gui, middle, viewProjection, viewport);
+        }
+        _pivot = from;
         if (IsDragging && _feedback.Length > 0) gui.OverlayText(input.MousePosition + new Vector2(16, 12), _feedback, HighlightColor);
 
         return wasDragging || IsDragging || (Hovered != Handle.None && !input.LeftDown);
@@ -270,6 +304,13 @@ public sealed class TransformGizmo
         _hasStartHit = false;
         _start = [.. targets.Select(e => new Snapshot(e, e.Transform.Position, e.Transform.Rotation, e.Transform.Scale,
             e.Transform.WorldPosition(), e.Transform.WorldRotation()))];
+        _onto = null;
+        if (handle is Handle.Surface or Handle.Corner)
+        {
+            _moving = Arrange.Whole(targets);
+            _box = BoundingBox.FromPoints(targets.SelectMany(e => Arrange.Bounds(e).Corners()));
+            _startHit = _corner;
+        }
 
         if (handle is >= Handle.X and <= Handle.Z)
         {
@@ -309,7 +350,7 @@ public sealed class TransformGizmo
             var t = GizmoMath.ClosestOnLine(ray, _pivot, axis);
             if (float.IsNaN(t) || float.IsNaN(_startParameter)) return;
             var amount = t - _startParameter;
-            if (snap) amount = GizmoMath.Snap(amount, MoveSnap);
+            if (snap) amount = GizmoMath.Snap(amount, MoveStep);
             delta = axis * amount;
         }
         else
@@ -319,12 +360,46 @@ public sealed class TransformGizmo
             if (snap)
             {
                 var (u, v) = _active switch { Handle.XY => (0, 1), Handle.YZ => (1, 2), _ => (0, 2) };
-                delta = _axes[u] * GizmoMath.Snap(Vector3.Dot(delta, _axes[u]), MoveSnap) + _axes[v] * GizmoMath.Snap(Vector3.Dot(delta, _axes[v]), MoveSnap);
+                delta = _axes[u] * GizmoMath.Snap(Vector3.Dot(delta, _axes[u]), MoveStep) + _axes[v] * GizmoMath.Snap(Vector3.Dot(delta, _axes[v]), MoveStep);
             }
         }
 
         foreach (var s in _start) s.Entity.Transform.SetWorldPosition(s.WorldPosition + delta);
         _feedback = $"{delta.X:0.##}, {delta.Y:0.##}, {delta.Z:0.##}";
+    }
+
+    /// <summary>Everything dragged goes, as one, to rest on what the pointer is over.</summary>
+    void DragOnSurface(Scene scene, Ray ray, KeyModifiers modifiers)
+    {
+        if (SceneRenderer.Surface(scene, ray, _moving) is not { } hit) return;     // (over the sky it stays where it last was)
+        var tilt = modifiers.HasFlag(KeyModifiers.Alt);
+        if (hit.Normal.Y > 0.35f && modifiers.HasFlag(KeyModifiers.Primary) != AlwaysSnap)
+        {
+            // To the grid along the ground, then down onto whatever is there.
+            var over = new Vector3(GizmoMath.Snap(hit.Point.X, MoveStep), hit.Point.Y + 0.5f, GizmoMath.Snap(hit.Point.Z, MoveStep));
+            hit = SceneRenderer.Surface(scene, new Ray(over, -Vector3.UnitY), _moving) ?? hit;
+        }
+        var foot = new Vector3(_pivot.X, _box.Min.Y, _pivot.Z);
+        foreach (var s in _start)
+        {
+            var (position, rotation) = Arrange.Rest(s.WorldPosition, s.WorldRotation, foot, _box, hit, tilt);
+            s.Entity.Transform.SetWorldRotation(rotation);
+            s.Entity.Transform.SetWorldPosition(position);
+        }
+        _onto = hit.Point;
+        _feedback = $"on {hit.Entity.Name}";
+    }
+
+    /// <summary>The corner taken hold of goes to the nearest corner of something else, or follows the pointer when there is none.</summary>
+    void DragCorner(Scene scene, Ray ray, Vector2 mouse, Matrix4x4 vp, Vector2 viewport)
+    {
+        _onto = Arrange.Corner(scene, _moving, others: true, mouse, 24, vp, viewport);
+        Vector3 to;
+        if (_onto is { } corner) to = corner;
+        else if (!GizmoMath.IntersectPlane(ray, _startHit, ray.Direction, out to)) return;
+        foreach (var s in _start) s.Entity.Transform.SetWorldPosition(s.WorldPosition + to - _startHit);
+        _corner = to;
+        _feedback = _onto is null ? "to a corner..." : "corner to corner";
     }
 
     void DragRotate(Ray ray, Vector2 mouse, bool snap)
@@ -417,7 +492,7 @@ public sealed class TransformGizmo
         Hovered = Handle.None;
     }
 
-    static IEnumerable<Entity> TopMost(IEnumerable<Entity> entities)
+    internal static IEnumerable<Entity> TopMost(IEnumerable<Entity> entities)
     {
         var set = entities.ToHashSet();
         return set.Where(e =>
@@ -465,6 +540,19 @@ public sealed class TransformGizmo
                 gui.OverlayQuad(pivot + new Vector2(-6, -6), pivot + new Vector2(6, -6), pivot + new Vector2(6, 6), pivot + new Vector2(-6, 6), uniform);
                 break;
         }
+    }
+
+    /// <summary>The middle of the move tool, and the corner V has found.</summary>
+    void DrawGrips(Gui gui, Vector2 pivot, Matrix4x4 vp, Vector2 viewport)
+    {
+        if (_active is Handle.None or Handle.Surface)
+        {
+            var on = Handle.Surface == Hovered || Handle.Surface == _active;
+            gui.OverlayCircle(pivot, on ? 7 : 5, on ? HighlightColor : CenterColor, filled: true);
+        }
+        if (Handle.Corner != Hovered && Handle.Corner != _active || !GizmoMath.TryProject(_corner, vp, viewport, out var at)) return;
+        gui.OverlayCircle(at, 5, HighlightColor, filled: _onto is not null);
+        gui.OverlayCircle(at, 9, HighlightColor);
     }
 
     void DrawAxis(Gui gui, int axis, Vector2 pivot, float length, Matrix4x4 vp, Vector2 viewport, bool arrow)

@@ -241,6 +241,58 @@ public class GameRuntimeTests
     }
 
     [Fact]
+    public void EditingAScript_KeepsItsComponentFields_IncludingOtherScripts()
+    {
+        using var h = new Harness();
+        h.Write("Assets/Scripts/Bell.cs", "int rings;");
+        h.Write("Assets/Scripts/IRing.cs", "public interface IRing { }");
+        h.Write("Assets/Scripts/Gong.cs", "public class Gong : Script, IRing { }");
+        var file = h.Write("Assets/Scripts/Tower.cs", "Light scope;\nBell bell;\nIRing ring;\nList<Bell> bells = new();\nKit kit = new();");
+        h.Write("Assets/Scripts/Kit.cs", "public class Kit { public int Size = 1; public Bell spare; }");
+        h.Open();
+        Component Make(string name) => (Component)Activator.CreateInstance(ScriptTypes.Find(name)!)!;
+        var scenes = h.Editor.Scenes;
+        var target = scenes.CreateEntity("Target", setup: e => { e.Add(new Light()); e.Add(Make("Bell")); e.Add(Make("Gong")); });
+        var tower = scenes.CreateEntity("Tower", setup: e => e.Add(Make("Tower")));
+        var v1 = tower.Components.Single();
+        SetField(v1, "scope", target.Get<Light>());
+        SetField(v1, "bell", target.Components[1]);
+        SetField(v1, "ring", target.Components[2]);
+        ((System.Collections.IList)Field(v1, "bells")!).Add(target.Components[1]);
+
+        var kit = Field(v1, "kit")!;
+        kit.GetType().GetField("Size")!.SetValue(kit, 4);
+        kit.GetType().GetField("spare")!.SetValue(kit, target.Components[1]);
+
+        File.WriteAllText(file, File.ReadAllText(file) + "\nfloat height = 7;\n[FromSelf] Script me;\n");
+        h.Settle(() => tower.Components.Single() != v1 && !h.Scripts.IsBusy);
+
+        var v2 = tower.Components.Single();
+        Assert.Equal(7f, Field(v2, "height"));
+        Assert.Same(target.Get<Light>(), Field(v2, "scope"));
+        Assert.NotSame(Field(v1, "bell"), Field(v2, "bell"));
+        Assert.Same(target.Components[1], Field(v2, "bell"));
+        Assert.Same(target.Components[2], Field(v2, "ring"));
+        Assert.Same(target.Components[1], Assert.Single((System.Collections.IEnumerable)Field(v2, "bells")!));
+        var kept = Field(v2, "kit")!;
+        Assert.Equal(4, kept.GetType().GetField("Size")!.GetValue(kept));
+        Assert.Same(target.Components[1], kept.GetType().GetField("spare")!.GetValue(kept));
+    }
+
+    [Fact]
+    public void TheReadmesComponentFieldExample_Compiles()
+    {
+        using var h = new Harness();
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "Geewiz.sln"))) root = root.Parent!;
+        var readme = File.ReadAllText(Path.Combine(root.FullName, "README.md")).ReplaceLineEndings("\n");
+        var start = readme.IndexOf("// Assets/Scripts/Rifle.cs\npublic Light scope;", StringComparison.Ordinal);
+        h.Write("Assets/Scripts/Rifle.cs", readme[start..readme.IndexOf("```", start, StringComparison.Ordinal)]);
+        h.Open();
+        Assert.NotNull(ScriptTypes.Find("Rifle"));
+    }
+
+    [Fact]
     public void BrokenScript_LeavesComponentsMissing_UntilFixed()
     {
         using var h = new Harness();

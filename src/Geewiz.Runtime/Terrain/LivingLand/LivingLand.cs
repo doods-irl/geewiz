@@ -51,6 +51,9 @@ public sealed class LivingLandSettings
     /// <summary>How much moving water keeps its direction and follows the current already there: 0 falls straight downhill, 1 swings.</summary>
     public float Momentum { get; set; } = .6f;
 
+    /// <summary>How wide the biggest river gets, in metres, as if it came from a larger country. 0 is only what the rain on this land feeds: streams, on two kilometres of it.</summary>
+    public float MainRiver { get; set; } = 28;
+
     /// <summary>How fast rivers eat into the bank they are pushed against.</summary>
     public float BankErosion { get; set; } = 1;
 
@@ -68,6 +71,9 @@ public sealed class LivingLandSettings
     public float Temperature { get; set; } = 10;
     public float LapseRate { get; set; } = 6.5f;
 
+    /// <summary>How much rock the land sheds: 1 about what such country has, 0 none. Blocks break from the cliffs that fail, roll, get buried and uncovered, and are rounded by rivers.</summary>
+    public float Rocks { get; set; } = 1;
+
     /// <summary>Whether anything grows. Without plants the slopes are bare and the rivers have no roots to hold their banks.</summary>
     public bool Plants { get; set; } = true;
     public float PlantVigour { get; set; } = 1;
@@ -76,6 +82,9 @@ public sealed class LivingLandSettings
     /// <summary>Heights (metres, row by row, <see cref="Resolution"/> squared) for <see cref="LivingLandStart.ThisTerrain"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public float[]? Heights { get; set; }
 
+    /// <summary>Cut a bed along each river's line at the end of the run. Off when <see cref="LivingLand.Rain"/> follows, which lets the water cut its own.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool CutRivers { get; set; } = true;
+
     public LivingLandSettings Clone() => (LivingLandSettings)MemberwiseClone();
 
     /// <summary>Settings that suit a start.</summary>
@@ -83,7 +92,7 @@ public sealed class LivingLandSettings
     {
         LivingLandStart.Hills => new() { Start = start, Seed = seed, Relief = 150, Uplift = .35f, Softness = 1.3f, Temperature = 12, BedContrast = 2, Rain = 1.1f },
         LivingLandStart.Island => new() { Start = start, Seed = seed, Relief = 260, Uplift = .5f, SeaLevel = 30, Temperature = 20, Rain = 1.3f },
-        LivingLandStart.Drylands => new() { Start = start, Seed = seed, Relief = 190, Uplift = .15f, Rain = .22f, Wind = 1, StartingSand = 4, Temperature = 24, BedThickness = 28, BedContrast = 6, Softness = 1.6f },
+        LivingLandStart.Drylands => new() { Start = start, Seed = seed, Relief = 190, Uplift = .15f, Rain = .22f, MainRiver = 10, Wind = 1, StartingSand = 4, Temperature = 24, BedThickness = 28, BedContrast = 6, Softness = 1.6f },
         _ => new() { Start = start, Seed = seed },
     };
 }
@@ -108,9 +117,19 @@ public readonly record struct LivingLandBalance(double Before, double After, dou
 public sealed class LivingLandResult
 {
     public required TerrainSimulationResult Map { get; init; }
-    public required IReadOnlyList<LivingTree> Trees { get; init; }
-    public required IReadOnlyList<ErosionRiver> Rivers { get; init; }
+    public required IReadOnlyList<LivingTree> Trees { get; set; }
+    public required IReadOnlyList<ErosionRiver> Rivers { get; set; }
+
+    /// <summary>The rivers and lakes as water, once <see cref="LivingLand.Rain"/> has let them form: heights in it are metres above the terrain's base.</summary>
+    public RiverFlowResult? Water { get; internal set; }
+
     public required LivingLandBalance Balance { get; init; }
+
+    /// <summary>The rocks the land made: fallen, uncovered or carried by rivers, and bedrock coming through.</summary>
+    public required IReadOnlyList<LivingRock> Rocks { get; init; }
+
+    /// <summary>What <see cref="LivingLandSettings.Rocks"/> was.</summary>
+    public required float Stoniness { get; init; }
 
     /// <summary>How the ground under the map is made up, bottom first, four numbers of thickness a point (gravel, sand, silt, humus), metres.</summary>
     public required float[] Ground { get; init; }
@@ -132,6 +151,7 @@ public sealed class LivingLandResult
 /// <para>
 /// The ground is bedrock in beds of different hardness with a stack of loose layers on it (gravel, sand, silt, humus). Each round, raindrops with momentum run down it, follow
 /// the current earlier drops left, pick up what the water can cut and drop it again where they slow: coarse first. Steep ground slides at the angle its own material can hold.
+/// What breaks from a cliff rolls down as blocks that lie where they stop, until soil buries them or a flood takes them on, and shelter the ground they lie on.
 /// Rock rots to soil under a thin cover, wind blows dry bare sand into dunes, and trees seed, compete for light and die. The parts feed each other: roots hold banks and slopes,
 /// floods and landslides clear trees, soil depth and wetness decide what grows.
 /// </para>
@@ -151,6 +171,7 @@ public static partial class LivingLand
         s.Width = Math.Clamp(s.Width, 50, 20_000);
         s.Rounds = Math.Clamp(s.Rounds, 0, 1000);
         s.Years = Math.Clamp(s.Years, 0, 2_000_000);
+        s.Rocks = Math.Clamp(s.Rocks, 0, 4);
 
         // Broad valleys are found on a coarse grid, then the same land is carried to finer ones: quicker, and big rivers settle before small ones.
         var levels = s.Resolution >= 257 && s.Start != LivingLandStart.ThisTerrain ? 3 : s.Resolution >= 129 && s.Start != LivingLandStart.ThisTerrain ? 2 : 1;
@@ -244,6 +265,7 @@ public static partial class LivingLand
                 }
             });
             AllocateGround();
+            AllocateRocks();
             AllocateWater();
             AllocatePlants();
         }
@@ -309,6 +331,7 @@ public static partial class LivingLand
             Weather(years);
             var slides = Cell < 6 ? 8 : 5;
             for (var k = 0; k < slides; k++) Slide(years / slides);
+            if (_s.Rocks > 0) Tumble(round, years);
             if (_s.Wind > 0) Blow(round, years);
             if (_s.Plants) Grow(round, years);
         }
@@ -332,6 +355,13 @@ public static partial class LivingLand
                 }
             });
             _uplifted += rows.Sum() * CellArea;
+            // Rocks go up with the ground they lie on.
+            foreach (ref var b in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_blocks))
+            {
+                var i = CellOf(b.X, b.Z);
+                int x = i % N, z = i / N;
+                b.Foot += rise * _lift[i] * Math.Clamp(Math.Min(Math.Min(x, N - 1 - x), Math.Min(z, N - 1 - z)) / (float)Math.Max(1, _margin), 0, 1);
+            }
         }
 
         /// <summary>Carries the land to a grid twice as fine.</summary>
@@ -377,6 +407,7 @@ public static partial class LivingLand
             LoadPlants((f, x, z) => Read(f, x, z), plants);
             // Reading between points is not exact, so the change is put down to the start rather than to the weather.
             _before += Volume() - before;
+            Shade();
         }
     }
 }

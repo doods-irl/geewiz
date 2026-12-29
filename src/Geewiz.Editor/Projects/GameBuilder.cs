@@ -12,6 +12,14 @@ public sealed class BuildSettings
     /// <summary>A project-relative scene path, e.g. "Assets/Scenes/Title.scene". Empty: the project's Main scene.</summary>
     public string? StartScene { get; set; }
 
+    /// <summary>In a built game: what it is called, which its saved games are kept under.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; set; }
+
+    /// <summary>Project files and folders that aren't put in builds (the Build Report panel lists what could be).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? LeaveOut { get; set; }
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static BuildSettings Load(string projectRoot)
@@ -75,12 +83,17 @@ public static class GameBuilder
         try
         {
             File.WriteAllText(Path.Combine(stage, Marker), "A game built by Geewiz. Building again replaces this folder.\n");
-            CopyEngine(engine, Path.Combine(stage, "Engine"));
+            var ownRuntime = selfContained ?? engineDirectory is null;
+            CopyEngine(engine, Path.Combine(stage, "Engine"), ownRuntime);
             var game = Path.Combine(stage, "Game");
-            CopyProject(projectRoot, game);
-            new BuildSettings { StartScene = startScene }.Save(game);
+            CopyProject(projectRoot, game, BuildSettings.Load(projectRoot).LeaveOut ?? []);
+            new BuildSettings { StartScene = startScene, Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot))) }.Save(game);     // (the project's name, so saves made in the editor and in the game are the same ones)
             prepareEngine?.Invoke(Path.Combine(stage, "Engine"));
-            if (selfContained ?? engineDirectory is null) StandalonePlayer.Pack(stage,name,"Geewiz.Editor.dll");
+            if (ownRuntime)
+            {
+                StandalonePlayer.Pack(stage,name,"Geewiz.Editor.dll");
+                LinkCopies(Path.Combine(stage, "Engine"));
+            }
             else WriteLaunchers(stage, name, (Assembly.GetEntryAssembly()?.GetName().Name ?? "Geewiz.Editor") + ".dll");
             if (Directory.Exists(folder)) Directory.Move(folder,backup);
             try { Directory.Move(stage,folder); }
@@ -104,21 +117,55 @@ public static class GameBuilder
         return !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
     }
 
-    static void CopyEngine(string from, string to)
+    /// <summary>
+    /// The folders of <c>runtimes/</c> this system can use. A build with its own .NET runs only on the kind of computer it was made on, so libraries for the others (phones among them)
+    /// are left out of it.
+    /// </summary>
+    static bool ForThisSystem(string folder)
+    {
+        var system = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        var arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        return folder == system || folder == $"{system}-{arch}" || folder is "any" or "unix" && !OperatingSystem.IsWindows() || folder == "any";
+    }
+
+    /// <summary>Linux libraries come under several names (libx.so, libx.so.1, libx.so.1.2) that a copy turns into whole files: all but one become links again.</summary>
+    static void LinkCopies(string engine)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (var same in new DirectoryInfo(engine).EnumerateFiles("*.so*").Where(f => f.LinkTarget is null).GroupBy(f => (f.Name[..f.Name.IndexOf(".so", StringComparison.Ordinal)], f.Length)).ToList())
+        {
+            var files = same.OrderByDescending(f => f.Name.Length).ToList();
+            foreach (var copy in files.Skip(1))
+            {
+                if (!File.ReadAllBytes(copy.FullName).AsSpan().SequenceEqual(File.ReadAllBytes(files[0].FullName))) continue;
+                var link = copy.FullName + ".link";
+                try { File.CreateSymbolicLink(link, files[0].Name); }
+                catch (IOException) { return; }      // a disk without links: the copies stay
+                File.Move(link, copy.FullName, overwrite: true);
+            }
+        }
+    }
+
+    /// <param name="lean">Leaves out what only another system, or somebody writing code, would use.</param>
+    static void CopyEngine(string from, string to, bool lean)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from))
-            if (!file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            if (!file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) && !(lean && (file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.ChangeExtension(file, ".dll")))))
+                File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
         foreach (var directory in Directory.EnumerateDirectories(from))
         {
             var name = Path.GetFileName(directory);
             if (name is "Extensions") continue; // editor add-ons aren't part of a game
             if (name.StartsWith("android-", StringComparison.Ordinal)) continue; // phone builds of the native libraries (physics) aren't used on a desktop
-            CopyEngine(directory, Path.Combine(to, name));
+            if (lean && Path.GetFileName(from) == "runtimes" && !ForThisSystem(name)) continue;
+            // (the compiler's messages in other languages)
+            if (lean && Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).All(f => f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase))) continue;
+            CopyEngine(directory, Path.Combine(to, name), lean);
         }
     }
 
-    static void CopyProject(string from, string to)
+    static void CopyProject(string from, string to, IReadOnlyList<string> leaveOut)
     {
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
@@ -126,6 +173,7 @@ public static class GameBuilder
             var relative = Path.GetRelativePath(from, file).Replace('\\', '/');
             if (Skipped.Any(s => relative.StartsWith(s + "/", StringComparison.Ordinal))) continue;
             if (relative.StartsWith('.') || relative.Contains("/.", StringComparison.Ordinal)) continue; // hidden files (.DS_Store, .gitignore)
+            if (Builtins.LeftOut.Covers(leaveOut, relative) || relative.StartsWith(Builtins.BuildReport.Folder + "/", StringComparison.Ordinal)) continue;
             var target = Path.Combine(to, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);

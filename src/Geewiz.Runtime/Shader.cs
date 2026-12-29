@@ -87,6 +87,12 @@ public sealed class Shader
     /// <summary>The shader reflects its surroundings (it calls <c>PBR</c> or <c>SkyReflection</c>), so the scene captures reflections for it.</summary>
     public bool UsesReflections => Surface.Contains("PBR(", StringComparison.Ordinal) || Surface.Contains("SkyReflection(", StringComparison.Ordinal);
 
+    /// <summary>It asks how far away what is behind it is, so last frame's depth has to be kept.</summary>
+    public bool LooksBehind => Surface.Contains("MetresBehind(", StringComparison.Ordinal);
+
+    /// <summary>Surfaces with it show decals: solid things (not water or glass).</summary>
+    public bool TakesDecals => Blend == ShaderBlend.Opaque && !IsScreen;
+
     /// <summary>The shader drops some of its pixels itself, so the engine may use that to dissolve it between levels of detail without taking early depth testing from any other.</summary>
     public bool Dissolves => Reference=="Character" || Surface.Contains("discard", StringComparison.Ordinal);
 
@@ -130,6 +136,7 @@ public sealed class Shader
 /// <c>Ambient</c> (the scene's ambient light here: sky above, ground below), <c>Time</c>, <c>Shadow</c> (1 lit, 0 in the main light's shadow); and helpers <c>Lit(albedo)</c>
 /// (all lights and shadows), <c>Diffuse()</c> and <c>Specular(smoothness)</c> (main light, shadowed),
 /// <c>Noise2(p)</c> (smooth noise from 0 to 1), <c>WaterLight(y)</c> and <c>Caustics()</c> (what <c>Lit</c> and <c>PBR</c> already apply when the camera is under water: the light each colour has left at a height, and the sun's focused lines),
+/// <c>Decals(albedo)</c> (the colour with the scene's decals over it, which <c>Lit</c> and <c>PBR</c> already do),
 /// <c>OtherLights()</c> (point and spot lights), <c>OtherSuns()</c> (the other directional lights, without shadows), <c>SunSpecular(smoothness)</c> (the highlights of all directional lights, as a colour), <c>Fresnel(power)</c>, <c>ToLinear</c>, <c>ToSrgb</c>.
 /// Colours are sRGB in and out. The scene's fog is applied after <c>surface</c>, automatically.
 /// </summary>
@@ -138,21 +145,47 @@ public static partial class Shaders
     public const string Extension = ".shader";
 
     /// <summary>
-    /// For water shaders' <c>surface</c> blocks (they need <c>ShallowColor</c> and <c>DeepColor</c>): what the surface looks like from underneath. Straight above, the sky shows through a circle
-    /// (Snell's window: what you see is bent, so the whole sky is squeezed into a cone of 97 degrees); past its edge the surface is a mirror of the water itself (total internal reflection).
+    /// For water shaders' <c>surface</c> blocks (they need <c>ShallowColor</c> and <c>DeepColor</c>), put after the waves and ripples are in <c>Normal</c>: what the surface looks like from
+    /// underneath. Overhead the whole world above is squeezed into a cone of 97 degrees (Snell's window), whose edge the ripples tear into islands with a pale rim (the horizon) and a trace of
+    /// colour (each colour bends a little differently). Past it the surface is a mirror (total internal reflection): the bottom and the water's own blue-green, broken up by the same ripples.
     /// </summary>
     public const string WaterFromBelow = """
         if (ViewDirection.y < 0.0)
         {
             vec3 faceUp = Normal.y > 0.0 ? Normal : -Normal;
             vec3 looking = -ViewDirection;                                    // the way the eye looks: upwards
-            vec3 toAir = refract(looking, -faceUp, 1.333);                    // zero where the ray cannot leave the water
-            bool leaves = dot(toAir, toAir) > 0.0;
-            float cosOut = leaves ? max(normalize(toAir).y, 0.0) : 0.0;
-            float mirrored = leaves ? 0.02 + 0.98 * pow(1.0 - cosOut, 5.0) : 1.0;
-            vec3 skySeen = leaves ? ToSrgb(SkyReflection(normalize(toAir), 0.0)) : vec3(0.0);
-            vec3 waterSeen = mix(DeepColor.rgb, ShallowColor.rgb, 0.3) * (0.25 + 0.75 * clamp(LightDirection.y, 0.0, 1.0));
-            return vec4(mix(skySeen, waterSeen, mirrored), 1.0);
+            if (dot(looking, faceUp) < 0.02) faceUp = normalize(faceUp + looking * (0.02 - dot(looking, faceUp)));
+            float cosIn = clamp(dot(looking, faceUp), 0.0, 1.0);
+            vec3 daylight = Ambient + LightColor * max(LightDirection.y, 0.0) * 0.6;
+            // The mirror: down into the water. Brightest level with the eye, where daylight comes from all along, and darkest straight down.
+            vec3 down = reflect(looking, faceUp);
+            vec3 waterSeen = ToLinear(mix(ShallowColor.rgb, DeepColor.rgb, 0.45 + 0.5 * clamp(-down.y, 0.0, 1.0))) * daylight * mix(1.1, 0.5, clamp(-down.y, 0.0, 1.0));
+            vec4 bed = ScreenReflectionTo(down, 0.0, 60.0);
+            waterSeen = mix(waterSeen, bed.rgb, bed.a * 0.8);
+            // The window: what is above, for each colour by its own bend.
+            vec3 above = vec3(0.0), mirrored = vec3(1.0);
+            vec3 bends = vec3(1.329, 1.333, 1.341);
+            for (int c = 0; c < 3; c++)
+            {
+                vec3 toAir = refract(looking, -faceUp, bends[c]);
+                if (dot(toAir, toAir) < 1e-4) continue;
+                float cosOut = clamp(dot(toAir, faceUp), 0.0, 1.0);
+                float rs = (bends[c] * cosIn - cosOut) / (bends[c] * cosIn + cosOut), rp = (bends[c] * cosOut - cosIn) / (bends[c] * cosOut + cosIn);
+                mirrored[c] = clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+                vec3 up = normalize(vec3(toAir.x, max(toAir.y, 0.015), toAir.z));
+                above[c] = SkyReflection(up, 0.0)[c] * (1.0 + 0.5 * pow(1.0 - up.y, 4.0));       // the horizon's haze, squeezed into a bright rim
+                float toSun = max(dot(up, LightDirection), 0.0);
+                above[c] += LightColor[c] * (pow(toSun, 1800.0) * 24.0 + pow(toSun, 90.0) * 0.7 + pow(toSun, 9.0) * 0.12) * step(0.0, LightDirection.y);
+                if (c == 1)
+                {
+                    vec4 shore = ScreenReflectionTo(up, 0.0, 300.0);          // the shore, trees and boats, where the screen shows them
+                    if (shore.a > 0.01) above = mix(above, shore.rgb, shore.a * 0.9);
+                }
+            }
+            // Daylight shining through the sides of the waves lights them from behind.
+            float lean = 1.0 - faceUp.y;
+            vec3 glowing = ToLinear(ShallowColor.rgb) * daylight * clamp(lean * 5.0, 0.0, 0.5);
+            return vec4(ToSrgb(max(mix(above, waterSeen + glowing, mirrored), vec3(0.0))), 1.0);
         }
         """;
 
@@ -450,7 +483,7 @@ public static partial class Shaders
     static readonly HashSet<string> Reserved =
     [
         "Normal", "WorldPosition", "LocalPosition", "ViewDirection", "LightDirection", "LightColor", "Ambient", "Time",
-        "Lit", "Diffuse", "Specular", "SunSpecular", "Noise2", "Noise2P", "GroundNoise", "GroundGrain", "RockWeather", "BumpNormal", "WaterLight", "Caustics", "OtherSuns", "Fresnel", "ToLinear", "ToSrgb", "Dither", "UnpackColour", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudInFront", "TerrainShadow", "CloudDensityAt", "UV", "InstanceData", "Phase", "WindGust", "WindNoise", "PBR", "SkyReflection", "ApplyNormalMap", "LocalLight", "GgxHighlight", "ScreenReflection", "ScreenReflectionTo", "PlanarReflection", "UnderCanopy", "CanopyCoverHere",
+        "Lit", "Diffuse", "Specular", "SunSpecular", "Noise2", "Noise2P", "CornerHash", "GroundNoise", "GroundGrain", "RockWeather", "BumpNormal", "WaterLight", "Caustics", "OtherSuns", "Fresnel", "ToLinear", "ToSrgb", "Dither", "UnpackColour", "surface", "main", "fragColor", "Shadow", "OtherLights", "CloudShadow", "CloudInFront", "TerrainShadow", "CloudDensityAt", "UV", "InstanceData", "Phase", "WindGust", "WindNoise", "PBR", "SkyReflection", "ApplyNormalMap", "CoatOver", "LightThrough", "ClothSheen", "HeightShift", "HeightShade", "ObjectToWorld", "MetresBehind", "Lumps", "FromSides", "SidesColour", "SidesNormal", "TurnNormal", "LocalLight", "GgxHighlight", "ScreenReflection", "ScreenReflectionTo", "PlanarReflection", "UnderCanopy", "CanopyCoverHere",
         "float", "vec2", "vec3", "vec4", "int", "bool", "if", "else", "for", "while", "return", "in", "out", "uniform",
     ];
 
@@ -848,6 +881,18 @@ public static partial class Shaders
     /// </summary>
     public static string VertexSourceFor(Shader shader)
     {
+        var source = PlainVertexSourceFor(shader);
+        if (!UsesObjectToWorld(shader)) return source;
+        // The object's turn and size, for surfaces that measure on the object itself.
+        var end = source.LastIndexOf('}');
+        return string.Concat(source.AsSpan(0, end), "    vObjectX = (uInstanced > 0.5 ? aWorld : uWorld)[0].xyz; vObjectY = (uInstanced > 0.5 ? aWorld : uWorld)[1].xyz; vObjectZ = (uInstanced > 0.5 ? aWorld : uWorld)[2].xyz;\n", source.AsSpan(end))
+            .Replace("flat out vec4 vInstance;", "flat out vec4 vInstance; flat out vec3 vObjectX; flat out vec3 vObjectY; flat out vec3 vObjectZ;");
+    }
+
+    static bool UsesObjectToWorld(Shader shader) => shader.Surface.Contains("ObjectToWorld", StringComparison.Ordinal);
+
+    static string PlainVertexSourceFor(Shader shader)
+    {
         if (string.IsNullOrWhiteSpace(shader.Vertex)) return VertexSource;
         var s = new StringBuilder();
         s.AppendLine("#version 330 core");
@@ -866,7 +911,7 @@ public static partial class Shaders
             s.AppendLine($"uniform sampler2D t_{p.Name};");
             s.AppendLine($"vec4 SampleLod_{p.Name}(vec2 uv, float level) {{ return textureLod(t_{p.Name}, uv * p_{p.Name}.xy + p_{p.Name}.zw, level); }}");
         }
-        if (shader.Name == "River") s.AppendLine("out vec4 vChannel;");
+        if (shader.Name is "River" or "FlowingWater") s.AppendLine("out vec4 vChannel;");
         s.AppendLine("out vec3 vNormal; out vec3 vWorldPosition; out vec3 vRelativePosition; out vec3 vLocalPosition; out vec2 vUV; flat out vec4 vInstance;");
         s.AppendLine("vec3 Position; vec3 Normal; vec3 WorldPosition; vec3 LocalPosition; vec2 UV; float Time; float Scale; float Phase; vec3 InstanceData; vec4 Dynamics;");
         s.AppendLine("vec4 Anchor1; vec4 Anchor2; mat3 Model3; vec3 Placed; // the tree pivots, the object's turn and scale, and where the object is in the world (for TreeSway)");
@@ -957,6 +1002,9 @@ public static partial class Shaders
             }
             """);
         s.AppendLine(TreeSwaySource);
+        // Set by a vertex block for a surface that goes on to the horizon (the sea): the camera's far plane doesn't cut it off.
+        var endless = shader.Vertex.Contains("NeverClipped", StringComparison.Ordinal);
+        if (endless) s.AppendLine("bool NeverClipped = false;");
         s.AppendLine("void vertex()");
         s.AppendLine("{");
         s.AppendLine($"#line {shader.VertexLine}");
@@ -980,6 +1028,9 @@ public static partial class Shaders
         s.AppendLine("""
                 vertex();
                 gl_Position = uViewProjection * vec4(Position, 1.0);
+            """);
+        if (endless) s.AppendLine("    if (NeverClipped && gl_Position.w > 0.0) gl_Position.z = min(gl_Position.z, gl_Position.w * 0.999999);");
+        s.AppendLine("""
                 vNormal = Normal;
                 vUV = UV;
                 vRelativePosition = Position;
@@ -1008,6 +1059,7 @@ public static partial class Shaders
         s.AppendLine("in vec2 vNdc;");
         s.AppendLine("uniform sampler2D uScreen; uniform sampler2D uDepthTexture; uniform float uHasDepth; uniform vec2 uScreenSize; uniform float uTime;");
         s.AppendLine("uniform mat4 uInverseViewProjection; uniform vec3 uCameraRelative; uniform vec3 uOrigin; uniform vec3 uForward;");
+        s.AppendLine(LensBend.Glsl);
         foreach (var p in shader.Properties.Where(p => p.Kind == ShaderPropertyKind.Texture)) s.AppendLine($"uniform sampler2D t_{p.Name};");
         foreach (var p in shader.Properties)
             s.AppendLine(p.Kind is ShaderPropertyKind.Float or ShaderPropertyKind.Toggle ? $"uniform float p_{p.Name};" : $"uniform vec4 p_{p.Name};");
@@ -1021,12 +1073,13 @@ public static partial class Shaders
             // The finished picture (what the camera shows, tonemapped and graded), at any point.
             vec4 Screen(vec2 uv) { return textureLod(uScreen, uv, 0.0); }
             float Luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-            float RawDepth(vec2 uv) { return uHasDepth > 0.5 ? textureLod(uDepthTexture, clamp(uv, vec2(0.0), vec2(1.0)), 0.0).r : 1.0; }
+            float RawDepth(vec2 uv) { float inside; uv = LensSource(uv, inside); return uHasDepth > 0.5 ? textureLod(uDepthTexture, clamp(uv, vec2(0.0), vec2(1.0)), 0.0).r : 1.0; }
             // Nothing there but sky (no surface was drawn at that point).
             bool IsSky(vec2 uv) { return RawDepth(uv) >= 0.999999; }
             vec3 RelativePositionAt(vec2 uv)
             {
-                vec4 p = uInverseViewProjection * vec4(uv * 2.0 - 1.0, RawDepth(uv) * 2.0 - 1.0, 1.0);
+                float inside;
+                vec4 p = uInverseViewProjection * vec4(LensSource(uv, inside) * 2.0 - 1.0, RawDepth(uv) * 2.0 - 1.0, 1.0);
                 return p.xyz / p.w;
             }
             // Where in the world the surface seen at a point is.
@@ -1068,8 +1121,9 @@ public static partial class Shaders
         shader.Blend == ShaderBlend.Opaque && shader.Surface.Contains("ShadeAfterCutout();", StringComparison.Ordinal);
 
     /// <summary>
-    /// <see cref="FragmentSource(Shader)"/> without its colour written: the same code and uniforms (so it shares the material's layout), from which the
-    /// driver keeps only what decides whether a pixel is discarded.
+    /// <see cref="FragmentSource(Shader)"/> with only what decides whether a pixel is discarded: the surface as far as <c>ShadeAfterCutout()</c>, and of what follows only the lines
+    /// that discard (which may use uniforms and what was worked out before it). The same functions and uniforms, so it shares the material's layout.
+    /// (Leaving the lighting in for the driver to strip did not work: it has loops the driver must assume matter, and they ran for every leaf behind every other.)
     /// </summary>
     public static string DepthFragmentSource(Shader shader) => FragmentSource(shader, colour: false);
 
@@ -1080,13 +1134,14 @@ public static partial class Shaders
         var s = new StringBuilder();
         s.AppendLine("#version 430 core"); // 4.30 for the clustered lights' storage buffer (otherwise the same as the 3.30 the other stages use)
         s.AppendLine(ClusterBuffer);
-        if (shader.Name == "River") s.AppendLine("in vec4 vChannel;");
+        if (shader.Name is "River" or "FlowingWater") s.AppendLine("in vec4 vChannel;");
         s.AppendLine("in vec3 vNormal; in vec3 vWorldPosition; in vec3 vRelativePosition; in vec3 vLocalPosition; in vec2 vUV; flat in vec4 vInstance;");
+        if (UsesObjectToWorld(shader)) s.AppendLine("flat in vec3 vObjectX; flat in vec3 vObjectY; flat in vec3 vObjectZ; mat3 ObjectToWorld;");
         // Textures: the image (t_Name) and its tiling and offset (p_Name, like other settings).
         foreach (var p in shader.Properties.Where(p => p.Kind == ShaderPropertyKind.Texture)) s.AppendLine($"uniform sampler2D t_{p.Name};");
         s.AppendLine("uniform vec3 uLightDirection; uniform vec3 uLightColor; uniform vec3 uAmbient; uniform vec3 uAmbientBelow; uniform vec3 uAmbientSh[9]; uniform float uAmbientShOn; uniform sampler3D uProbes; uniform sampler3D uProbeDistance; uniform float uProbeSees; uniform sampler2D uSsGi; uniform sampler2D uSsContact; uniform mat4 uSsPrevious; uniform vec3 uSsOn; uniform vec4 uProbeMin; uniform vec4 uProbeSize; uniform vec2 uProbeBlend; uniform vec3 uCameraPosition; uniform vec3 uCameraRelative; uniform float uTime;");
         s.AppendLine("uniform float uFogMode; uniform vec3 uFogColor; uniform float uFogStart; uniform float uFogEnd; uniform float uFogDensity; uniform float uFogBlend;");
-        s.AppendLine("uniform vec3 uFogExtinction; uniform vec3 uFogSunColor; uniform vec3 uFogSunDirection; uniform float uFogScaleHeight; uniform float uFogFloor;");
+        s.AppendLine("uniform vec3 uFogExtinction; uniform vec3 uFogSunColor; uniform vec3 uFogSunDirection; uniform float uFogScaleHeight; uniform float uFogFloor; uniform vec4 uFogFalloff[4];");
         s.AppendLine("uniform sampler2DArrayShadow uShadowMap; uniform mat4 uShadowMatrix[4]; uniform int uCascadeCount; uniform vec4 uCascadeEnd;");
         s.AppendLine("uniform vec4 uCascadeTexel; uniform vec4 uCascadeBias; uniform float uCascadeBlend; uniform vec2 uShadowFade; uniform vec3 uCameraForward;");
         s.AppendLine("uniform float uShadowOn; uniform float uShadowStrength; uniform float uShadowSoft; uniform float uShadowTexel; uniform int uShadowTaps; uniform float uReceiveShadows;");
@@ -1123,10 +1178,13 @@ public static partial class Shaders
         s.AppendLine("vec3 Normal; vec3 WorldPosition; vec3 LocalPosition; vec2 UV; vec3 ViewDirection; vec3 LightDirection; vec3 LightColor; vec3 Ambient; float Time; float Shadow; vec3 InstanceData; float Phase;");
         foreach (var p in shader.Properties)
             s.AppendLine(p.Kind is ShaderPropertyKind.Float or ShaderPropertyKind.Toggle ? $"float {p.Name};" : $"vec4 {p.Name};");
+        // What a surface has besides colour, metal and smoothness: set by the helpers of these names before PBR. (Where a shader never calls them they are nothing, and the compiler drops the lot.)
+        s.AppendLine("float gwCoat = 0.0, gwCoatRough = 0.05; vec3 gwCoatNormal = vec3(0.0); vec3 gwThrough = vec3(0.0); float gwThick = 0.0, gwInto = 0.0; vec3 gwSheen = vec3(0.0); float gwSheenRough = 0.4;");
         // Each texture: Sample_Name(uv) reads it anywhere (with its tiling and offset); Name is it read at the mesh's UV.
         foreach (var p in shader.Properties.Where(p => p.Kind == ShaderPropertyKind.Texture))
             s.AppendLine($"vec4 Sample_{p.Name}(vec2 uv) {{ return texture(t_{p.Name}, uv * p_{p.Name}.xy + p_{p.Name}.zw); }}");
         s.AppendLine(CloudShaderCode.Functions);
+        s.AppendLine(shader.TakesDecals ? DecalShaderCode.Functions : DecalShaderCode.None);
         s.AppendLine("""
             // How much of the main light gets through the clouds overhead: 1 clear, 0 blocked (scaled by their shadow strength).
             float incidentCloud = 1.0;
@@ -1310,29 +1368,41 @@ public static partial class Shaders
                 return vec3(r, g, colour - r * 65536.0 - g * 256.0) / 255.0;
             }
             // Smooth value noise from 0 to 1, with a feature about one unit across: for wear, dirt and patches in any shader's surface block.
-            float Noise2(vec2 p)
+            // Numbers from 0 to 1 for the four corners of a cell, out of whole numbers: a corner's is the same from every cell that shares it, however far out it is.
+            // (A sine hash rounds differently in neighbouring pixels, which leaves straight seams.)
+            vec4 CornerHash(uvec4 x, uvec4 y)
             {
-                vec2 cell = floor(p), f = fract(p);
-                f = f * f * (3.0 - 2.0 * f);
-                float a = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-                float b = fract(sin(dot(cell + vec2(1.0, 0.0), vec2(12.9898, 78.233))) * 43758.5453);
-                float c = fract(sin(dot(cell + vec2(0.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                float d = fract(sin(dot(cell + vec2(1.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-            }
-            // Integer lattice corners stay identical on both sides of a cell. In particular,
-            // rounding a large sine hash differently in neighbouring fragments leaves seams.
-            float GroundNoise(vec2 p)
-            {
-                uvec2 cell = uvec2(ivec2(floor(p)));
-                uvec4 keys = (cell.x + uvec4(0,1,0,1)) * 0x8da6b343u
-                           + (cell.y + uvec4(0,0,1,1)) * 0xd8163841u;
+                uvec4 keys = x * 0x8da6b343u + y * 0xd8163841u;
                 keys ^= keys >> 16u;
                 keys *= 0x7feb352du;
                 keys ^= keys >> 15u;
                 keys *= 0x846ca68bu;
                 keys ^= keys >> 16u;
-                vec4 h = vec4(keys) * (1.0 / 4294967296.0);
+                return vec4(keys) * (1.0 / 4294967296.0);
+            }
+            float Noise2(vec2 p)
+            {
+                uvec2 cell = uvec2(ivec2(floor(p)));
+                vec2 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                vec4 h = CornerHash(cell.x + uvec4(0, 1, 0, 1), cell.y + uvec4(0, 0, 1, 1));
+                return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+            }
+            // Smooth noise in space, from 0 to 1 and spread evenly over it: for patterns that go through a thing, not over it.
+            float Lumps(vec3 p)
+            {
+                vec3 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                ivec3 cell = ivec3(floor(p));
+                uvec4 x = uint(cell.x) + uvec4(0, 1, 0, 1), y = uint(cell.y) + uvec4(0, 0, 1, 1);
+                vec4 h = mix(CornerHash(x + uint(cell.z) * 0x9e3779b9u, y), CornerHash(x + uint(cell.z + 1) * 0x9e3779b9u, y), f.z);
+                return smoothstep(0.1, 0.9, mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y));
+            }
+            // Noise2 with no crease where cells meet, for what a normal is bent by.
+            float GroundNoise(vec2 p)
+            {
+                uvec2 cell = uvec2(ivec2(floor(p)));
+                vec4 h = CornerHash(cell.x + uvec4(0, 1, 0, 1), cell.y + uvec4(0, 0, 1, 1));
                 vec2 f = fract(p);
                 f = f*f*f*(f*(f*6.0-15.0)+10.0);
                 return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
@@ -1435,12 +1505,9 @@ public static partial class Shaders
             {
                 vec2 cell = floor(p), f = fract(p);
                 f = f * f * (3.0 - 2.0 * f);
-                float x0 = mod(cell.x, period), x1 = mod(cell.x + 1.0, period);
-                float a = fract(sin(dot(vec2(x0, cell.y), vec2(12.9898, 78.233))) * 43758.5453);
-                float b = fract(sin(dot(vec2(x1, cell.y), vec2(12.9898, 78.233))) * 43758.5453);
-                float c = fract(sin(dot(vec2(x0, cell.y + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                float d = fract(sin(dot(vec2(x1, cell.y + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+                uint x0 = uint(mod(cell.x, period) + 0.5), x1 = uint(mod(cell.x + 1.0, period) + 0.5), y = uint(int(cell.y));
+                vec4 h = CornerHash(uvec4(x0, x1, x0, x1), y + uvec4(0, 0, 1, 1));
+                return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
             }
             // Bends a surface's Normal as if it had the height h (any function of the surface, such as a noise of its texture coordinates) across it: bumps without a picture.
             // Call it with h worked out in surface(); strength 1 is a clear relief at about a metre away.
@@ -1461,13 +1528,15 @@ public static partial class Shaders
                 vec3 uvz = vec3(ndc.xy * 0.5 + 0.5, ndc.z * 0.5 + 0.5);
                 if (uvz.x < 0.0 || uvz.x > 1.0 || uvz.y < 0.0 || uvz.y > 1.0 || uvz.z > 1.0) return 1.0;
                 float depth = uvz.z - uCascadeBias[i];
-                int taps = uShadowSoft > 0.5 ? (i >= 2 ? min(uShadowTaps, 2) : uShadowTaps) : 1;
+                // The same softness on the ground in every cascade, as near as its texels allow: the nearest one's. (A whole texel between samples made each one softer than the last.)
+                float step = i == 0 ? 1.0 : clamp(uCascadeTexel[0] / uCascadeTexel[i], 0.45, 1.0);
+                int taps = uShadowSoft > 0.5 ? (step < 0.7 ? min(uShadowTaps, 3) : uShadowTaps) : 1;
                 if (taps <= 1) return texture(uShadowMap, vec4(uvz.xy, float(i), depth));
                 float lit = 0.0;
                 float middle = (float(taps) - 1.0) * 0.5;
                 for (int x = 0; x < taps; x++)
                     for (int y = 0; y < taps; y++)
-                        lit += texture(uShadowMap, vec4(uvz.xy + (vec2(x, y) - middle) * uShadowTexel, float(i), depth));
+                        lit += texture(uShadowMap, vec4(uvz.xy + (vec2(x, y) - middle) * (uShadowTexel * step), float(i), depth));
                 return lit / float(taps * taps);
             }
             // One grid of the ground's shadow: 1 where this height is above what the ground hides from the sun. The grid holds 1 - (height - low) / range, compared like a depth.
@@ -1593,6 +1662,7 @@ public static partial class Shaders
                 // at glancing angles, so surfaces don't shadow themselves in rings.
                 vec3 toPoint = vRelativePosition - GwLightPosition(i); // lights, the camera and probes are given relative to the render origin, like vRelativePosition
                 float rawDistance = length(toPoint);
+                if (gwInto > 0.0) { toPoint *= max(1.0 - gwInto / max(rawDistance, 1e-4), 0.0); rawDistance = length(toPoint); }  // from inside, for light coming through
                 float glancing = 1.0 - abs(dot(Normal, toPoint / max(rawDistance, 0.0001)));
                 vec3 direction = toPoint + Normal * (0.02 + rawDistance * (0.006 + 0.02 * glancing));
                 float distance = length(direction);
@@ -1721,6 +1791,8 @@ public static partial class Shaders
             vec3 GgxHighlight(vec3 l, vec3 f0, float alpha);
             vec3 Lit(vec3 albedo)
             {
+                float decalMetal = 0.0, decalSmooth = 0.0; vec3 decalGlow = vec3(0.0);
+                ApplyDecals(albedo, decalMetal, decalSmooth, decalGlow);
                 dbgAlbedo = albedo; dbgMaterial = 1.0;
                 if (uDebugView > 1.5 && uDebugView < 2.5) albedo = vec3(0.88);     // lighting only: every surface light grey
                 if (uDebugView > 2.5 && uDebugView < 3.5) return ToSrgb(Ambient + LightColor * Diffuse() * Caustics() + OtherSuns() + OtherLights());
@@ -1734,7 +1806,7 @@ public static partial class Shaders
                     float film = mix(0.15, 0.34, shoreFilm);
                     colour += (SkyReflection(reflect(-ViewDirection, Normal), film) * glance + LightColor * Shadow * GgxHighlight(LightDirection, vec3(0.02), max(0.04, film * film))) * wet;
                 }
-                return ToSrgb(colour * WaterLight(WorldPosition.y));
+                return ToSrgb(colour * WaterLight(WorldPosition.y) + decalGlow);
             }
 
             // ---- physically based shading (like HDRP's Lit)
@@ -1823,15 +1895,41 @@ public static partial class Shaders
                 }
                 return vec4(0.0);
             }
+            // How far behind this point the next solid thing is, in metres along the view: 0 where a see-through surface meets a wall or the ground. From the last frame's depth;
+            // 1000 where nothing is known (the sky, off screen, a scene drawn with no Volume).
+            float MetresBehind()
+            {
+                if (uSsr <= 0.0) return 1000.0;
+                vec4 clip = uSsrViewProjection * vec4(WorldPosition, 1.0);
+                if (clip.w <= 0.01) return 1000.0;
+                vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1000.0;
+                float near = texture(uSsrNormalDepth, uv).w;
+                if (near <= 0.0) return 1000.0;
+                float here = dot(WorldPosition - uCameraPosition, uCameraForward), behind = 1.0 / near - here;
+                return behind < -0.01 * here ? 1000.0 : max(behind, 0.0);      // (last frame something stood in front here: nothing is known)
+            }
             vec4 ScreenReflection(vec3 direction, float roughness) { return ScreenReflectionTo(direction, roughness, uSsrDistance); }
             // The scene as a flat water surface mirrors it (drawn a second time, upside down, for the water: so what is off screen or hidden shows too). rgb: its light
             // (linear); a: 0 when there is no such view for this surface. bend: how far the ripples push where it is read from.
-            vec4 PlanarReflection(vec2 bend)
+            vec4 PlanarReflection(vec2 bend, float smear);
+            vec4 PlanarReflection(vec2 bend) { return PlanarReflection(bend, 0.0); }
+            // Smear: how far waves too small to see spread the image, mostly up and down (the streak of light on a sea), as a share of its height.
+            vec4 PlanarReflection(vec2 bend, float smear)
             {
                 if (uPlanarOn < 0.5) return vec4(0.0);
                 vec4 clip = uSsrViewProjection * vec4(WorldPosition, 1.0);
                 vec2 uv = clip.xy / clip.w * 0.5 + 0.5 + bend;
-                return vec4(textureLod(uSsrColor, clamp(uv, vec2(0.002), vec2(0.998)), 0.5).rgb, 1.0);
+                if (smear < 0.004) return vec4(textureLod(uSsrColor, clamp(uv, vec2(0.002), vec2(0.998)), 0.5).rgb, 1.0);
+                float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                vec3 sum = vec3(0.0);
+                for (int i = 0; i < 7; i++)
+                {
+                    // Up into the mirrored sky: past the horizon is only ground.
+                    vec2 at = vec2((float(i * 3 % 7) - 3.0) * 0.06, -(float(i) + dots) / 3.5) * smear;
+                    sum += textureLod(uSsrColor, clamp(uv + at, vec2(0.002), vec2(0.998)), 2.5).rgb;
+                }
+                return vec4(sum / 7.0, 1.0);
             }
             // Bends the surface normal by a normal map's colour (the bluish kind), using the mesh's texture
             // coordinates. Call it before lighting. Strength 0 leaves the surface flat.
@@ -1852,6 +1950,44 @@ public static partial class Shaders
                 Ambient = (AmbientAt(normalize(Normal + skyBend)) * localVisibility * canopySky + localBounce) * skyFilter;
                 Ambient += landBounce * localVisibility * clamp(1.0-Normal.y,.12,1.0);
                 return Normal;
+            }
+            // Turns the surface to face another way, and the light from the sky with it. Call it before lighting.
+            vec3 TurnNormal(vec3 to)
+            {
+                Normal = normalize(to);
+                Ambient = (AmbientAt(normalize(Normal + skyBend)) * localVisibility * canopySky + localBounce) * skyFilter;
+                Ambient += landBounce * localVisibility * clamp(1.0-Normal.y,.12,1.0);
+                return Normal;
+            }
+            // Images laid on from three sides instead of by texture coordinates (triplanar mapping). FromSides(at, facing, sharp) says where the surface is (in image widths) and which
+            // way it faces, in the axes the images are laid along; SidesColour(t_Name, p_Name) reads an image so, and SidesNormal(...) a normal map, giving the way it makes the surface face.
+            vec3 gwSideAt = vec3(0.0), gwSideFacing = vec3(0.0, 1.0, 0.0), gwSides = vec3(0.0, 1.0, 0.0);
+            void FromSides(vec3 at, vec3 facing, float sharp)
+            {
+                gwSideAt = at; gwSideFacing = facing;
+                gwSides = pow(abs(facing), vec3(sharp));
+                gwSides /= max(gwSides.x + gwSides.y + gwSides.z, 1e-5);
+            }
+            // (each side's own right and up, so nothing is mirrored; images run downwards)
+            vec2 gwSideX() { return vec2(gwSideFacing.x < 0.0 ? gwSideAt.z : -gwSideAt.z, -gwSideAt.y); }
+            vec2 gwSideY() { return vec2(gwSideAt.x, gwSideFacing.y < 0.0 ? -gwSideAt.z : gwSideAt.z); }
+            vec2 gwSideZ() { return vec2(gwSideFacing.z < 0.0 ? -gwSideAt.x : gwSideAt.x, -gwSideAt.y); }
+            vec4 SidesColour(sampler2D image, vec4 tiling)
+            {
+                return texture(image, gwSideX() * tiling.xy + tiling.zw) * gwSides.x + texture(image, gwSideY() * tiling.xy + tiling.zw) * gwSides.y + texture(image, gwSideZ() * tiling.xy + tiling.zw) * gwSides.z;
+            }
+            // Each side's bumps are added to the way the surface already faces, seen from that side, so nothing goes flat where the sides blend.
+            vec3 SidesNormal(sampler2D image, vec4 tiling, float strength)
+            {
+                vec3 x = texture(image, gwSideX() * tiling.xy + tiling.zw).xyz * 2.0 - 1.0;
+                vec3 y = texture(image, gwSideY() * tiling.xy + tiling.zw).xyz * 2.0 - 1.0;
+                vec3 z = texture(image, gwSideZ() * tiling.xy + tiling.zw).xyz * 2.0 - 1.0;
+                vec3 way = vec3(gwSideFacing.x < 0.0 ? -1.0 : 1.0, gwSideFacing.y < 0.0 ? -1.0 : 1.0, gwSideFacing.z < 0.0 ? -1.0 : 1.0);
+                vec3 n = gwSideFacing;
+                vec3 fromX = vec3(n.x * max(x.z, 0.0), n.y + x.y * strength, n.z - way.x * x.x * strength);
+                vec3 fromY = vec3(n.x + y.x * strength, n.y * max(y.z, 0.0), n.z - way.y * y.y * strength);
+                vec3 fromZ = vec3(n.x + way.z * z.x * strength, n.y + z.y * strength, n.z * max(z.z, 0.0));
+                return normalize(fromX * gwSides.x + fromY * gwSides.y + fromZ * gwSides.z + n * 1e-4);
             }
             // A light's mirror-like highlight (GGX), for light from direction l. f0: how reflective the surface is head-on.
             vec3 GgxHighlight(vec3 l, vec3 f0, float alpha)
@@ -2084,11 +2220,132 @@ public static partial class Shaders
                 }
                 return max(shoreFilm, wet * open * smoothstep(-0.4, 0.7, Normal.y));
             }
+            // ---- layers over and under the surface, for PBR
+
+            // A clear, glossy layer over everything else: car paint, lacquer, varnish, a wet film. Call it before ApplyNormalMap for a coat that lies smooth over the bumps, after it for
+            // one that follows them.
+            void CoatOver(float amount, float smoothness)
+            {
+                gwCoat = clamp(amount, 0.0, 1.0);
+                gwCoatRough = clamp(1.0 - smoothness, 0.045, 1.0);
+                gwCoatNormal = Normal;
+            }
+            // Light that goes in and comes out elsewhere: skin, wax, jade, milk, leaves. colour: what it comes out as. thickness: how far through the thing it can go, in metres.
+            void LightThrough(vec3 colour, float amount, float thickness)
+            {
+                gwThrough = ToLinear(colour) * clamp(amount, 0.0, 1.0) * 0.5;
+                gwThick = max(thickness, 0.0);
+            }
+            // The soft glow of short fibres towards the edges: velvet, felt, peach skin, dust.
+            void ClothSheen(vec3 colour, float amount, float roughness)
+            {
+                gwSheen = ToLinear(colour) * clamp(amount, 0.0, 1.0);
+                gwSheenRough = clamp(roughness, 0.1, 1.0);
+            }
+            // The main light's shadow as it is a little way in towards the light, so that a thing doesn't hide the light that comes through itself, but what stands before it does.
+            float ShadowInside(float into)
+            {
+                if (uShadowOn < 0.5 || uReceiveShadows < 0.5) return 1.0;
+                float z = dot(vRelativePosition - uCameraRelative, uCameraForward);
+                if (z >= uShadowFade.y) return 0.5;
+                int i = 0;
+                while (i < uCascadeCount - 1 && z > uCascadeEnd[i]) i++;
+                vec4 p = uShadowMatrix[i] * vec4(vRelativePosition + LightDirection * (into + uCascadeTexel[i] * 2.0), 1.0);
+                vec3 uvz = p.xyz / p.w * 0.5 + 0.5;
+                if (any(lessThan(uvz, vec3(0.0))) || any(greaterThan(uvz, vec3(1.0)))) return 1.0;
+                float lit = 0.0;
+                for (int k = 0; k < 4; k++)
+                    lit += 0.25 * texture(uShadowMap, vec4(uvz.xy + (vec2(float(k & 1), float(k >> 1)) * 2.0 - 1.0) * uShadowTexel * 1.5, float(i), uvz.z - uCascadeBias[i]));
+                return mix(1.0, lit, uShadowStrength);
+            }
+            // The share of a light that comes out here after going in: round the edge of the lit side, and straight through when looking towards the light.
+            float ThroughShare(vec3 l)
+            {
+                float round = clamp((dot(Normal, l) + 0.5) / 2.25, 0.0, 1.0);
+                float towards = pow(clamp(dot(-ViewDirection, normalize(l + Normal * 0.3)), 0.0, 1.0), 4.0);
+                return round * 0.7 + towards * 0.8;
+            }
+            // Fibres standing on the surface: Estevez and Kulla's "Charlie" spread, with Neubelt and Pettineo's softened shadowing.
+            vec3 SheenHighlight(vec3 l)
+            {
+                float NoL = dot(Normal, l);
+                if (NoL <= 0.0) return vec3(0.0);
+                float NoV = max(dot(Normal, ViewDirection), 1e-3), NoH = clamp(dot(Normal, normalize(l + ViewDirection)), 0.0, 1.0);
+                float sharp = 1.0 / gwSheenRough;
+                float spread = (2.0 + sharp) * pow(max(1.0 - NoH * NoH, 1e-4), sharp * 0.5) * 0.5;
+                return gwSheen * spread * NoL / (4.0 * (NoL + NoV - NoL * NoV));
+            }
+            // The coat's own mirror-like highlight, on its own normal.
+            vec3 CoatHighlight(vec3 l)
+            {
+                vec3 under = Normal;
+                Normal = gwCoatNormal;
+                vec3 shine = GgxHighlight(l, vec3(0.04), gwCoatRough * gwCoatRough) * gwCoat;
+                Normal = under;
+                return shine;
+            }
+            // How far the image moves for the surface to look as deep as its height map says (white is the top): where the eye's ray meets it. depth is in the image's widths. Add the result to UV
+            // and read the other images there.
+            vec2 HeightShift(sampler2D heights, vec4 tiling, float depth, out float level)
+            {
+                level = 1.0;
+                vec2 du = dFdx(UV) * tiling.xy, dv = dFdy(UV) * tiling.xy, uv = UV * tiling.xy + tiling.zw;
+                vec3 px = dFdx(vRelativePosition), py = dFdy(vRelativePosition);
+                float det = du.x * dv.y - du.y * dv.x;
+                if (depth <= 0.0 || abs(det) < 1e-20) return vec2(0.0);
+                // One image's width along each of its directions, in metres.
+                vec3 across = (px * dv.y - py * du.y) / det, down = (py * du.x - px * dv.x) / det;
+                float size = sqrt(max(length(cross(across, down)), 1e-12));
+                float up = max(dot(ViewDirection, Normal), 0.12);
+                vec2 slide = -vec2(dot(ViewDirection, across) / max(dot(across, across), 1e-12), dot(ViewDirection, down) / max(dot(down, down), 1e-12)) * size * depth / up;
+                // Far off, where the depth is less than a pixel, there is nothing to look for.
+                float seen = clamp(length(slide) / max(max(length(du), length(dv)), 1e-9) * 0.5, 0.0, 1.0);
+                if (seen < 0.05) return vec2(0.0);
+                slide *= seen;
+                int steps = int(mix(10.0, 36.0, 1.0 - up));
+                float layer = 1.0 / float(steps), at = 0.0, before = 0.0;
+                float deep = 1.0 - textureGrad(heights, uv, du, dv).r, was = deep;
+                for (int i = 0; i < 36; i++)
+                {
+                    if (i >= steps || at >= deep) break;
+                    was = deep - at;
+                    before = at;
+                    at += layer;
+                    deep = 1.0 - textureGrad(heights, uv + slide * at, du, dv).r;
+                }
+                // Between the last step above the surface and the first below it.
+                float over = at - deep;
+                at = mix(at, before, clamp(over / max(over + was, 1e-5), 0.0, 1.0));
+                level = 1.0 - at;
+                return slide * at / tiling.xy;
+            }
+            // How much of the sun reaches a place in a height map, past the higher parts round it: 1 all of it.
+            float HeightShade(sampler2D heights, vec4 tiling, vec2 shift, float level, float depth)
+            {
+                float up = dot(LightDirection, Normal);
+                if (depth <= 0.0 || up <= 0.02) return 1.0;
+                vec2 du = dFdx(UV) * tiling.xy, dv = dFdy(UV) * tiling.xy, uv = (UV + shift) * tiling.xy + tiling.zw;
+                vec3 px = dFdx(vRelativePosition), py = dFdy(vRelativePosition);
+                float det = du.x * dv.y - du.y * dv.x;
+                if (abs(det) < 1e-20) return 1.0;
+                vec3 across = (px * dv.y - py * du.y) / det, down = (py * du.x - px * dv.x) / det;
+                float size = sqrt(max(length(cross(across, down)), 1e-12));
+                vec2 slide = vec2(dot(LightDirection, across) / max(dot(across, across), 1e-12), dot(LightDirection, down) / max(dot(down, down), 1e-12)) * size * depth / max(up, 0.15);
+                float hidden = 0.0;
+                for (int i = 1; i <= 8; i++)
+                {
+                    float t = float(i) / 8.0;
+                    float above = textureGrad(heights, uv + slide * t * (1.0 - level), du, dv).r - mix(level, 1.0, t);
+                    hidden = max(hidden, above * (1.0 - t * 0.6));
+                }
+                return 1.0 - smoothstep(0.0, 0.18, hidden);
+            }
             // Physically based lighting: every light with its shadows, highlights, and reflections of the surroundings.
             // albedo: the surface's colour. metallic: 0 plastic, wood, skin .. 1 metal. smoothness: 0 rough .. 1 mirror.
             // emission: its own light (linear; above 1 glows with Bloom). Returns the colour for the surface block to return.
             vec3 PBR(vec3 albedo, float metallic, float smoothness, vec3 emission)
             {
+                ApplyDecals(albedo, metallic, smoothness, emission);
                 dbgAlbedo = albedo; dbgMetal = metallic; dbgSmooth = smoothness; dbgMaterial = 1.0;
                 if (uDebugView > 1.5 && uDebugView < 2.5) { albedo = vec3(0.88); metallic = 0.0; emission = vec3(0.0); }   // lighting only
                 vec3 base = ToLinear(albedo);
@@ -2104,15 +2361,29 @@ public static partial class Shaders
                 float alpha = roughness * roughness;
                 vec3 f0 = mix(vec3(0.04), base, metallic);
                 vec3 diffuseColor = base * (1.0 - metallic);
+                // Under a coat a surface mirrors less: it meets the coat instead of the air (Fresnel's equation at normal incidence, for a coat of index 1.5).
+                if (gwCoat > 0.0)
+                {
+                    vec3 r = sqrt(clamp(f0, 0.0, 1.0)), covered = (1.0 - 5.0 * r) / (5.0 - r);
+                    f0 = mix(f0, covered * covered, gwCoat);
+                }
+                bool sheen = any(greaterThan(gwSheen, vec3(0.0))), soft = any(greaterThan(gwThrough, vec3(0.0)));
+                vec3 coat = vec3(0.0), fuzz = vec3(0.0), through = vec3(0.0);
 
                 float sun = max(dot(Normal, LightDirection), 0.0) * Shadow;
                 vec3 diffuse = Ambient + LightColor * sun * Caustics();
                 vec3 specular = LightColor * GgxHighlight(LightDirection, f0, alpha) * Shadow;
+                if (gwCoat > 0.0) coat = LightColor * CoatHighlight(LightDirection) * Shadow;
+                if (sheen) fuzz = LightColor * SheenHighlight(LightDirection) * Shadow;
+                if (soft) through = LightColor * ThroughShare(LightDirection) * ShadowInside(gwThick) + Ambient * 0.1;
                 for (int i = 0; i < uSunCount; i++)
                 {
                     vec3 toSun = -normalize(uSunDirection[i]);
                     diffuse += uSunColor[i] * max(dot(Normal, toSun), 0.0);
                     specular += uSunColor[i] * GgxHighlight(toSun, f0, alpha);
+                    if (gwCoat > 0.0) coat += uSunColor[i] * CoatHighlight(toSun);
+                    if (sheen) fuzz += uSunColor[i] * SheenHighlight(toSun);
+                    if (soft) through += uSunColor[i] * ThroughShare(toSun);
                 }
                 GwFindLights();
                 for (int k = 0; k < GwCount(); k++)
@@ -2123,12 +2394,32 @@ public static partial class Shaders
                         vec3 spec;
                         diffuse += ShapeLight(i, f0, alpha, spec);
                         specular += spec;
+                        if (gwCoat > 0.0)
+                        {
+                            vec3 under = Normal, shine;
+                            Normal = gwCoatNormal;
+                            ShapeLight(i, vec3(0.04), gwCoatRough * gwCoatRough, shine);
+                            Normal = under;
+                            coat += shine * gwCoat;
+                        }
+                        if (sheen || soft)
+                        {
+                            vec3 to;
+                            gwInto = soft ? gwThick : 0.0;
+                            vec3 from = LocalLight(i, to);
+                            gwInto = 0.0;
+                            if (sheen) fuzz += from * SheenHighlight(to);
+                            if (soft) through += from * ThroughShare(to);
+                        }
                         continue;
                     }
                     vec3 l;
                     vec3 light = LocalLight(i, l);
                     diffuse += light * max(dot(Normal, l), 0.0);
                     specular += light * GgxHighlight(l, f0, alpha);
+                    if (gwCoat > 0.0) coat += light * CoatHighlight(l);
+                    if (sheen) fuzz += light * SheenHighlight(l);
+                    if (soft) { gwInto = gwThick; through += LocalLight(i, l) * ThroughShare(l); gwInto = 0.0; }
                 }
                 // Reflections of the sky and ground, stronger at glancing angles; dimmed where the sky's own light is blocked.
                 // How much is reflected, by angle and roughness (the usual fitted approximation of the full sum).
@@ -2148,6 +2439,34 @@ public static partial class Shaders
                 float porous = wet * (1.0 - metallic) * (1.0 - smoothstep(.42,.75,smoothness));
                 dbgDirect = specular;
                 specular += reflected * (f0 * scaleBias.x + scaleBias.y) * mix(0.6, 1.0, Shadow) * (1.0-.48*porous);
+                if (soft) diffuse *= 1.0 - 0.6 * max(gwThrough.r, max(gwThrough.g, gwThrough.b));      // (what goes through isn't scattered back here)
+                if (sheen)
+                {
+                    float rim = pow(1.0 - NoV, 3.0) * mix(1.0, 0.5, gwSheenRough);
+                    fuzz += gwSheen * Ambient * rim;
+                    diffuse *= 1.0 - 0.6 * rim * max(gwSheen.r, max(gwSheen.g, gwSheen.b));
+                }
+                if (gwCoat > 0.0)
+                {
+                    // The coat takes its mirror's share first (on the way in and again on the way out); what is under it has the rest.
+                    float NoC = max(dot(gwCoatNormal, ViewDirection), 1e-4);
+                    float share = (0.04 + 0.96 * pow(1.0 - NoC, 5.0) * (1.0 - gwCoatRough * 0.7)) * gwCoat;
+                    vec3 bounce = reflect(-ViewDirection, gwCoatNormal);
+                    vec3 sky = SkyReflection(bounce, gwCoatRough);
+                    if (uSsr > 0.0 && gwCoatRough < 0.3)
+                    {
+                        vec4 seen = ScreenReflection(bounce, gwCoatRough);
+                        sky = mix(sky, seen.rgb, seen.a * uSsr * smoothstep(0.7, 0.85, 1.0 - gwCoatRough));
+                    }
+                    coat += sky * share * mix(0.6, 1.0, Shadow);
+                    diffuse *= (1.0 - share) * (1.0 - share);
+                    through *= 1.0 - share;
+                    specular = specular * (1.0 - share) * (1.0 - share) + coat;
+                    smoothness = mix(smoothness, 1.0 - gwCoatRough, gwCoat);
+                }
+                specular += fuzz;
+                diffuseColor = clamp(diffuseColor, 0.0, 1.0);
+                if (soft) { dbgTransmission = through * gwThrough; emission += through * gwThrough * WaterLight(WorldPosition.y); }
                 dbgIndirect = specular - dbgDirect;
                 dbgSmooth = smoothness;
                 if (uDebugView > 2.5 && uDebugView < 3.5) return ToSrgb(diffuse);
@@ -2169,6 +2488,12 @@ public static partial class Shaders
                 if (uFogMode < 0.5) return 0.0;
                 if (uFogMode < 1.5) return clamp((distance - uFogStart) / max(uFogEnd - uFogStart, 0.001), 0.0, 1.0);
                 if (uFogMode < 2.5) return 1.0 - exp(-uFogDensity * distance * FogHeightFactor());
+                if (uFogMode > 4.5)
+                {
+                    float at = clamp((distance - uFogStart) / max(uFogEnd - uFogStart, 0.001), 0.0, 1.0) * 15.0;
+                    int i = min(int(at), 14);
+                    return mix(uFogFalloff[i / 4][i % 4], uFogFalloff[(i + 1) / 4][(i + 1) % 4], at - float(i));
+                }
                 if (uFogMode > 3.5) return 1.0 - exp(-dot(uFogExtinction, vec3(1.0 / 3.0)) * distance * FogHeightFactor());
                 float d = uFogDensity * distance * FogHeightFactor();
                 return 1.0 - exp(-d * d);
@@ -2176,13 +2501,13 @@ public static partial class Shaders
             // Per colour: atmosphere fog dims blue first, so distant things turn blue (aerial perspective).
             vec3 FogAmount3(float distance)
             {
-                if (uFogMode > 3.5) return 1.0 - exp(-uFogExtinction * distance * FogHeightFactor());
+                if (uFogMode > 3.5 && uFogMode < 4.5) return 1.0 - exp(-uFogExtinction * distance * FogHeightFactor());
                 return vec3(FogAmount(distance));
             }
             // The colour fog fades to: atmosphere fog is warmer looking towards the sun.
             vec3 FogColorFor(vec3 toPoint)
             {
-                if (uFogMode < 3.5) return uFogColor;
+                if (uFogMode < 3.5 || uFogMode > 4.5) return uFogColor;
                 // The sky LUT supplies radiance at the two ends of the horizon.
                 // Normalise the forward scattering lobe to those endpoints.
                 float mu = clamp(dot(toPoint/max(length(toPoint),.001),uFogSunDirection),-1.0,1.0);
@@ -2254,7 +2579,8 @@ public static partial class Shaders
         s.AppendLine("vec4 surface()");
         s.AppendLine("{");
         s.AppendLine($"#line {shader.SurfaceLine}");
-        s.AppendLine(shader.Surface);
+        var body = colour ? shader.Surface : CutoutOnly(shader.Surface);
+        s.AppendLine(body);
         s.AppendLine("}");
         s.AppendLine("void main()");
         s.AppendLine("{");
@@ -2262,12 +2588,16 @@ public static partial class Shaders
             ? "    Normal = normalize(vNormal);"
             : "    Normal = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);");
         s.AppendLine("    WorldPosition = vWorldPosition; LocalPosition = vLocalPosition;");
+        if (UsesObjectToWorld(shader)) s.AppendLine("    ObjectToWorld = mat3(vObjectX, vObjectY, vObjectZ);");
         s.AppendLine("    ViewDirection = normalize(uCameraRelative - vRelativePosition);");
         s.AppendLine("    LightDirection = -normalize(uLightDirection); LightColor = uLightColor; Time = uTime;");
         if (!lateLighting) AppendSurfaceLighting(s);
         s.AppendLine("    UV = vUV; InstanceData = vInstance.xyz; Phase = vInstance.w;");
         foreach (var p in shader.Properties)
+        {
+            if (!colour && p.Kind == ShaderPropertyKind.Texture && !System.Text.RegularExpressions.Regex.IsMatch(body, $@"\b{p.Name}\b")) continue;
             s.AppendLine(p.Kind == ShaderPropertyKind.Texture ? $"    {p.Name} = Sample_{p.Name}(UV);" : $"    {p.Name} = p_{p.Name};");
+        }
         s.AppendLine("    vec4 color = surface();");
         // Dissolving between two levels of detail (see InstanceField.Dissolve): this one keeps the pixels the other drops. After surface(), which may need the screen's derivatives.
         if (shader.Dissolves)
@@ -2278,6 +2608,13 @@ public static partial class Shaders
             string inBy = shared ? "uLevelFade.y" : "(uLevelFade.x + uLevelFade.y) * 0.5", outFrom = shared ? "uLevelFade.z" : "(uLevelFade.z + uLevelFade.w) * 0.5";
             s.AppendLine($"    if (uLevelFade.y > uLevelFade.x && Dither() >= smoothstep(uLevelFade.x, {inBy}, {distance})) discard;");
             s.AppendLine($"    if (uLevelFade.w > uLevelFade.z && Dither() < smoothstep({outFrom}, uLevelFade.w, {distance})) discard;");
+        }
+        if (!colour)
+        {
+            s.AppendLine(UnderWaterClip);
+            s.AppendLine("}");
+            if (lateLighting) s.AppendLine("void ShadeAfterCutout() { }");
+            return s.ToString();
         }
         // Which material this is, for the Material ID view: a stable number from the shader's name (not string.GetHashCode, which changes between runs).
         var key = shader.Name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
@@ -2319,7 +2656,7 @@ public static partial class Shaders
             """);
         // Light itself for post-processing to finish (HDR), or encoded as shown.
         s.AppendLine("    color.rgb = uHdr > 0.5 ? seen : ToSrgb(seen);");
-        if (colour) s.AppendLine("    fragColor = color;");
+        s.AppendLine("    fragColor = color;");
         s.AppendLine("}");
         if (lateLighting)
         {
@@ -2328,6 +2665,16 @@ public static partial class Shaders
             s.AppendLine("}");
         }
         return s.ToString();
+    }
+
+    const string UnderWaterClip = "    if (uPlanarClip.x > 0.5 && vWorldPosition.y < uPlanarClip.y) discard;   // (drawing a water's mirror image: what is under the water isn't in it)";
+
+    static string CutoutOnly(string surface)
+    {
+        const string mark = "ShadeAfterCutout();";
+        var at = surface.IndexOf(mark, StringComparison.Ordinal);
+        var after = surface[(at + mark.Length)..].Split('\n').Where(l => l.Split("//")[0].Contains("discard", StringComparison.Ordinal));
+        return surface[..at] + "\n" + string.Join("\n", after) + "\nreturn vec4(0.0);";
     }
 
     static void AppendSurfaceLighting(StringBuilder s)
@@ -2426,7 +2773,7 @@ public static partial class Shaders
                     LightColor *= 1.0 - 0.55 * shade;
                 }
             """);
-        s.AppendLine("    if (uPlanarClip.x > 0.5 && vWorldPosition.y < uPlanarClip.y) discard;   // (drawing a water's mirror image: what is under the water isn't in it)");
+        s.AppendLine(UnderWaterClip);
         s.AppendLine("    Ambient += landBounce * localVisibility * clamp(1.0-Normal.y,.12,1.0);");
     }
 }

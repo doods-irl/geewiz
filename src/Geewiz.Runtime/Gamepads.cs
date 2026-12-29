@@ -8,6 +8,9 @@ public enum GamepadKind { Generic, Xbox, PlayStation, Nintendo }
 /// <summary>The device the player used last: the keyboard and mouse, or a gamepad. Games show matching prompts.</summary>
 public enum InputDevice { KeyboardMouse, Gamepad }
 
+/// <summary>How full a gamepad's battery is.</summary>
+public enum GamepadBattery { Unknown, Empty, Low, Medium, Full, Wired }
+
 /// <summary>One connected gamepad in a frame of input: which slot it's in, what it is, and what its controls are doing.</summary>
 public sealed class GamepadState
 {
@@ -16,6 +19,9 @@ public sealed class GamepadState
 
     public string Name { get; init; } = "";
     public GamepadKind Kind { get; init; }
+    public bool CanRumble { get; internal set; }
+    public GamepadBattery Battery { get; internal set; }
+    internal Vector3 Turning;
 
     /// <summary>Only this gamepad's controls ("Gamepad A", "Gamepad Left Stick"…), for per-player input.</summary>
     public InputFrame Controls { get; } = new();
@@ -87,6 +93,9 @@ public static class Gamepad
             (GamepadKind.PlayStation, "Start") => "Options",
             (GamepadKind.PlayStation, "Left Stick Press") => "L3",
             (GamepadKind.PlayStation, "Right Stick Press") => "R3",
+            (GamepadKind.PlayStation, "Extra") => "Mute",
+            (GamepadKind.Nintendo, "Extra") => "Capture",
+            (GamepadKind.Xbox, "Extra") => "Share",
 
             (GamepadKind.Nintendo, "A") => "B",
             (GamepadKind.Nintendo, "B") => "A",
@@ -107,6 +116,7 @@ public static class Gamepad
             (_, "Start") => "Menu",
             (_, "Left Stick Press") => "LS Press",
             (_, "Right Stick Press") => "RS Press",
+            (_, "DPad Up") => "D-Pad Up", (_, "DPad Down") => "D-Pad Down", (_, "DPad Left") => "D-Pad Left", (_, "DPad Right") => "D-Pad Right",
             _ => name,
         };
     }
@@ -127,7 +137,7 @@ public static class Gamepad
     /// (a buzz), each 0..1, for <paramref name="seconds"/>. <paramref name="player"/> is the slot, or -1 for every
     /// gamepad. Several at once don't add up: each motor does the strongest one.
     /// </summary>
-    /// <remarks>Needs a backend that can rumble. The editor's current one (GLFW) can't, so for now this is remembered but nothing shakes.</remarks>
+    /// <remarks>The player's <see cref="Controls.Vibration"/> makes it weaker or stops it. A gamepad without motors does nothing (<see cref="CanRumble"/>).</remarks>
     public static void Rumble(float low, float high, float seconds, int player = -1)
     {
         if (seconds <= 0) return;
@@ -143,7 +153,38 @@ public static class Gamepad
         float low = 0, high = 0;
         foreach (var effect in Effects)
             if (effect.Player < 0 || effect.Player == player) (low, high) = (MathF.Max(low, effect.Low), MathF.Max(high, effect.High));
-        return (low, high);
+        return (low * Controls.Vibration, high * Controls.Vibration);
+    }
+
+    // ---------------------------------------------------------------- the rest of it
+
+    /// <summary>Whether this gamepad has motors to shake.</summary>
+    public static bool CanRumble(int player) => Frame.Pad(player)?.CanRumble == true;
+
+    /// <summary>How full its battery is (Unknown for many, Wired on a cable).</summary>
+    public static GamepadBattery Battery(int player) => Frame.Pad(player)?.Battery ?? GamepadBattery.Unknown;
+
+    [ThreadStatic] static Dictionary<int, Vector4>? _lights;
+
+    /// <summary>The colour of a gamepad's light, on those that have one (PlayStation's): a team's colour, or red when hurt. <paramref name="player"/> is the slot, or -1 for all.</summary>
+    public static void SetLight(Vector4 color, int player = -1)
+    {
+        if (player < 0) (_lights ??= []).Clear();
+        (_lights ??= [])[player] = Vector4.Clamp(color, Vector4.Zero, Vector4.One);
+    }
+
+    internal static Vector4? LightOf(int player) => _lights is null ? null : _lights.TryGetValue(player, out var own) ? own : _lights.TryGetValue(-1, out var all) ? all : null;
+
+    [ThreadStatic] internal static bool WantsMotion;
+
+    /// <summary>
+    /// How fast the player is turning the gamepad in their hands, in degrees a second: X tipping it back, Y turning it left, Z rolling it left. For fine aiming. Zero for a gamepad that
+    /// can't feel it; the sensor starts the first time this is asked.
+    /// </summary>
+    public static Vector3 Turning(int player = 0)
+    {
+        WantsMotion = true;
+        return Frame.Pad(player)?.Turning ?? Vector3.Zero;
     }
 
     /// <summary>Counts rumbles down. Called by the engine every frame.</summary>
@@ -153,5 +194,5 @@ public static class Gamepad
         Effects.RemoveAll(e => e.Remaining <= 0);
     }
 
-    internal static void Reset() => Effects.Clear();
+    internal static void Reset() { Effects.Clear(); (_lights, WantsMotion) = (null, false); }
 }

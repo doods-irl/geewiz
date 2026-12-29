@@ -30,7 +30,7 @@ public static class ProjectSearch
     public static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".layout", ".json", ".scene", ".prefab", ".asset", ".mat", ".material", ".shader", ".glsl", ".vert", ".frag", ".comp",
-        ".txt", ".md", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".cfg", ".csv", ".dialogue", ".universe", ".shadergraph", ".anim", ".controller",
+        ".txt", ".md", ".xml", ".csproj", ".yaml", ".yml", ".ini", ".cfg", ".csv", ".dialogue", ".universe", ".shadergraph", ".graph", ".anim", ".controller",
         ".timeline", ".input", ".loc", ".html", ".css", ".js", ".lua",
     };
 

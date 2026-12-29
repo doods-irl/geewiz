@@ -240,6 +240,9 @@ internal sealed class NavTileStreamer(NavMeshData mesh, NavBakeSpec spec, Vector
     /// <summary>True from when tiles start being baked until they have been added (on the first frame after they finish).</summary>
     public bool IsBusy => _job is not null;
 
+    /// <summary>Whether a tile is being baked now, from the scene as it was when that began.</summary>
+    public bool IsBaking((int X, int Z) tile) => _inFlight.Contains(tile);
+
     readonly record struct Wanted(Vector3 At, int X0, int Z0, int X1, int Z1)
     {
         public bool Contains(int x, int z, int margin) => x >= X0 - margin && x <= X1 + margin && z >= Z0 - margin && z <= Z1 + margin;
@@ -299,7 +302,7 @@ internal sealed class NavTileStreamer(NavMeshData mesh, NavBakeSpec spec, Vector
         var box = spec.RoundOut(new NavArea(
             new Vector3(xs.Min() * spec.Width, bounds.Min.Y, zs.Min() * spec.Width),
             new Vector3((xs.Max() + 1) * spec.Width - 0.001f, bounds.Max.Y, (zs.Max() + 1) * spec.Width - 0.001f)));
-        var (vertices, triangles) = NavGeometry.Collect(scene, box);
+        var (vertices, triangles) = NavGeometry.Collect(scene, box, spec.Height, spec.Cell / 2);
         var tiles = missing;
         _inFlight = tiles;
         var half = windowSize / 2;
@@ -330,6 +333,113 @@ internal sealed class NavTileStreamer(NavMeshData mesh, NavBakeSpec spec, Vector
         if (problem is not null) NavMesh.Report(problem);
         foreach (var (x, z, data) in built) mesh.SetTile(x, z, data);
         mesh.Settings = mesh.Settings with { Area = _window };
+        return true;
+    }
+}
+
+/// <summary>
+/// Bakes a navigation mesh again where scenery has come or gone while the game runs, in the background: just the tiles round the change, or all of a mesh that is
+/// one piece (a small one). Agents keep to the old ground until the new is in. One job runs at a time, so what changes meanwhile is baked together after it.
+/// </summary>
+internal sealed class NavRepairs(NavMeshData mesh)
+{
+    /// <summary>How many tiles to each side of a changed one are baked with it, if they changed too. (What is read from the scene is one box round them all.)</summary>
+    const int Together = 2;
+
+    readonly HashSet<(int X, int Z)> _stale = [];
+    bool _wholeStale;
+    Job<((int X, int Z, DtMeshData? Data)[] Tiles, string? Problem)>? _tiles;
+    Job<(NavMeshData? Mesh, string? Problem)>? _whole;
+
+    public bool IsBusy => _wholeStale || _stale.Count > 0 || _tiles is not null || _whole is not null;
+
+    /// <summary>Notes that something solid inside a box came or went.</summary>
+    public void Mark(Vector3 min, Vector3 max)
+    {
+        if (!mesh.IsTiled) { _wholeStale = true; return; }
+        var spec = mesh.Spec;
+        var reach = spec.Border + spec.Cell; // a tile's rim is shaped by what stands just past it
+        var (x0, z0) = spec.TileAt(min.X - reach, min.Z - reach);
+        var (x1, z1) = spec.TileAt(max.X + reach, max.Z + reach);
+        for (var z = z0; z <= z1; z++)
+            for (var x = x0; x <= x1; x++)
+                if (Known((x, z))) _stale.Add((x, z));
+    }
+
+    bool Known((int X, int Z) tile) => mesh.HasTile(tile.X, tile.Z) || Streaming(tile);
+
+    bool Streaming((int X, int Z) tile) => mesh.Streamer?.IsBaking(tile) ?? false;
+
+    /// <summary>Once a frame, on the main thread. True when the ground changed; <paramref name="replaced"/> is the mesh to use from now on, when it was baked whole.</summary>
+    public bool Update(Scene scene, out NavMeshData? replaced)
+    {
+        var changed = TakeFinished(out replaced);
+        if (replaced is not null)
+        {
+            // What changed during the bake is the new mesh's to see to.
+            if (_wholeStale) replaced.Repairs.Mark(new Vector3(-1e6f), new Vector3(1e6f));
+            return true;
+        }
+        if (_tiles is null && _whole is null) Start(scene);
+        return changed;
+    }
+
+    void Start(Scene scene)
+    {
+        if (_wholeStale)
+        {
+            _wholeStale = false;
+            var settings = mesh.Settings;
+            var (points, faces) = NavMeshData.CollectFor(scene, settings);
+            _whole = Jobs.Run(_ => (NavMeshData.BakeGeometry(points, faces, settings, out var problem), problem));
+            return;
+        }
+        if (_stale.Count == 0) return;
+        _stale.RemoveWhere(t => !Known(t));                          // dropped since: it is read afresh if it comes back
+        var ready = _stale.Where(t => !Streaming(t)).ToList();       // (one on its way now may be out of date already: it is baked again once it is in)
+        if (ready.Count == 0) return;
+        var first = ready[0];
+        var tiles = ready.Where(t => Math.Abs(t.X - first.X) <= Together && Math.Abs(t.Z - first.Z) <= Together).ToList();
+        _stale.ExceptWith(tiles);
+
+        var spec = mesh.Spec;
+        var (low, high) = mesh.Settings.Area is { } area ? (area.Min.Y, area.Max.Y) : (-1e6f, 1e6f);
+        var (vertices, triangles) = NavGeometry.Collect(scene, spec.RoundOut(new NavArea(
+            new Vector3((tiles.Min(t => t.X) + 0.5f) * spec.Width, low, (tiles.Min(t => t.Z) + 0.5f) * spec.Width),
+            new Vector3((tiles.Max(t => t.X) + 0.5f) * spec.Width, high, (tiles.Max(t => t.Z) + 0.5f) * spec.Width))), spec.Height, spec.Cell / 2);
+        _tiles = Jobs.Run(cancel =>
+        {
+            var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet());
+            var built = NavTileGeometry.BuildAll(spec, sorted, tiles, cancel, out var problem);
+            return (built, problem);
+        });
+    }
+
+    bool TakeFinished(out NavMeshData? replaced)
+    {
+        replaced = null;
+        if (_whole is { IsDone: true } whole)
+        {
+            _whole = null;
+            if (whole.IsFaulted) NavMesh.Report($"Baking the changed ground again failed: {whole.Error?.Message}");
+            else if (whole.Result is var (made, why))
+            {
+                if (made is null && why is not null) NavMesh.Report(why);
+                replaced = made;
+            }
+            return replaced is not null;
+        }
+        if (_tiles is not { IsDone: true } done) return false;
+        _tiles = null;
+        if (done.IsFaulted)
+        {
+            NavMesh.Report($"Baking the changed ground again failed: {done.Error?.Message}");
+            return false;
+        }
+        var (built, problem) = done.Result;
+        if (problem is not null) NavMesh.Report(problem);
+        foreach (var (x, z, data) in built)
+            if (mesh.HasTile(x, z)) mesh.SetTile(x, z, data);        // (unless it was dropped meanwhile)
         return true;
     }
 }

@@ -1,0 +1,22 @@
+{
+  "type": "Recipe",
+  "fields": {
+    "Title": "Melt a Sword",
+    "About": "A waste of a sword.",
+    "Needs": [
+      {
+        "Item": "Assets/Items/Demo Sword.asset",
+        "Count": 1
+      }
+    ],
+    "Makes": [
+      {
+        "Item": "Assets/Items/Demo Coin.asset",
+        "Count": 25
+      }
+    ],
+    "Station": "Workbench",
+    "Seconds": 5,
+    "MustBeLearned": false
+  }
+}

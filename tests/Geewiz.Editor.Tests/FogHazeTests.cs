@@ -185,7 +185,7 @@ public class FogHazeTests
         var ocean = new Water { Infinite = true, Radius = 700, UseWind = false };
         Add(new Scene { Name = "Sea" }, "Sea", new Vector3(0, 8, 0), ocean);
         var (_, sea) = ocean.Sheet(new Vector3(120, 30, -40));
-        Assert.Equal(new Vector3(120 + 700, 8, -40 + 700), Vector3.Transform(new Vector3(0.5f, 0, 0.5f), sea));
+        Assert.Equal(new Vector3(120 + 100_000, 8, -40 + 100_000), Vector3.Transform(new Vector3(0.5f, 0, 0.5f), sea));     // out to the horizon, past the waves (Radius)
     }
 
     [Fact]

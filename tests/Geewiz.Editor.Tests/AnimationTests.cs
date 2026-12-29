@@ -452,6 +452,34 @@ public class AnimatorStateMachineTests : IDisposable
     }
 
     [Fact]
+    public void ABlendOfTwoParameters_PlaysAndFollowsBoth()
+    {
+        var (scene, animator, _) = Setup("""
+            param x float
+            param y float
+            state Move
+              blend x y
+                0 0 Still
+                1 0 Slide
+                0 1 Bend
+            """);
+        using var runner = new ScriptRunner(scene);
+        Vector3[] Pose(float x, float y)
+        {
+            animator.SetFloat("x", x);
+            animator.SetFloat("y", y);
+            Run(runner, 1 / 60f);
+            return [.. animator.Entity!.Get<MeshRenderer>()!.Mesh().Positions];
+        }
+        Run(runner, .5f);
+        var (still, slide, bend) = (Pose(0, 0), Pose(1, 0), Pose(0, 1));
+        Assert.NotEqual(still, slide);
+        Assert.NotEqual(still, bend);
+        Assert.NotEqual(slide, bend);
+        Assert.NotEqual(slide, Pose(.6f, .6f));
+    }
+
+    [Fact]
     public void ItStartsInTheDefaultState_AndATriggerStartsATransition_AndIsUsedUp()
     {
         var (scene, animator, events) = Setup();
@@ -543,6 +571,75 @@ public class AnimatorStateMachineTests : IDisposable
 
 /// <summary>The Animator's Inspector, placing a rigged model, and the .animator file type.</summary>
 [Collection("Prefabs")] // AnimatorControllers.ProjectRoot is shared
+/// <summary>Blends of clips laid out on a plane: walking and strafing.</summary>
+public class PlaneBlendTests
+{
+    static AnimatorState Moves(string more = "") => AnimatorController.Parse($"""
+        param side float
+        param ahead float
+        state Move
+          blend side ahead
+            0 0 Idle
+            0 1 Walk
+            0 4 Run
+            1 0 Right
+            -1 0 Left
+            0 -1 Back
+            {more}
+        """, "M").State("Move")!;
+
+    [Fact]
+    public void EachClipPlaysAloneAtItsPlace_AndTheSharesAddUp()
+    {
+        var state = Moves();
+        for (var i = 0; i < state.Blend.Count; i++)
+        {
+            var weights = state.Mix(state.Blend[i].Threshold, state.Blend[i].Second);
+            Assert.Equal(1, weights[i], 3);
+        }
+        for (var x = -5f; x <= 5; x += .37f)
+            for (var y = -5f; y <= 5; y += .41f)
+            {
+                var weights = state.Mix(x, y);
+                Assert.Equal(1, weights.Sum(), 3);
+                Assert.All(weights, w => Assert.InRange(w, 0, 1));
+            }
+    }
+
+    [Fact]
+    public void BetweenClips_ItMixesTheOnesAround_WithNoJumps()
+    {
+        var state = Moves();
+        float[] At(float x, float y) => state.Mix(x, y);
+        // Halfway from a walk to a run, going straight ahead: nothing else plays.
+        var ahead = At(0, 2.5f);
+        Assert.Equal((.5f, .5f), (MathF.Round(ahead[1], 2), MathF.Round(ahead[2], 2)));
+        // Diagonally: as much of each way, left and right alike.
+        var (right, left) = (At(.7f, .7f), At(-.7f, .7f));
+        Assert.Equal(right[1], right[3], 2);
+        Assert.Equal(right[3], left[4], 3);
+        Assert.Equal(0, right[4], 3);
+        // A small step in the parameters is a small change in the mix, all the way round.
+        float[]? before = null;
+        for (var turn = 0f; turn < 6.4f; turn += .02f)
+        {
+            var now = At(MathF.Sin(turn) * 1.5f, MathF.Cos(turn) * 1.5f);
+            if (before is not null) Assert.True(now.Zip(before, (a, b) => MathF.Abs(a - b)).Max() < .06f);
+            before = now;
+        }
+    }
+
+    [Fact]
+    public void MistakesAreFoundWithTheirLines()
+    {
+        static string Why(string body) => string.Join("\n", AnimatorController.Parse("param x float\nparam y float\nstate A\n" + body, "M").Diagnostics);
+        Assert.Contains("line 4: error: Unknown parameter \"z\"", Why("blend x z\n0 0 Idle"));
+        Assert.Contains("line 5: error: A line of this blend", Why("blend x y\n0 1"));
+        Assert.Contains("line 6: error: Two clips", Why("blend x y\n0 1 Walk\n0 1 Run"));
+        Assert.Equal("", Why("blend x y\n0 0 \"Idle 2\"\n1 0 Walk.fbx#Walk"));
+    }
+}
+
 public sealed class AnimatorInspectorTests : IDisposable
 {
     readonly TempDir _dir = new();
@@ -645,6 +742,57 @@ public sealed class AnimatorInspectorTests : IDisposable
         Assert.Equal("Assets/Animation/New Animator.animator", fresh.Controller);
         Assert.True(AnimatorControllers.Find(fresh.Controller)!.IsValid);
         Assert.Equal([Path.Combine(_root, fresh.Controller!)], _opened);
+    }
+
+    [Fact]
+    public void AnAnimationFile_IsDroppedIn_ItsClipChosen_AndUndone()
+    {
+        var previous = Models.ProjectRoot;
+        Models.ProjectRoot = _root;
+        try
+        {
+            OtherHumanoid.Write(Path.Combine(_root, "Assets", "Moves.glb"), OtherHumanoid.Wave, OtherHumanoid.Stride);
+            OtherHumanoid.Write(Path.Combine(_root, "Assets", "One.glb"), OtherHumanoid.Wave);
+            var entity = _editor.Scenes.CreateEntity("Person", null, e => { e.Add(new MeshRenderer { Model = HumanoidModel.Path }); e.Add(new Animator { Clip = "Walk" }); });
+            _editor.Selection.Select(entity);
+            var animator = entity.Get<Animator>()!;
+            Assert.DoesNotContain(Draw().DropdownOptions.Keys, k => k == "Clip in File");
+
+            Draw(g => g.SlotResults["Animation File"] = new SlotResult("Assets/One.glb"));
+            Assert.Equal("Assets/One.glb", animator.Clip);                                         // its only clip needs no name
+            Assert.Contains("fitted from another skeleton", Draw().Slots["Animation File"].Options.Detail);
+            Draw(g => g.SlotResults["Animation File"] = new SlotResult("Assets/Moves.glb"));
+            Assert.Equal("Assets/Moves.glb#Wave", animator.Clip);
+            var gui = Draw(g => g.DropdownChoice["Clip in File"] = 1);
+            Assert.Equal(["Wave", "Stride"], gui.DropdownOptions["Clip in File"]);
+            Assert.Equal("Assets/Moves.glb#Stride", animator.Clip);
+            Assert.Contains("Stride (Moves.glb)", Draw().DropdownOptions["Preview Clip"]);
+            Assert.True(animator.Preview("Assets/Moves.glb#Stride", 0.5f));
+            _editor.Undo.Undo();
+            Assert.Equal("Assets/Moves.glb#Wave", animator.Clip);
+
+            Assert.Null(Builtins.PrefabCommands.PlaceModel(_editor, "Assets/One.glb"));            // nothing in it to place
+        }
+        finally { Models.ProjectRoot = previous; }
+    }
+
+    [Fact]
+    public void Layers_AreListed_AndABoneIsPutRight_SavedWithTheModel_AndUndone()
+    {
+        File.WriteAllText(Path.Combine(_root, "Assets", "Two.animator"), "state A\n  clip Bend\nlayer Top\n  mask Bone2\n  state B\n    clip Still\n");
+        var (_, animator) = Select("Assets/Two.animator");
+        var gui = Draw();
+        Assert.Contains("Top: Bone2", gui.Drawn);
+        Assert.Contains(gui.Drawn, d => d.StartsWith("Layers (1)"));
+
+        gui = Draw(g => g.DropdownChoice["Left hand"] = 4);
+        Assert.Equal(["Not found", "None", "Armature", "Bone1", "Bone2"], gui.DropdownOptions["Left hand"]);
+        Assert.Equal("Bone2", animator.Model!.BoneNames["LeftHand"]);
+        Assert.Equal(2, HumanoidBones.Find(ModelRig.Of(animator.Model)).LeftHand);
+        Assert.Contains("\"bone.LeftHand\": \"Bone2\"", File.ReadAllText(_model + ".meta"));
+        _editor.Undo.Undo();
+        Assert.Empty(animator.Model.BoneNames);
+        Assert.DoesNotContain("bone.", File.ReadAllText(_model + ".meta"));
     }
 
     [Fact]

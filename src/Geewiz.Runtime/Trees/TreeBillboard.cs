@@ -171,6 +171,8 @@ public sealed class TreeBillboard
         };
         foreach (var name in new[] { "Crown", "CrownSize", "Variation", "CanopyShade", "Softness", "Translucency" })
             if (leaf.TryGetValue(name, out var value)) material.Properties[name] = value;
+        // Sprays of needles shade each other far more than the smooth crown the card is lit as (measured against the same trees as meshes).
+        if (tree.Needles) material.Properties["Brightness"] = [.84f];
         return new TreeBillboard { Mesh = builder.ToMesh("Tree impostor"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top), Material = material, _more = more };
     }
 

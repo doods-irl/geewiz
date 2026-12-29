@@ -13,7 +13,7 @@ public sealed class LivingLandSite
 
     readonly float _width, _half;
     readonly LivingLandResult _land;
-    readonly Field2D _slope, _soil, _wet, _deep, _height;
+    readonly Field2D _slope, _soil, _wet, _deep, _height, _gravel;
 
     /// <summary>2 on open running water, falling from 1 to 0 over the twenty metres or so of bank beside it.</summary>
     public float[] Water { get; }
@@ -28,10 +28,13 @@ public sealed class LivingLandSite
     /// <summary>Where slack water drops what it carries, on the inside of bends mostly: 1 on a bar of sand and shingle, 0 against a bank the river cuts.</summary>
     public float[] Bar { get; }
 
+    /// <summary>Wet ground, 0 to 1: level, hardly higher than the river or lake beside it, and in stretches rather than everywhere (<see cref="Fine"/> cells a side). Reaches into the shallows.</summary>
+    public float[] Marsh { get; }
+
     /// <summary>How far past the water's edge a river has shaped its banks, in metres.</summary>
     public const float Banks = 18;
 
-    /// <summary>Loose stone lying under cliffs, 0 to 1: thickest at their foot, thinning down the slope.</summary>
+    /// <summary>Loose stone lying on slopes, 0 to 1: under cliffs, where the simulation left gravel, and round the blocks that came down.</summary>
     public float[] Scree { get; }
 
     /// <summary>Trodden ground, 0 to 1 (<see cref="Fine"/> cells a side).</summary>
@@ -40,14 +43,16 @@ public sealed class LivingLandSite
     /// <summary>The trails as lines, in the terrain's own space.</summary>
     public IReadOnlyList<IReadOnlyList<Vector2>> Trails { get; }
 
-    public LivingLandSite(LivingLandResult land, int seed, bool trails = true)
+    public LivingLandSite(LivingLandResult land, int seed, bool trails = true, float marshes = 1)
     {
         _land = land;
         var map = land.Map;
         (_width, _half) = (map.Size.X, map.Size.X / 2);
-        (_slope, _soil, _wet, _deep, _height) = (map.Mask(TerrainMask.Slope), map.Mask(TerrainMask.SoilDepth), map.Mask(TerrainMask.Wetness), map.Mask(TerrainMask.Water), map.Mask(TerrainMask.Height));
+        (_slope, _soil, _wet, _deep, _height, _gravel) = (map.Mask(TerrainMask.Slope), map.Mask(TerrainMask.SoilDepth), map.Mask(TerrainMask.Wetness), map.Mask(TerrainMask.Water), map.Mask(TerrainMask.Height), map.Mask(TerrainMask.Gravel));
         Water = Rivers();
         (Shore, Edge, Level, Bar) = Shores(seed);
+        if (land.Water is { } water) Waterline(water);
+        Marsh = Marshes(seed, marshes);
         Scree = Falls();
         Trails = trails ? Walk(seed) : [];
         Trail = Tread();
@@ -57,6 +62,8 @@ public sealed class LivingLandSite
 
     public float Slope(float x, float z) => Read(_slope, (x + _half) / _width, (z + _half) / _width);
     public float Soil(float x, float z) => Read(_soil, (x + _half) / _width, (z + _half) / _width);
+    /// <summary>How much of what shows is gravel, 0 to 1.</summary>
+    public float Gravel(float x, float z) => Read(_gravel, (x + _half) / _width, (z + _half) / _width);
     public float Wet(float x, float z) => Read(_wet, (x + _half) / _width, (z + _half) / _width);
     public float Deep(float x, float z) => Read(_deep, (x + _half) / _width, (z + _half) / _width);
 
@@ -153,6 +160,88 @@ public sealed class LivingLandSite
         return (shore, edge, level, bar);
     }
 
+    /// <summary>
+    /// Where the water is known, and not just the lines it follows: how far each place is from its edge, how high it stands there, all measured from the water itself. Lakes, pools and the
+    /// places where streams meet are then as wet as they look.
+    /// </summary>
+    void Waterline(RiverFlowResult water)
+    {
+        const int n = Fine;
+        var side = water.Side;
+        var cell = _width / n;
+        var wet = new bool[n * n];
+        var near = new int[n * n];                       // the nearest place on the other side of the water's edge
+        Array.Fill(near, -1);
+        int From(int i) => Math.Min((int)((i / n + .5f) / n * (side - 1) + .5f), side - 1) * side + Math.Min((int)((i % n + .5f) / n * (side - 1) + .5f), side - 1);
+        for (var i = 0; i < wet.Length; i++) wet[i] = From(i) is var w && water.Depth[w] > .04f && water.Fresh[w] >= 1;
+        float Far(int i, int j) => j < 0 ? 1e9f : MathF.Sqrt((i % n - j % n) * (i % n - j % n) + (i / n - j / n) * (i / n - j / n));
+        for (var i = 0; i < wet.Length; i++)
+        {
+            int x = i % n, z = i / n;
+            foreach (var (dx, dz) in ((int, int)[])[(1, 0), (0, 1), (-1, 0), (0, -1)])
+                if ((uint)(x + dx) < n && (uint)(z + dz) < n && wet[i + dz * n + dx] != wet[i]) near[i] = i + dz * n + dx;
+        }
+        // Each place asks its neighbours for what they found; twice there and back is as good as exact.
+        void Ask(int i, int j) { if (wet[i] == wet[j] && near[j] >= 0 && Far(i, near[j]) < Far(i, near[i])) near[i] = near[j]; }
+        for (var round = 0; round < 2; round++)
+        {
+            for (var z = 1; z < n - 1; z++) for (var x = 1; x < n - 1; x++) { var i = z * n + x; Ask(i, i - 1); Ask(i, i - n); Ask(i, i - n - 1); Ask(i, i - n + 1); }
+            for (var z = n - 2; z > 0; z--) for (var x = n - 2; x > 0; x--) { var i = z * n + x; Ask(i, i + 1); Ask(i, i + n); Ask(i, i + n + 1); Ask(i, i + n - 1); }
+        }
+        for (var i = 0; i < wet.Length; i++)
+        {
+            var far = Far(i, near[i]) * cell - cell * .5f;
+            var off = near[i] < 0 ? (wet[i] ? -1000 : 1000) : wet[i] ? -far : far;
+            Edge[i] = off;
+            var at = wet[i] ? From(i) : near[i] < 0 ? -1 : From(near[i]);
+            Level[i] = at < 0 ? 0 : water.Level(at);
+            var speed = at < 0 ? 0 : MathF.Sqrt(water.East[at] * water.East[at] + water.South[at] * water.South[at]);
+            // Big quick rivers have wide shores of shingle; a trickle has hardly any.
+            var reach = MathF.Min(Banks, 4 + 6 * (at < 0 ? 0 : MathF.Min(water.Depth[at] * 2 + speed, 2)));
+            Shore[i] = off > Banks + cell * 2 ? 0 : 1 - Maths.SmoothStep(.25f, 1, off / reach);
+            // Shingle lies where the water beside it is slack; against quick water the bank is cut.
+            Bar[i] = Shore[i] <= 0 ? 0 : MathF.Max(Bar[i] * .6f, 1 - Maths.SmoothStep(.25f, .8f, speed));
+        }
+        Array.Clear(Water);
+        for (var i = 0; i < wet.Length; i++)
+        {
+            var c = i / n * Grid / n * Grid + i % n * Grid / n;
+            Water[c] = MathF.Max(Water[c], wet[i] ? 2 : Math.Clamp(1 - Edge[i] / 20, 0, 1));
+        }
+    }
+
+    float[] Marshes(int seed, float much)
+    {
+        const int n = Fine;
+        const float reach = 75;
+        var marsh = new float[n * n];
+        if (much <= 0) return marsh;
+        var cell = _width / n;
+        var drift = seed * 3.7f + 61;
+        Jobs.ParallelFor(0, n, z =>
+        {
+            for (var x = 0; x < n; x++)
+            {
+                var i = z * n + x;
+                if (Edge[i] > reach || Edge[i] < -9) continue;
+                float px = (x + .5f) * cell - _half, pz = (z + .5f) * cell - _half;
+                var height = Height(px, pz);
+                if (_land.SeaLevel > 0 && height < _land.SeaLevel - .2f) continue;
+                var above = height - Level[i];
+                // Some stretches of bank are marsh and some stay meadow, wood or shingle. Lower ground goes first.
+                var stretch = .5f + .75f * Noise.Perlin(px / 130 + drift, pz / 130 - drift) + .22f * Noise.Perlin(px / 34 - drift, pz / 34);
+                var low = 1 - Maths.SmoothStep(.55f, 1.7f, above + (stretch < .5f ? .5f : 0) * (1 - stretch * 2));
+                // (Close to the water even a bank that leans stays wet.)
+                var close = 1 - Maths.SmoothStep(5, 18, MathF.Max(Edge[i], 0));
+                var level = Edge[i] < 0 ? 1 : 1 - Maths.SmoothStep(7 + 8 * close, 15 + 11 * close, Slope(px, pz));
+                // Out into the shallows, but only where the water is slack.
+                var shallow = Edge[i] < 0 ? Maths.SmoothStep(-1.5f, -.5f, above) * Bar[i] : 1;
+                marsh[i] = low * level * shallow * (1 - Maths.SmoothStep(.4f, 1, Edge[i] / reach)) * Maths.SmoothStep(.62f - (.34f + .16f * close) * much, .8f - (.34f + .16f * close) * much, stretch);
+            }
+        });
+        return marsh;
+    }
+
     // Stones roll from cliffs to whichever lower neighbour they have, losing some at each step and most where the ground levels out.
     float[] Falls()
     {
@@ -185,7 +274,17 @@ public sealed class LivingLandSite
             });
             now = next;
         }
-        for (var i = 0; i < now.Length; i++) now[i] *= (1 - steep[i]) * Maths.SmoothStep(4, 15, slope[i]);
+        for (var i = 0; i < now.Length; i++) now[i] *= (1 - steep[i]) * Maths.SmoothStep(4, 15, slope[i]) * (.3f + .7f * Read(_gravel, (i % Grid + .5f) / Grid, (i / Grid + .5f) / Grid));
+        // A fall brings down more than its big blocks.
+        var cell = _width / Grid;
+        foreach (var rock in _land.Rocks)
+        {
+            if (rock.Travelled <= 0 || rock.Worn > .3f) continue;
+            float gx = (rock.X + _half) / cell - .5f, gz = (rock.Z + _half) / cell - .5f, reach = (2 + rock.Size * 2.5f) / cell + .5f;
+            for (var z = Math.Max(0, (int)(gz - reach)); z <= Math.Min(Grid - 1, (int)(gz + reach + 1)); z++)
+                for (var x = Math.Max(0, (int)(gx - reach)); x <= Math.Min(Grid - 1, (int)(gx + reach + 1)); x++)
+                    if (MathF.Sqrt((x - gx) * (x - gx) + (z - gz) * (z - gz)) / reach is < 1 and var d) now[z * Grid + x] = MathF.Min(1, now[z * Grid + x] + .4f * (1 - d));
+        }
         return now;
     }
 

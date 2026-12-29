@@ -34,6 +34,7 @@ public static class TreeInspector
         gui.Tooltip("The same seed always grows the same tree; another seed grows another of the kind");
         members.Draw(gui, editor, tree, own[nameof(Tree.StickToGround)]);
         gui.Tooltip("Stands on the terrain: sculpting the land or moving the tree keeps it on the surface");
+        FellableTreesInspector.Toggle(gui, editor, tree.Entity);
         if (gui.Button("New Seed##tree"))
         {
             var (old, next) = (tree.Seed, Random.Shared.Next(1, 1_000_000));

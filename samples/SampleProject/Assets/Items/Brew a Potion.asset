@@ -1,0 +1,26 @@
+{
+  "type": "Recipe",
+  "fields": {
+    "Title": "Brew a Potion",
+    "About": "",
+    "Needs": [
+      {
+        "Item": "Assets/Items/Demo Herb.asset",
+        "Count": 3
+      },
+      {
+        "Item": "Assets/Items/Demo Apple.asset",
+        "Count": 1
+      }
+    ],
+    "Makes": [
+      {
+        "Item": "Assets/Items/Demo Potion.asset",
+        "Count": 1
+      }
+    ],
+    "Station": "Workbench",
+    "Seconds": 3,
+    "MustBeLearned": false
+  }
+}

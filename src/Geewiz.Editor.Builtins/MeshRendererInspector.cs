@@ -29,6 +29,11 @@ public static class MeshRendererInspector
     /// </summary>
     static void DrawMesh(Gui gui, IEditorContext editor, MeshRenderer renderer, MemberEditor members, Dictionary<string, InspectorMember> rendererMembers)
     {
+        if (LevelBlock.MeshOf(renderer.Entity) is { } block)
+        {
+            gui.Text($"Draws the Level Block · {block.TriangleCount:N0} triangles", TextTone.Muted);
+            return;
+        }
         if (renderer.Model is null) members.Draw(gui, editor, renderer, rendererMembers[nameof(MeshRenderer.Shape)], style: FieldStyle.Segmented);
 
         var result = gui.Slot("Model", renderer.Model is { } modelPath ? Path.GetFileName(modelPath) : null, AssetSlots.Model(editor, renderer.Model));
@@ -93,6 +98,8 @@ public static class MeshRendererInspector
         var rendererMembers = ReflectionInspector.Members(typeof(MeshRenderer)).ToDictionary(m => m.Name);
         DrawMesh(gui, editor, renderer, members, rendererMembers);
         DrawShadows(gui, editor, renderer);
+        members.Draw(gui, editor, renderer, rendererMembers[nameof(MeshRenderer.ReceiveDecals)]);
+        gui.Tooltip("Shows the scene's decals. Turn it off for things that move through them, such as a character walking over a stain");
         DrawLevels(gui, editor, renderer, members, rendererMembers);
         if (gui.Section("Preview", defaultOpen: false)) MaterialPreview.Draw(gui, editor, renderer); // closed: nothing is drawn until you ask
 

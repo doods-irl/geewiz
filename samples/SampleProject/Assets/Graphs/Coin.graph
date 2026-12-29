@@ -1,0 +1,156 @@
+{
+  "description": "Turns, and is collected when the player touches it.",
+  "variables": [],
+  "blocks": [
+    {
+      "id": "f7f6ea5f",
+      "type": "event.frame",
+      "x": 0,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "c2d94dce",
+      "type": "PerSecond",
+      "x": 0,
+      "y": 120,
+      "set": {
+        "amount": "140"
+      }
+    },
+    {
+      "id": "57b3dcdc",
+      "type": "MakeVector",
+      "x": 300,
+      "y": 120,
+      "set": {}
+    },
+    {
+      "id": "0e3c1a28",
+      "type": "Turn",
+      "x": 600,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "9405459b",
+      "type": "event.enter",
+      "x": 0,
+      "y": 320,
+      "set": {}
+    },
+    {
+      "id": "e5ac496d",
+      "type": "HasTag",
+      "x": 300,
+      "y": 440,
+      "set": {
+        "tag": "player"
+      }
+    },
+    {
+      "id": "0899c06e",
+      "type": "flow.if",
+      "x": 600,
+      "y": 320,
+      "set": {}
+    },
+    {
+      "id": "8da801a0",
+      "type": "flow.once",
+      "x": 900,
+      "y": 320,
+      "set": {}
+    },
+    {
+      "id": "9934b6f3",
+      "type": "TellEveryone",
+      "x": 1200,
+      "y": 320,
+      "set": {
+        "message": "Coin",
+        "tag": "score"
+      }
+    },
+    {
+      "id": "c93bdaab",
+      "type": "size.to",
+      "x": 1500,
+      "y": 320,
+      "set": {
+        "ease": "In Back",
+        "seconds": "0.25",
+        "to": "0, 0, 0"
+      }
+    },
+    {
+      "id": "c38ca891",
+      "type": "Destroy",
+      "x": 1800,
+      "y": 320,
+      "set": {}
+    }
+  ],
+  "wires": [
+    {
+      "from": "f7f6ea5f",
+      "out": "then",
+      "to": "0e3c1a28",
+      "in": "do"
+    },
+    {
+      "from": "c2d94dce",
+      "out": "result",
+      "to": "57b3dcdc",
+      "in": "y"
+    },
+    {
+      "from": "57b3dcdc",
+      "out": "result",
+      "to": "0e3c1a28",
+      "in": "degrees"
+    },
+    {
+      "from": "9405459b",
+      "out": "then",
+      "to": "0899c06e",
+      "in": "do"
+    },
+    {
+      "from": "0899c06e",
+      "out": "yes",
+      "to": "8da801a0",
+      "in": "do"
+    },
+    {
+      "from": "8da801a0",
+      "out": "then",
+      "to": "9934b6f3",
+      "in": "do"
+    },
+    {
+      "from": "9934b6f3",
+      "out": "then",
+      "to": "c93bdaab",
+      "in": "do"
+    },
+    {
+      "from": "c93bdaab",
+      "out": "then",
+      "to": "c38ca891",
+      "in": "do"
+    },
+    {
+      "from": "9405459b",
+      "out": "other",
+      "to": "e5ac496d",
+      "in": "on"
+    },
+    {
+      "from": "e5ac496d",
+      "out": "result",
+      "to": "0899c06e",
+      "in": "condition"
+    }
+  ]
+}

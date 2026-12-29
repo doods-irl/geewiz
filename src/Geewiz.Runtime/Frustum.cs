@@ -41,6 +41,13 @@ public readonly record struct Frustum
         Outside(_left, min, max) is false && Outside(_right, min, max) is false && Outside(_bottom, min, max) is false
         && Outside(_top, min, max) is false && Outside(_near, min, max) is false && Outside(_far, min, max) is false;
 
+    /// <summary>Whether a box is wholly inside: nothing in it needs looking at one by one.</summary>
+    public bool Holds(Vector3 min, Vector3 max) =>
+        Inside(_left, min, max) && Inside(_right, min, max) && Inside(_bottom, min, max) && Inside(_top, min, max) && Inside(_near, min, max) && Inside(_far, min, max);
+
+    static bool Inside(Vector4 plane, Vector3 min, Vector3 max) =>
+        Distance(plane, new Vector3(plane.X >= 0 ? min.X : max.X, plane.Y >= 0 ? min.Y : max.Y, plane.Z >= 0 ? min.Z : max.Z)) >= 0;
+
     /// <summary>Whether the whole box is behind a plane: tested at the box corner furthest along the plane's normal.</summary>
     static bool Outside(Vector4 plane, Vector3 min, Vector3 max)
     {

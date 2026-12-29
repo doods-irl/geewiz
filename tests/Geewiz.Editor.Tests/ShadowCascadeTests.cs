@@ -16,6 +16,30 @@ public class ShadowCascadeTests
     }
 
     [Fact]
+    public void AFarReachingShadow_KeepsTheDetailNearBy()
+    {
+        var shares = new GraphicsSettings().CascadeEnds();
+        Assert.Equal(shares.Select(s => s * 420), SceneRenderer.CascadeReaches(shares, 420));
+        var far = SceneRenderer.CascadeReaches(shares, 900);
+        Assert.Equal(420 * shares[0], far[0], 1);
+        Assert.Equal(900, far[^1], 1);
+        Assert.True(far.Zip(far.Skip(1)).All(p => p.First < p.Second), string.Join(" ", far));
+    }
+
+    [Theory]
+    [InlineData(40)] [InlineData(120)] [InlineData(900)]
+    public void Shadows_GoAsFarAsTheScene_WhateverTheLightsDistance(float distance)
+    {
+        var shares = new GraphicsSettings().CascadeEnds();
+        var ends = SceneRenderer.CascadeReaches(shares, distance, 2000);
+        Assert.Equal(2000, ends[^1], 1);
+        Assert.InRange(ends[0], 8, 28.2f);
+        Assert.True(ends.Zip(ends.Skip(1)).All(p => p.First < p.Second), string.Join(" ", ends));
+        // A small scene keeps its detail: nothing is spent on distance it does not have.
+        Assert.Equal(shares.Select(s => s * 60), SceneRenderer.CascadeReaches(shares, 60, 60));
+    }
+
+    [Fact]
     public void CascadeEnds_StayInOrder_AndTheLastIsTheShadowDistance()
     {
         Assert.Equal([0.067f, 0.2f, 0.467f, 1f], new GraphicsSettings().CascadeEnds());
@@ -58,7 +82,7 @@ public class ShadowCascadeTests
         var random = new Random(5);
         for (var c = 0; c < 4; c++)
         {
-            var slice = new Geewiz.Vulkan.ShadowSlice(cascades[c].Slice!, cascades[c].LightViewProjection, 0.01f);
+            var slice = new ShadowSlice(cascades[c].Slice!, cascades[c].LightViewProjection, 0.01f);
             for (var k = 0; k < 500; k++)
             {
                 // A place the camera sees, at a depth this cascade is read for, and a ball that stands between it and the sun.

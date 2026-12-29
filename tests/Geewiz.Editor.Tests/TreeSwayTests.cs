@@ -97,7 +97,11 @@ public class TreeSwayTests(ITestOutputHelper output)
         var tree = TreeGenerator.Generate(Preset(preset, method), 2);
         var leaves = Vertices(tree.Lods[0].Leaves!).ToList();
         var barkPivots = Vertices(tree.Lods[0].Bark).Where(v => v.Data.Tier >= 2).Select(v => v.Data.Anchor1 with { W = 0 }).ToHashSet();
-        Assert.All(leaves, v => Assert.InRange(v.Data.Tier, 2, 3));   // never loose: always on a branch (or a frond of a palm)
+        // Never loose: always on a branch (or a frond of a palm), but for the few on the trunk's own tip, which ride on the trunk.
+        var top = tree.Lods[0].Bark.Bounds.Max.Y;
+        Assert.All(leaves.Where(v => v.Data.Tier < 2), v => Assert.True(v.Data.Tier == 1 && v.Position.Y > top * 0.75f, $"{v.Data.Tier} at {v.Position}"));
+        leaves.RemoveAll(v => v.Data.Tier < 2);
+        Assert.True(leaves.Count > 100);
         if (preset != "Palm") Assert.All(leaves, v => Assert.Contains(v.Data.Anchor1 with { W = 0 }, barkPivots));
         else Assert.True(leaves.Select(v => v.Data.Data.Y).Distinct().Count() >= 6, "every frond swings at its own beat");
     }
@@ -232,7 +236,8 @@ public class TreeSwayTests(ITestOutputHelper output)
                 if (Vector3.Distance(barkThere, position) > 0.5f) continue;
                 stalks++;
                 var gap = Vector3.Distance(Sway(data, position, height, trunkFlex, branchFlex, time), Vector3.Lerp(barkMoves[a], barkMoves[b], blend));
-                worstStalk = MathF.Max(worstStalk, gap);
+                // (The thinnest twig ends have no bark drawn: the nearest is then some way off, and turns a little differently.)
+                worstStalk = MathF.Max(worstStalk, gap - .15f * Vector3.Distance(barkThere, position));
             }
             output.WriteLine($"{preset} {method} t={time}: crown moves {most:0.00} m, foot {foot:0.000}, worst joint {worstJoint:0.000}, worst stalk {worstStalk:0.000} ({stalks} stalks)");
             Assert.True(worstJoint < 0.05f + 0.1f * most, $"a branch came off its parent by {worstJoint:0.000} m");

@@ -45,8 +45,8 @@ public static class GrassInspector
                     gui.Tooltip("Grow only where this paint layer of the terrain is: paint grass onto the ground and it grows there, thinning at the edges of the paint");
                 }
             }
-            Field(nameof(Grass.MinSlope), "The flattest ground it grows on, in degrees", 0, 90);
-            Field(nameof(Grass.MaxSlope), "The steepest ground it grows on, in degrees", 0, 90);
+            members.DrawRange(gui, editor, grass, all[nameof(Grass.MinSlope)], all[nameof(Grass.MaxSlope)], "Slope", 0, 90);
+            gui.Tooltip("The flattest and the steepest ground it grows on, in degrees");
             Field(nameof(Grass.MinHeight), "The lowest it grows (world Y)", -1000, 5000);
             Field(nameof(Grass.MaxHeight), "The highest it grows (world Y)", -1000, 10000);
             Field(nameof(Grass.PatchScale), "How big the bare and lush patches are, in metres", 1, 200);

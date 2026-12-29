@@ -176,12 +176,7 @@ public static class ComponentMenu
 
         void Put(Component put, Component taken)
         {
-            var at = entity.Components.IndexOf(taken);
-            if (at < 0) return;
-            entity.Remove(taken);
-            entity.Add(put);
-            entity.Components.Remove(put);
-            entity.Components.Insert(at, put);
+            if (!entity.Replace(taken, put)) return;
             editor.Scenes.MarkDirty();
         }
         editor.Undo.Execute(label, () => Put(fresh, component), () => Put(component, fresh));

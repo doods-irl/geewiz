@@ -27,7 +27,7 @@ public static class NaturalLook
     }
 
     public static void Sun(Light sun) => (sun.Color, sun.Intensity, sun.Shadows, sun.ShadowStrength, sun.ShadowDistance, sun.ShadowResolution) =
-        (SunColour, PhysicalCamera.SunIntensity(120_000, SunColour), ShadowMode.Soft, .95f, 420, ShadowResolution.VeryHigh);
+        (SunColour, PhysicalCamera.SunIntensity(120_000, SunColour), ShadowMode.Soft, 1, 900, ShadowResolution.VeryHigh);
 
     // (it may open up three stops: the floor of a wood gets a twentieth of the light of a meadow, and an eye that walks in from one gets used to it)
     public static Volume Effects() => new()

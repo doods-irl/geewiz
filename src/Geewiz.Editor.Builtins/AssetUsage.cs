@@ -82,7 +82,7 @@ public static class AssetUsage
 
     static readonly HashSet<string> Kinds = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".gif", ".wav", ".ogg", ".mp3", ".fbx", ".obj", ".gltf", ".glb", ".shader", ".prefab", ".preset",
+        ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".gif", ".wav", ".ogg", ".mp3", ".fbx", ".obj", ".gltf", ".glb", ".shader", ".prefab", ".preset", ".ttf", ".otf", ".ttc",
     };
 
     /// <summary>Assets that nothing in the project refers to: images, models, sounds, shaders, prefabs and presets. Scenes and scripts are left out, since they are started by name, by the game or by hand.</summary>

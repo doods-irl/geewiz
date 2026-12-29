@@ -65,7 +65,7 @@ public class TerrainErosionInspectorTests
         // Run again: the old rivers are replaced, not piled up.
         Frame(editor, g => g.Click.Add("Erode Over Time"));
         Wait(editor, state);
-        Assert.Single(editor.Scenes.Active.All(), e => e.Name == TerrainErosionInspector.RiversName);
+        Assert.Single(editor.Scenes.Active.All(), e => e.Name == "Rivers");
 
         editor.Undo.Undo();
         editor.Undo.Undo();

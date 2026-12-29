@@ -4,7 +4,7 @@ namespace Geewiz;
 
 /// <summary>
 /// A built-in rigged person, made in code (no file to ship): a 1.8 m figure of tapered limbs on a 20-bone skeleton with the usual humanoid names, standing with its soles at 0 and facing -Z, with
-/// the clips <c>Idle</c> and <c>Walk</c>. For trying inverse kinematics and the active ragdoll without a character asset, and as a stand-in while one is made. Use it as a MeshRenderer's model:
+/// the clips <c>Walk</c>, <c>Idle</c> and <c>Run</c>, and for layers <c>Aim</c>, <c>Reload</c>, <c>Recoil</c> and <c>Breathe</c>. For trying inverse kinematics and the active ragdoll without a character asset, and as a stand-in while one is made. Use it as a MeshRenderer's model:
 /// <see cref="Path"/>.
 /// </summary>
 public static class HumanoidModel
@@ -116,7 +116,7 @@ public static class HumanoidModel
 
         var skinBones = Enumerable.Range(0, Bones.Length).ToArray();
         var inverseBind = Bones.Select(b => { Matrix4x4.Invert(Matrix4x4.CreateTranslation(world[b.Name]), out var inverse); return inverse; }).ToArray();
-        return new Model("Humanoid", parts, [new ModelSkin("Humanoid", skinBones, inverseBind)], [Walk()]);
+        return new Model("Humanoid", parts, [new ModelSkin("Humanoid", skinBones, inverseBind)], [Walk(), Idle(), Run(), Aim(), Reload(), Recoil(), Breathe()]);
     }
 
     // A walk cycle: thighs swing opposite each other, knees bend as the leg comes forward, arms swing against the legs, the hips bob. Angles about X: positive swings a limb forwards (-Z).
@@ -142,4 +142,77 @@ public static class HumanoidModel
             new BoneTrack("Hips") { PositionTimes = times, Positions = [.. times.Select(t => hips + new Vector3(0, 0.02f * MathF.Abs(MathF.Cos(MathF.Tau * t)) - 0.02f, 0))] },
         });
     }
+
+    static Quaternion Turn(float x, float y = 0, float z = 0) =>
+        Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(z)) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(y)) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(x));
+
+    static BoneTrack Keys(string bone, params (float Time, Quaternion Turn)[] keys) => new(bone) { RotationTimes = [.. keys.Select(k => k.Time)], Rotations = [.. keys.Select(k => k.Turn)] };
+
+    static BoneTrack Smooth(string bone, float seconds, Func<float, Quaternion> at)
+    {
+        var times = Enumerable.Range(0, 25).Select(i => i / 24f).ToArray();
+        return new BoneTrack(bone) { RotationTimes = [.. times.Select(t => t * seconds)], Rotations = [.. times.Select(at)] };
+    }
+
+    // Standing: the weight shifts a little, the arms hang loose.
+    static AnimationClip Idle() => new("Idle", 3,
+    [
+        Smooth("Spine", 3, t => Turn(0, 0, 1.2f * MathF.Sin(MathF.Tau * t))),
+        Smooth("Head", 3, t => Turn(0, 5 * MathF.Sin(MathF.Tau * t))),
+        Keys("LeftUpperArm", (0, Turn(3, 0, -5))), Keys("RightUpperArm", (0, Turn(3, 0, 5))),
+        Keys("LeftLowerArm", (0, Turn(10))), Keys("RightLowerArm", (0, Turn(10))),
+    ]);
+
+    // The walk made larger and quicker: a lean, higher knees and pumping bent arms.
+    static AnimationClip Run()
+    {
+        const float seconds = 0.65f;
+        float Swing(float t) => MathF.Sin(MathF.Tau * t);
+        float Knee(float t) => 25 + 80 * MathF.Max(0, MathF.Cos(MathF.Tau * t));
+        var times = Enumerable.Range(0, 25).Select(i => i / 24f).ToArray();
+        return new AnimationClip("Run", seconds,
+        [
+            Smooth("LeftUpperLeg", seconds, t => Turn(12 + 46 * Swing(t))), Smooth("RightUpperLeg", seconds, t => Turn(12 + 46 * Swing(t + 0.5f))),
+            Smooth("LeftLowerLeg", seconds, t => Turn(-Knee(t))), Smooth("RightLowerLeg", seconds, t => Turn(-Knee(t + 0.5f))),
+            Smooth("Spine", seconds, t => Turn(-9, 9 * Swing(t))), Smooth("Head", seconds, t => Turn(6, -9 * Swing(t))),
+            Smooth("LeftUpperArm", seconds, t => Turn(-46 * Swing(t), 0, -8)), Smooth("RightUpperArm", seconds, t => Turn(46 * Swing(t), 0, 8)),
+            Keys("LeftLowerArm", (0, Turn(80))), Keys("RightLowerArm", (0, Turn(80))),
+            new BoneTrack("Hips") { PositionTimes = [.. times.Select(t => t * seconds)], Positions = [.. times.Select(t => Bones[0].Offset + new Vector3(0, 0.05f * MathF.Abs(Swing(t)) - 0.05f, 0))] },
+        ]);
+    }
+
+    // Both hands forward at shoulder height, as if holding something with two hands.
+    static readonly Quaternion AimRight = Turn(78, 14), AimLeft = Turn(74, -24), AimRightElbow = Turn(14), AimLeftElbow = Turn(22);
+
+    static AnimationClip Aim() => new("Aim", 1,
+    [
+        Keys("RightUpperArm", (0, AimRight)), Keys("RightLowerArm", (0, AimRightElbow)), Keys("LeftUpperArm", (0, AimLeft)), Keys("LeftLowerArm", (0, AimLeftElbow)),
+        Keys("Spine", (0, Turn(-3))), Keys("Chest", (0, Turn(0))), Keys("Neck", (0, Turn(0))), Keys("Head", (0, Turn(0))),
+    ]);
+
+    // The left hand goes to the belt, comes back up, and slaps the magazine home.
+    static AnimationClip Reload() => new("Reload", 1.6f,
+    [
+        Keys("LeftUpperArm", (0, AimLeft), (0.4f, Turn(4, 0, -16)), (0.7f, Turn(4, 0, -16)), (1.1f, Turn(50, -30)), (1.25f, Turn(66, -28)), (1.6f, AimLeft)),
+        Keys("LeftLowerArm", (0, AimLeftElbow), (0.4f, Turn(55)), (0.7f, Turn(50)), (1.1f, Turn(62)), (1.25f, Turn(34)), (1.6f, AimLeftElbow)),
+        Keys("RightUpperArm", (0, AimRight), (0.4f, Turn(52, 18)), (1.1f, Turn(52, 18)), (1.6f, AimRight)),
+        Keys("RightLowerArm", (0, AimRightElbow), (0.4f, Turn(58)), (1.1f, Turn(58)), (1.6f, AimRightElbow)),
+        Keys("Spine", (0, Turn(-3))), Keys("Chest", (0, Turn(0))), Keys("Neck", (0, Turn(0))),
+        Keys("Head", (0, Turn(0)), (0.4f, Turn(-22, 12)), (1.1f, Turn(-22, 8)), (1.6f, Turn(0))),
+    ]);
+
+    // For an additive layer: a kick back through the arms and chest, and back to where it was.
+    static AnimationClip Recoil() => new("Recoil", 0.3f,
+    [
+        Keys("Chest", (0, Turn(0)), (0.05f, Turn(6)), (0.3f, Turn(0))),
+        Keys("RightUpperArm", (0, Turn(0)), (0.05f, Turn(12)), (0.3f, Turn(0))),
+        Keys("LeftUpperArm", (0, Turn(0)), (0.05f, Turn(12)), (0.3f, Turn(0))),
+    ]);
+
+    // For an additive layer: the chest rises and falls.
+    static AnimationClip Breathe() => new("Breathe", 3.2f,
+    [
+        Smooth("Chest", 3.2f, t => Turn(2.5f * (1 - MathF.Cos(MathF.Tau * t)))),
+        Smooth("Head", 3.2f, t => Turn(-2 * (1 - MathF.Cos(MathF.Tau * t)))),
+    ]);
 }

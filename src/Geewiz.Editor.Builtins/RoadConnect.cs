@@ -85,7 +85,7 @@ public static class RoadConnect
         var made = new List<RoadJunction>();
         foreach (var place in fresh)
         {
-            var entity = editor.Scenes.CreateEntity("Junction", setup: e =>
+            var entity = TerrainLayout.Create(editor, TerrainLayout.TerrainAt(scene, place), TerrainLayout.Roads, "Junction", e =>
             {
                 e.Transform.Position = place;
                 e.Add(new RoadJunction { Reach = 3, GradeMargin = like?.GradeMargin ?? 14, BankSlope = like?.BankSlope ?? 0.6f, PaintLayer = like?.PaintLayer ?? -1 });

@@ -14,6 +14,7 @@ public sealed partial class PhysicsWorld
         public Constraint? Constraint;
         public Body? Anchor; // a fixed point in the world, for joints with nothing connected
         public (Entity, Entity)? NoCollide;
+        public Entity?[] Ends = [];  // (a joint taken off its object no longer knows them)
     }
 
     readonly Dictionary<Joint, JointState> _joints = [];
@@ -82,6 +83,7 @@ public sealed partial class PhysicsWorld
     void Create(JointState state, Item a, Item? b)
     {
         var joint = state.Joint;
+        state.Ends = [a.Entity, b?.Entity];
         var bodyA = a.Body!;
         var poseA = (Position: bodyA.Position, Orientation: bodyA.Rotation);
         Matrix4x4.Decompose(a.Entity.Transform.WorldMatrix(), out var scaleA, out _, out _);
@@ -234,7 +236,7 @@ public sealed partial class PhysicsWorld
     void RemoveConstraints(JointState state)
     {
         // Wake what it held: a body kept still by a joint may have gone to sleep, and would hang in the air.
-        foreach (var end in new[] { state.Joint.Entity, state.Joint.ConnectedBody })
+        foreach (var end in state.Ends)
             if (end is not null && _items.TryGetValue(end, out var item) && item.Body is { } body && item.Mobility == Mobility.Dynamic)
             {
                 _bodies.ActivateBody(body.ID);
@@ -363,6 +365,7 @@ public sealed partial class PhysicsWorld
     {
         if (maxDistance <= 0) return null;
         EnsureTerrainAlong(position, position + direction * maxDistance, 3f);
+        EnsurePaintedAlong(position, direction, maxDistance, ReachOf(shape));
         var found = new List<ShapeCastResult>();
         var settings = new ShapeCastSettings
         {
@@ -393,6 +396,7 @@ public sealed partial class PhysicsWorld
     internal List<Entity> Touching(Shape shape, Vector3 position, Quaternion rotation, Entity? ignore, bool hitTriggers, int layerMask)
     {
         EnsureTerrainAlong(position, position, 3f);
+        EnsurePaintedAlong(position, Vector3.Zero, 0, ReachOf(shape));
         var found = new List<CollideShapeResult>();
         var settings = new CollideShapeSettings { BackFaceMode = BackFaceMode.CollideWithBackFaces };
         var transform = JoltPose(position, rotation);

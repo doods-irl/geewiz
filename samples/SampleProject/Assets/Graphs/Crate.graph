@@ -1,0 +1,80 @@
+{
+  "description": "A crate from the machine: lies about for a while, shrinks and goes.",
+  "variables": [
+    {
+      "name": "seconds",
+      "kind": "Number",
+      "value": "9",
+      "shown": true,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "3192cd45",
+      "type": "flow.wait",
+      "x": 300,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "0a863c4f",
+      "type": "event.start",
+      "x": 0,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "7a6f4c00",
+      "type": "size.to",
+      "x": 600,
+      "y": 0,
+      "set": {
+        "seconds": "0.4",
+        "to": "0.05, 0.05, 0.05"
+      }
+    },
+    {
+      "id": "00c77dbc",
+      "type": "Destroy",
+      "x": 900,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "c70d8750",
+      "type": "variable.get",
+      "x": 0,
+      "y": 120,
+      "set": {
+        "variable": "seconds"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "0a863c4f",
+      "out": "then",
+      "to": "3192cd45",
+      "in": "do"
+    },
+    {
+      "from": "3192cd45",
+      "out": "then",
+      "to": "7a6f4c00",
+      "in": "do"
+    },
+    {
+      "from": "7a6f4c00",
+      "out": "then",
+      "to": "00c77dbc",
+      "in": "do"
+    },
+    {
+      "from": "c70d8750",
+      "out": "value",
+      "to": "3192cd45",
+      "in": "seconds"
+    }
+  ]
+}

@@ -636,7 +636,10 @@ internal static class RenderShaders
         out vec4 fragColor;
         void main()
         {
-            vec2 uv = vNdc * 0.5 + 0.5;
+            // This picture is half the size of the depth's, so the middle of its pixels is where four of the depth's meet: which of them a read there gets is down to rounding, and the
+            // facing worked out from such reads is wrong in whole rows. One of the four is taken, by its own middle.
+            vec2 middle = vNdc * 0.5 + 0.5;
+            vec2 uv = (floor(middle / uFullTexel - 0.25) + 0.5) * uFullTexel;
             float z = RawDepth(uv);
             if (z >= 1.0) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
             vec3 p = PositionAt(uv, z);
@@ -694,7 +697,7 @@ internal static class RenderShaders
                     float oldDepth = textureLod(uPreviousContact, puv, 0.0).g;
                     float error = abs(oldDepth - pc.w) / max(pc.w, 0.5);
                     float sameSurface = 1.0 - smoothstep(0.015, 0.05, error);
-                    vec4 old = textureLod(uHistory, puv, 0.0);
+                    vec4 old = textureLod(uHistory, puv + middle - uv, 0.0);
                     float motion = length((puv - uv) / uFullTexel);
                     float weight = mix(0.94, 0.65, smoothstep(1.5, 20.0, motion));
                     now = mix(now, old, weight * sameSurface);
@@ -778,6 +781,62 @@ internal static class RenderShaders
                 vec4 t = texture(uTexture, vUv);
                 rgb *= t.rgb;
                 shape = uSprite > 3.5 ? dot(t.rgb, vec3(0.299, 0.587, 0.114)) : t.a;
+            }
+            if (uHdr > 0.5) rgb = pow(rgb, vec3(2.2));
+            float alpha = vColor.a * shape;
+            if (alpha <= 0.002) discard;
+            fragColor = vec4(rgb * uIntensity, alpha);
+        }
+        """;
+
+    // A piece of a line or trail (RibbonPiece): each end's middle, its edge to one side, how far along the picture, and its colour in a float's bits.
+    internal const string RibbonVertex = """
+        #version 330 core
+        layout(location = 0) in vec4 aFrom;       // place, along
+        layout(location = 1) in vec4 aFromSide;   // to its edge, colour
+        layout(location = 2) in vec4 aTo;
+        layout(location = 3) in vec4 aToSide;
+        uniform mat4 uViewProjection;
+        uniform vec3 uRenderOrigin;
+        out vec2 vUv;
+        out vec4 vColor;
+        vec4 Colour(float packed)
+        {
+            uint c = floatBitsToUint(packed);
+            return vec4(float(c & 255u) / 255.0, float((c >> 8u) & 255u) / 255.0, float((c >> 16u) & 255u) / 255.0, float(c >> 24u) / 126.0);
+        }
+        void main()
+        {
+            float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
+            bool end = (gl_VertexID & 2) != 0;
+            vec4 at = end ? aTo : aFrom, edge = end ? aToSide : aFromSide;
+            gl_Position = uViewProjection * vec4(at.xyz - uRenderOrigin + edge.xyz * side, 1.0);
+            vUv = vec2(at.w, side * 0.5 + 0.5);
+            vColor = Colour(edge.w);
+        }
+        """;
+
+    internal const string RibbonFragment = """
+        #version 330 core
+        in vec2 vUv;
+        in vec4 vColor;
+        uniform sampler2D uTexture;
+        uniform float uPictured;    // 1: with the image; 2: an image with no alpha, whose brightness shapes it
+        uniform float uSoftness;
+        uniform float uHdr;
+        uniform float uIntensity;
+        out vec4 fragColor;
+        void main()
+        {
+            vec3 rgb = vColor.rgb;
+            float edge = 1.0 - abs(vUv.y * 2.0 - 1.0);
+            // At least a pixel's worth of fade, so thin lines don't crawl.
+            float shape = smoothstep(0.0, max(uSoftness, min(fwidth(edge) * 1.5, 1.0)), edge);
+            if (uPictured > 0.5)
+            {
+                vec4 t = texture(uTexture, vUv);
+                rgb *= t.rgb;
+                shape *= uPictured > 1.5 ? dot(t.rgb, vec3(0.299, 0.587, 0.114)) : t.a;
             }
             if (uHdr > 0.5) rgb = pow(rgb, vec3(2.2));
             float alpha = vColor.a * shape;

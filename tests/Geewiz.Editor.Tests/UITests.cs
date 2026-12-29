@@ -307,10 +307,13 @@ public class UITests
         var canvas = SettingsMenuTemplate.Create(editor);
         var scene = canvas.Scene!;
         var menus = canvas.Children.Select(e => e.Get<UIMenu>()).OfType<UIMenu>().ToList();
-        Assert.Equal(["Settings", "Video", "Graphics", "Audio"], menus.Select(m => m.Id));
+        Assert.Equal(["Settings", "Video", "Graphics", "Audio", "Subtitles", "Controls"], menus.Select(m => m.Id));
         Assert.Contains(scene.All(), e => e.Get<UISettingBinding>()?.Setting == GameSetting.RenderScale);
         Assert.Contains(scene.All(), e => e.Get<UISettingBinding>()?.Setting == GameSetting.MasterVolume);
-        Assert.All(scene.All().Select(e => e.Get<UIButton>()).OfType<UIButton>(), b => Assert.False(string.IsNullOrWhiteSpace(b.MenuTarget)));
+        Assert.All(scene.All().Select(e => e.Get<UIButton>()).OfType<UIButton>().Where(b => b.Entity!.Get<ResetControls>() is null), b => Assert.False(string.IsNullOrWhiteSpace(b.MenuTarget)));
+        // Each button has a place of its own.
+        var buttons = menus[0].Entity!.Children.Select(e => e.Get<UIButton>()).OfType<UIButton>().Select(b => b.Offset.Y).ToList();
+        Assert.Equal(5, buttons.Distinct().Count());
     }
 
     [Fact]

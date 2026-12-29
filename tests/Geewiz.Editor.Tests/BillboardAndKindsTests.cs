@@ -305,7 +305,7 @@ public class BillboardAndKindsTests
         var scene = new Scene { Name = "Kinds" };
         var cover = new GroundCover { Area = new Vector2(40, 40), Layers = [.. Enum.GetValues<CoverKind>().Select(CoverLayer.Preset)] };
         Add(scene, "Cover", Vector3.Zero, cover);
-        Assert.Equal(7, cover.Layers.Count);
+        Assert.Equal(10, cover.Layers.Count);
         foreach (var layer in cover.Layers)
         {
             var shader = Shaders.Find(layer.Material.Shader)!;
@@ -314,10 +314,10 @@ public class BillboardAndKindsTests
             Assert.Equal(layer.Kind is CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover or CoverKind.Tussocks, layer.IsCutOut);
             Assert.Equal(layer.Kind is CoverKind.Litter or CoverKind.Clover or CoverKind.Pebbles or CoverKind.Branches, layer.LiesFlat);
         }
-        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail", "Cover"], cover.Layers.Select(l => l.Material.Shader));
+        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail", "Cover", "Detail", "Detail", "Detail"], cover.Layers.Select(l => l.Material.Shader));
         Assert.Equal(1f, cover.Layers[3].Material.Properties["Stem"][0]);                   // a mushroom's stem has its own colour
         var layers = cover.InstanceLayers();
-        Assert.Equal(7, layers.Count);
+        Assert.Equal(10, layers.Count);
         Assert.Equal(LeafTextures.CloverKey, layers[2].Settings.Textures["Cutout"]);
         Assert.All(layers.Skip(3).Take(3), l => Assert.False(l.Settings.Textures.ContainsKey("Cutout")));
         Assert.Equal(LeafTextures.EnsureGrass(), layers[6].Settings.Textures["Cutout"]);
@@ -342,6 +342,7 @@ public class BillboardAndKindsTests
         for (var i = 0; i < cover.Layers.Count; i++)
         {
             var items = cover.MakeChunk(i, 1, 1).Items;
+            if (cover.Layers[i].Kind == CoverKind.WaterLilies) { Assert.Empty(items); continue; }        // (no water here)
             Assert.NotEmpty(items);
             var tilt = items.Average(m => m.M22 / new Vector3(m.M21, m.M22, m.M23).Length());
             if (cover.Layers[i].LiesFlat) Assert.True(tilt < 0.99f, $"{cover.Layers[i].Kind} lies at {tilt:0.000}");
@@ -364,6 +365,7 @@ public class BillboardAndKindsTests
         SceneRenderer.Render(context, scene, new SceneView(view, Vector4.One));
         for (var i = 0; i < cover.Layers.Count; i++)
         {
+            if (cover.Layers[i].Kind == CoverKind.WaterLilies) continue;
             var sizes = cover.MeshesOf(i).Select(m => m.TriangleCount).ToHashSet();
             Assert.Contains(context.Instanced, d => d.Count > 0 && sizes.Contains(d.Mesh.TriangleCount) && cover.MeshesOf(i).Any(m => ReferenceEquals(m, d.Mesh)));
         }

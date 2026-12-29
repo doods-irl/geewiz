@@ -85,6 +85,13 @@ public sealed class ScatterBrush : IShaderSettings
     /// </summary>
     public bool FollowGround { get; set; } = true;
 
+    /// <summary>
+    /// Solid in Play mode: bodies rest on it, characters walk into it and rays hit it, as the convex hull of its mesh. Bodies exist only for the things near something that moves or a
+    /// query, so a land of rocks can have it on. A painted tree is solid as its trunk only.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Collide { get; set; }
+
     /// <summary>The least distance between this and its neighbours' middles, in metres at size 1, so things don't pile on each other.</summary>
     public float Spacing { get; set; } = 1;
 
@@ -356,6 +363,8 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         public int Signature;
         public long CheckedAt;
         public int Revision = -1, Recipe, Variants;
+        /// <summary>A tree brush's fields by variant, with what they were built from: felling or planting one tree makes only its own kind again.</summary>
+        public Dictionary<int, (GeneratedTree Tree, List<Matrix4x4> At, List<(IShaderSettings Settings, InstanceField Field, bool Counts)> Fields)> Kept = [];
         public readonly List<(IShaderSettings Settings, InstanceField Field, bool Counts)> Fields = [];
     }
 
@@ -369,6 +378,18 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var h = (uint)BitConverter.SingleToInt32Bits(position.X) * 0x9E3779B1u ^ (uint)BitConverter.SingleToInt32Bits(position.Z) * 0x85EBCA77u;
         h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
         return (int)(h % (uint)variants);
+    }
+
+    readonly Dictionary<int, (ScatterData Data, int Revision, bool Forms)> _forms = [];
+
+    /// <summary>Whether any of a brush's trees has a crown shaped by where it stands (see <see cref="StandCanopy"/>): then all of them are drawn from the shaped kinds.</summary>
+    internal bool HasForms(int brush)
+    {
+        var revision = Items.BrushRevision(brush);
+        if (_forms.TryGetValue(brush, out var known) && known.Data == Items && known.Revision == revision) return known.Forms;
+        var forms = Items.Items.Any(i => i.Brush == brush && i.Form != CrownForm.Default);
+        _forms[brush] = (Items, revision, forms);
+        return forms;
     }
 
     int _groundSeen;
@@ -470,6 +491,8 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var detail = Math.Clamp(DetailScale * GraphicsSettings.Current.TreeDetail, 0.1f, 8f);
         var recipe = HashCode.Combine(definition.Signature(), detail);
         if (revision == draw.Revision && recipe == draw.Recipe && variants == draw.Variants) return;
+        var kept = recipe == draw.Recipe && variants == draw.Variants ? draw.Kept : [];
+        draw.Kept = [];
         (draw.Revision, draw.Recipe, draw.Variants) = (revision, recipe, variants);
         draw.Fields.Clear();
 
@@ -495,6 +518,13 @@ public sealed class PaintedInstances : Component, IInstanceLayers
             if (perVariant[v].Count == 0) continue;
             var model = shaped && variants > 1 ? StandCanopy.Shape(definition, v) : definition;
             var tree = Trees.Grow(model, model.Signature(), 1000 + v);
+            if (kept.TryGetValue(v, out var same) && ReferenceEquals(same.Tree, tree) && System.Runtime.InteropServices.CollectionsMarshal.AsSpan(same.At).SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(perVariant[v])))
+            {
+                draw.Kept[v] = same;
+                draw.Fields.AddRange(same.Fields);
+                continue;
+            }
+            var before = draw.Fields.Count;
             var lods = tree.Lods;
             var billboard = tree.Billboard;
             var bark = new InstanceField();
@@ -519,6 +549,7 @@ public sealed class PaintedInstances : Component, IInstanceLayers
                 cards.Build(perVariant[v], billboard.Mesh);
                 draw.Fields.Add((Tree.Faded(billboard.Material, detail), cards, false));
             }
+            draw.Kept[v] = (tree, perVariant[v], draw.Fields[before..]);
         }
     }
 
@@ -539,7 +570,8 @@ public sealed class PaintedInstances : Component, IInstanceLayers
         var layers = new List<InstanceLayer>();
         for (var i = 0; i < Palette.Count; i++)
             foreach (var (settings, field, _) in brushes[i].Fields)
-                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows, Palette[i].ReceiveShadows, field, DrawDistance));
+                layers.Add(new InstanceLayer(settings, Palette[i].CastShadows, Palette[i].ReceiveShadows, field, DrawDistance, Sun: settings.Shader == "Impostor" ? SunShadow.FarCascades
+                    : ReferenceEquals(field.LevelMeshes.LastOrDefault(), TreeBillboard.Nothing) ? SunShadow.NearCascades : SunShadow.ByDistance));
         return layers;
     }
 

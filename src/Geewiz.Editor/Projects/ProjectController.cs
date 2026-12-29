@@ -91,9 +91,11 @@ public sealed class ProjectController
         Prefabs.ProjectRoot = session.Root;
         Models.ProjectRoot = session.Root;
         Textures.ProjectRoot = session.Root;
+        Fonts.ProjectRoot = session.Root;
         AudioClips.ProjectRoot = session.Root;
         HtnDomains.ProjectRoot = session.Root;
         Dialogue.ProjectRoot = session.Root;
+        VisualGraphs.Clear();
         DataAssets.ProjectRoot = session.Root;
         DataAssets.Clear();
         Breakpoints.ProjectRoot = session.Root;
@@ -137,9 +139,13 @@ public sealed class ProjectController
         Prefabs.ProjectRoot = null;
         Models.ProjectRoot = null;
         Textures.ProjectRoot = null;
+        Fonts.ProjectRoot = null;
+        Fonts.Clear();
+        Fonts.Fallbacks.Clear();
         AudioClips.ProjectRoot = null;
         HtnDomains.ProjectRoot = null;
         Dialogue.ProjectRoot = null;
+        VisualGraphs.Clear();
         DataAssets.ProjectRoot = null;
         DataAssets.Clear();
         Breakpoints.ProjectRoot = null;
@@ -233,13 +239,17 @@ public sealed class ProjectController
     {
         if (Current is not { } project || _editor.Project.Root is not { } root) return;
         _editor.Scenes.SaveIfNeeded();
-        var start = BuildSettings.Load(root).StartScene ?? _editor.Scenes.Path;
+        var start = BuildSettings.Load(root).StartScene ?? _editor.Scenes.ScenePath;
         var outputRoot = Path.Combine(project.IsArchive ? Path.GetDirectoryName(project.Location)! : project.Location, "Builds");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var folder = GameBuilder.Build(root, project.Name, start, outputRoot, selfContained: true,
                 prepareEngine: engine => ShaderPrecompiler.Run(_editor, root, Path.Combine(engine, "Shaders")));
             Log.Info($"Built {project.Name}{(start is null ? "" : $" (starts in {Path.GetFileName(start)})")}: {folder}");
+            var report = Builtins.BuildReport.Of(folder, project.Name, clock.Elapsed.TotalSeconds);
+            report.Save(root);
+            Log.Info($"It is {Builtins.BuildReport.Size(report.Total)}: Window > Build Report shows what takes the room.");
             if (run) GameBuilder.Run(folder);
             else
             {
@@ -286,7 +296,7 @@ public sealed class ProjectController
             Shortcut = Shortcut.Parse("Cmd+S"), CanExecute = () => Current is not null,
             Execute = () =>
             {
-                var scene = _editor.Scenes.HasUnsavedChanges || _editor.Scenes.Path is null ? _editor.Scenes.Save() : false;
+                var scene = _editor.Scenes.HasUnsavedChanges || _editor.Scenes is { Path: null, EditingPrefab: null } ? _editor.Scenes.Save() : false;
                 var project = Current?.Save() ?? false; // packs a .geewiz; folders are already on disk
                 if (!scene && !project) Log.Info("Everything is already saved.");
             },

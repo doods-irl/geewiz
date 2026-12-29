@@ -11,11 +11,11 @@ internal static class RiverBakeControls
     }
     static readonly ConditionalWeakTable<Scene, Controls> States = new();
 
-    public static void Draw(Gui gui, IEditorContext editor, Component component)
+    public static void Draw(Gui gui, IEditorContext editor, Component component, InspectorPage page = default)
     {
         if (editor.IsPlayer || editor.PlayMode.IsPlaying || component.Entity?.Scene is not { } scene) return;
         var state = States.GetOrCreateValue(scene);
-        if (!gui.Section("River authoring", defaultOpen: true)) return;
+        if (!page.Section(gui, "River authoring")) return;
         gui.Paragraph("Bake the active rivers and runoff on a copy of this scene. Save the scene to keep the result. Bake again after changing the course, rocks or terrain.", TextTone.Muted);
         void Bake(bool clear, bool erosion)
         {

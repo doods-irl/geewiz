@@ -357,7 +357,22 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     }
 
     // Where the sheet is wet, by grid point in the object's own space, for plants to keep out of it.
-    sealed record Sheet(float Cell, HashSet<(int X, int Z)> Wet, Dictionary<(int X, int Z), float> Depths, Matrix4x4 Inverse);
+    sealed record Sheet(float Cell, HashSet<(int X, int Z)> Wet, Dictionary<(int X, int Z), float> Depths, Matrix4x4 Inverse)
+    {
+        /// <summary>How high the surface was drawn at each grid point, in the object's own space.</summary>
+        public Dictionary<(int X, int Z), float> Tops { get; } = [];
+
+        /// <summary>The drawn surface at a point of the object's space: how high it is there and how deep the water. Null where none is drawn.</summary>
+        public (float Top, float Depth)? At(Vector3 p)
+        {
+            float x = p.X / Cell, z = p.Z / Cell;
+            int x0 = (int)MathF.Floor(x), z0 = (int)MathF.Floor(z);
+            float u = x - x0, v = z - z0;
+            if (!Tops.TryGetValue((x0, z0), out var a) || !Tops.TryGetValue((x0 + 1, z0), out var b) || !Tops.TryGetValue((x0, z0 + 1), out var c) || !Tops.TryGetValue((x0 + 1, z0 + 1), out var d)) return null;
+            float Mix(float a, float b, float c, float d) => u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);      // (on the triangle it is drawn with)
+            return (Mix(a, b, c, d), Mix(Depths[(x0, z0)], Depths[(x0 + 1, z0)], Depths[(x0, z0 + 1)], Depths[(x0 + 1, z0 + 1)]));
+        }
+    }
     [JsonIgnore, Hide] Sheet? _sheet;
 
     /// <summary>The scene's rivers that are fitted to their banks, ready to be asked <see cref="Wading"/>, and a number that changes when one of them does.</summary>
@@ -488,6 +503,7 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
                 fade *= 1 - Maths.SmoothStep(reach * .85f, reach - cell, lateral);        // low ground beyond the river's reach: thin out instead of stopping dead
                 index[key] = known = (uint)positions.Count;
                 positions.Add(placed);
+                if (_sheet is { } made) made.Tops[key] = placed.Y;
                 normals.Add(velocity.LengthSquared() > 1e-6f ? Vector3.Normalize(velocity) : flow);
                 uvs.Add(new Vector2((Math.Clamp(sign * lateral / bank, -.95f, .95f) + 1) / 2, distance));
                 channel.Add(new Vector4(sign * lateral + offset, foam, depths[key], fade));      // (depth below zero inside the bank, so that it passes zero just where the ground does)
@@ -555,12 +571,22 @@ public sealed partial class River : Component, IInstanceLayers, IWaterSurface, I
     }
 
     /// <inheritdoc/>
-    public bool Contains(Vector3 world) => Patch is { } patch && patch.Interior(world) ? patch.Contains(world) : Locate(world, out _, out _, out var lateral, out var half) && lateral <= half;
+    public bool Contains(Vector3 world)
+    {
+        if (Patch is { } patch && patch.Interior(world)) return patch.Contains(world);
+        Prepare();
+        if (_sheet is { } sheet) return sheet.At(Vector3.Transform(world, sheet.Inverse)) is { Depth: > 0 };
+        return Locate(world, out _, out _, out var lateral, out var half) && lateral <= half;
+    }
 
-    /// <summary>The height of the surface (world Y) beside a point: the river's level at the nearest place on its path.</summary>
+    /// <summary>The height of the surface (world Y) at a point: the water as it is drawn there or, beside the river, its level at the nearest place on its path.</summary>
     public float HeightAt(Vector3 world)
     {
         if (Patch is { } patch && patch.Interior(world)) return patch.HeightAt(world);
+        Prepare();
+        // (Where the ground falls away beside a steep river the water runs down it, well below the level in its middle.)
+        if (_sheet is { } sheet && Entity is { } self && Vector3.Transform(world, sheet.Inverse) is var p && sheet.At(p) is { } drawn)
+            return Vector3.Transform(p with { Y = drawn.Top }, self.Transform.WorldMatrix()).Y;
         if (!Locate(world, out var row, out var along, out _, out _) || Entity is null) return world.Y;
         var centre = Vector3.Lerp(_rows[row].Centre, _rows[row + 1].Centre, along);
         return Vector3.Transform(centre, Entity.Transform.WorldMatrix()).Y;

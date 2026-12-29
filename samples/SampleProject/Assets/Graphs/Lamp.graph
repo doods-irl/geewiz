@@ -1,0 +1,201 @@
+{
+  "description": "Dark until it hears Party, then goes through the rainbow.",
+  "variables": [
+    {
+      "name": "shift",
+      "kind": "Number",
+      "value": "0",
+      "shown": true,
+      "saved": false
+    },
+    {
+      "name": "on",
+      "kind": "YesNo",
+      "value": "no",
+      "shown": false,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "83306837",
+      "type": "event.message",
+      "x": 0,
+      "y": 0,
+      "set": {
+        "message": "Party"
+      }
+    },
+    {
+      "id": "1e135ae5",
+      "type": "variable.set",
+      "x": 300,
+      "y": 0,
+      "set": {
+        "value": "yes",
+        "variable": "on"
+      }
+    },
+    {
+      "id": "99b382ee",
+      "type": "event.frame",
+      "x": 0,
+      "y": 160,
+      "set": {}
+    },
+    {
+      "id": "b08af613",
+      "type": "variable.get",
+      "x": 0,
+      "y": 260,
+      "set": {
+        "variable": "on"
+      }
+    },
+    {
+      "id": "255d5532",
+      "type": "flow.if",
+      "x": 300,
+      "y": 160,
+      "set": {}
+    },
+    {
+      "id": "3c83b8f7",
+      "type": "Seconds",
+      "x": 0,
+      "y": 380,
+      "set": {}
+    },
+    {
+      "id": "3a4e85c8",
+      "type": "Multiply",
+      "x": 300,
+      "y": 380,
+      "set": {
+        "b": "0.3"
+      }
+    },
+    {
+      "id": "1544eb14",
+      "type": "variable.get",
+      "x": 300,
+      "y": 500,
+      "set": {
+        "variable": "shift"
+      }
+    },
+    {
+      "id": "759dac23",
+      "type": "Add",
+      "x": 600,
+      "y": 380,
+      "set": {}
+    },
+    {
+      "id": "510dbed9",
+      "type": "FromHue",
+      "x": 900,
+      "y": 380,
+      "set": {
+        "strength": "0.85"
+      }
+    },
+    {
+      "id": "f17367e3",
+      "type": "SetColor",
+      "x": 1200,
+      "y": 160,
+      "set": {}
+    },
+    {
+      "id": "02a3cf79",
+      "type": "set:Light.Color",
+      "x": 1500,
+      "y": 160,
+      "set": {}
+    },
+    {
+      "id": "664e13af",
+      "type": "set:Light.Intensity",
+      "x": 1800,
+      "y": 160,
+      "set": {
+        "value": "6"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "83306837",
+      "out": "then",
+      "to": "1e135ae5",
+      "in": "do"
+    },
+    {
+      "from": "99b382ee",
+      "out": "then",
+      "to": "255d5532",
+      "in": "do"
+    },
+    {
+      "from": "255d5532",
+      "out": "yes",
+      "to": "f17367e3",
+      "in": "do"
+    },
+    {
+      "from": "f17367e3",
+      "out": "then",
+      "to": "02a3cf79",
+      "in": "do"
+    },
+    {
+      "from": "02a3cf79",
+      "out": "then",
+      "to": "664e13af",
+      "in": "do"
+    },
+    {
+      "from": "b08af613",
+      "out": "value",
+      "to": "255d5532",
+      "in": "condition"
+    },
+    {
+      "from": "3c83b8f7",
+      "out": "result",
+      "to": "3a4e85c8",
+      "in": "a"
+    },
+    {
+      "from": "3a4e85c8",
+      "out": "result",
+      "to": "759dac23",
+      "in": "a"
+    },
+    {
+      "from": "1544eb14",
+      "out": "value",
+      "to": "759dac23",
+      "in": "b"
+    },
+    {
+      "from": "759dac23",
+      "out": "result",
+      "to": "510dbed9",
+      "in": "hue"
+    },
+    {
+      "from": "510dbed9",
+      "out": "result",
+      "to": "f17367e3",
+      "in": "color"
+    },
+    {
+      "from": "510dbed9",
+      "out": "result",
+      "to": "02a3cf79",
+      "in": "value"
+    }
+  ]
+}

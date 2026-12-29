@@ -198,21 +198,28 @@ public sealed class Mesh
     /// The nearest triangle hit by <paramref name="ray"/> (in the mesh's own space), as a distance in units of
     /// the ray's direction length. Back faces count too, so thin shapes are easy to click.
     /// </summary>
-    public bool Raycast(Ray ray, out float distance)
+    public bool Raycast(Ray ray, out float distance) => Raycast(ray, out distance, out _);
+
+    /// <summary>The same, with which way the triangle faces (towards where the ray came from), in the mesh's own space.</summary>
+    public bool Raycast(Ray ray, out float distance, out Vector3 normal)
     {
-        distance = float.MaxValue;
+        (distance, normal) = (float.MaxValue, default);
         if (!Bounds.Intersects(ray, out _)) return false;
 
-        var hit = false;
+        var hit = -1;
         for (var i = 0; i < Indices.Count; i += 3)
         {
             if (IntersectTriangle(ray, Positions[(int)Indices[i]], Positions[(int)Indices[i + 1]], Positions[(int)Indices[i + 2]], out var t) && t < distance)
             {
                 distance = t;
-                hit = true;
+                hit = i;
             }
         }
-        return hit;
+        if (hit < 0) return false;
+        var a = Positions[(int)Indices[hit]];
+        normal = Vector3.Normalize(Vector3.Cross(Positions[(int)Indices[hit + 1]] - a, Positions[(int)Indices[hit + 2]] - a));
+        if (Vector3.Dot(normal, ray.Direction) > 0) normal = -normal;
+        return true;
     }
 
     // Möller–Trumbore.

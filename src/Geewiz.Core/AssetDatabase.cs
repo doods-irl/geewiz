@@ -27,7 +27,7 @@ public sealed class AssetDatabase
 
     static readonly HashSet<string> TextFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".animator", ".asset", ".cs", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".terrainstyle", ".shader", ".txt", ".universe", ".xml", ".yaml", ".yml",
+        ".animator", ".asset", ".cs", ".graph", ".htn", ".json", ".layout", ".prefab", ".preset", ".scene", ".terrainstyle", ".shader", ".txt", ".universe", ".xml", ".yaml", ".yml",
     };
 
     readonly Dictionary<Guid, AssetRecord> _byId = [];
@@ -260,7 +260,20 @@ public sealed class AssetDatabase
         return found;
     }
 
-    MetaFile? ReadMeta(string asset)
+    /// <summary>
+    /// Changes an asset file's settings in its sidecar (made if there isn't one yet) without a database, for tools that have only the file. A database that is open reads the sidecar again when it
+    /// next looks at the file.
+    /// </summary>
+    public static void EditSettings(string file, Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> change)
+    {
+        var meta = ReadMeta(file);
+        var id = Guid.TryParseExact(meta?.Guid, "N", out var known) ? known : Guid.NewGuid();
+        var settings = change(meta?.Settings ?? new Dictionary<string, string>());
+        var dependencies = (meta?.Dependencies ?? []).Select(d => Guid.TryParseExact(d, "N", out var g) ? g : (Guid?)null).OfType<Guid>().ToList();
+        WriteMeta(file, new AssetRecord(id, file, meta?.Importer ?? ImporterFor(file), new Dictionary<string, string>(settings), dependencies));
+    }
+
+    static MetaFile? ReadMeta(string asset)
     {
         try
         {

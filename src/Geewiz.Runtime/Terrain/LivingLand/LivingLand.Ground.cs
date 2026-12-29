@@ -144,6 +144,8 @@ public static partial class LivingLand
                     if (rot > Trace)
                     {
                         _rock[i] -= rot;
+                        if (SlopeAt(i) > 1) _fell[i] += rot;
+                        else _core[i] += rot;
                         // Steep faces shed blocks; gentle ground rots right through, to sand where the rock is coarse and to silt elsewhere.
                         PushUnder(i, SlopeAt(i) > 1 ? GroundKind.Gravel : _rockKind[i] > (_s.Rain < .5f ? .95f : 1.3f) ? GroundKind.Sand : GroundKind.Silt, rot);
                     }
@@ -207,7 +209,7 @@ public static partial class LivingLand
                     while (_count[i] > 0)
                     {
                         var kind = _kind[i * Deep + _count[i] - 1];
-                        var stand = Stands[(int)kind] * (1 + .8f * Cover[i]) * wet;     // roots tie loose ground together
+                        var stand = Stands[(int)kind] * (1 + .8f * Cover[i]) * (1 + .4f * _shelter[i]) * wet;     // roots tie loose ground together
                         var goes = (MathF.Max(0, steepest - stand) * .4f + steepest * creep) * Cell - left;
                         if (goes <= Trace) break;
                         least = MathF.Min(least, creep > 0 ? 0 : stand);
@@ -225,6 +227,7 @@ public static partial class LivingLand
                         {
                             least = MathF.Min(least, stand);
                             _rock[i] -= goes;
+                            _fell[i] += goes;
                             left += goes;
                             moved[0] += goes;
                         }

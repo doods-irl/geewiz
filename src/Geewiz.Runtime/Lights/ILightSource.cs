@@ -12,7 +12,7 @@ public interface ILightSource
     Entity? Entity { get; }
     bool Enabled { get; }
 
-    /// <summary>Directional, point, spot, area or mesh.</summary>
+    /// <summary>Directional, point, spot, area, mesh or laser.</summary>
     LightType Kind { get; }
 
     /// <summary>RGBA, 0..1 (alpha is ignored).</summary>
@@ -37,6 +37,28 @@ public interface ILightSource
     float ShadowDistance => 40f;
     float ShadowBias => 0.05f;
     float ShadowBlur => 1f;
+
+    // What a laser's dot and beam look like (see the same settings on Light).
+    LaserDot DotShape => LaserDot.Round;
+    string? DotPicture => null;
+    float DotSize => 0.02f;
+    float DotBrightness => 12f;
+    float DotThickness => 0.12f;
+    float DotSoftness => 0.35f;
+    float DotCore => 0.5f;
+    float DotGlow => 0.15f;
+    float DotSpeckle => 0.35f;
+    float DotAngle => 0f;
+    float DotSpin => 0f;
+    float DotSpill => 0.1f;
+    float BeamWidth => 0.006f;
+    float Divergence => 1f;
+    float BeamInClearAir => 0.004f;
+    float BeamInFog => 1f;
+    float BeamDust => 0.15f;
+    float PulseRate => 0f;
+    float PulseOn => 0.5f;
+    int MirrorBounces => 2;
 
     // The disc and glow a directional light draws in the sky.
     bool ShowInSky => true;
@@ -64,7 +86,7 @@ public interface ILightSource
 [ComponentFamily("Light", ComponentTier.Simple, Summary = "A colour, a brightness, a reach and shadows on or off.")]
 public sealed class SimpleLight : Component, ILightSource
 {
-    /// <summary>Directional (like the sun), point (a bulb) or spot (a cone).</summary>
+    /// <summary>Directional (like the sun), point (a bulb), spot (a cone) or laser (a beam and its dot).</summary>
     public LightType Kind { get; set; } = LightType.Point;
 
     public Vector4 Color { get; set; } = new(1f, 0.96f, 0.9f, 1f);

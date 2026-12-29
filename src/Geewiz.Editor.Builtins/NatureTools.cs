@@ -158,6 +158,17 @@ public static class NatureTools
     /// </summary>
     public static Vector3? Ground(Scene scene, PaintedInstances layer, Ray ray)
     {
+        if (Surface(scene, ray, layer.Entity) is { } point) return point;
+        // Nothing solid under the mouse: the flat plane at the layer's height.
+        var plane = layer.Entity?.Transform.WorldPosition().Y ?? 0;
+        if (MathF.Abs(ray.Direction.Y) < 1e-6f) return null;
+        var along = (plane - ray.Origin.Y) / ray.Direction.Y;
+        return along > 0 && along < 5000 ? ray.Origin + ray.Direction * along : null;
+    }
+
+    /// <summary>Where a ray first meets one of the scene's terrains or meshes (as drawn: it needs no colliders), leaving out <paramref name="except"/>; null if it meets none.</summary>
+    public static Vector3? Surface(Scene scene, Ray ray, Entity? except = null)
+    {
         var best = float.MaxValue;
         Vector3? point = null;
         foreach (var entity in scene.All())
@@ -165,19 +176,14 @@ public static class NatureTools
             if (!entity.IsActiveInHierarchy()) continue;
             if (entity.Get<Terrain>() is { Enabled: true } terrain && terrain.Raycast(ray.Origin, ray.Direction, 5000, out var onTerrain, out var distance) && distance < best)
                 (best, point) = (distance, onTerrain);
-            if (entity.Get<MeshRenderer>() is not { Enabled: true } renderer || entity.Get<MeshInstances>() is { Enabled: true } || entity == layer.Entity) continue;
+            if (entity.Get<MeshRenderer>() is not { Enabled: true } renderer || entity.Get<MeshInstances>() is { Enabled: true } || entity == except) continue;
             var world = renderer.DrawMatrix();
             if (!Matrix4x4.Invert(world, out var inverse)) continue;
             var local = ray.Transform(inverse);
             if (renderer.Mesh().Raycast(local, out var t) && Vector3.Distance(ray.Origin, Vector3.Transform(local.At(t), world)) is var d && d < best)
                 (best, point) = (d, Vector3.Transform(local.At(t), world));
         }
-        if (point is not null) return point;
-        // Nothing solid under the mouse: the flat plane at the layer's height.
-        var plane = layer.Entity?.Transform.WorldPosition().Y ?? 0;
-        if (MathF.Abs(ray.Direction.Y) < 1e-6f) return null;
-        var along = (plane - ray.Origin.Y) / ray.Direction.Y;
-        return along > 0 && along < 5000 ? ray.Origin + ray.Direction * along : null;
+        return point;
     }
 
     // ---------------------------------------------------------------- drawing

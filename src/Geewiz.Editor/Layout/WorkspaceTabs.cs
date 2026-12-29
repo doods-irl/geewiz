@@ -42,18 +42,16 @@ public sealed class WorkspaceTabs
             [new("geewiz.universeeditor", RegionSide.Fill)]),
         new("environment", "Environment", "Sky, light, time of day, weather and wind for the open scene, seen as you change them",
             [new("geewiz.environment", RegionSide.Left, 580), new("geewiz.scene", RegionSide.Fill, Borrowed: true)]),
-        // Tabs for what the open scene contains: they come and go with it. One tab per kind of thing, with a list on the left to say which one.
-        new("terrain", "Terrain", "Design the land from above: generate, shape, paint, rivers, roads and what lies beyond",
-            [new("geewiz.terrain.tools", RegionSide.Left, 440), new("geewiz.terrain.map", RegionSide.Fill), new("geewiz.scene", RegionSide.Right, 600, Borrowed: true)])
-        {
-            Appears = scene => scene.Active<Terrain>().Any(),
-        },
-        Content("water", "Water", "The scene's seas, lakes and rivers", "geewiz.pick.water", scene => scene.Active<Water>().Any() || scene.Active<River>().Any()),
+        // Always here: its first step is making the terrain.
+        new("terrain", "Terrain", "Make a terrain from start to finish: the land, its water, roads, ground and plants",
+            [new("geewiz.terrain.tools", RegionSide.Left, 440), new("geewiz.terrain.map", RegionSide.Fill), new("geewiz.scene", RegionSide.Right, 600, Borrowed: true)]),
+        // Tabs for what the open scene contains: they come and go with it. One tab per kind of thing: which one and its settings on the left, the scene beside them.
+        Content("water", "Water", "The scene's seas, lakes and rivers", "geewiz.pick.water", scene => scene.Active<Water>().Any() || scene.Active<River>().Any() || scene.Active<FlowingWater>().Any()),
         new(SceneId, "Scene", "Organise objects into the playable scene: hierarchy, scene view and inspector", []),
     ];
 
     static WorkspaceTab Content(string id, string title, string tooltip, string picker, Func<Scene, bool> appears) =>
-        new(id, title, tooltip, [new(picker, RegionSide.Left, 300), new("geewiz.scene", RegionSide.Fill, Borrowed: true), new("geewiz.inspector", RegionSide.Right, 440, Borrowed: true)])
+        new(id, title, tooltip, [new(picker, RegionSide.Left, 580), new("geewiz.scene", RegionSide.Fill, Borrowed: true)])
         {
             Appears = appears,
         };

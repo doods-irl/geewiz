@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The pages of the Terrain tab: what is being designed.</summary>
-public enum DesignMode { Generate, Shape, Paint, Water, Roads, Plants, Build, Beyond }
+/// <summary>The steps of the Terrain tab, in order (see <see cref="TerrainWorkflow"/>).</summary>
+public enum DesignMode { Start, Shape, Water, Roads, Build, Paint, Plants, Beyond, Finish }
 
 /// <summary>What the Build sub-tab lays out: a wall along a drawn line, buildings down a drawn street, or what fills a drawn area.</summary>
 public enum BuildTool { Select, Wall, Street, Area }
@@ -32,15 +32,50 @@ public sealed class TerrainDesign
 
     TerrainDesign(IEditorContext editor) => _editor = editor;
 
-    DesignMode _mode = DesignMode.Shape;
+    DesignMode _mode = DesignMode.Start;
     ShapeTool _shape = ShapeTool.Raise;
     WaterTool _water = WaterTool.Spring;
     RoadTool _road = RoadTool.Route;
 
-    public DesignMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Pending.Clear(); } } }
+    public DesignMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Pending.Clear(); Report = null; } } }
     public ShapeTool Shape { get => _shape; set { Moving = false; if (_shape != value) { _shape = value; Pending.Clear(); } } }
     public WaterTool Water { get => _water; set { if (_water != value) { _water = value; Pending.Clear(); } } }
     public RoadTool Road { get => _road; set { if (_road != value) { _road = value; Pending.Clear(); } } }
+
+    // ---------------------------------------------------------------- starting and how far it has come
+
+    /// <summary>The kind of land the Start step makes, and what level ground and heightmaps are made to.</summary>
+    public LandKind Land;
+    public float PlainWidth = 1000, PlainHeight = 200;
+    public int PlainQuality = 1;
+    public string? Heightmap;
+
+    Terrain? _draft;
+
+    /// <summary>The terrain being set up in a scene that has none: it holds the settings until it is made.</summary>
+    public Terrain Draft => _draft ??= new Terrain();
+
+    public Terrain TakeDraft()
+    {
+        var land = Draft;
+        _draft = null;
+        return land;
+    }
+
+    (Terrain Terrain, Scene Scene, long At, TerrainProgress Progress)? _progress;
+
+    /// <summary>What the terrain has so far, worked out again about twice a second (it reads all of the ground).</summary>
+    public TerrainProgress Progress(Terrain terrain)
+    {
+        var (now, scene) = (Environment.TickCount64, _editor.Scenes.Active);
+        if (_progress is { } last && ReferenceEquals(last.Terrain, terrain) && ReferenceEquals(last.Scene, scene) && now - last.At < 500) return last.Progress;
+        var progress = TerrainWorkflow.Measure(scene, terrain, now: _progress is null);
+        _progress = (terrain, scene, Environment.TickCount64, progress);
+        return progress;
+    }
+
+    /// <summary>Has <see cref="Progress"/> look again next time: something was just made.</summary>
+    public void Changed() => _progress = null;
 
     BuildTool _build = BuildTool.Street;
     public BuildTool Build { get => _build; set { if (_build != value) { _build = value; Pending.Clear(); } } }
@@ -178,7 +213,7 @@ public sealed class TerrainDesign
     public Entity AddRiver(IReadOnlyList<Vector3> points)
     {
         var origin = points[0];
-        var entity = SceneCommands.Create(_editor, "River", e =>
+        var entity = OnLand(TerrainLayout.Rivers, "River", e =>
         {
             e.Transform.Position = origin;
             e.Add(new Spline { Points = points.Select(p => p - origin).ToList() });
@@ -242,7 +277,7 @@ public sealed class TerrainDesign
         if (FillHollows)
             foreach (var lake in course.Lakes.OrderByDescending(l => l.Area).Take(6))
             {
-                var body = SceneCommands.Create(_editor, "Lake", e =>
+                var body = OnLand(TerrainLayout.Lakes, "Lake", e =>
                 {
                     var water = new WaterBody();
                     e.Transform.Position = new Vector3(lake.Centre.X, lake.Level - water.Box.Y / 2, lake.Centre.Z);
@@ -276,7 +311,7 @@ public sealed class TerrainDesign
         {
             var lake = site.Lake;
             var side = Math.Clamp(MathF.Sqrt(lake.Area) * 1.3f, 20, 900);
-            var entity = SceneCommands.Create(_editor, GeneratedLake, e =>
+            var entity = OnLand(TerrainLayout.Lakes, GeneratedLake, e =>
             {
                 var water = new WaterBody { Box = new Vector3(side, MathF.Max(lake.Depth * 1.5f, 4), side) };
                 e.Transform.Position = new Vector3(lake.Centre.X, lake.Level - water.Box.Y / 2, lake.Centre.Z);
@@ -296,6 +331,9 @@ public sealed class TerrainDesign
         return made;
     }
 
+    /// <summary>Something that belongs to the terrain being worked on, in its group for such things.</summary>
+    Entity OnLand(string group, string name, Action<Entity> setup) => TerrainLayout.Create(_editor, Terrain?.Entity, group, name, setup);
+
     /// <summary>
     /// One stream of a simulated river as a river object (the branches are children of the main stream): its path, and a width profile that swells and narrows as its reaches do.
     /// </summary>
@@ -312,9 +350,10 @@ public sealed class TerrainDesign
             if (i % every == 0 || i == reaches.Count - 1) keys.Add(new CurveKey(i / (float)(reaches.Count - 1), reaches[i].Width / widest, Linear: true));
         var typical = reaches.Select(r => r.Depth).OrderBy(d => d).ElementAt(reaches.Count / 2);
         var speed = reaches.Average(r => r.Speed);
-        return _editor.Scenes.CreateEntity(name, parent, e =>
+        Entity Make(Action<Entity> setup) => parent is null ? OnLand(TerrainLayout.Rivers, name, setup) : _editor.Scenes.CreateEntity(name, parent, e => { setup(e); TerrainLayout.ToLocal(e, parent); });
+        return Make(e =>
         {
-            e.Transform.Position = parent is null ? origin : origin - parent.Transform.WorldPosition();
+            e.Transform.Position = origin;
             e.Add(new Spline { Points = points.Select(p => p - origin).ToList() });
             e.Add(new River { Width = widest, WidthProfile = new Curve(keys), Depth = MathF.Max(depth * 0.5f, MathF.Min(typical, depth * 1.5f)), Speed = Math.Clamp(speed, 0.3f, 6), Detail = MathF.Max(1, total / 4000),
                 // Ripples no finer than the surface's mesh can hold, or a wide river shows stripes.
@@ -351,7 +390,7 @@ public sealed class TerrainDesign
             var steps = Math.Clamp((int)MathF.Ceiling(Vector3.Distance(points[i - 1], points[i]) / apart), 1, 60);
             for (var k = 1; k <= steps; k++) along.Add(Vector3.Lerp(points[i - 1], points[i], k / (float)steps));
         }
-        var entity = SceneCommands.Create(_editor, name, e =>
+        var entity = OnLand(TerrainLayout.Roads, name, e =>
         {
             e.Transform.Position = origin;
             e.Add(new Spline { Points = along.Select(p => p - origin).ToList() });
@@ -393,7 +432,8 @@ public sealed class TerrainDesign
         if (Terrain is not { } terrain) return null;
         var waters = _editor.Scenes.Active.All().Select(e => e.Get<Water>()).OfType<Water>().Where(w => w.Enabled).ToList();
         var rivers = _editor.Scenes.Active.All().Select(e => e.Get<River>()).OfType<River>().Where(r => r.Enabled).ToList();
-        bool Wet(Vector3 p) => waters.Any(w => w is WaterBody body ? body.Contains(p with { Y = body.Level - 0.05f }) && p.Y < body.Level : p.Y < w.Level) || rivers.Any(r => r.Contains(p));
+        var flowing = FlowingWater.In(_editor.Scenes.Active).Waters;
+        bool Wet(Vector3 p) => waters.Any(w => w is WaterBody body ? body.Contains(p with { Y = body.Level - 0.05f }) && p.Y < body.Level : p.Y < w.Level) || rivers.Any(r => r.Contains(p)) || FlowingWater.Covers(flowing, p);
         // Buildings, walls and other solid things standing about are gone round like water (not those right by the ends, where the road is meant to arrive).
         var solid = _editor.Scenes.Active.All().Where(e => e.IsActiveInHierarchy() && e.Get<MeshRenderer>() is { Enabled: true, Model: not null })
             .Select(SceneRenderer.WorldBounds).Where(b => b.Size.X * b.Size.Z > 3 && b.Size.Y > 1).ToList();
@@ -407,7 +447,7 @@ public sealed class TerrainDesign
         }
         using var group = _editor.Undo.BeginGroup($"Route {name}");
         var origin = route.Points[0];
-        var entity = SceneCommands.Create(_editor, name, e =>
+        var entity = OnLand(TerrainLayout.Roads, name, e =>
         {
             e.Transform.Position = origin;
             e.Add(new Spline { Points = route.Points.Select(p => p - origin).ToList() });
@@ -436,7 +476,7 @@ public sealed class TerrainDesign
     /// <summary>A lake where the map was clicked: the surface <see cref="LakeDepth"/> above the ground there, fitted to the basin that holds it (dug first if none does).</summary>
     public Entity AddLake(Vector3 point)
     {
-        var entity = SceneCommands.Create(_editor, "Lake", e =>
+        var entity = OnLand(TerrainLayout.Lakes, "Lake", e =>
         {
             var body = new WaterBody();
             e.Transform.Position = new Vector3(point.X, point.Y + LakeDepth - body.Box.Y / 2, point.Z);
@@ -446,7 +486,7 @@ public sealed class TerrainDesign
         if (!lake.FitToBasin() && Terrain is Geewiz.Terrain terrain)
         {
             // No basin holds water here: dig one, with the surface just under the ground that was clicked.
-            entity.Transform.Position = new Vector3(point.X, point.Y - 0.5f - lake.Box.Y / 2, point.Z);
+            entity.Transform.SetWorldPosition(new Vector3(point.X, point.Y - 0.5f - lake.Box.Y / 2, point.Z));
             TerrainInspector.Change(_editor, terrain, "Dig Lake", () => lake.DigBasin(terrain, LakeDepth));
         }
         _editor.Selection.Select((object)entity);
@@ -633,7 +673,7 @@ public sealed class TerrainDesign
         {
             ScatterBrush Brush(string name, string tree, float spacing, float low, float high, float slope) =>
                 new() { Name = name, Tree = tree, TreeVariants = 4, Spacing = spacing, MinScale = low, MaxScale = high, MaxSlope = slope, Sink = 0.1f, Tilt = 2 };
-            layer = SceneCommands.Create(_editor, GrownForest, e => e.Add(new PaintedInstances
+            layer = OnLand(TerrainLayout.Trees, GrownForest, e => e.Add(new PaintedInstances
             {
                 Palette = [Brush("Pine", "Pine", 4.5f, 0.8f, 1.3f, 38), Brush("Oak", "Oak", 6, 0.8f, 1.2f, 32), Brush("Birch", "Birch", 3.5f, 0.8f, 1.3f, 35), Brush("Bush", "Bush", 1.8f, 0.7f, 1.4f, 42)],
             })).Get<PaintedInstances>()!;
@@ -641,6 +681,7 @@ public sealed class TerrainDesign
         var trees = Enumerable.Range(0, layer.Palette.Count).Where(i => IsPlant(layer.Palette[i])).ToArray();
         var waters = _editor.Scenes.Active.All().Select(e => e.Get<Water>()).OfType<Water>().Where(w => w.Enabled).ToList();
         var rivers = _editor.Scenes.Active.All().Select(e => e.Get<River>()).OfType<River>().Where(r => r.Enabled).ToList();
+        var flowing = FlowingWater.In(_editor.Scenes.Active).Waters;
         var roads = _editor.Scenes.Active.All().Select(e => e.Get<Road>()).OfType<Road>().Where(r => r.Enabled).ToList();
         var ground = new GrowingGround(terrain, waters.Where(w => w is not WaterBody).Select(w => (float?)w.Level).FirstOrDefault());
         // Nor inside buildings, wrecks and other solid things standing about.
@@ -662,7 +703,7 @@ public sealed class TerrainDesign
                     if (Vector2.DistanceSquared(p, new(tree.Position.X, tree.Position.Z)) < gap * gap) return false;
                 }
             return !waters.Any(w => w is WaterBody body && g.Height < body.Level + 0.2f && body.Contains(at with { Y = body.Level - 0.05f }))
-                && !rivers.Any(r => r.Contains(at)) && !roads.Any(r => r.Contains(at, includeShoulder: true))
+                && !rivers.Any(r => r.Contains(at)) && !FlowingWater.Covers(flowing, at) && !roads.Any(r => r.Contains(at, includeShoulder: true))
                 && !solid.Any(b => p.X > b.Center.X - b.Size.X / 2 - 1 && p.X < b.Center.X + b.Size.X / 2 + 1 && p.Y > b.Center.Z - b.Size.Z / 2 - 1 && p.Y < b.Center.Z + b.Size.Z / 2 + 1);
         }
         var grown = ForestSimulation.Grow(ground, [.. trees.Select(i => PlantSpecies.For(layer.Palette[i]))], ForestYears, ForestFounders, Seed, Open);
@@ -702,7 +743,7 @@ public sealed class TerrainDesign
     public Grass GrowMeadows(Geewiz.Terrain terrain)
     {
         var grass = _editor.Scenes.Active.All().Select(e => e.Get<Grass>()).FirstOrDefault(g => g is not null)
-            ?? SceneCommands.Create(_editor, "Grass", e =>
+            ?? OnLand(TerrainLayout.Grasses, "Grass", e =>
             {
                 e.Transform.Position = terrain.Entity!.Transform.WorldPosition();
                 e.Add(new Grass { Area = new Vector2(terrain.Size.X, terrain.Size.Z) });

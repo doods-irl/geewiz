@@ -320,12 +320,12 @@ public class CharacterControllerTests
     public void ControllersSaveAndLoad_TheirSettings()
     {
         var scene = new Scene { Name = "Save" };
-        var (controller, entity) = Player(scene, setup: c => (c.Height, c.Radius, c.SlopeLimit, c.StepHeight, c.SnapToGround, c.Center) = (2.1f, 0.4f, 50f, 0.5f, false, new Vector3(0, 0.1f, 0)));
+        var (controller, entity) = Player(scene, setup: c => (c.Height, c.Radius, c.SlopeLimit, c.StepHeight, c.SnapToGround, c.Center, c.PushStrength) = (2.1f, 0.4f, 50f, 0.5f, false, new Vector3(0, 0.1f, 0), 250f));
         controller.VerticalSpeed = 3; // runtime state isn't saved
         var json = SceneFile.Serialize(scene);
         Assert.DoesNotContain("verticalSpeed", json, StringComparison.OrdinalIgnoreCase);
         var loaded = SceneFile.Deserialize(json).Find(entity.Id)!.Get<CharacterController>()!;
-        Assert.Equal((2.1f, 0.4f, 50f, 0.5f, false, new Vector3(0, 0.1f, 0)), (loaded.Height, loaded.Radius, loaded.SlopeLimit, loaded.StepHeight, loaded.SnapToGround, loaded.Center));
+        Assert.Equal((2.1f, 0.4f, 50f, 0.5f, false, new Vector3(0, 0.1f, 0), 250f), (loaded.Height, loaded.Radius, loaded.SlopeLimit, loaded.StepHeight, loaded.SnapToGround, loaded.Center, loaded.PushStrength));
         Assert.Equal(0f, loaded.VerticalSpeed);
     }
 

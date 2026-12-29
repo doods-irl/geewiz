@@ -18,15 +18,22 @@ public static class TimelineInspector
         gui.Heading("Sequencer");
         if (timeline.Asset is not { } asset)
         {
-            gui.Paragraph("Assign a TimelineAsset to add property tracks, camera or spline motion, audio cues and script events.", TextTone.Muted);
+            gui.Paragraph("The Timeline panel makes a file for it, and records what you change as keys: positions, lights, and any setting of any object.", TextTone.Muted);
+            if (gui.Button("Open the Timeline Panel")) editor.Panels.Open("geewiz.timeline");
             return;
         }
 
-        var time = timeline.Time;
-        if (gui.Slider("Time", ref time, 0, MathF.Max(0.01f, asset.Duration))) timeline.Seek(time);
         gui.Text($"{asset.Tracks.Count} track{(asset.Tracks.Count == 1 ? "" : "s")} · {asset.Events.Count} event{(asset.Events.Count == 1 ? "" : "s")} · {asset.Duration:0.##} s", TextTone.Muted);
-        if (gui.Button(timeline.IsPlaying ? "Pause" : "Play")) { if (timeline.IsPlaying) timeline.Pause(); else timeline.Play(); }
-        gui.SameLine();
-        if (gui.Button("Stop")) timeline.Stop();
+        // Only in the running game: in the scene being edited this would move its objects for good (the panel's preview puts them back).
+        if (editor.PlayMode.IsPlaying)
+        {
+            var time = timeline.Time;
+            if (gui.Slider("Time", ref time, 0, MathF.Max(0.01f, asset.Duration))) timeline.Seek(time);
+            if (gui.Button(timeline.IsPlaying ? "Pause" : "Play")) { if (timeline.IsPlaying) timeline.Pause(); else timeline.Play(); }
+            gui.SameLine();
+            if (gui.Button("Stop")) timeline.Stop();
+            gui.SameLine();
+        }
+        if (gui.Button("Edit Keys")) editor.Panels.Open("geewiz.timeline");
     }
 }

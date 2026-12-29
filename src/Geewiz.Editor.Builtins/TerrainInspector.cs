@@ -146,7 +146,7 @@ public static class TerrainInspector
         gui.Tooltip("Chunks farther than this many metres aren't drawn. 0: no limit (terrains over 1,025 points a side stop at 1,500 m for now)");
         Field(nameof(Terrain.ContinueBeyondEdges));
         gui.Tooltip("Carry the land on to the horizon, made from this terrain and joined to it. Scenery only: nothing stands or collides on it");
-        if (terrain.ContinueBeyondEdges) gui.Text("Its geography and falloff are in the Terrain tab, under Beyond.", TextTone.Muted);
+        if (terrain.ContinueBeyondEdges) gui.Text("Its geography and falloff are in the Terrain tab, under Horizon.", TextTone.Muted);
 
         gui.Separator();
         DrawBrushes(gui, terrain);
@@ -340,9 +340,9 @@ public static class TerrainInspector
             Change(editor, terrain, "Import Heightmap", () => terrain.ImportHeightmap(image));
     }
 
-    internal static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain)
+    internal static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain, bool open = false)
     {
-        if (!gui.Section("Auto Paint", defaultOpen: false)) return;
+        if (!gui.Section("Auto Paint", defaultOpen: open)) return;
         var box = gui.Canvas("##autoPaintPreview", 120);
         var (min, max) = TerrainMap.Fit(box, terrain.Size);
         gui.OverlayTexture(TerrainMap.AutoPaint(terrain, _sandBelow, _snowAbove, _rockSlope), min, max);

@@ -11,7 +11,7 @@ public static class LivingLandPaint
     /// <summary>The kinds of ground this adds after the simulation's seven, in order.</summary>
     public static IReadOnlyList<string> Added(bool dry) => dry
         ? ["Leaf Litter", "Cracked Earth", "Mud", "Dry Scrub", "River Pebbles", "Scree", "Trail", "Dark Rock", "Varnished Rock"]
-        : ["Leaf Litter", "Needles", "Mud", "Moss", "River Pebbles", "Scree", "Trail", "Lichen Rock", "Mossy Rock"];
+        : ["Leaf Litter", "Needles", "Marsh", "Moss", "River Pebbles", "Scree", "Trail", "Lichen Rock", "Mossy Rock"];
 
     const int First = 7;
 
@@ -115,6 +115,13 @@ public static class LivingLandPaint
                     Turn(w, First + 2, Maths.SmoothStep(.35f, .7f, water + (broadly - .5f) * .6f) * (1 - Maths.SmoothStep(6, 16, slope)) * Maths.SmoothStep(.5f, .8f, wet) * .5f, 0, 3, 5, First);
                 }
                 else if (!sea) Turn(w, First + 2, Maths.SmoothStep(.78f, .95f, wet + (small - .5f) * .3f) * (1 - Maths.SmoothStep(5, 14, slope)) * .6f, 0, 3);
+
+                // A river's level ground is what it laid down: no rock shows there, however rocky the hill it was cut from.
+                var beside = site.Smoothly(site.Edge, fine, x, z);
+                if (!dry && beside is > 0 and < 60)
+                    Turn(w, 0, (1 - Maths.SmoothStep(1.4f, 3.2f, terrain.HeightAtLocal(x, z) - site.Smoothly(site.Level, fine, x, z) + (small - .5f))) * (1 - Maths.SmoothStep(11, 20, slope)) * .95f, 1);
+                // Marsh: black wet earth, over whatever else lay there.
+                Turn(w, First + 2, site.Smoothly(site.Marsh, fine, x, z) * 1.15f, dry ? [] : [0, 1, 2, 3, 4, 5, First, First + 1, First + 3, First + 4]);
 
                 // Rock ages in patches.
                 Turn(w, First + 7, Maths.SmoothStep(.5f, .74f, Wander(44, 90) + (small - .5f) * .3f) * .85f, 1);

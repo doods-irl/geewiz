@@ -22,6 +22,7 @@ public class InputTests : IDisposable
         Input.Settings = _previous;
         Input.Reset();
         InputDevices.Update(null, false);
+        InputDevices.Frame = new InputFrame();
         InputDevices.Listening = false;
     }
 
@@ -131,7 +132,9 @@ public class InputTests : IDisposable
         // "Jump: Space" clicked: listening; then Q is pressed.
         Draw(g => g.Click.Add("Space"));
         Assert.True(InputDevices.Listening);
-        InputDevices.Update("Q", false);
+        InputDevices.Frame = new InputFrame();
+        Draw();
+        InputDevices.Frame = new InputFrame { Values = { ["Q"] = 1 } };
         Draw();
         Assert.Equal(["Q", "Gamepad A"], Input.Settings.Find("Jump")!.Bindings);
         Assert.False(InputDevices.Listening);

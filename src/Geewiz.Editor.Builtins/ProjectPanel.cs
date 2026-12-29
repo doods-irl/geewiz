@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using Geewiz.Core;
 namespace Geewiz.Editor.Builtins;
 
@@ -170,6 +171,9 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
         if (Path.EndsWith(Prefabs.Extension, StringComparison.OrdinalIgnoreCase) && editor.Project.Root is { } projectRoot)
         {
             gui.Paragraph("A prefab: drag it into the Hierarchy or Scene view to place a copy. Changes to it reach every copy, except what a copy changed itself.", TextTone.Muted);
+            if (gui.Button("Open Prefab")) PrefabCommands.Open(editor, System.IO.Path.GetRelativePath(projectRoot, Path).Replace('\\', '/'));
+            gui.Tooltip("Edit the prefab by itself (or double-click it); saving it updates every copy");
+            gui.SameLine();
             if (gui.Button("Place in Scene")) PrefabCommands.Place(editor, System.IO.Path.GetRelativePath(projectRoot, Path).Replace('\\', '/'), position: SceneViewPanel.Pivot);
             gui.SameLine();
         }
@@ -252,7 +256,7 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
         if (document.IsDirty)
         {
             gui.SameLine();
-            gui.Text("●  unsaved", TextTone.Warning);
+            gui.Text("•  unsaved", TextTone.Warning);
         }
 
         gui.CodeEditor("##inspector-code", document, new System.Numerics.Vector2(0, MathF.Max(240, gui.AvailableSize.Y)), () => CodeDocuments.Save(document));
@@ -390,6 +394,7 @@ public sealed class ProjectPanel : EditorPanel
     bool TreeFolder(Gui gui, string id, string label, bool defaultOpen, bool hasChildren)
     {
         if (_revealInTree.Remove(id)) gui.SetNextOpen(true);
+        if (ColourOf(id) is { } colour) gui.RowTint(colour.Color, colour.Own ? 0.55f : 0.16f);
         var open = gui.TreeNode($"{label}##tree:{id}", defaultOpen, selected: _folder == id, leaf: !hasChildren);
         if (!IsBuiltIn(id))
         {
@@ -470,7 +475,7 @@ public sealed class ProjectPanel : EditorPanel
     {
         label ??= Path.GetFileName(id);
         NextTile(gui);
-        gui.Tile($"{label}##file:{id}", IsBuiltIn(id) ? Icons.BuiltInFolder : Icons.Folder, _selectedPath == id, TileSize);
+        gui.Tile($"{label}##file:{id}", FolderIcon(id), _selectedPath == id, TileSize);
         var topLevel = !IsBuiltIn(id) && Path.GetDirectoryName(id) == root; // Assets, ProjectSettings... stay put
         if (!IsBuiltIn(id) && !topLevel) gui.DragSource(FileDragKind, Relative(root, id), label);
         if (!IsBuiltIn(id))
@@ -480,6 +485,27 @@ public sealed class ProjectPanel : EditorPanel
         }
         if (gui.ItemClicked) Select(id);
         if (gui.ItemDoubleClicked) Navigate(id);
+    }
+
+    /// <summary>The colour of a folder on disk (not of the project's own), if it or one above it has one.</summary>
+    (Vector4 Color, bool Own)? ColourOf(string id) =>
+        IsBuiltIn(id) || Editor.Project.Root is not { } root || id == root ? null : ProjectColours.Of(root).OfFolder(Relative(root, id));
+
+    Icon FolderIcon(string id) => IsBuiltIn(id) ? Icons.BuiltInFolder : ColourOf(id) is not { } colour ? Icons.Folder
+        : Icons.Folder with { Color = colour.Own ? colour.Color : Vector4.Lerp(colour.Color, new(0.74f, 0.75f, 0.78f, 1), 0.45f) };      // paler inside a coloured one
+
+    /// <summary>The part of a folder's menu about colours.</summary>
+    void ColourMenu(Gui gui, string root, string folder)
+    {
+        if (folder == root) return;
+        var (relative, name) = (Relative(root, folder), Path.GetFileName(folder));
+        var colours = ProjectColours.Of(root);
+        if (Palette.PickInMenu(gui, "##folderColour", colours.Folders.GetValueOrDefault(relative), out var picked, out var merge))
+            ProjectColours.Change(Editor, "Colour Folder", c => { if (picked is null) c.Folders.Remove(relative); else c.Folders[relative] = picked; }, merge);
+        if (!gui.Menu($"Colour Every Folder Called {name}")) return;
+        if (Palette.Pick(gui, "##nameColour", colours.FolderNames.GetValueOrDefault(name), out var all))
+            ProjectColours.Change(Editor, "Colour Folders", c => { if (all is null) c.FolderNames.Remove(name); else c.FolderNames[name] = all; });
+        gui.EndMenu();
     }
 
     void FileTile(Gui gui, string root, string file)
@@ -509,9 +535,10 @@ public sealed class ProjectPanel : EditorPanel
     {
         if (!gui.ContextMenu($"##menu:{id}")) return;
         Select(folder);
+        var root = Editor.Project.Root!;
+        ColourMenu(gui, root, folder);
         if (gui.MenuItem("Open")) Navigate(folder);
         CreateMenuItems(gui, folder);
-        var root = Editor.Project.Root!;
         if (folder != root && Path.GetDirectoryName(folder) != root) ItemMenuItems(gui, root, folder);
         else if (gui.MenuItem("Show in Finder")) Editor.Project.Reveal(folder);
         gui.EndContextMenu();
@@ -521,6 +548,7 @@ public sealed class ProjectPanel : EditorPanel
     {
         if (gui.MenuItem("New Folder")) Created(ProjectFiles.NewFolder(folder), rename: true);
         if (gui.MenuItem("New Script")) Created(ProjectFiles.NewGameScript(folder), rename: true);
+        if (gui.MenuItem("New Visual Script")) Created(ProjectFiles.NewGraph(folder), rename: true);
         if (gui.MenuItem("New Shader")) Created(ProjectFiles.NewShader(folder), rename: true);
         if (gui.MenuItem("New Shader Graph")) Created(ProjectFiles.NewShaderGraph(folder), rename: true);
         if (gui.MenuItem("New Animator Controller")) Created(ProjectFiles.NewAnimator(folder), rename: true);
@@ -811,9 +839,11 @@ public sealed class ProjectPanel : EditorPanel
     {
         var item = new ProjectItem(file);
         if (item.IsScene) Editor.Scenes.OpenWithProgress(Relative(root, file));
+        else if (file.EndsWith(Prefabs.Extension, StringComparison.OrdinalIgnoreCase)) PrefabCommands.Open(Editor, Relative(root, file));
         else if (Models.IsModel(file)) PrefabCommands.PlaceModel(Editor, Relative(root, file));
         else if (file.EndsWith(UniverseFile.Extension, StringComparison.OrdinalIgnoreCase)) UniverseEditorPanel.OpenFile(Editor, Relative(root, file));
         else if (file.EndsWith(ShaderGraph.Extension, StringComparison.OrdinalIgnoreCase)) ShaderGraphPanel.OpenFile(Editor, Relative(root, file));
+        else if (VisualGraphs.IsGraph(file)) VisualScriptPanel.OpenFile(Editor, Relative(root, file));
         else if (item.IsText) Editor.Project.OpenInCodeEditor(file);
         else Editor.Project.Reveal(file);
     }
@@ -849,12 +879,30 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(CharacterController)] = "Walks a character: slides along walls, climbs stairs and slopes, falls and jumps. Scripts call SimpleMove(velocity) each frame.",
         [nameof(Terrain)] = "Hills and valleys: sculpt and paint ground with brushes. Solid to physics, with its height and slope available to scripts.",
         [nameof(ParticleSystem)] = "Emits many small pictures that move, change and fade: fire, smoke, sparks, rain, magic. Start from a preset.",
+        [nameof(LevelBlock)] = "A piece of a level you build in the Scene view: pull faces, cut doors and windows, paint each side.",
+        [nameof(Breakable)] = "Breaks into real pieces when it is hit, shot or blown up: walls that keep standing round the hole, windows, crates, pots. Start from a material.",
+        [nameof(Explosive)] = "Blows up: when it is broken, touched, or its fuse runs out. Breaks what is round it, throws bodies about and sets off others.",
+        [nameof(SaveThis)] = "Ticks for what a saved game keeps of this object: its place, whether it is on or destroyed, and any field.",
+        [nameof(SaveAction)] = "Saves, loads or starts a new game: a save point to walk into, a Continue button, an autosave.",
+        [nameof(Feedback)] = "Game feel: a list of effects (shake, squash, flash, freeze, sound, sparks, floating numbers) that go off together with one Play().",
+        [nameof(OnRope)] = "Sits at a place along a Rope and moves with it: a lamp on a string of lights.",
+        [nameof(Rope)] = "A rope, cable or hose from this object to another: it hangs, swings, lies on things, holds what is tied to it and can be cut. Drawn by a Mesh Renderer beside it.",
+        [nameof(Cloth)] = "Cloth that hangs, folds, blows in the wind and rests on things: flags, capes, curtains, skirts, tablecloths. Makes its own sheet or uses a model. Drawn by a Mesh Renderer on the same object.",
+        [nameof(SpringBones)] = "Makes chosen bones swing by themselves as a character moves: hair, tails, ears, straps. Needs an Animator on the same object.",
+        [nameof(Decal)] = "Projects a picture onto whatever is in its box: bullet holes, blood, posters, puddles, road markings. Part of the surface, so it is lit and shadowed like it.",
+        [nameof(LineRenderer)] = "Draws a line through points, along a Spline, or from this object to another: ropes, beams, paths. A flat ribbon that faces the camera or lies on the ground.",
+        [nameof(TrailRenderer)] = "Leaves a fading ribbon behind the object as it moves: sword swings, tracers, skid marks.",
         [nameof(AudioSource)] = "Plays a sound (WAV, OGG or MP3) from the object: positional, fading with distance, on a mixer bus. Scripts call Play(), Stop() and Pause().",
         [nameof(AudioListener)] = "Where sounds are heard from: put it on the camera or the player. With none, the first active camera is used.",
         [nameof(CameraRig)] = "Makes the camera follow something: third person, orbit, first person, vehicle chase, on a rail, or fixed and watching. It moves on springs, leads where the target is going and keeps out of walls.",
         [nameof(EnvironmentDirector)] = "Sets the whole look of the scene from one preset (time of day, clouds, rain and wind, haze and mist) and blends from one to the next: Clear Summer Afternoon, Golden Hour, Coastal Mist, Heavy Rainfall...",
+        [nameof(FlowingWater)] = "A terrain's rivers and lakes, formed by rain running over the ground instead of drawn: as wide as their water, joining, filling hollows and running out to sea.",
+        [nameof(FellableTrees)] = "Trees that can be cut down and knocked over: every tree on this object and under it. Bullets and scripts wear them down, a heavy body breaks them, and they topple away from the blow and leave a stump.",
+        [nameof(Zone)] = "A space that knows what is in it: which players are in the room, whether the ball is over the line. Scripts ask it for what is inside by tag, and hear when things come and go.",
         [nameof(ReverbZone)] = "Makes sounds echo like the space they're in while the listener is inside its box: a room, a hall, a cave, a forest. Under water, sound is muffled without one.",
         [nameof(Volume)] = "Post-processing for the camera: exposure, tonemapping, bloom, colour grading, vignette, grain and ambient occlusion. Global, or a box the camera walks into.",
+        [nameof(PhotoMode)] = "Lets players hold the game still and take pictures of it, with a free camera, focus, light and colour.",
+        [nameof(ScenePart)] = "Puts another scene's objects here while the game plays: at the start, when the camera comes near, or from a script. Read in the background.",
         [nameof(SceneLink)] = "Goes to another scene (through a loading screen if you like): on start, on a button click, on a trigger, or from a script.",
         [nameof(Outline)] = "Comic-book ink lines around the object and its children: silhouettes, creases and overlapping parts.",
         [nameof(Joint)] = "Joins this object to another (or to the world): fixed, hinge, ball, slider, spring or rope.",
@@ -866,6 +914,40 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(UIButton)] = "A clickable button: scripts check Clicked, or it calls a method you choose.",
         [nameof(UISlider)] = "A draggable value, or (not interactable) a progress or health bar.",
         [nameof(UIToggle)] = "An on/off checkbox with a label.",
+        [nameof(UITextBox)] = "A box the player types in: a name, a chat message, a password. With a gamepad, a keyboard opens on the screen.",
+        [nameof(UIImage)] = "A picture: an icon, a portrait, a frame, a bar that fills, or live what a camera sees.",
+        [nameof(UIMap)] = "A map of what is around the player, seen from above, with every Marker on it.",
+        [nameof(UICompass)] = "A strip that shows which way the player looks, with every Marker on it.",
+        [nameof(UIMarkers)] = "Shows Markers over the picture with their names and distances, and points to those out of sight.",
+        [nameof(UIQuests)] = "The player's quests with their steps: a small list at the side, or a journal in a menu.",
+        [nameof(Health)] = "How much it can take. Bullets, blasts, falls and Hurts zones take from it.",
+        [nameof(WeakSpot)] = "A part of a body where a blow counts for more, or less.",
+        [nameof(Distortion)] = "Bends what is seen through it: hot air over a fire, a shockwave, a ball of glass.",
+        [nameof(DayAndNight)] = "Runs the clock while the game plays: the sun rises and sets, and scripts are told.",
+        [nameof(NightLights)] = "Turns the lights on it and under it on when it gets dark, and off in the morning.",
+        [nameof(DailyRoutine)] = "Where a character is at each hour of the day. It walks there with its Nav Agent.",
+        [nameof(Spawner)] = "Makes copies of prefabs while the game runs: a trickle, a set number, or waves.",
+        [nameof(Footsteps)] = "Steps heard as a character walks, runs and lands, by what is underfoot. Has sounds of its own.",
+        [nameof(GroundIs)] = "Says what an object is made of, for footsteps: wood, metal, gravel.",
+        [nameof(Hurts)] = "Hurts what touches it, or heals it with an amount below 0.",
+        [nameof(Checkpoint)] = "Whoever walks in comes back here when their health is gone.",
+        [nameof(UIHealth)] = "A bar of somebody's health, or one over every head.",
+        [nameof(Usable)] = "The player can use it with a key: a door, a lever, a person to talk to.",
+        [nameof(Door)] = "Swings, slides or lifts its object open and shut.",
+        [nameof(UIPrompt)] = "Tells the player what they can use and with which key.",
+        [nameof(UISubtitles)] = "What is said and heard, in writing.",
+        [nameof(UITrade)] = "A list of what a shop sells or buys, or a workbench makes.",
+        [nameof(Shop)] = "Sells items to the player, and buys them.",
+        [nameof(CraftStation)] = "Makes things out of what the player has, by recipes: a forge, a stove, a workbench.",
+        [nameof(UIInventory)] = "An inventory as a grid of slots, to drag things between.",
+        [nameof(Inventory)] = "Slots that hold items: a bag, a chest, a belt.",
+        [nameof(ItemPickup)] = "An item lying in the world, picked up by walking into it.",
+        [nameof(QuestAction)] = "Moves quests on without a script: herbs to pick up, a place to reach, an enemy to beat.",
+        [nameof(Marker)] = "Makes an object show on maps, compasses and over the picture: a goal, a shop, an enemy.",
+        [nameof(UIDropdown)] = "One choice of several, from a list that opens over everything.",
+        [nameof(UIKeyBinding)] = "The key or button an action is on: click it to pick another, or use it as a prompt that is always right.",
+        [nameof(ControlsMenu)] = "Makes a menu a controls menu: a line for every action, with boxes to change its keys.",
+        [nameof(ResetControls)] = "On a button: puts the player's keys back as the project has them.",
     };
 
     public string? Description => Kind switch

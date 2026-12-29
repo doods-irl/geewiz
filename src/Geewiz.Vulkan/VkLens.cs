@@ -11,6 +11,9 @@ namespace Geewiz.Vulkan;
 public sealed record VkFlares(string SourceShader, string FlareShader, Vector4[] Sources, Vector4[] Lamps, Vector4[] Places, Vector4[] Parts, Vector4[] Ghosts, Vector3[] GhostTints,
     float Blades, float BladeRotation, float Points, float StarLength);
 
+/// <summary>Bent air (see Distortion): where each is on the picture (its middle, and half its width and height in picture heights), and its kind, strength, phase and the depth of its near side; and its ripples.</summary>
+public sealed record VkDistortions(Vector4[] Places, Vector4[] Looks, Vector4[] Ripples);
+
 /// <summary>Motion blur (GlGraphics.RenderMotionBlur): the shader (passed in), this frame's inverse view and last frame's (relative to this frame's origin), and the share of the motion the shutter saw.</summary>
 public sealed record VkMotionBlur(string Shader, Matrix4x4 Inverse, Matrix4x4 Previous, float Share);
 

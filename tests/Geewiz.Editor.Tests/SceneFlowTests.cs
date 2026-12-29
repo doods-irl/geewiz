@@ -501,6 +501,31 @@ public class SceneFlowTests : IDisposable
     }
 
     [Fact]
+    public void ThePanelsBar_ListsEveryScene_AndPickingOneShowsItInTheInspector()
+    {
+        FlowFiles.SaveStart(_root, P("Title"));
+        Save(new Scene { Name = "Title", Kind = SceneKind.Menu });
+        Save(new Scene { Name = "Level" });
+        Save(new Scene { Name = "Wait", Kind = SceneKind.Loading });
+        NewPanel(out var panel);
+        var gui = new FakeGui();
+        panel.OnGui(gui);
+        Assert.Equal([("Overview", "Game"), ("Level", "Scenes"), ("Title", "Menus"), ("Wait", "Loading screens")], gui.Navs["scenes"].Select(i => (i.Label, i.Group!)).ToArray());
+        Assert.Equal(new FlowItem(null, null), _editor.Selection.Active);     // opened with nothing selected: the flow as a whole
+
+        panel.OnGui(new FakeGui { Pages = { ["scenes"] = "Level" } });
+        Assert.Equal(new FlowItem(P("Level"), null), _editor.Selection.Active);
+        panel.OnGui(new FakeGui());
+        Assert.Equal(new FlowItem(P("Level"), null), _editor.Selection.Active);
+        panel.OnGui(new FakeGui { Pages = { ["scenes"] = "Overview" } });
+        Assert.Equal(new FlowItem(null, null), _editor.Selection.Active);
+
+        _editor.Selection.Select((object?)null);                              // what is selected elsewhere is left alone after that
+        panel.OnGui(new FakeGui());
+        Assert.Null(_editor.Selection.Active);
+    }
+
+    [Fact]
     public void Panel_NewSceneMakesASceneWhereTheMenuWasOpened()
     {
         Save(new Scene { Name = "Title", Kind = SceneKind.Menu });

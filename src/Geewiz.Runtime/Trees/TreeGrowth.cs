@@ -224,6 +224,20 @@ public static class TreeGrowth
         return Leave(n.Direction, angle, azimuth);
     }
 
+    /// <summary>
+    /// How steeply a branch may come to point down, as the sine of the angle. The sag is added at every segment, and nothing else ends it: a willow's hang straight down, as they should, but the
+    /// boughs of a needle tree are stiff wood that dips a little and carries its twigs out level. Left to add up, a tall pine's folded over and hung down its trunk like the ribs of a broken umbrella.
+    /// </summary>
+    static float Dip(TreeDefinition def, int order) => order == 0 || def.Leaves != LeafKind.Spray ? 1 : order == 1 ? .2f : .34f;
+
+    static Vector3 NoLower(Vector3 d, float dip)
+    {
+        if (d.Y >= -dip) return d;
+        var level = new Vector3(d.X, 0, d.Z);
+        var length = level.Length();
+        return length < 1e-3f ? d : level / length * MathF.Sqrt(1 - dip * dip) - Vector3.UnitY * dip;
+    }
+
     /// <summary>Adds a shoot of <paramref name="count"/> segments growing from a node: its direction wandering a little, reaching up for light, sagging under its weight.</summary>
     static void AddShoot(List<TreeNode> nodes, int from, int count, RandomStream rnd, TreeDefinition def, float segment, int cycle, Vector3? open, float height, bool lateral)
     {
@@ -237,13 +251,15 @@ public static class TreeGrowth
             order = parent.Order + 1;
         }
         var wander = MathF.Tan(def.TrunkBend * MathF.PI / 180);
+        var dip = Dip(def, order);
+        if (lateral) d = NoLower(d, dip);
         for (var k = 0; k < count; k++)
         {
             d += rnd.OnSphere() * wander;
             if (order == 0) d += Vector3.UnitY * 0.1f;                                         // the trunk straightens itself up
             else d += Vector3.UnitY * ((def.Upward * 0.28f) - def.Gravity * 0.22f * Math.Min(order, 3));
             if (open is { } toLight && toLight != Vector3.Zero) d += toLight * def.Phototropism * 0.35f;
-            d = Vector3.Normalize(d);
+            d = NoLower(Vector3.Normalize(d), dip);
             var node = new TreeNode { Parent = attach, Position = nodes[attach].Position + d * segment * rnd.Range(0.85f, 1.15f), Direction = d, Order = order, Cycle = cycle };
             nodes.Add(node);
             var index = nodes.Count - 1;

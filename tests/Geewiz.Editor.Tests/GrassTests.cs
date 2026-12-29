@@ -318,7 +318,7 @@ public class GrassTests
         var gui = new FakeGui { SectionsOpen = true };
         (editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.inspector") ?? editor.Panels.Open("geewiz.inspector")).OnGui(gui);
         var ids = gui.ItemIds.Select(i => i.Split('/').Last()).ToList();
-        var missing = new[] { "Area", "Distance", "Density", "Height", "Paint Layer", "Max Slope", "Patch Strength", "Grow Again##grass" }.Where(id => !ids.Contains(id)).ToList();
+        var missing = new[] { "Area", "Distance", "Density", "Height", "Paint Layer", "Slope", "Patch Strength", "Grow Again##grass" }.Where(id => !ids.Contains(id)).ToList();
         Assert.True(missing.Count == 0, "missing " + string.Join(", ", missing));
         Assert.Contains(gui.Drawn, d => d.Contains("clumps grown in"));
     }

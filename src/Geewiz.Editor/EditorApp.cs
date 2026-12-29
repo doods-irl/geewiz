@@ -126,7 +126,14 @@ public sealed class EditorApp : IDisposable
         Profiler.Counter("Vulkan: memory in use (MB)", Math.Round(memory.UsedBytes / 1048576.0, 1));
         Profiler.Counter("Vulkan: memory in blocks (MB)", Math.Round(memory.BlockBytes / 1048576.0, 1));
         var capture = CaptureDue();
-        var pixels = _presenter.End(capture is not null);
+        var pixels = _presenter.End(capture is not null || Pictures.Wanted);
+        if (Pictures.Wanted && pixels is not null)
+        {
+            // The game's part of the window: all of it in a built game, the Game view in the editor.
+            var (origin, shown) = Screen.View;
+            var dense = new System.Numerics.Vector2(_presenter.Width / (float)Math.Max(1, _window.Size.X), _presenter.Height / (float)Math.Max(1, _window.Size.Y));
+            Pictures.Deliver(pixels, _presenter.Width, _presenter.Height, origin * dense, shown * dense);
+        }
         if (capture is { } file && pixels is not null) SaveCapture(pixels, file);
         return true;
     }
@@ -206,6 +213,8 @@ public sealed class EditorApp : IDisposable
 
     long _lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
     long _lastFrameStart;
+    bool _focused = true;
+    double _frameCost;                  // seconds the last frame took to make, resting left out
 
     /// <summary>Any key, click, wheel, pointer move, resize, focus change or dropped file counts as someone using the editor.</summary>
     void WatchForActivity()
@@ -225,9 +234,16 @@ public sealed class EditorApp : IDisposable
             mouse.Scroll += (_, _) => Active();
         }
         _window.Resize += _ => Active();
-        _window.FocusChanged += _ => Active();
+        _window.FocusChanged += focused => { _focused = focused; Active(); };
         _window.FileDrop += _ => Active();
     }
+
+    /// <summary>
+    /// The time from one frame to the next, in seconds, for an editor nobody is touching. One that isn't the window in use keeps to a quarter of the time a frame of its scene takes, so that a
+    /// heavy scene left open behind (another project's, say) doesn't slow the one being worked in; still at least twice a second, so that it can be seen to be alive.
+    /// </summary>
+    internal static double RestInterval(double fps, bool focused, double frameCost) =>
+        focused ? 1 / fps : Math.Max(1 / fps, Math.Min(4 * frameCost, .5));
 
     /// <summary>
     /// When nobody has touched the editor for a second (and no game is running, no scripts are building), waits so frames come at the idle
@@ -242,7 +258,7 @@ public sealed class EditorApp : IDisposable
         if (fps <= 0) return;
         static TimeSpan clock(long since) => System.Diagnostics.Stopwatch.GetElapsedTime(since);
         if (clock(_lastActivity).TotalSeconds < 1) return;
-        var interval = TimeSpan.FromSeconds(1.0 / fps);
+        var interval = TimeSpan.FromSeconds(RestInterval(fps, _focused, _frameCost));
         while (!_window.IsClosing && clock(_lastFrameStart) < interval)
         {
             var left = interval - clock(_lastFrameStart);
@@ -265,8 +281,9 @@ public sealed class EditorApp : IDisposable
         try { OnRenderFrame(deltaSeconds); }
         finally { Profiler.EndFrame(); }
         if (Benchmarking.Active) FinishBenchmarkFrame(wall, System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalMilliseconds);
+        _frameCost = System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalSeconds;
         if (!LogFrameTimes) return;
-        _cpuSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(cpuStart).TotalSeconds;
+        _cpuSeconds += _frameCost;
         _wallSeconds += deltaSeconds;
         _worstSeconds = Math.Max(_worstSeconds, deltaSeconds);
         _timedFrames++;

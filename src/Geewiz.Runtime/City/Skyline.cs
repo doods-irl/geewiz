@@ -179,7 +179,7 @@ public sealed class Skyline : Component, IInstanceLayers
         var cellsZ = Math.Max((int)(Area.Y / block), 1);
         var origin = new Vector2(centre.X - cellsX * block / 2, centre.Z - cellsZ * block / 2);
         var scene = Entity?.Scene;
-        var surfaces = AvoidWater && scene is not null ? scene.Active<Water>().Where(w => w.Enabled).Cast<IWaterSurface>().Concat(scene.Active<River>().Where(r => r.Enabled)).ToList() : [];
+        var surfaces = AvoidWater && scene is not null ? scene.Active<Water>().Where(w => w.Enabled).Cast<IWaterSurface>().Concat(scene.Active<River>().Where(r => r.Enabled)).Concat(FlowingWater.In(scene).Waters).ToList() : [];
 
         var builders = new Dictionary<(int, int), (MeshBuilder Builder, int Count)>();
         int buildings = 0, triangles = 0, id = 0;

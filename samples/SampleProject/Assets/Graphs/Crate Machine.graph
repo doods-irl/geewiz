@@ -1,0 +1,205 @@
+{
+  "description": "Drops crates when it is stepped on, or clicked.",
+  "variables": [
+    {
+      "name": "how many",
+      "kind": "Number",
+      "value": "5",
+      "shown": true,
+      "saved": false
+    },
+    {
+      "name": "above",
+      "kind": "Object",
+      "value": "",
+      "shown": true,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b7a0f0ef",
+      "type": "event.enter",
+      "x": -300,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "7833c57c",
+      "type": "HasTag",
+      "x": 0,
+      "y": 120,
+      "set": {
+        "tag": "player"
+      }
+    },
+    {
+      "id": "91130d8a",
+      "type": "flow.if",
+      "x": 300,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "418fd997",
+      "type": "event.click",
+      "x": 300,
+      "y": -120,
+      "set": {}
+    },
+    {
+      "id": "34f51a9d",
+      "type": "flow.cooldown",
+      "x": 600,
+      "y": 0,
+      "set": {
+        "seconds": "4"
+      }
+    },
+    {
+      "id": "f535dca8",
+      "type": "flow.loop.repeat",
+      "x": 900,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "1315e16d",
+      "type": "Spawn",
+      "x": 1200,
+      "y": 0,
+      "set": {
+        "prefab": "Room Crate"
+      }
+    },
+    {
+      "id": "56bdebc1",
+      "type": "flow.wait",
+      "x": 1500,
+      "y": 0,
+      "set": {
+        "seconds": "0.35"
+      }
+    },
+    {
+      "id": "99b1e171",
+      "type": "variable.get",
+      "x": 600,
+      "y": 120,
+      "set": {
+        "variable": "how many"
+      }
+    },
+    {
+      "id": "b93983b5",
+      "type": "variable.get",
+      "x": 600,
+      "y": 220,
+      "set": {
+        "variable": "above"
+      }
+    },
+    {
+      "id": "961a7a7e",
+      "type": "RandomPlace",
+      "x": 900,
+      "y": 200,
+      "set": {
+        "reach": "1, 0, 1"
+      }
+    },
+    {
+      "id": "d0bd4d3a",
+      "type": "RandomPlace",
+      "x": 900,
+      "y": 320,
+      "set": {
+        "around": "0, 0, 0",
+        "reach": "40, 180, 40"
+      }
+    },
+    {
+      "id": "d13782b8",
+      "type": "note",
+      "x": 1500,
+      "y": 160,
+      "set": {
+        "text": "The wait is inside the loop, so they come one after another and the game goes on meanwhile."
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b7a0f0ef",
+      "out": "then",
+      "to": "91130d8a",
+      "in": "do"
+    },
+    {
+      "from": "91130d8a",
+      "out": "yes",
+      "to": "34f51a9d",
+      "in": "do"
+    },
+    {
+      "from": "34f51a9d",
+      "out": "then",
+      "to": "f535dca8",
+      "in": "do"
+    },
+    {
+      "from": "f535dca8",
+      "out": "each",
+      "to": "1315e16d",
+      "in": "do"
+    },
+    {
+      "from": "1315e16d",
+      "out": "then",
+      "to": "56bdebc1",
+      "in": "do"
+    },
+    {
+      "from": "418fd997",
+      "out": "then",
+      "to": "34f51a9d",
+      "in": "do"
+    },
+    {
+      "from": "b7a0f0ef",
+      "out": "other",
+      "to": "7833c57c",
+      "in": "on"
+    },
+    {
+      "from": "7833c57c",
+      "out": "result",
+      "to": "91130d8a",
+      "in": "condition"
+    },
+    {
+      "from": "99b1e171",
+      "out": "value",
+      "to": "f535dca8",
+      "in": "times"
+    },
+    {
+      "from": "b93983b5",
+      "out": "value",
+      "to": "961a7a7e",
+      "in": "around"
+    },
+    {
+      "from": "961a7a7e",
+      "out": "result",
+      "to": "1315e16d",
+      "in": "at"
+    },
+    {
+      "from": "d0bd4d3a",
+      "out": "result",
+      "to": "1315e16d",
+      "in": "angles"
+    }
+  ]
+}

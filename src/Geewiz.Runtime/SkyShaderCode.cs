@@ -8,7 +8,7 @@ public static class SkyShaderCode
         in vec2 vNdc;
         uniform mat4 uInverseViewProjection;
         uniform vec3 uCamera, uColor, uSunColor, uSunDirection, uExtinction;
-        uniform float uFar, uMode, uDensity, uStart, uEnd, uScaleHeight, uFloor, uHdr;
+        uniform float uFar, uMode, uDensity, uStart, uEnd, uScaleHeight, uFloor, uHdr, uMost;
         out vec4 fragColor;
         float HeightFactor(float y0, float y1)
         {
@@ -28,9 +28,10 @@ public static class SkyShaderCode
             if (uMode < 1.5) amount = vec3(clamp((d - uStart) / max(uEnd - uStart, 0.001), 0.0, 1.0));
             else if (uMode < 2.5) amount = vec3(1.0 - exp(-uDensity * d * height));
             else if (uMode < 3.5) { float k = uDensity * d * height; amount = vec3(1.0 - exp(-k * k)); }
+            else if (uMode > 4.5) amount = vec3(uMost);                 // the sky is beyond the falloff's far end
             else amount = 1.0 - exp(-uExtinction * d * height);
             float towards = pow(max(dot(dir, uSunDirection), 0.0), 3.0);
-            vec3 color = uMode > 3.5 ? mix(uColor, uSunColor, towards) : uColor;
+            vec3 color = uMode > 3.5 && uMode < 4.5 ? mix(uColor, uSunColor, towards) : uColor;
             if (uHdr > 0.5) color = pow(max(color, 0.0), vec3(2.2));   // as a surface's colour is turned into light
             float f = dot(amount, vec3(1.0 / 3.0));
             fragColor = vec4(color, f);

@@ -211,6 +211,7 @@ public static class UIInspector
                 Field(nameof(UILayoutGroup.Scrollable));
                 if (group.Scrollable)
                 {
+                    Field(nameof(UILayoutGroup.DragToScroll));
                     Field(nameof(UILayoutGroup.WheelStep),1,500);
                     Field(nameof(UILayoutGroup.Virtualize));
                     if (group.Virtualize) gui.Text("Fixed slots by child index. Row Height sets slot length.");
@@ -226,13 +227,129 @@ public static class UIInspector
                 Field(nameof(UIPanel.BorderColor));
                 Field(nameof(UIPanel.BorderWidth), 0, 20);
                 break;
+            case UIImage image:
+            {
+                PictureSlot(gui, editor, "Picture", image.Picture, v => image.Picture = v);
+                Field(nameof(UIImage.View));
+                gui.Tooltip("Show live what a camera sees instead of an image. Tick Only In Pictures on that camera, so that it never becomes the game's own view");
+                if (image.ViewId is not null) Field(nameof(UIImage.ViewsPerSecond));
+                Field(nameof(UIImage.Color));
+                if (image.Picture is not null && image.ViewId is null)
+                {
+                    Field(nameof(UIImage.Fit));
+                    if (image.Fit == UIImageFit.Slices)
+                    {
+                        Field(nameof(UIImage.Border));
+                        gui.Tooltip("How far in the cuts are from the image's left, top, right and bottom, in its own pixels");
+                    }
+                    if (image.Fit is UIImageFit.Slices or UIImageFit.Tile) Field(nameof(UIImage.PixelScale), .05f, 10);
+                }
+                Field(nameof(UIImage.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
+                Field(nameof(UIImage.Turn));
+                Field(nameof(UIImage.Fill));
+                if (image.Fill != UIImageFill.None) Field(nameof(UIImage.Amount), 0, 1);
+                if (image.Picture is not null && image.ViewId is null && gui.Section("Several Pictures In One Image"))
+                {
+                    Field(nameof(UIImage.Columns), 1, 64);
+                    Field(nameof(UIImage.Rows), 1, 64);
+                    if (image.Columns * image.Rows > 1) { Field(nameof(UIImage.Frame), 0, image.Columns * image.Rows - 1); Field(nameof(UIImage.FramesPerSecond), 0, 60); }
+                }
+                break;
+            }
+            case UIMap map:
+                Field(nameof(UIMap.Target));
+                gui.Tooltip("The object in the middle. Empty: the camera");
+                Field(nameof(UIMap.Range));
+                Field(nameof(UIMap.TurnsWithView));
+                Field(nameof(UIMap.Background));
+                if (map.Background == MapBackground.FromAbove) { Field(nameof(UIMap.Look)); Field(nameof(UIMap.FromHeight)); Field(nameof(UIMap.Refresh)); }
+                if (map.Background == MapBackground.Picture) { PictureSlot(gui, editor, "Picture", map.Picture, v => map.Picture = v); Field(nameof(UIMap.Covers)); }
+                if (map.Background != MapBackground.None) Field(nameof(UIMap.Color));
+                Field(nameof(UIMap.EmptyColor));
+                Field(nameof(UIMap.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
+                Field(nameof(UIMap.BorderWidth), 0, 20);
+                if (map.BorderWidth > 0) Field(nameof(UIMap.BorderColor));
+                Field(nameof(UIMap.ArrowSize), 0, 100);
+                if (map.ArrowSize > 0) Field(nameof(UIMap.ArrowColor));
+                Field(nameof(UIMap.North));
+                gui.Text("Objects with a Marker component show on it.", TextTone.Muted);
+                break;
+            case UICompass compass:
+                Field(nameof(UICompass.Shows));
+                Field(nameof(UICompass.Letters));
+                Field(nameof(UICompass.FontSize), 4, 100);
+                Field(nameof(UICompass.Color));
+                Field(nameof(UICompass.BackgroundColor));
+                Field(nameof(UICompass.CornerRadius), 0, MathF.Max(1, compass.Size.Y / 2));
+                Field(nameof(UICompass.ShowDegrees));
+                gui.Text("Objects with a Marker component show on it.", TextTone.Muted);
+                break;
+            case UIHealth bar:
+                Field(nameof(UIHealth.OverHeads));
+                if (bar.OverHeads) { Field(nameof(UIHealth.Above)); Field(nameof(UIHealth.Range)); }
+                else Field(nameof(UIHealth.Of));
+                foreach (var name in (string[])[nameof(UIHealth.Color), nameof(UIHealth.LostColor), nameof(UIHealth.BackgroundColor), nameof(UIHealth.CornerRadius), nameof(UIHealth.ShowNumber)]) Field(name);
+                if (!bar.OverHeads && bar.Of is null) gui.Text("It shows the player's health: the object tagged Player, or with a Character Controller.", TextTone.Muted);
+                break;
+            case UIPrompt:
+                foreach (var name in (string[])[nameof(UIPrompt.OverObject), nameof(UIPrompt.Text), nameof(UIPrompt.FontSize), nameof(UIPrompt.TextColor), nameof(UIPrompt.LockedColor), nameof(UIPrompt.BackgroundColor),
+                    nameof(UIPrompt.HoldColor), nameof(UIPrompt.CornerRadius)]) Field(name);
+                gui.Text("It shows while the player is at something with a Usable. {0} is the key, {1} what it does.", TextTone.Muted);
+                break;
+            case UISubtitles:
+                foreach (var name in (string[])[nameof(UISubtitles.Most), nameof(UISubtitles.LineLength), nameof(UISubtitles.FontSize), nameof(UISubtitles.TextColor), nameof(UISubtitles.SoundColor), nameof(UISubtitles.ShowSpeaker),
+                    nameof(UISubtitles.ShowDirection), nameof(UISubtitles.CornerRadius)]) Field(name);
+                gui.Text("It shows the Caption of each Audio Source as it plays, and what scripts say with Subtitles.Say.", TextTone.Muted);
+                break;
+            case UITrade list:
+                Field(nameof(UITrade.Side));
+                Field(nameof(UITrade.Of));
+                gui.Tooltip("The shop or station it is for. None: the one the player used last");
+                if (list.Of is { } of && (list.Side == TradeSide.Make ? of.Get<CraftStation>() is null : of.Get<Shop>() is null)) gui.Text(list.Side == TradeSide.Make ? "That object has no Craft Station." : "That object has no Shop.", TextTone.Warning);
+                foreach (var name in (string[])[nameof(UITrade.RowHeight), nameof(UITrade.Gap), nameof(UITrade.FontSize), nameof(UITrade.WhenEmpty), nameof(UITrade.RowColor), nameof(UITrade.HoverColor), nameof(UITrade.SelectedColor),
+                    nameof(UITrade.TextColor), nameof(UITrade.MissingColor), nameof(UITrade.CornerRadius)]) Field(name);
+                break;
+            case UIInventory grid:
+                Field(nameof(UIInventory.Of));
+                gui.Tooltip("The object whose inventory it shows. None: the player's (tagged Player, or with a Character Controller)");
+                if (grid.OfId is not null && grid.Of?.Get<Inventory>() is null) gui.Text("That object has no Inventory.", TextTone.Warning);
+                foreach (var name in (string[])[nameof(UIInventory.Columns), nameof(UIInventory.First), nameof(UIInventory.Most), nameof(UIInventory.Gap), nameof(UIInventory.CanMove), nameof(UIInventory.CanUse),
+                    nameof(UIInventory.NumberKeys), nameof(UIInventory.ShowAbout), nameof(UIInventory.SlotColor), nameof(UIInventory.HoverColor), nameof(UIInventory.SelectedColor), nameof(UIInventory.TextColor),
+                    nameof(UIInventory.CornerRadius), nameof(UIInventory.FontSize)]) Field(name);
+                break;
+            case UIQuests:
+                foreach (var name in (string[])[nameof(UIQuests.Shows), nameof(UIQuests.Most), nameof(UIQuests.ShowAbout), nameof(UIQuests.ShowDoneSteps), nameof(UIQuests.FontSize), nameof(UIQuests.TitleColor),
+                    nameof(UIQuests.TextColor), nameof(UIQuests.DoneColor), nameof(UIQuests.BackgroundColor), nameof(UIQuests.CornerRadius), nameof(UIQuests.WhenEmpty)]) Field(name);
+                gui.Text(Quests.All.Count == 0 ? "The project has no quests yet: Project panel > New Data Asset > Quest." : "It fills in as quests start: press Play.", TextTone.Muted);
+                break;
+            case UIMarkers:
+                Field(nameof(UIMarkers.ShowNames));
+                Field(nameof(UIMarkers.ShowDistance));
+                Field(nameof(UIMarkers.FontSize), 4, 100);
+                Field(nameof(UIMarkers.TextColor));
+                Field(nameof(UIMarkers.EdgeGap), 0, 400);
+                Field(nameof(UIMarkers.FadesWithin), 0, 100);
+                gui.Text("Objects with a Marker component show where they stand.", TextTone.Muted);
+                break;
             case UIText text:
                 Field(nameof(UIText.Text));
                 Field(nameof(UIText.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", text.Font, v => text.Font = v);
                 Field(nameof(UIText.Color));
                 DrawAlignment(gui, editor, text);
                 Field(nameof(UIText.Wrap));
-                gui.Text("Tags: <b> <u> <s> <color=red> <size=150%> <mark=#ff06> <wave> <shake> <rainbow> <pulse>");
+                Field(nameof(UIText.ShrinkToFit));
+                Field(nameof(UIText.LetterSpacing), -10, 40);
+                Field(nameof(UIText.LineSpacing), 0.6f, 2.5f);
+                Field(nameof(UIText.OutlineWidth), 0, 12);
+                if (text.OutlineWidth > 0) Field(nameof(UIText.OutlineColor));
+                Field(nameof(UIText.ShadowColor));
+                if (text.ShadowColor.W > 0)
+                {
+                    Field(nameof(UIText.ShadowOffset));
+                    Field(nameof(UIText.ShadowSoftness), 0, 30);
+                }
+                gui.Text("Tags: <b> <i> <u> <s> <color=red> <size=150%> <mark=#ff06> <wave> <shake> <rainbow> <pulse>, and <key=Jump> for the player's own key");
                 Field(nameof(UIText.RevealSpeed), 0, 120, "Reveal (letters/s)");
                 if (text.RevealSpeed > 0)
                 {
@@ -245,6 +362,7 @@ public static class UIInspector
             case UIButton button:
                 Field(nameof(UIButton.Text));
                 Field(nameof(UIButton.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", button.Font, v => button.Font = v);
                 Field(nameof(UIButton.Color));
                 Field(nameof(UIButton.HoverColor));
                 Field(nameof(UIButton.PressedColor));
@@ -267,15 +385,187 @@ public static class UIInspector
                 Field(nameof(UIToggle.IsOn));
                 Field(nameof(UIToggle.Label));
                 Field(nameof(UIToggle.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", toggle.Font, v => toggle.Font = v);
                 Field(nameof(UIToggle.BoxColor));
                 Field(nameof(UIToggle.CheckColor));
                 Field(nameof(UIToggle.TextColor));
                 Field(nameof(UIToggle.Interactable));
                 break;
+            case UITextBox box:
+                Field(nameof(UITextBox.Text));
+                Field(nameof(UITextBox.Placeholder));
+                Field(nameof(UITextBox.Kind), label: "Takes");
+                Field(nameof(UITextBox.MaxLength), 0, 1000, "Most Characters");
+                gui.Tooltip("0: any number");
+                Field(nameof(UITextBox.MultiLine));
+                Field(nameof(UITextBox.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", box.Font, v => box.Font = v);
+                Field(nameof(UITextBox.Color));
+                Field(nameof(UITextBox.BorderColor));
+                Field(nameof(UITextBox.FocusColor));
+                Field(nameof(UITextBox.TextColor));
+                Field(nameof(UITextBox.SelectionColor));
+                Field(nameof(UITextBox.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
+                Field(nameof(UITextBox.Interactable));
+                Field(nameof(UITextBox.ScreenKeyboard));
+                Field(nameof(UITextBox.StayAfterSubmit));
+                Field(nameof(UITextBox.Method), label: "On Enter Call");
+                gui.Tooltip("A method on a script of this object or the nearest above it that has it. It may take the UITextBox");
+                if (!box.Allows(box.Text)) gui.Callout("The text has something in it this box doesn't take.", TextTone.Warning);
+                break;
+            case UIKeyBinding binding:
+                ControlsMenuTemplate.ActionField(gui, editor, "Action", binding.Action, v => binding.Action = v);
+                if (Input.Settings.Find(binding.Action) is { Type: not InputActionType.Button } || binding.Part != BindingPart.Whole) Field(nameof(UIKeyBinding.Part));
+                Field(nameof(UIKeyBinding.Device), style: FieldStyle.Segmented);
+                Field(nameof(UIKeyBinding.Which), 0, 3, "Which Key");
+                gui.Tooltip("0: the action's first key on that device; 1: its second");
+                Field(nameof(UIKeyBinding.Interactable), label: "Can Be Changed");
+                gui.Tooltip("Off: a prompt that always shows the player's own key");
+                if (binding.Interactable)
+                {
+                    if (Input.HasAction(binding.Action) && !Controls.CanChange(binding.Slot)) gui.Callout("This one can't be changed: it is the mouse's movement, a direction that needs its Part chosen, or an action players may not change.", TextTone.Muted);
+                    Field(nameof(UIKeyBinding.WhenTaken));
+                    gui.Tooltip("When the key picked already does something. Swap: the other action gets the old key. Take: it loses its key. Refuse: nothing changes. Allow: both");
+                    Field(nameof(UIKeyBinding.Combinations));
+                    gui.Tooltip("Two at once can be picked, such as Shift+F");
+                    Field(nameof(UIKeyBinding.Method), label: "On Change Call");
+                    gui.Tooltip("A method on a script of this object or the nearest above it that has it. It may take the UIKeyBinding");
+                }
+                Field(nameof(UIKeyBinding.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", binding.Font, v => binding.Font = v);
+                Field(nameof(UIKeyBinding.Color));
+                Field(nameof(UIKeyBinding.HoverColor));
+                Field(nameof(UIKeyBinding.WaitingColor));
+                Field(nameof(UIKeyBinding.TextColor));
+                Field(nameof(UIKeyBinding.EmptyColor));
+                Field(nameof(UIKeyBinding.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
+                break;
+            case UIDropdown dropdown:
+                Field(nameof(UIDropdown.Options));
+                Field(nameof(UIDropdown.Selected), -1, MathF.Max(0, dropdown.Options.Count - 1));
+                Field(nameof(UIDropdown.Placeholder));
+                Field(nameof(UIDropdown.MostShown), 1, 20);
+                Field(nameof(UIDropdown.FontSize), 4, 200);
+                FontSlot(gui, editor, "Font", dropdown.Font, v => dropdown.Font = v);
+                Field(nameof(UIDropdown.Color));
+                Field(nameof(UIDropdown.HoverColor));
+                Field(nameof(UIDropdown.TextColor));
+                Field(nameof(UIDropdown.ListColor));
+                Field(nameof(UIDropdown.HighlightColor));
+                Field(nameof(UIDropdown.CornerRadius), 0, MathF.Max(1, MathF.Min(element.Size.X, element.Size.Y) / 2));
+                Field(nameof(UIDropdown.Interactable));
+                Field(nameof(UIDropdown.Method), label: "On Change Call");
+                gui.Tooltip("A method on a script of this object or the nearest above it that has it. It may take the UIDropdown");
+                if (dropdown.Options.Count == 0) gui.Callout("There's nothing to choose from: add options here or from a script.", TextTone.Warning);
+                break;
             default:
                 members.DrawAll(gui, editor, element, m => m.Member.DeclaringType != typeof(Component) && m.Member.DeclaringType != typeof(UIElement));
                 break;
         }
+    }
+
+    /// <summary>Which font a text is in, with undo.</summary>
+    /// <summary>The Inspector for a <see cref="Marker"/>.</summary>
+    [ComponentInspector(typeof(Marker))]
+    public static void DrawMarker(Gui gui, IEditorContext editor, Marker marker, MemberEditor members)
+    {
+        void Field(string name) => members.Draw(gui, editor, marker, ReflectionInspector.Members(typeof(Marker)).First(m => m.Name == name));
+        Field(nameof(Marker.Label));
+        PictureSlot(gui, editor, "Icon", marker.Icon, v => marker.Icon = v);
+        if (string.IsNullOrWhiteSpace(marker.Icon)) Field(nameof(Marker.Shape));
+        foreach (var name in (string[])[nameof(Marker.Color), nameof(Marker.Size), nameof(Marker.Range), nameof(Marker.OnMap), nameof(Marker.OnCompass), nameof(Marker.OnScreen)]) Field(name);
+        if (marker.OnScreen) Field(nameof(Marker.Height));
+        Field(nameof(Marker.StaysAtEdge));
+        if (marker.OnMap) Field(nameof(Marker.Turns));
+        Field(nameof(Marker.Quest));
+        gui.Tooltip("Shows only while the player is on this quest");
+        if (marker.Quest is not null)
+        {
+            Field(nameof(Marker.Step));
+            gui.Tooltip("Only while on this step, counted from 1. 0: the whole quest");
+        }
+        var shown = editor.Scenes.Active.All().SelectMany(e => e.Components);
+        if (!shown.Any(c => c is UIMap or UICompass or UIMarkers)) gui.Text("This scene has no Map, Compass or Markers yet: add one from GameObject > UI.", TextTone.Warning);
+    }
+
+    /// <summary>The Inspector for a <see cref="QuestAction"/>.</summary>
+    [ComponentInspector(typeof(QuestAction))]
+    public static void DrawQuestAction(Gui gui, IEditorContext editor, QuestAction action, MemberEditor members)
+    {
+        void Field(string name) => members.Draw(gui, editor, action, ReflectionInspector.Members(typeof(QuestAction)).First(m => m.Name == name));
+        Field(nameof(QuestAction.Does));
+        if (action.Does == QuestActionKind.Tell)
+        {
+            Field(nameof(QuestAction.What));
+            gui.Tooltip("The word a quest's step listens for");
+            var words = Quests.All.SelectMany(q => q.Steps).Select(s => s.ListensFor.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (words.Count > 0 && !words.Contains(action.What.Trim(), StringComparer.OrdinalIgnoreCase)) gui.Text($"Quests listen for: {string.Join(", ", words.Take(12))}", TextTone.Muted);
+            Field(nameof(QuestAction.Amount));
+        }
+        else Field(nameof(QuestAction.Quest));
+        Field(nameof(QuestAction.When));
+        if (action.When == QuestActionTrigger.OnEnter) Field(nameof(QuestAction.OnlyTagged));
+        if (action.When != QuestActionTrigger.OnDestroyed)
+        {
+            Field(nameof(QuestAction.Vanishes));
+        }
+        Field(nameof(QuestAction.OnlyWhenWanted));
+        gui.Tooltip("Nothing happens until a quest is waiting for it. Someone already standing here then sets it off.");
+        foreach (var (_, message) in ComponentChecks.Problems(action)) gui.Text(message, TextTone.Warning);
+        if (action.When == QuestActionTrigger.Manual) gui.Text("From a script: Get<QuestAction>().Go(), or Quests.Tell(\"Herb\").", TextTone.Muted);
+    }
+
+    /// <summary>The Inspector for a <see cref="Usable"/>.</summary>
+    [ComponentInspector(typeof(Usable))]
+    public static void DrawUsable(Gui gui, IEditorContext editor, Usable usable, MemberEditor members)
+    {
+        void Field(string name, string? tip = null)
+        {
+            members.Draw(gui, editor, usable, ReflectionInspector.Members(typeof(Usable)).First(m => m.Name == name));
+            if (tip is not null) gui.Tooltip(tip);
+        }
+        var door = usable.Entity?.Get<Door>() ?? usable.Also?.Get<Door>();
+        Field(nameof(Usable.Prompt), "What the prompt says after the key");
+        if (door is not null) Field(nameof(Usable.WhenOpen), "What it says while the door is open");
+        Field(nameof(Usable.Action), "The input action that uses it (Edit > Project Settings > Input)");
+        if (!Input.HasAction(usable.Action)) gui.Text($"There is no input action called \"{usable.Action}\".", TextTone.Warning);
+        Field(nameof(Usable.Hold), "Seconds the key is held for. 0: a press is enough");
+        Field(nameof(Usable.Range), "How near the player must be, in metres");
+        Field(nameof(Usable.Point), "Where on the object that is measured to, and where the prompt shows");
+        Field(nameof(Usable.NeedsSight), "Walls in between are in the way");
+        Field(nameof(Usable.Times), "How many times it can be used. 0: any");
+        Field(nameof(Usable.Needs), "An item the player must have, such as a key");
+        if (usable.Needs is not null)
+        {
+            Field(nameof(Usable.TakesIt), "The item is used up");
+            Field(nameof(Usable.WithoutIt), "What the prompt says to a player without it");
+        }
+        Field(nameof(Usable.Also), "Uses what is on this object as well: a lever's gate, the dialogue box on the screen");
+        var sets = new[] { usable.Entity, usable.Also }.OfType<Entity>().Distinct().SelectMany(e => e.Components).Where(c => c is Door or ItemPickup or DialogueBox or VisualScript or Feedback
+            or QuestAction { When: QuestActionTrigger.Manual } or SaveAction { When: SaveActionTrigger.Manual } or SceneLink { When: SceneLinkTrigger.Manual }).Select(c => c.GetType().Name).Distinct().ToList();
+        gui.Text(sets.Count > 0 ? $"Sets off: {string.Join(", ", sets)}." : "It sets nothing off yet: add a Door, an Item Pickup, or a Quest, Save or Scene component set to Manual. Scripts on the object hear OnUsed(Entity by).", TextTone.Muted);
+    }
+
+    static void PictureSlot(Gui gui, IEditorContext editor, string label, string? path, Action<string?> set)
+    {
+        if (string.IsNullOrWhiteSpace(path)) path = null;
+        var result = gui.Slot(label, path is null ? null : Path.GetFileName(path), AssetSlots.Image(editor, path));
+        if (result.Chosen is { } picked && picked != path) Set(picked);
+        else if (result.Cleared) Set(null);
+        if (result.Reveal && path is not null) AssetSlots.Reveal(editor, path);
+
+        void Set(string? to) => editor.Undo.Execute($"Set {label}", () => { set(to); editor.Scenes.MarkDirty(); }, () => { set(path); editor.Scenes.MarkDirty(); });
+    }
+
+    static void FontSlot(Gui gui, IEditorContext editor, string label, string? font, Action<string?> set, string empty = "The canvas's font")
+    {
+        if (string.IsNullOrWhiteSpace(font)) font = null;
+        var result = gui.Slot(label, font is null ? null : Path.GetFileName(font.Replace("builtin:", "Figtree ")), AssetSlots.Font(editor, font, empty));
+        if (result.Chosen is { } picked && picked != font) Set(picked);
+        else if (result.Cleared) Set(null);
+        if (result.Reveal && font?.StartsWith("builtin:", StringComparison.Ordinal) == false) AssetSlots.Reveal(editor, font);
+
+        void Set(string? to) => editor.Undo.Execute("Set Font", () => { set(to); editor.Scenes.MarkDirty(); }, () => { set(font); editor.Scenes.MarkDirty(); });
     }
 
     // ---------------------------------------------------------------- layout
@@ -478,6 +768,7 @@ public static class UIInspector
         members.Draw(gui, editor, canvas, all[nameof(Canvas.Scale)], "Scale", style: FieldStyle.Segmented);
         if (canvas.Scale == UIScaleMode.ScaleWithScreen) members.Draw(gui, editor, canvas, all[nameof(Canvas.ReferenceHeight)], min: 240, max: 4320);
         members.Draw(gui, editor, canvas, all[nameof(Canvas.Order)], min: -10, max: 10);
+        FontSlot(gui, editor, "Font", canvas.Font, v => canvas.Font = v, "Figtree, which comes with Geewiz");
 
         var elements = canvas.Entity?.Children.SelectMany(c => c.Components.OfType<UIElement>()).Count() ?? 0;
         if (elements == 0) gui.Callout("Nothing to draw yet: add UI elements (GameObject > UI) as children of this object.", TextTone.Muted);

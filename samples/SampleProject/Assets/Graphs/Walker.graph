@@ -1,0 +1,523 @@
+{
+  "description": "Walks with WASD. Left alone, goes from stop to stop; T starts that again.",
+  "variables": [
+    {
+      "name": "speed",
+      "kind": "Number",
+      "value": "3.2",
+      "shown": true,
+      "saved": false
+    },
+    {
+      "name": "next",
+      "kind": "Number",
+      "value": "1",
+      "shown": false,
+      "saved": false
+    },
+    {
+      "name": "touring",
+      "kind": "YesNo",
+      "value": "yes",
+      "shown": true,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "2e462e25",
+      "type": "note",
+      "x": 600,
+      "y": -140,
+      "set": {
+        "text": "Someone is playing: walk where the keys say, and face that way."
+      }
+    },
+    {
+      "id": "d2e65616",
+      "type": "event.key",
+      "x": 0,
+      "y": -200,
+      "set": {
+        "key": "T"
+      }
+    },
+    {
+      "id": "6e93ff5a",
+      "type": "variable.set",
+      "x": 300,
+      "y": -200,
+      "set": {
+        "value": "yes",
+        "variable": "touring"
+      }
+    },
+    {
+      "id": "f4607b0a",
+      "type": "event.frame",
+      "x": 0,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "9b674cf6",
+      "type": "MoveKeys",
+      "x": -600,
+      "y": 120,
+      "set": {}
+    },
+    {
+      "id": "0614d765",
+      "type": "LengthOf",
+      "x": -300,
+      "y": 120,
+      "set": {}
+    },
+    {
+      "id": "c6cb75f0",
+      "type": "IsGreater",
+      "x": 0,
+      "y": 120,
+      "set": {
+        "b": "0.1"
+      }
+    },
+    {
+      "id": "89c31d18",
+      "type": "flow.if",
+      "x": 300,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "f0ada827",
+      "type": "variable.set",
+      "x": 600,
+      "y": 0,
+      "set": {
+        "value": "no",
+        "variable": "touring"
+      }
+    },
+    {
+      "id": "288ddd7f",
+      "type": "PositionOf",
+      "x": 300,
+      "y": 140,
+      "set": {}
+    },
+    {
+      "id": "d08c6b19",
+      "type": "AddVectors",
+      "x": 600,
+      "y": 120,
+      "set": {}
+    },
+    {
+      "id": "65d601cc",
+      "type": "LookAt",
+      "x": 900,
+      "y": 0,
+      "set": {
+        "speed": "540"
+      }
+    },
+    {
+      "id": "4e0cffbc",
+      "type": "variable.get",
+      "x": 300,
+      "y": 260,
+      "set": {
+        "variable": "speed"
+      }
+    },
+    {
+      "id": "f8b7c407",
+      "type": "Times",
+      "x": 900,
+      "y": 160,
+      "set": {}
+    },
+    {
+      "id": "98e8b5e4",
+      "type": "Walk",
+      "x": 1200,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "5e1a2dd7",
+      "type": "note",
+      "x": 300,
+      "y": 380,
+      "set": {
+        "text": "Nobody is: go to the object called Stop 1, then Stop 2, and so on, and round again."
+      }
+    },
+    {
+      "id": "bebf9fec",
+      "type": "variable.get",
+      "x": 300,
+      "y": 640,
+      "set": {
+        "variable": "touring"
+      }
+    },
+    {
+      "id": "1b0a0763",
+      "type": "flow.if",
+      "x": 600,
+      "y": 520,
+      "set": {}
+    },
+    {
+      "id": "dbff49ba",
+      "type": "Walk",
+      "x": 900,
+      "y": 820,
+      "set": {}
+    },
+    {
+      "id": "39d47eb2",
+      "type": "variable.get",
+      "x": 0,
+      "y": 760,
+      "set": {
+        "variable": "next"
+      }
+    },
+    {
+      "id": "d0544f95",
+      "type": "JoinText",
+      "x": 300,
+      "y": 760,
+      "set": {
+        "text": "Stop {a}"
+      }
+    },
+    {
+      "id": "ea258764",
+      "type": "FindObject",
+      "x": 600,
+      "y": 720,
+      "set": {}
+    },
+    {
+      "id": "af467444",
+      "type": "PositionOf",
+      "x": 300,
+      "y": 940,
+      "set": {}
+    },
+    {
+      "id": "5e6aaee7",
+      "type": "Distance",
+      "x": 600,
+      "y": 940,
+      "set": {}
+    },
+    {
+      "id": "2e07e8c6",
+      "type": "IsLess",
+      "x": 900,
+      "y": 680,
+      "set": {
+        "b": "0.4"
+      }
+    },
+    {
+      "id": "4befb39a",
+      "type": "flow.if",
+      "x": 900,
+      "y": 520,
+      "set": {}
+    },
+    {
+      "id": "9a9695e9",
+      "type": "variable.add",
+      "x": 1200,
+      "y": 380,
+      "set": {
+        "variable": "next"
+      }
+    },
+    {
+      "id": "34340a47",
+      "type": "Exists",
+      "x": 1200,
+      "y": 260,
+      "set": {}
+    },
+    {
+      "id": "a791dfcd",
+      "type": "flow.if",
+      "x": 1500,
+      "y": 380,
+      "set": {}
+    },
+    {
+      "id": "cec06968",
+      "type": "variable.set",
+      "x": 1800,
+      "y": 380,
+      "set": {
+        "value": "1",
+        "variable": "next"
+      }
+    },
+    {
+      "id": "f2d45bf5",
+      "type": "LookAt",
+      "x": 1200,
+      "y": 580,
+      "set": {
+        "speed": "540"
+      }
+    },
+    {
+      "id": "8853b2a0",
+      "type": "Direction",
+      "x": 1200,
+      "y": 760,
+      "set": {}
+    },
+    {
+      "id": "64899060",
+      "type": "Times",
+      "x": 1500,
+      "y": 720,
+      "set": {}
+    },
+    {
+      "id": "d65e0cf0",
+      "type": "Walk",
+      "x": 1800,
+      "y": 580,
+      "set": {}
+    }
+  ],
+  "wires": [
+    {
+      "from": "d2e65616",
+      "out": "then",
+      "to": "6e93ff5a",
+      "in": "do"
+    },
+    {
+      "from": "f4607b0a",
+      "out": "then",
+      "to": "89c31d18",
+      "in": "do"
+    },
+    {
+      "from": "9b674cf6",
+      "out": "result",
+      "to": "0614d765",
+      "in": "vector"
+    },
+    {
+      "from": "0614d765",
+      "out": "result",
+      "to": "c6cb75f0",
+      "in": "a"
+    },
+    {
+      "from": "c6cb75f0",
+      "out": "result",
+      "to": "89c31d18",
+      "in": "condition"
+    },
+    {
+      "from": "89c31d18",
+      "out": "yes",
+      "to": "f0ada827",
+      "in": "do"
+    },
+    {
+      "from": "f0ada827",
+      "out": "then",
+      "to": "65d601cc",
+      "in": "do"
+    },
+    {
+      "from": "65d601cc",
+      "out": "then",
+      "to": "98e8b5e4",
+      "in": "do"
+    },
+    {
+      "from": "288ddd7f",
+      "out": "result",
+      "to": "d08c6b19",
+      "in": "a"
+    },
+    {
+      "from": "9b674cf6",
+      "out": "result",
+      "to": "d08c6b19",
+      "in": "b"
+    },
+    {
+      "from": "d08c6b19",
+      "out": "result",
+      "to": "65d601cc",
+      "in": "place"
+    },
+    {
+      "from": "9b674cf6",
+      "out": "result",
+      "to": "f8b7c407",
+      "in": "vector"
+    },
+    {
+      "from": "4e0cffbc",
+      "out": "value",
+      "to": "f8b7c407",
+      "in": "times"
+    },
+    {
+      "from": "f8b7c407",
+      "out": "result",
+      "to": "98e8b5e4",
+      "in": "speed"
+    },
+    {
+      "from": "89c31d18",
+      "out": "no",
+      "to": "1b0a0763",
+      "in": "do"
+    },
+    {
+      "from": "bebf9fec",
+      "out": "value",
+      "to": "1b0a0763",
+      "in": "condition"
+    },
+    {
+      "from": "1b0a0763",
+      "out": "no",
+      "to": "dbff49ba",
+      "in": "do"
+    },
+    {
+      "from": "39d47eb2",
+      "out": "value",
+      "to": "d0544f95",
+      "in": "a"
+    },
+    {
+      "from": "d0544f95",
+      "out": "result",
+      "to": "ea258764",
+      "in": "name"
+    },
+    {
+      "from": "af467444",
+      "out": "result",
+      "to": "5e6aaee7",
+      "in": "a"
+    },
+    {
+      "from": "ea258764",
+      "out": "result",
+      "to": "5e6aaee7",
+      "in": "b"
+    },
+    {
+      "from": "5e6aaee7",
+      "out": "result",
+      "to": "2e07e8c6",
+      "in": "a"
+    },
+    {
+      "from": "2e07e8c6",
+      "out": "result",
+      "to": "4befb39a",
+      "in": "condition"
+    },
+    {
+      "from": "1b0a0763",
+      "out": "yes",
+      "to": "4befb39a",
+      "in": "do"
+    },
+    {
+      "from": "4befb39a",
+      "out": "yes",
+      "to": "9a9695e9",
+      "in": "do"
+    },
+    {
+      "from": "9a9695e9",
+      "out": "then",
+      "to": "a791dfcd",
+      "in": "do"
+    },
+    {
+      "from": "a791dfcd",
+      "out": "no",
+      "to": "cec06968",
+      "in": "do"
+    },
+    {
+      "from": "ea258764",
+      "out": "result",
+      "to": "34340a47",
+      "in": "thing"
+    },
+    {
+      "from": "34340a47",
+      "out": "result",
+      "to": "a791dfcd",
+      "in": "condition"
+    },
+    {
+      "from": "4befb39a",
+      "out": "no",
+      "to": "f2d45bf5",
+      "in": "do"
+    },
+    {
+      "from": "f2d45bf5",
+      "out": "then",
+      "to": "d65e0cf0",
+      "in": "do"
+    },
+    {
+      "from": "ea258764",
+      "out": "result",
+      "to": "f2d45bf5",
+      "in": "place"
+    },
+    {
+      "from": "af467444",
+      "out": "result",
+      "to": "8853b2a0",
+      "in": "from"
+    },
+    {
+      "from": "ea258764",
+      "out": "result",
+      "to": "8853b2a0",
+      "in": "to"
+    },
+    {
+      "from": "8853b2a0",
+      "out": "result",
+      "to": "64899060",
+      "in": "vector"
+    },
+    {
+      "from": "4e0cffbc",
+      "out": "value",
+      "to": "64899060",
+      "in": "times"
+    },
+    {
+      "from": "64899060",
+      "out": "result",
+      "to": "d65e0cf0",
+      "in": "speed"
+    }
+  ]
+}

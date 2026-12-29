@@ -3,16 +3,16 @@ using System.Numerics;
 namespace Geewiz.Editor.Builtins;
 
 /// <summary>
-/// The rocks and dead wood of a Living Land, each where it would come to be: bedrock breaking through where soil is thin, blocks under the cliffs they fell from, rounded stones in and
-/// beside rivers, now and then a boulder left in a meadow by ice, trunks where trees stand and where floods left them. The models are made by <see cref="RockMaker"/> and saved in the project.
+/// The rocks and dead wood of a Living Land. The big rocks are the simulation's own, each where it broke through, fell, was uncovered or was left by a river; the rubble between them follows
+/// the gravel it left; trunks lie where trees stand and where floods left them. The models are made by <see cref="RockMaker"/> and saved in the project.
 /// </summary>
 public static class LivingLandStones
 {
     public const string Folder = LivingLandDressing.Folder + "Rocks/";
     public const string RocksName = "Living Land Rocks", RubbleName = "Living Land Rubble", DeadwoodName = "Living Land Deadwood";
 
-    /// <summary>What a thing is, which of its shapes, where it lies (the terrain's own space), how big, and whether it is damp enough there for moss.</summary>
-    public readonly record struct Stone(RockKind Kind, int Shape, float X, float Z, float Size, bool Mossy);
+    /// <summary>What a thing is, which of its shapes, where it lies (the terrain's own space), how big, whether it is damp enough there for moss, and how deep its foot is in the ground, in metres (below 0: as its kind usually is).</summary>
+    public readonly record struct Stone(RockKind Kind, int Shape, float X, float Z, float Size, bool Mossy, float Buried = -1);
 
     /// <summary>A fallen trunk or a stump: where, how long, and which way it lies.</summary>
     public readonly record struct Timber(bool Stump, int Shape, float X, float Z, float Size, float Turn);
@@ -44,7 +44,10 @@ public static class LivingLandStones
         });
     }
 
-    /// <summary>Where the stones lie. The same land and settings give the same stones. <paramref name="amount"/> 1 is about what such country has.</summary>
+    /// <summary>
+    /// The land's own rocks (see <see cref="LivingLandResult.Rocks"/>), and the rubble too small for it to have followed one by one: shards where it left gravel on a slope, round stones where
+    /// a river did. The same land gives the same stones. <paramref name="amount"/> scales the small ones; 0 leaves out all of them.
+    /// </summary>
     public static List<Stone> Lay(LivingLandResult land, LivingLandSite site, bool dry, int seed, float amount)
     {
         var stones = new List<Stone>();
@@ -52,6 +55,14 @@ public static class LivingLandStones
         float width = land.Map.Size.X, half = width / 2;
         var salt = (uint)seed * 4211 + 77;
         var drift = seed * 91.3f;
+        for (var i = 0; i < land.Rocks.Count; i++)
+        {
+            var r = land.Rocks[i];
+            if (r.Size > .5f && site.Smoothly(site.Trail, LivingLandSite.Fine, r.X, r.Z) > .1f) continue;
+            // Moss needs damp, and a rock that has lain still.
+            var damp = site.Wet(r.X, r.Z) * .7f + site.Shaded(r.X, r.Z) * .5f + Hashing.Hash01(i, 5, 30, salt) * .3f - r.Worn * .4f;
+            stones.Add(new(r.Kind, (int)(Hashing.Hash01(i, 4, 30, salt) * Shapes(r.Kind)), r.X, r.Z, r.Size, !dry && damp > .62f, r.Buried));
+        }
         void Try(RockKind kind, float cell, int pass, float smallest, float largest, float falling, Func<float, float, float, float> chance)
         {
             var n = (int)(width / cell);
@@ -64,7 +75,7 @@ public static class LivingLandStones
                     float x = (i + Hashing.Hash01(i, j, pass, salt)) * cell - half, z = (j + Hashing.Hash01(i, j, pass + 1, salt)) * cell - half;
                     if (land.SeaLevel > 0 && site.Height(x, z) < land.SeaLevel - .3f || site.Deep(x, z) > .5f) continue;
                     var slope = site.Slope(x, z);
-                    if (slope > 62 || Hashing.Hash01(i, j, pass + 2, salt) >= chance(x, z, slope) * amount) continue;
+                    if (slope > 50 || Hashing.Hash01(i, j, pass + 2, salt) >= chance(x, z, slope) * amount) continue;
                     // Many small and few large, as broken stone always is.
                     var size = Math.Clamp(smallest * MathF.Pow(MathF.Max(.004f, Hashing.Hash01(i, j, pass + 3, salt)), -falling), smallest, largest);
                     if (size > .5f && site.Smoothly(site.Trail, LivingLandSite.Fine, x, z) > .1f) continue;
@@ -74,19 +85,12 @@ public static class LivingLandStones
             });
             foreach (var row in rows) stones.AddRange(row);
         }
-        float Water(float x, float z) => site.Smoothly(site.Water, LivingLandSite.Grid, x, z);
         float Fallen(float x, float z) => site.Smoothly(site.Scree, LivingLandSite.Grid, x, z);
         // Stones come in company: thick in some places, none in most.
         float Patch(float x, float z, float size) => Maths.SmoothStep(.48f, .72f, .5f + .85f * Noise.Perlin(x / size + drift, z / size - drift));
-
-        Try(RockKind.Outcrop, 21, 10, 1.7f, 6.5f, .42f, (x, z, slope) => Water(x, z) > .9f ? 0 :
-            (1 - Maths.SmoothStep(.08f, .4f, site.Soil(x, z))) * Maths.SmoothStep(8, 24, slope) * (.12f + .5f * Patch(x, z, 60)) + .05f * Patch(x, z, 140) * Maths.SmoothStep(5, 16, slope));
-        // Rock the river has washed bare, along the banks it cuts.
-        float Cut(float x, float z) => site.Smoothly(site.Shore, LivingLandSite.Fine, x, z) * (1 - site.Smoothly(site.Bar, LivingLandSite.Fine, x, z)) * Maths.SmoothStep(-1.5f, 0, site.Smoothly(site.Edge, LivingLandSite.Fine, x, z));
-        Try(RockKind.Slab, 13, 20, .9f, 3.2f, .4f, (x, z, slope) => .55f * Cut(x, z) * Patch(x, z, 34) + (Water(x, z) > 1 ? 0 : .22f * (1 - Maths.SmoothStep(.1f, .5f, site.Soil(x, z))) * Patch(x, z, 45) + .1f * Fallen(x, z)));
-        Try(RockKind.Boulder, 6.5f, 30, .45f, 3.6f, .46f, (x, z, slope) => .55f * Fallen(x, z) * (.35f + .65f * Patch(x, z, 26)) + .3f * Cut(x, z) * Patch(x, z, 22) + .012f + .07f * Patch(x, z, 75));
-        Try(RockKind.Shard, 3.1f, 40, .16f, .95f, .42f, (x, z, slope) => .7f * Fallen(x, z) * (.3f + .7f * Patch(x, z, 15)) + .004f);
-        Try(RockKind.Cobble, 2.3f, 50, .13f, .85f, .4f, (x, z, slope) => Maths.SmoothStep(.4f, .9f, site.Smoothly(site.Shore, LivingLandSite.Fine, x, z)) * (.06f + .75f * Patch(x, z, 13)));
+        Try(RockKind.Shard, 2.6f, 40, .14f, .7f, .42f, (x, z, slope) => .75f * Fallen(x, z) * (.25f + .75f * Patch(x, z, 15)));
+        Try(RockKind.Cobble, 2.3f, 50, .13f, .6f, .4f, (x, z, slope) => Maths.SmoothStep(.4f, .9f, site.Smoothly(site.Shore, LivingLandSite.Fine, x, z)) * (.05f + .75f * Patch(x, z, 13))
+            * (.35f + .65f * MathF.Max(site.Gravel(x, z), site.Smoothly(site.Bar, LivingLandSite.Fine, x, z))));
 
         // What broke off the big ones lies round them.
         var count = stones.Count;
@@ -113,6 +117,48 @@ public static class LivingLandStones
         return stones;
     }
 
+    /// <summary>
+    /// Works the ground up to the big rocks, so they are in it and not on it: soil that creeps downhill banks up behind one and is missing below it, and an outcrop stands on a swell of its
+    /// own bedrock. Changes a terrain's heights only, and before the rocks are put down.
+    /// </summary>
+    public static void Bed(Terrain terrain, LivingLandSite site, IReadOnlyList<Stone> stones)
+    {
+        var data = terrain.Data;
+        var n = data.Resolution;
+        float width = terrain.Size.X, half = width / 2, top = terrain.Size.Y, step = width / (n - 1);
+        var raise = new float[n * n];
+        foreach (var stone in stones)
+        {
+            // Smaller than the ground's own points it would be a spike.
+            if (stone.Size < MathF.Max(.9f, step * 1.1f) || site.Smoothly(site.Water, LivingLandSite.Grid, stone.X, stone.Z) > 1) continue;
+            float dx = site.Height(stone.X + 4, stone.Z) - site.Height(stone.X - 4, stone.Z), dz = site.Height(stone.X, stone.Z + 4) - site.Height(stone.X, stone.Z - 4);
+            var steep = MathF.Sqrt(dx * dx + dz * dz) / 8;
+            var (ux, uz) = steep > .02f ? (dx / (8 * steep), dz / (8 * steep)) : (0, 0);
+            var bank = Maths.SmoothStep(.05f, .5f, steep) * .26f;
+            var swell = stone.Kind == RockKind.Outcrop ? .3f : .07f;
+            float reach = stone.Size * (stone.Kind == RockKind.Outcrop ? 2.6f : 2);
+            float gx = (stone.X + half) / step, gz = (stone.Z + half) / step, r = reach / step;
+            for (var j = Math.Max(0, (int)(gz - r)); j <= Math.Min(n - 1, (int)(gz + r + 1)); j++)
+                for (var i = Math.Max(0, (int)(gx - r)); i <= Math.Min(n - 1, (int)(gx + r + 1)); i++)
+                {
+                    float ox = (i - gx) / r, oz = (j - gz) / r, d = MathF.Sqrt(ox * ox + oz * oz);
+                    if (d >= 1) continue;
+                    var near = 1 - Maths.SmoothStep(.2f, 1, d);
+                    var up = stone.Size * near * (swell + bank * Math.Clamp((ox * ux + oz * uz) * 2, -.6f, 1));
+                    // Rocks in a heap share their bank rather than each adding one.
+                    ref var at = ref raise[j * n + i];
+                    at = up > 0 ? MathF.Max(at, up) : at > 0 ? at : MathF.Min(at, up);
+                }
+        }
+        var heights = data.AllHeights();
+        Jobs.ParallelFor(0, n, j =>
+        {
+            for (var i = j * n; i < (j + 1) * n; i++) if (raise[i] != 0) heights[i] = (ushort)Math.Clamp(MathF.Round(heights[i] + raise[i] / top * 65535f), 0, 65535);
+        });
+        data.SetAllHeights(n, heights);
+        terrain.Data = data;                    // tells it the ground changed
+    }
+
     /// <summary>Trunks that fell where trees stand, stumps, and drift left along the water.</summary>
     public static List<Timber> Fall(LivingLandResult land, LivingLandSite site, IReadOnlyList<LivingLandFlora.Plant> plants, int seed, float amount)
     {
@@ -122,7 +168,7 @@ public static class LivingLandStones
         for (var i = 0; i < plants.Count; i++)
         {
             var plant = plants[i];
-            if (!LivingLandFlora.IsTall(plant.Kind)) continue;
+            if (!LivingLandFlora.IsTall(plant)) continue;
             var lot = Hashing.Hash01(i, 0, 1, salt) / MathF.Max(amount, .01f);
             if (lot > .06f) continue;
             float turn = Hashing.Hash01(i, 0, 2, salt) * MathF.Tau, far = 2.2f + 3.5f * Hashing.Hash01(i, 0, 3, salt);
@@ -169,7 +215,7 @@ public static class LivingLandStones
                         var shade = kind == RockKind.Cobble ? .86f : 1;
                         palette.Add(new ScatterBrush
                         {
-                            Name = $"{(damp ? "Mossy " : "")}{kind} {s + 1}", Model = Model(kind, s), Shader = "Rock", AlignToSlope = kind != RockKind.Outcrop, Sink = kind switch { RockKind.Outcrop => .3f, RockKind.Cobble => .12f, _ => .16f },
+                            Name = $"{(damp ? "Mossy " : "")}{kind} {s + 1}", Model = Model(kind, s), Shader = "Rock", Collide = !small, AlignToSlope = true, Sink = kind switch { RockKind.Outcrop => .3f, RockKind.Cobble => .12f, _ => .16f },
                             Tilt = kind == RockKind.Outcrop ? 4 : 14, MinScale = 1, MaxScale = 1, Spacing = .6f,
                             Levels = kind == RockKind.Outcrop ? [new() { Distance = 45, Detail = .22f }, new() { Distance = 120, Detail = .06f }, new() { Distance = 330, Detail = .015f }] : small ? [new() { Distance = 12, Detail = .25f }, new() { Distance = 32, Detail = .07f }] : [new() { Distance = 22, Detail = .22f }, new() { Distance = 65, Detail = .06f }, new() { Distance = 200, Detail = .02f }],
                             Properties = new()
@@ -187,10 +233,10 @@ public static class LivingLandStones
                 if (Small(stone.Kind) != small) continue;
                 var at = new Vector3(stone.X, 0, stone.Z);
                 var (point, normal) = (Vector3.Transform(at with { Y = terrain.HeightAtLocal(stone.X, stone.Z) }, world), Vector3.UnitY);
-                if (terrain.TryGround(point, out _, out var up)) normal = Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, up, .7f));
+                if (terrain.TryGround(point, out _, out var up)) normal = Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, up, stone.Kind == RockKind.Outcrop ? .55f : .7f));
                 var index = number[(stone.Kind, stone.Shape, stone.Mossy && !dry)];
                 var placed = palette[index].Place(index, point, normal, random);
-                items.Add(placed with { Scale = stone.Size, Position = point - normal * (palette[index].Sink * stone.Size) });
+                items.Add(placed with { Scale = stone.Size, Position = point - normal * (stone.Buried >= 0 ? stone.Buried : palette[index].Sink * stone.Size) });
             }
             Add(editor, ground, small ? RubbleName : RocksName, palette, items, small ? 130 : 1500);
         }
@@ -221,7 +267,7 @@ public static class LivingLandStones
     static void Add(IEditorContext editor, Entity ground, string name, List<ScatterBrush> palette, List<ScatterInstance> items, float distance)
     {
         if (items.Count == 0) return;
-        var layer = editor.Scenes.CreateEntity(name, ground, e => e.Add(new PaintedInstances { Palette = palette, DrawDistance = distance })).Get<PaintedInstances>()!;
+        var layer = LivingLandInspector.Put(editor, ground, name == DeadwoodName ? TerrainLayout.Deadwood : TerrainLayout.Rocks, name, e => e.Add(new PaintedInstances { Palette = palette, DrawDistance = distance })).Get<PaintedInstances>()!;
         NatureTools.EnsureFile(editor, layer);
         void Swap(List<ScatterInstance> add, List<ScatterInstance> remove)
         {

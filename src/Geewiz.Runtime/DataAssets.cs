@@ -48,6 +48,9 @@ public static class DataAssets
     static readonly Dictionary<string, Entry> Loaded = new(StringComparer.Ordinal);
     static readonly object Gate = new();
 
+    /// <summary>Goes up when files were written, moved or forgotten here, for whoever keeps a list of them.</summary>
+    internal static int Version { get; private set; }
+
     sealed record Entry(DataAsset Asset, DateTime Stamp);
 
     public static bool IsAsset(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
@@ -140,6 +143,7 @@ public static class DataAssets
             lock (Gate)
             {
                 asset.Path = key;
+                Version++;
                 Loaded[key] = new Entry(asset, StampOf(key));
             }
             return true;
@@ -175,7 +179,7 @@ public static class DataAssets
     /// <summary>Forgets everything loaded; the next <see cref="Load"/> reads the files again (scripts were recompiled, or the project changed).</summary>
     public static void Clear()
     {
-        lock (Gate) Loaded.Clear();
+        lock (Gate) { Loaded.Clear(); Version++; }
     }
 
     /// <summary>A file (or a folder, with everything in it) moved: the loaded assets under it keep working from their new paths.</summary>
@@ -183,6 +187,7 @@ public static class DataAssets
     {
         lock (Gate)
         {
+            Version++;
             foreach (var key in Loaded.Keys.ToList())
             {
                 var renamed = key == from ? to : key.StartsWith(from + "/", StringComparison.Ordinal) ? to + key[from.Length..] : null;
@@ -198,7 +203,7 @@ public static class DataAssets
     /// <summary>Forgets one asset (its file was deleted or renamed).</summary>
     public static void Forget(string path)
     {
-        lock (Gate) Loaded.Remove(Normalize(path));
+        lock (Gate) { Loaded.Remove(Normalize(path)); Version++; }
     }
 
     /// <summary>Reads a file into <paramref name="existing"/> if it is of the right class, else into a new object.</summary>

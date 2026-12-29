@@ -1,0 +1,22 @@
+{
+  "type": "Recipe",
+  "fields": {
+    "Title": "Plant an Apple",
+    "About": "Slow, but it pays.",
+    "Needs": [
+      {
+        "Item": "Assets/Items/Demo Apple.asset",
+        "Count": 1
+      }
+    ],
+    "Makes": [
+      {
+        "Item": "Assets/Items/Demo Apple.asset",
+        "Count": 4
+      }
+    ],
+    "Station": "Workbench",
+    "Seconds": 8,
+    "MustBeLearned": false
+  }
+}

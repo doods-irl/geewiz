@@ -67,14 +67,19 @@ public static class InspectorConditions
         _ => true,
     };
 
-    /// <summary>What [Required] warns about: no object, no text, an empty list. (Numbers and false are values, not empty.)</summary>
+    /// <summary>What [Required] warns about: no object (or a component that isn't in the scene any more), no text, an empty list. (Numbers and false are values, not empty.)</summary>
     public static bool IsEmpty(object? value) => value switch
     {
         null => true,
         string s => string.IsNullOrWhiteSpace(s),
         ICollection c => c.Count == 0,
+        Component c => ComponentReferences.IsGone(c),
         _ => false,
     };
+
+    /// <summary>Whether a [Required] member has nothing in it, and won't have by the time the game starts (see <see cref="FromSelfAttribute"/>).</summary>
+    public static bool IsMissing(object target, InspectorMember member, object? value) =>
+        IsEmpty(value) && !(target is Component component && ComponentReferences.FoundFor(component, member.Member).Count > 0);
 
     static readonly ConcurrentDictionary<(Type, string), byte> Reported = new();
 

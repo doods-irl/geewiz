@@ -236,4 +236,35 @@ public class CameraRigTests
         Assert.Equal(80, b.VerticalFieldOfView, 3);
         Assert.NotNull(first);
     }
+
+    [Fact]
+    public void ACameraWithAnArea_ShowsOnlyWhileThePlayerIsThere()
+    {
+        var scene = new Scene();
+        var usual = new Camera();
+        var bridge = new Camera { Priority = 5, BlendIn = .5f };
+        Add(scene, "Usual", new Vector3(0, 0, 0), usual);
+        var place = Add(scene, "Bridge", new Vector3(20, 0, 0), new Zone { Size = new(4, 4, 4) });
+        Add(scene, "Bridge Camera", new Vector3(20, 10, 0), bridge);
+        bridge.Area = place;
+        var wolf = Add(scene, "Wolf", new Vector3(20, 0, 0), new Rigidbody { UseGravity = false });
+        var player = Add(scene, "Player", new Vector3(0, 0, 0), new CharacterController());
+        Assert.Same(usual, Camera.MainIn(scene));
+        using var runner = new ScriptRunner(scene);
+        CameraBlend.Reset();
+        void Run(int frames) { for (var i = 0; i < frames; i++) { runner.Tick(Dt); _ = Camera.MainIn(scene)!.View(); } }
+        Run(3);
+        Assert.Same(usual, Camera.MainIn(scene));               // the wolf doesn't count
+        player.Transform.Position = new(20, 0, 0);
+        Run(40);
+        Assert.Same(bridge, Camera.MainIn(scene));
+        Near(new Vector3(20, 10, 0), bridge.EyeView().Eye, 1e-3f);
+        player.Transform.Position = new(0, 0, 0);
+        Run(12);
+        Assert.Same(usual, Camera.MainIn(scene));
+        Assert.InRange(usual.EyeView().Eye.X, 1, 19);           // gliding back
+        Run(40);
+        Near(default, usual.EyeView().Eye, 1e-3f);
+        Assert.NotNull(wolf);
+    }
 }

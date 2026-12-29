@@ -61,6 +61,7 @@ public static class AudioClips
         lock (Lock)
         {
             if (Embedded.TryGetValue(path, out var embedded)) return (DateTime.MinValue, embedded, null);
+            if (StepNoises.Named(path) is { } step) return (DateTime.MinValue, Embedded[path] = step, null);
             var full = ProjectRoot is { } root && !Path.IsPathRooted(path) ? Path.Combine(root, path) : path;
             var written = File.Exists(full) ? File.GetLastWriteTimeUtc(full) : DateTime.MinValue;
             if (Cache.TryGetValue(full, out var cached) && cached.Written == written) return cached;
@@ -286,6 +287,12 @@ public sealed class AudioSource : Component
 
     /// <summary>0..1: how much it echoes in the space it's in (a <see cref="ReverbZone"/>). Only positional sounds echo.</summary>
     public float Reverb { get; set; } = 1f;
+
+    /// <summary>What it says, or what sound it is ("A door creaks"), for <see cref="Subtitles"/>. A line may begin with its time in the sound (<c>2.5 And then…</c>).</summary>
+    [Multiline(3), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Caption { get; set; } = "";
+
+    /// <summary>Who says it. Empty, it is a sound and not speech, unless it plays on the Voice bus.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Speaker { get; set; } = "";
 
     // ---------------------------------------------------------------- what scripts do
 

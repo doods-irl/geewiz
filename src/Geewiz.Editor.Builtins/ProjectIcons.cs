@@ -25,8 +25,10 @@ public static class Icons
             ".fbx" or ".obj" or ".gltf" or ".glb" => new Icon(IconShape.Cube, Rgb(0.95f, 0.62f, 0.28f)),
             ".png" or ".jpg" or ".jpeg" or ".tga" or ".bmp" or ".gif" or ".psd" => new Icon(IconShape.Page, Rgb(0.35f, 0.78f, 0.6f), "IMG"),
             ".wav" or ".ogg" or ".mp3" => new Icon(IconShape.Page, Rgb(0.86f, 0.42f, 0.62f), "SND"),
+            ".ttf" or ".otf" or ".ttc" => new Icon(IconShape.Page, Rgb(0.55f, 0.6f, 0.9f), "Aa"),
             ".animator" => new Icon(IconShape.Page, Rgb(0.95f, 0.55f, 0.4f), "ANI"),
             ".asset" => new Icon(IconShape.Page, Rgb(0.92f, 0.78f, 0.35f), "DAT"),
+            ".graph" => new Icon(IconShape.Page, Rgb(0.55f, 0.85f, 0.5f), "VIS"),
             ".htn" => new Icon(IconShape.Page, Rgb(0.4f, 0.72f, 0.92f), "AI"),
             ".dialogue" => new Icon(IconShape.Page, Rgb(0.95f, 0.72f, 0.3f), "TALK"),
             ".universe" => new Icon(IconShape.Page, Rgb(0.6f, 0.5f, 0.95f), "Space"),
@@ -75,6 +77,7 @@ public static class ProjectMoves
         }
         editor.Scenes.FileMoved(from, to);
         DataAssets.Moved(from, to);
+        ProjectColours.Moved(root, from, to);
 
         var assets = Path.Combine(root, "Assets");
         if (!Directory.Exists(assets)) return;

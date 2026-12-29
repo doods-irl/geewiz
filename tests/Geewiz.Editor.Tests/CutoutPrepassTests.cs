@@ -13,6 +13,7 @@ public class CutoutPrepassTests
     [InlineData("Leaves", true)]
     [InlineData("Impostor", true)]
     [InlineData("Cover", true)]
+    [InlineData("Bark", true)]
     [InlineData("Lit", false)]
     [InlineData("PBR", false)]
     public void OnlyOpaqueShadersLitAfterTheirCutout_AreDrawnDepthFirst(string name, bool expected)
@@ -23,15 +24,19 @@ public class CutoutPrepassTests
     }
 
     [Fact]
-    public void TheDepthStep_IsTheColourShaderLessItsColour()
+    public void TheDepthStep_KeepsEveryUniformAndDiscard_AndNoLighting()
     {
         var leaves = Shaders.Find("Leaves")!;
         var colour = Shaders.FragmentSource(leaves);
         var depth = Shaders.DepthFragmentSource(leaves);
         Assert.Contains("fragColor = color;", colour);
         Assert.DoesNotContain("fragColor = color;", depth);
-        // Everything else (every uniform, so both share one layout, and every discard) is the same.
-        Assert.Equal(colour.Replace("    fragColor = color;\n", "").Replace("    fragColor = color;\r\n", ""), depth);
+        // Every uniform is still there, so both share one layout, and so is every discard; the lighting is not worked out.
+        static string[] Lines(string source, string holding) => [.. source.Split('\n').Select(l => l.Trim()).Where(l => l.Contains(holding, StringComparison.Ordinal))];
+        Assert.Equal(Lines(colour, "uniform "), Lines(depth, "uniform "));
+        Assert.Equal(Lines(colour, "discard").Order(), Lines(depth, "discard").Order());
+        Assert.Contains("Shadow = ComputeShadow()", colour);
+        Assert.DoesNotContain("Shadow = ComputeShadow()", depth);
     }
 
     [Fact]

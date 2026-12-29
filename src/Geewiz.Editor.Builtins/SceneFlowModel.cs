@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Builtins;
 public static class ScenePresentation
 {
     public static string Label(SceneKind kind) => kind switch { SceneKind.Menu => "MENU", SceneKind.Loading => "LOADING", _ => "GAME" };
-    public static string Symbol(SceneKind kind) => kind switch { SceneKind.Menu => "▣", SceneKind.Loading => "◌", _ => "◆" };
+    public static string Symbol(SceneKind kind) => kind switch { SceneKind.Menu => "=", SceneKind.Loading => "…", _ => "•" };
     public static TextTone Tone(SceneKind kind) => kind switch { SceneKind.Menu => TextTone.Success, SceneKind.Loading => TextTone.Warning, _ => TextTone.Accent };
     public static Vector4 Color(SceneKind kind) => kind switch { SceneKind.Menu => new(.35f, .82f, .58f, 1), SceneKind.Loading => new(.95f, .68f, .25f, 1), _ => new(.38f, .64f, 1, 1) };
     public static GraphIcon Icon(SceneKind kind) => kind switch { SceneKind.Menu => GraphIcon.Menu, SceneKind.Loading => GraphIcon.Loading, _ => GraphIcon.Scene };

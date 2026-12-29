@@ -84,11 +84,15 @@ public sealed class NavMeshData
 
     internal readonly NavTileStreamer? Streamer;
 
+    /// <summary>Bakes the ground again where the scenery has changed.</summary>
+    internal readonly NavRepairs Repairs;
+
     internal NavMeshData(DtNavMesh mesh, DtMeshData data, NavMeshSettings settings, double milliseconds)
     {
         Mesh = mesh;
         Query = new DtNavMeshQuery(mesh);
         _single = data;
+        Repairs = new NavRepairs(this);
         Settings = settings;
         BakeMilliseconds = milliseconds;
     }
@@ -99,6 +103,7 @@ public sealed class NavMeshData
         _spec = spec;
         Mesh = spec.EmptyMesh();
         Query = new DtNavMeshQuery(Mesh);
+        Repairs = new NavRepairs(this);
         Settings = settings;
         BakeMilliseconds = milliseconds;
         if (follows && settings.Area is { } area) Streamer = new NavTileStreamer(this, spec, new Vector2(area.Max.X - area.Min.X, area.Max.Z - area.Min.Z));
@@ -186,12 +191,18 @@ public sealed class NavMeshData
     public static NavMeshData? Bake(Scene scene, NavMeshSettings settings, out string? problem)
     {
         var watch = Stopwatch.StartNew();
+        var (vertices, triangles) = CollectFor(scene, settings);
+        return BakeGeometry(vertices, triangles, settings, out problem, watch);
+    }
+
+    /// <summary>What a bake with these settings reads from the scene (on the main thread).</summary>
+    internal static (List<Vector3> Vertices, List<int> Triangles) CollectFor(Scene scene, NavMeshSettings settings)
+    {
         var area = settings.Area;
         var spec = new NavBakeSpec(settings);
         // Tiles are baked whole, so what is read from the scene is rounded out to whole tiles.
         if (area is { } box && (settings.Tiled || spec.ShouldTile(box.Max.X - box.Min.X, box.Max.Z - box.Min.Z))) area = spec.RoundOut(box);
-        var (vertices, triangles) = NavGeometry.Collect(scene, area);
-        return BakeGeometry(vertices, triangles, settings, out problem, watch);
+        return NavGeometry.Collect(scene, area, spec.Height, spec.Cell / 2);
     }
 
     const string NothingInArea = "There is nothing solid to walk on inside the baked area: move the NavMeshSurface over the ground, or make its Area Size bigger.";
@@ -370,7 +381,22 @@ public static class NavMesh
     internal static void Follow(Scene scene)
     {
         if (_active?.Streamer is { } streamer && streamer.Update(scene)) _version++;
+        if (_active is not { } mesh || !mesh.Repairs.Update(scene, out var replaced)) return;
+        if (replaced is not null) _active = replaced;
+        _version++;
     }
+
+    /// <summary>True from when scenery is taken away (a tree felled) until the ground there has been baked again, in the background.</summary>
+    internal static bool IsRepairing => _active?.Repairs.IsBusy ?? false;
+
+    /// <summary>Solid scenery inside a box in the world has come or gone in the running game: the ground there is baked again in the background, over the next frames.</summary>
+    internal static void SceneryChanged(Scene scene, Vector3 min, Vector3 max)
+    {
+        if (ReferenceEquals(scene, ScriptRunner.ActiveScene)) _active?.Repairs.Mark(min, max);
+    }
+
+    /// <summary>There is a mesh to walk on now.</summary>
+    public static bool IsReady => _active is not null;
 
     /// <summary>The nearest walkable point to <paramref name="point"/>, if there is one within <paramref name="maxDistance"/>.</summary>
     public static bool SamplePosition(Vector3 point, float maxDistance, out Vector3 hit)

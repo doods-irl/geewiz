@@ -2,16 +2,13 @@ using System.Numerics;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The Terrain tab's tool column: which terrain, the pages down the left (Generate, Shape, Paint, Water, Roads, Beyond) and the controls of the one showing.</summary>
+/// <summary>
+/// The Terrain tab's tool column: which terrain, the steps of making one down the left (see <see cref="TerrainWorkflow"/>), the controls of the one showing, and Back and Next at its foot.
+/// What a step mostly needs is in plain sight; the rest is under More.
+/// </summary>
 [Panel("Terrain Tools", Id = "geewiz.terrain.tools", Zone = DockZone.Floating, Menu = "Window/Terrain Tools", MenuOrder = 30, Width = 440, Height = 700)]
 public sealed class TerrainToolsPanel : EditorPanel
 {
-    static readonly NavItem[] Modes =
-    [
-        new("Generate", Tooltip: "Make the whole terrain afresh"), new("Shape", Tooltip: "Brushes, mountains, ridges and valleys"), new("Paint", Tooltip: "The ground's layers"),
-        new("Water", Tooltip: "Rivers and lakes"), new("Roads", Tooltip: "Find or draw roads"), new("Plants", Tooltip: "Forests and grass"),
-        new("Build", Tooltip: "Walls, streets and settlements"), new("Beyond", Tooltip: "The land past the terrain's edges"),
-    ];
     static readonly string[] BuildTools = ["Select", "Wall", "Street", "Area"];
     static readonly string[] Brushes = ["Raise", "Lower", "Smooth", "Flatten"];
     static readonly string[] Stamps = ["Mountain", "Mesa", "Crater"];
@@ -24,76 +21,151 @@ public sealed class TerrainToolsPanel : EditorPanel
     protected override void OnGui(Gui gui)
     {
         var design = TerrainDesign.Of(Editor);
-        var terrains = Editor.Scenes.Active.All().Where(e => e.Get<Terrain>() is not null).ToList();
-        if (design.Terrain is not { Entity: { } entity } terrain)
+        var terrain = design.Terrain;
+        if (terrain is not null)
         {
-            gui.Paragraph("This scene has no terrain.", TextTone.Muted);
-            if (gui.Button("Add Terrain")) SceneCommands.Create(Editor, "Terrain", e => e.Add<Terrain>());
-            TerrainTools.Active = false;
-            return;
+            var terrains = Editor.Scenes.Active.All().Where(e => e.Get<Terrain>() is not null).ToList();
+            if (terrains.Count > 1)
+            {
+                var index = Math.Max(0, terrains.IndexOf(terrain.Entity!));
+                if (gui.Dropdown("Terrain", ref index, terrains.Select(e => e.Name).ToArray())) { Editor.Selection.Select((object)terrains[index]); terrain = terrains[index].Get<Terrain>()!; }
+            }
+            else gui.Text($"{terrain.Entity!.Name} · {TerrainWorkflow.Distance(terrain.Size.X)} × {TerrainWorkflow.Distance(terrain.Size.Z)}", TextTone.Muted);
+            Collect(design, terrain);
         }
-        if (terrains.Count > 1)
-        {
-            var index = Math.Max(0, terrains.IndexOf(entity));
-            if (gui.Dropdown("Terrain", ref index, terrains.Select(e => e.Name).ToArray())) { Editor.Selection.Select((object)terrains[index]); terrain = terrains[index].Get<Terrain>()!; }
-        }
-        else gui.Text($"{entity.Name} · {terrain.Size.X:0} × {terrain.Size.Z:0} m", TextTone.Muted);
 
-        var mode = (int)design.Mode;
-        using var content = gui.SideNav("terrain", ref mode, Modes);
-        design.Mode = (DesignMode)mode;
-        gui.Heading(Modes[mode].Label);
+        var steps = TerrainWorkflow.Steps;
+        var progress = terrain is null ? null : design.Progress(terrain);
+        var making = terrain is not null && LivingLandInspector.StateOf(terrain) is { Job: not null, ApplyWhenDone: true };
+        var at = TerrainWorkflow.IndexOf(design.Mode);
+        using var content = gui.SideNav("terrain", ref at, [.. steps.Select((s, i) => Item(s, i, terrain is not null && !making, progress))]);
+        var step = steps[at];
+        design.Mode = step.Mode;
+        gui.Heading(step.Label);
+        gui.Paragraph(step.Goal, TextTone.Muted);
+        gui.Space();
 
-        switch (design.Mode)
+        using (gui.ScrollArea("##step" + step.Mode, -FooterHeight))
         {
-            case DesignMode.Generate: Generate(gui, terrain); break;
-            case DesignMode.Shape: Shape(gui, design); break;
-            case DesignMode.Paint: Paint(gui, design, terrain); break;
-            case DesignMode.Water: Water(gui, design); break;
-            case DesignMode.Roads: Roads(gui, design); break;
-            case DesignMode.Plants: Plants(gui, design, terrain); break;
-            case DesignMode.Build: Build(gui, design); break;
-            case DesignMode.Beyond: Beyond(gui, terrain); break;
+            if (step.Mode == DesignMode.Start) TerrainStartPage.Draw(gui, Editor, design, terrain);
+            else if (terrain is null)
+            {
+                gui.Paragraph("There is no land yet. The first step makes it.");
+                if (gui.Button("Go to Start")) design.Mode = DesignMode.Start;
+            }
+            else
+                switch (step.Mode)
+                {
+                    case DesignMode.Shape: Shape(gui, design, terrain); break;
+                    case DesignMode.Water: Water(gui, design); break;
+                    case DesignMode.Roads: Roads(gui, design); break;
+                    case DesignMode.Build: Build(gui, design); break;
+                    case DesignMode.Paint: Paint(gui, design, terrain); break;
+                    case DesignMode.Plants: Plants(gui, design, terrain); break;
+                    case DesignMode.Beyond: Beyond(gui, terrain); break;
+                    case DesignMode.Finish: Finish(gui, design, terrain, progress!); break;
+                }
         }
-        design.SyncBrush();
+        if (design.Mode == step.Mode) Footer(gui, design, at, making ? "The land is still being made" : terrain is null ? "Make the land first" : null);
+        if (design.Terrain is null) TerrainTools.Active = false;
+        else design.SyncBrush();
     }
 
-    void Generate(Gui gui, Terrain terrain)
+    const float FooterHeight = 44;
+
+    static NavItem Item(TerrainStep step, int index, bool any, TerrainProgress? progress)
     {
-        gui.Paragraph("Start the whole terrain afresh.", TextTone.Muted);
-        var design = TerrainDesign.Of(Editor);
-        var state = TerrainSimulationInspector.StateOf(terrain);
-        gui.Toggle("Lakes where water collects", ref state.AddLakes);
-        if (state.AddLakes) gui.Slider("Rainfall", ref design.Rain, 0.05f, 1);
-        state.Applied = () => { if (state.AddLakes) design.AddLakes(terrain); };
-        TerrainSimulationInspector.Draw(gui, Editor, terrain);
-        TerrainErosionInspector.Draw(gui, Editor, terrain);
-        LivingLandInspector.Draw(gui, Editor, terrain);
-        TerrainInspector.DrawStart(gui, Editor, terrain);
+        var note = any ? progress?[step.Mode] : null;
+        var tip = step.Goal + (note is not null ? $" So far: {note}." : step.Optional ? " Skip it if you don't want any." : "");
+        return new(step.Label, null, !any && index > 0 ? TextTone.Muted : TextTone.Normal, tip, index + 1, note is not null);
     }
 
-    static void Shape(Gui gui, TerrainDesign design)
+    /// <summary>Takes what finished in the background, whichever step is showing: land may be made while another one is worked on.</summary>
+    void Collect(TerrainDesign design, Terrain terrain)
+    {
+        var simulation = TerrainSimulationInspector.StateOf(terrain);
+        simulation.Applied = () => { if (simulation.AddLakes) design.AddLakes(terrain); };
+        TerrainSimulationInspector.Poll(Editor, terrain, simulation);
+        TerrainErosionInspector.Collect(Editor, terrain, TerrainErosionInspector.StateOf(terrain));
+        if (LivingLandInspector.Poll(Editor, terrain, LivingLandInspector.StateOf(terrain))) design.Changed();
+    }
+
+    /// <summary>Back and Next, by name, so it is always clear what comes after this.</summary>
+    static void Footer(Gui gui, TerrainDesign design, int at, string? wait)
+    {
+        var steps = TerrainWorkflow.Steps;
+        gui.Separator();
+        if (at > 0)
+        {
+            if (gui.Button("Back##stepBack")) design.Mode = steps[at - 1].Mode;
+            gui.Tooltip(steps[at - 1].Label);
+        }
+        if (at + 1 >= steps.Count) return;
+        if (at > 0) gui.SameLine();
+        using (gui.Disabled(wait is not null))
+            if (gui.Button($"Next: {steps[at + 1].Label}##stepNext")) design.Mode = steps[at + 1].Mode;
+        gui.Tooltip(wait ?? steps[at + 1].Goal);
+    }
+
+    void Finish(Gui gui, TerrainDesign design, Terrain terrain, TerrainProgress progress)
+    {
+        foreach (var check in TerrainWorkflow.Checks(Editor.Scenes.Active, terrain))
+        {
+            gui.Callout(check.Fine ? check.Good : check.Missing, check.Fine ? TextTone.Success : TextTone.Warning);
+            if (check.Fine || check.Fix is null) continue;
+            if (gui.Button(check.Fix)) { check.Mend?.Invoke(Editor, terrain); design.Changed(); }
+        }
+        gui.Space();
+        if (gui.Section("What you have made"))
+            using (gui.Table("##made", 2))
+                foreach (var step in TerrainWorkflow.Steps)
+                {
+                    if (step.Mode == DesignMode.Finish) continue;
+                    gui.NextCell();
+                    gui.Text(step.Label, TextTone.Muted);
+                    gui.NextCell();
+                    gui.Paragraph(progress[step.Mode] ?? (step.Optional ? "none" : "not done yet"));
+                }
+        if (gui.Section("Light and air"))
+        {
+            gui.Paragraph("A clear afternoon: sun, sky, clouds and haze that suit open country. Replaces the scene's own sky, fog and sun settings.", TextTone.Muted);
+            if (gui.Button("Use Natural Light##finishLight")) LivingLandDressing.Light(Editor);
+        }
+        gui.Space();
+        if (Editor.Commands.Find("play.toggle") is { } play && gui.Button("Play")) play.Execute();
+        gui.SameLine();
+        if (Editor.Commands.Find("file.save") is { } save && gui.Button("Save")) save.Execute();
+        gui.SameLine();
+        if (Editor.Commands.Find("workspace.scene") is { } scene && gui.Button("Open in Scene")) scene.Execute();
+        gui.Tooltip("Carry on in the Scene tab: place a player, models and everything else");
+    }
+
+    void Shape(Gui gui, TerrainDesign design, Terrain terrain)
     {
         var shape = design.Shape;
         var brush = shape <= ShapeTool.Flatten && !design.Moving ? (int)shape : -1;
         gui.Text("Brush (drag)", TextTone.Muted);
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##brush", ref brush, Brushes) && brush >= 0) design.Shape = (ShapeTool)brush;
         if (design.BrushTool && design.Moving) gui.Paragraph("Dragging moves the map. Pick a brush to sculpt.", TextTone.Muted);
         var stamp = shape is >= ShapeTool.Mountain and <= ShapeTool.Crater ? shape - ShapeTool.Mountain : -1;
         gui.Text("Landform (click)", TextTone.Muted);
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##stamp", ref stamp, Stamps) && stamp >= 0) design.Shape = ShapeTool.Mountain + stamp;
         var line = shape >= ShapeTool.Ridge ? shape - ShapeTool.Ridge : -1;
         gui.Text("Drawn along a line", TextTone.Muted);
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##line", ref line, Lines) && line >= 0) design.Shape = ShapeTool.Ridge + line;
         gui.Separator();
 
         if (design.Shape <= ShapeTool.Flatten)
         {
-            gui.Slider("Brush size (m)", ref design.BrushSize, 2, 400);
+            gui.Slider("Size (m)##brush", ref design.BrushSize, 2, 400);
             var strength = TerrainTools.Strength;
             if (gui.Slider("Strength", ref strength, 0.02f, 1)) TerrainTools.Strength = strength;
             var hardness = TerrainTools.Hardness;
             if (gui.Slider("Hardness", ref hardness, 0, 0.95f)) TerrainTools.Hardness = hardness;
+            gui.Tooltip("How sharp the brush's edge is");
         }
         else
         {
@@ -101,12 +173,14 @@ public sealed class TerrainToolsPanel : EditorPanel
             gui.Tooltip("How far it spreads to either side");
             gui.Slider(design.Shape is ShapeTool.Valley or ShapeTool.Crater ? "Depth (m)" : "Height (m)", ref design.StampHeight, 2, 300);
             gui.Slider("Ruggedness", ref design.Ruggedness, 0, 1);
-            gui.IntField("Seed", ref design.Seed);
             gui.Paragraph(design.Drawing
                 ? "Click points along it on the map, then Finish (or double-click the last point)."
                 : "Click on the map where it should stand.", TextTone.Muted);
         }
         LineControls(gui, design);
+        gui.Space();
+        // Weather softens what the brushes and landforms leave, so it comes after them.
+        TerrainErosionInspector.Draw(gui, Editor, terrain);
     }
 
     static void LineControls(Gui gui, TerrainDesign design)
@@ -126,10 +200,13 @@ public sealed class TerrainToolsPanel : EditorPanel
 
     void Paint(Gui gui, TerrainDesign design, Terrain terrain)
     {
+        TerrainInspector.DrawAutoPaint(gui, Editor, terrain, open: design.Progress(terrain)[DesignMode.Paint] is null);
+        gui.Space();
+        gui.Paragraph("Or by hand: pick a kind of ground, then drag.", TextTone.Muted);
         var painting = design.Moving ? 0 : 1;
-        gui.Text("Dragging on the land", TextTone.Muted);
-        if (gui.Segmented("##paintDrag", ref painting, ["Moves the view", "Paints"])) design.Moving = painting == 0;
-        gui.Slider("Brush size (m)", ref design.BrushSize, 2, 400);
+        gui.NextItemWidth(gui.AvailableWidth);
+        if (gui.Segmented("##paintDrag", ref painting, ["Move the view", "Paint"])) design.Moving = painting == 0;
+        gui.Slider("Size (m)##brush", ref design.BrushSize, 2, 400);
         var strength = TerrainTools.Strength;
         if (gui.Slider("Strength", ref strength, 0.02f, 1)) TerrainTools.Strength = strength;
         var hardness = TerrainTools.Hardness;
@@ -137,28 +214,38 @@ public sealed class TerrainToolsPanel : EditorPanel
         var layer = TerrainTools.PaintLayer;
         TerrainInspector.DrawLayers(gui, Editor, terrain, _members);
         if (layer != TerrainTools.PaintLayer) design.Moving = false;        // picked something to paint with
-        TerrainInspector.DrawAutoPaint(gui, Editor, terrain);
     }
 
     void Water(Gui gui, TerrainDesign design)
     {
+        if (design.Terrain is { } rained && gui.Section("Rivers from rain"))
+        {
+            gui.Paragraph("Rain finds its own way: streams gather, join, cut their beds, fill hollows and run out into the sea.", TextTone.Muted);
+            FlowingWaterInspector.Controls(gui, Editor, rained, _members);
+        }
+        gui.Separator();
+        gui.Paragraph("Or place water by hand:", TextTone.Muted);
         var tool = (int)design.Water;
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##waterTool", ref tool, WaterTools)) design.Water = (WaterTool)tool;
         if (design.Water == WaterTool.Spring)
         {
             gui.Paragraph("Click where water rises. It finds its own way down: filling hollows, meandering on the flat, widening as valleys feed it.", TextTone.Muted);
-            gui.Slider("Source (m)", ref design.SourceWidth, 1, 20);
-            gui.Tooltip("How wide the river is where it rises");
-            gui.Slider("Depth (m)", ref design.RiverDepth, 0.3f, 10);
-            gui.Slider("Meander", ref design.Meander, 0, 1);
-            gui.Slider("Branching", ref design.Branching, 0, 1);
-            gui.Tooltip("How small a stream still gets a bed of its own where it joins: 0 the main river only. A river reaching the sea over flat ground splits into a delta");
             gui.Slider("Water", ref design.WaterAmount, 0.2f, 5);
             gui.Tooltip("How much flows: widths and depths follow from it and from how steep and narrow each stretch is");
-            gui.Slider("Erosion", ref design.Erosion, 0, 1);
-            gui.Tooltip("How long the water has worked on the land: gullies cut back, banks round off, fans build where it slows. It changes the terrain");
-            gui.Toggle("Cut its channel", ref design.CarveRivers);
+            gui.Slider("Meander", ref design.Meander, 0, 1);
             gui.Toggle("Make lakes of the hollows", ref design.FillHollows);
+            if (gui.Section("More##spring", defaultOpen: false))
+            {
+                gui.Slider("Source (m)", ref design.SourceWidth, 1, 20);
+                gui.Tooltip("How wide the river is where it rises");
+                gui.Slider("Depth (m)", ref design.RiverDepth, 0.3f, 10);
+                gui.Slider("Branching", ref design.Branching, 0, 1);
+                gui.Tooltip("How small a stream still gets a bed of its own where it joins: 0 the main river only. A river reaching the sea over flat ground splits into a delta");
+                gui.Slider("Erosion", ref design.Erosion, 0, 1);
+                gui.Tooltip("How long the water has worked on the land: gullies cut back, banks round off, fans build where it slows. It changes the terrain");
+                gui.Toggle("Cut its channel", ref design.CarveRivers);
+            }
             if (design.Report is { } report) gui.Paragraph(report, TextTone.Accent);
         }
         else if (design.Water == WaterTool.River)
@@ -176,11 +263,15 @@ public sealed class TerrainToolsPanel : EditorPanel
         }
         LineControls(gui, design);
         gui.Separator();
-        gui.Text("Lakes where water collects", TextTone.Muted);
-        gui.Slider("Rainfall", ref design.Rain, 0.05f, 1);
-        gui.Slider("Most lakes", ref design.MostLakes, 1, 20);
         if (gui.Button("Fill Lakes") && design.Terrain is { } land) design.AddLakes(land);
         gui.Tooltip("Fills hollows as far as the rain on their catchments would, and digs a few where water gathers on level ground. Replaces lakes made this way before");
+        gui.SameLine();
+        gui.Text("wherever rain would collect", TextTone.Muted);
+        if (gui.Section("More##lakes", defaultOpen: false))
+        {
+            gui.Slider("Rainfall", ref design.Rain, 0.05f, 1);
+            gui.Slider("Most lakes", ref design.MostLakes, 1, 20);
+        }
         gui.Separator();
         List(gui, design, "Rivers", design.Lines());
         List(gui, design, "Lakes and seas", Editor.Scenes.Active.All().Where(e => e.Get<Water>() is not null));
@@ -189,37 +280,36 @@ public sealed class TerrainToolsPanel : EditorPanel
     void Roads(Gui gui, TerrainDesign design)
     {
         var tool = (int)design.Road;
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##roadTool", ref tool, RoadTools)) design.Road = (RoadTool)tool;
         if (design.Road != RoadTool.Select)
         {
+            var routing = design.Road == RoadTool.Route;
+            gui.Paragraph(!routing ? "Click along the route, then Finish (or double-click)."
+                : design.Pending.Count == 0 ? "Click where the road starts." : "Now click where it should get to.", TextTone.Muted);
             if (gui.Dropdown("Road preset", ref design.RoadPreset, RoadPresets.Names))
                 design.RoadWidth = RoadPresets.DefaultWidth(design.RoadPreset);
-            gui.Slider("Surface fade (m)", ref design.RoadFade, 0, 40);
-            gui.Tooltip("Blend the road into the next surface at a shared end or junction. Zero makes a hard seam.");
-        }
-        if (design.Road == RoadTool.Route)
-        {
-            gui.Paragraph(design.Pending.Count == 0 ? "Click where the road starts." : "Now click where it should get to.", TextTone.Muted);
-            gui.Slider("Steepest grade (%)", ref design.MaxGradePercent, 2, 25);
-            gui.Tooltip("The road never climbs more steeply than this; where the ground is steeper it traverses and switches back");
-            gui.Slider("Cut and fill (m)", ref design.Earthworks, 0, 20);
-            gui.Tooltip("How deep it may cut or high it may build up: more goes straighter over bumps");
             gui.Slider("Width (m)", ref design.RoadWidth, 2, 30);
-            gui.Toggle("Shape the land to it", ref design.GradeRoads);
-            gui.Tooltip("Off: only the ground right beside the road is eased, just enough that it never comes through");
-            if (design.Report is { } report) gui.Paragraph(report, TextTone.Accent);
-        }
-        else if (design.Road == RoadTool.Road)
-        {
-            gui.Slider("Width (m)", ref design.RoadWidth, 2, 30);
-            gui.Toggle("Cut and fill the land to it", ref design.GradeRoads);
-            gui.Tooltip("Off: only the ground right beside the road is eased, just enough that it never comes through");
-            gui.Paragraph("Click along the route, then Finish (or double-click).", TextTone.Muted);
-        }
-        if (design.Road != RoadTool.Select)
-        {
-            gui.Toggle("Join to roads it meets", ref design.JoinRoads);
-            gui.Tooltip("An end or a crossing becomes a proper junction; a stretch laid along another road is taken out");
+            if (routing)
+            {
+                gui.Slider("Max grade (%)", ref design.MaxGradePercent, 2, 25);
+                gui.Tooltip("The road never climbs more steeply than this; where the ground is steeper it traverses and switches back");
+                if (design.Report is { } report) gui.Paragraph(report, TextTone.Accent);
+            }
+            if (gui.Section("More##road", defaultOpen: false))
+            {
+                if (routing)
+                {
+                    gui.Slider("Cut and fill (m)", ref design.Earthworks, 0, 20);
+                    gui.Tooltip("How deep it may cut or high it may build up: more goes straighter over bumps");
+                }
+                gui.Toggle("Shape the land to it", ref design.GradeRoads);
+                gui.Tooltip("Off: only the ground right beside the road is eased, just enough that it never comes through");
+                gui.Toggle("Join to roads it meets", ref design.JoinRoads);
+                gui.Tooltip("An end or a crossing becomes a proper junction; a stretch laid along another road is taken out");
+                gui.Slider("Surface fade (m)", ref design.RoadFade, 0, 40);
+                gui.Tooltip("Blend the road into the next surface at a shared end or junction. Zero makes a hard seam.");
+            }
         }
         LineControls(gui, design);
         gui.Separator();
@@ -253,6 +343,7 @@ public sealed class TerrainToolsPanel : EditorPanel
         gui.Separator();
 
         var tool = (int)design.Build;
+        gui.NextItemWidth(gui.AvailableWidth);
         if (gui.Segmented("##buildTool", ref tool, BuildTools)) design.Build = (BuildTool)tool;
         switch (design.Build)
         {
@@ -293,7 +384,7 @@ public sealed class TerrainToolsPanel : EditorPanel
                 if (design.WallRound) { WallChoice(gui, design, kit); Pieces(gui, design, kit, KitRole.Wall); }
                 break;
         }
-        if (design.Build != BuildTool.Select)
+        if (design.Build != BuildTool.Select && gui.Section("More##build", defaultOpen: false))
         {
             gui.Toggle("Level pads", ref design.LevelPads);
             gui.Toggle("Solid (colliders)", ref design.Solid);
@@ -349,16 +440,23 @@ public sealed class TerrainToolsPanel : EditorPanel
     void Plants(Gui gui, TerrainDesign design, Terrain terrain)
     {
         gui.Text("Forest", TextTone.Muted);
-        gui.Paragraph("Founders take root where the ground suits them, then spread by seed: groves by kind, gaps and clearings, not a sprinkle.", TextTone.Muted);
+        gui.Slider("Density", ref design.ForestFounders, 5, 300);
+        gui.Tooltip("How many trees to the square kilometre it begins with. They take root where the ground suits them");
         gui.Slider("Years", ref design.ForestYears, 5, 80);
-        gui.Tooltip("How long it spreads: longer closes the stands up");
-        gui.Slider("Founders per km²", ref design.ForestFounders, 5, 300);
-        gui.IntField("Seed", ref design.Seed);
-        gui.Toggle("Replace painted plants on next growth", ref design.ReplacePaintedPlants);
-        gui.Tooltip("Older forests have no origin tags and count as painted. Leave this off to preserve them.");
+        gui.Tooltip("How long it spreads by seed, into groves by kind with gaps and clearings: longer closes the stands up");
         if (gui.Button("Grow Forest")) design.GrowForest(terrain);
         gui.Tooltip(design.TreeLayer is { Entity: { } e } ? $"Regrow the simulated forest on {e.Name}" : "Makes a Forest of pine, oak, birch and bush");
+        if (gui.Section("More##forest", defaultOpen: false))
+        {
+            gui.IntField("Seed", ref design.Seed);
+            gui.Toggle("Replace painted plants on next growth", ref design.ReplacePaintedPlants);
+            gui.Tooltip("Older forests have no origin tags and count as painted. Leave this off to preserve them.");
+        }
         gui.Separator();
+        gui.Text("Grass", TextTone.Muted);
+        gui.Slider("Clustering", ref design.GrassClustering, 0, 1);
+        if (gui.Button("Grow Meadows")) design.GrowMeadows(terrain);
+        gui.Tooltip("Grass in colonies that spread over damp, gentle ground and thin under trees");
         if (terrain.Entity is { } owner)
         {
             bool grass = owner.Get<Grass>() == null, cover = owner.Get<GroundCover>() == null;
@@ -368,17 +466,18 @@ public sealed class TerrainToolsPanel : EditorPanel
                 if (gui.Button(label))
                 {
                     using var group = Editor.Undo.BeginGroup(label);
-                    if (grass) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Meadow(terrain));
-                    if (cover) Editor.Scenes.AddComponent(owner,TerrainUnderstory.Floor(terrain));
+                    if (grass) Editor.Scenes.AddComponent(owner, TerrainUnderstory.Meadow(terrain));
+                    if (cover) Editor.Scenes.AddComponent(owner, TerrainUnderstory.Floor(terrain));
                 }
                 gui.Tooltip("Adds missing Grass and Ground Cover components here. Streams flowers, grass, ferns, stones and litter around the camera.");
             }
-            else gui.Paragraph("Edit Grass and Ground Cover on this terrain to adjust density and draw distance.",TextTone.Muted);
+            if (!owner.SelfAndDescendants().Any(e => e.Get<GroundCover>() is { } plants && plants.Layers.Any(l => l.Kind == CoverKind.Cattails)))
+            {
+                if (gui.Button("Add Marsh Plants")) SceneCommands.CreateMarsh(Editor, owner);
+                gui.Tooltip("Cattails, rushes, sedge, ferns and water lilies on the wet ground beside every river and lake of this terrain. They follow the water when it changes");
+            }
+            if (!grass && !cover) gui.Paragraph("Edit Grass and Ground Cover on this terrain to adjust density and draw distance.", TextTone.Muted);
         }
-        gui.Text("Grass", TextTone.Muted);
-        gui.Slider("Clustering", ref design.GrassClustering, 0, 1);
-        if (gui.Button("Grow Meadows")) design.GrowMeadows(terrain);
-        gui.Tooltip("Grass in colonies that spread over damp, gentle ground and thin under trees");
         if (design.Report is { } report) gui.Paragraph(report, TextTone.Accent);
     }
 
@@ -425,7 +524,7 @@ public sealed class TerrainToolsPanel : EditorPanel
         if (!terrain.ContinueBeyondEdges) gui.Paragraph("Carry the land on to the horizon, joined to this terrain.", TextTone.Muted);
         else if (terrain.Landscape is { } landscape)
         {
-            gui.Paragraph("The horizon follows the baked region. Change its relief and location in Generate under Regional controls.", TextTone.Muted);
+            gui.Paragraph("The horizon follows the baked region. Change its relief and location in Start, under More ways to make land.", TextTone.Muted);
             Field(nameof(Terrain.BeyondDistance), 100, landscape.Province.Span * .5f);
         }
         else
@@ -447,19 +546,21 @@ public sealed class TerrainToolsPanel : EditorPanel
                 gui.Tooltip("Which way the ranges run, or which way the sea lies");
                 Field(nameof(Terrain.BeyondSeed), 1, 999);
             }
-            Field(nameof(Terrain.BeyondVariation), 0, 1);
-            gui.Separator();
-            Field(nameof(Terrain.BeyondDetail), 0, 20000);
-            gui.Tooltip("How far past the edges the land keeps its full shape; over the same distance again it sinks away");
-            Field(nameof(Terrain.BeyondFarRelief), 0, 1);
-            gui.Tooltip("How much relief is left far off: 0 dead flat to the horizon");
-            Field(nameof(Terrain.BeyondDistance), 5000, 150000);
-            gui.Tooltip("Where the land ends, in metres: the horizon");
+            if (gui.Section("More##beyond", defaultOpen: false))
+            {
+                Field(nameof(Terrain.BeyondVariation), 0, 1);
+                Field(nameof(Terrain.BeyondDetail), 0, 20000);
+                gui.Tooltip("How far past the edges the land keeps its full shape; over the same distance again it sinks away");
+                Field(nameof(Terrain.BeyondFarRelief), 0, 1);
+                gui.Tooltip("How much relief is left far off: 0 dead flat to the horizon");
+                Field(nameof(Terrain.BeyondDistance), 5000, 150000);
+                gui.Tooltip("Where the land ends, in metres: the horizon");
+            }
             gui.Paragraph("The dimmer land on the map is scenery only. All the Land shows the whole of it.", TextTone.Muted);
         }
 
-        gui.Separator();
-        gui.Text("The join", TextTone.Muted);
+        gui.Space();
+        if (!gui.Section("Mend the join", defaultOpen: false)) return;
         gui.Slider("Border (m)", ref _mend, 5, MathF.Max(MathF.Min(terrain.Size.X, terrain.Size.Z) * 0.2f, 20));
         if (gui.Button("Mend Edges")) TerrainInspector.Change(Editor, terrain, "Mend Edges", () => TerrainLandforms.MendEdges(terrain, _mend));
         gui.Tooltip("Rebuilds the terrain's border from the land inside it, for land made with a groove round its edge (newly generated land has none)");
@@ -475,7 +576,7 @@ public sealed class TerrainMapPanel : EditorPanel
 {
     readonly DesignMap.Picture _picture = new();
     MapFrame _frame;
-    Terrain? _framed, _shown;
+    (Terrain, Vector3)? _framed, _shown;      // what was brought into view, and how big it was: land made afresh is shown whole again
     bool _contours = true;
     (Entity Entity, int Index, List<Vector3> Before)? _dragging;
 
@@ -490,13 +591,14 @@ public sealed class TerrainMapPanel : EditorPanel
         var design = TerrainDesign.Of(Editor);
         if (design.Terrain is not { Entity: { } entity } terrain)
         {
-            gui.Paragraph("No terrain to show.", TextTone.Muted);
+            gui.Paragraph("Your land will be drawn here. Pick a kind of land on the left, then press Make This Land.", TextTone.Muted);
             return;
         }
         // On first showing a terrain: select it (so its brush works in the 3D view too) and bring that view's camera to it.
-        if (!ReferenceEquals(_shown, terrain))
+        var whole = (terrain, terrain.Size);
+        if (_shown != whole)
         {
-            _shown = terrain;
+            _shown = whole;
             if (!Editor.Selection.Objects.OfType<Entity>().Any(e => e.Get<Terrain>() is not null)) Editor.Selection.Select((object)entity);
             if (Editor.Panels.OpenPanels.OfType<SceneViewPanel>().FirstOrDefault() is { } view) view.FrameSelected();
             else _shown = null;   // the 3D view isn't there yet: try again
@@ -523,10 +625,10 @@ public sealed class TerrainMapPanel : EditorPanel
 
         var middle = entity.Transform.WorldPosition();
         var centre = new Vector2(middle.X, middle.Z);
-        if (!ReferenceEquals(_framed, terrain) || _frame.MetresPerPixel <= 0 || wholeTerrain || input.Keys.HasFlag(CanvasKeys.Frame))
+        if (_framed != whole || _frame.MetresPerPixel <= 0 || wholeTerrain || input.Keys.HasFlag(CanvasKeys.Frame))
         {
             _frame = MapFrame.Showing(centre, MathF.Max(terrain.Size.X, terrain.Size.Z) * 1.25f, size);
-            _framed = terrain;
+            _framed = whole;
         }
         if (wholeLand) _frame = MapFrame.Showing(centre, terrain.Beyond.Extent * 2, size);
         _frame = _frame with { Size = size };

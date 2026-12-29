@@ -45,6 +45,9 @@ public sealed record VkFrame(IReadOnlyList<VkDraw> Draws, Matrix4x4 ViewProjecti
     public VkShafts? Shafts { get; init; }
     /// <summary>Ambient occlusion for the grade, or null.</summary>
     public VkOcclusion? Occlusion { get; init; }
+
+    /// <summary>Edges lightened and creases darkened.</summary>
+    public VkCavity? Cavity { get; init; }
     /// <summary>This frame's close-range light pass (for the next frame), or null.</summary>
     public VkScreenLight? ScreenLight { get; init; }
     /// <summary>Whether this frame's surfaces read the last frame's close-range light (their uniforms say how much).</summary>
@@ -59,6 +62,7 @@ public sealed record VkFrame(IReadOnlyList<VkDraw> Draws, Matrix4x4 ViewProjecti
     public VkMotion? Motion { get; init; }
     /// <summary>Lens flares from bright lights (null: none in view).</summary>
     public VkFlares? Flares { get; init; }
+    public VkDistortions? Distortions { get; init; }
     /// <summary>Motion blur over the time the shutter was open (null: none this frame).</summary>
     public VkMotionBlur? MotionBlur { get; init; }
 
@@ -732,7 +736,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var area = new Rect2D(new Offset2D(0, 0), new Extent2D((uint)scene.Width, (uint)scene.Height));
         var passBegin = new RenderPassBeginInfo
         {
-            SType = StructureType.RenderPassBeginInfo, RenderPass = deferred!=null || frame.Fog != null || frame.Temporal != null || frame.ScreenPasses.Count > 0 || frame.ScreenLight != null || frame.Occlusion != null || frame.Shafts != null || frame.ReflectionCapture != null || frame.DepthOfField != null || frame.Lines.Count > 0 || frame.Flares != null || frame.MotionBlur != null ? _depthScenePass : _pass, Framebuffer = scene.Framebuffer, RenderArea = area, ClearValueCount = 2, PClearValues = clears,
+            SType = StructureType.RenderPassBeginInfo, RenderPass = deferred!=null || frame.Fog != null || frame.Cavity != null || frame.Temporal != null || frame.ScreenPasses.Count > 0 || frame.ScreenLight != null || frame.Occlusion != null || frame.Shafts != null || frame.ReflectionCapture != null || frame.DepthOfField != null || frame.Lines.Count > 0 || frame.Flares != null || frame.Distortions != null || frame.MotionBlur != null ? _depthScenePass : _pass, Framebuffer = scene.Framebuffer, RenderArea = area, ClearValueCount = 2, PClearValues = clears,
         };
         vk.CmdBeginRenderPass(commands, &passBegin, SubpassContents.Inline);
         var viewport = mirrored
@@ -786,11 +790,17 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         // Not past the first crowd held back for occlusion: its copies aren't known until the depth before it is.
         if (_early.Length < prepared.Count) _early = new bool[Math.Max(prepared.Count, 2 * _early.Length)];
         int unheld = deferred?[0] ?? prepared.Count;
+        // The nearest of them first: what they hide is then turned away before its picture is even looked up.
+        _depthFirst.Clear();
         for (int index = 0; index < prepared.Count; index++)
         {
+            _early[index] = index < unheld && prepared[index].Draw.Material.HasPrepass;
+            if (_early[index]) _depthFirst.Add((NearestDepth(prepared[index].Draw), index));
+        }
+        _depthFirst.Sort();
+        foreach (var (_, index) in _depthFirst)
+        {
             var (draw, mesh, set2, copies, copiesAt, count, indirect) = prepared[index];
-            _early[index] = index < unheld && draw.Material.HasPrepass;
-            if (!_early[index]) continue;
             if (current.Handle != draw.Material.DepthPrepass.Handle)
             {
                 vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, draw.Material.DepthPrepass);
@@ -868,6 +878,22 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
     }
 
     VkFlares? _flaresFor;
+    VkDistortions? _bentFor;
+    readonly List<(float Depth, int Index)> _depthFirst = [];
+
+    // About how far in front of the camera the nearest of a draw's copies stands (a few hundred of them looked at, however many there are).
+    static float NearestDepth(VkMaterialDraw draw)
+    {
+        if (draw.Instances is not { } copies || draw.CullProjection is not { } vp) return 0;
+        var (nearest, step) = (float.MaxValue, 1 + draw.InstanceCount / 256);
+        for (var i = 0; i < draw.InstanceCount; i += step)
+        {
+            var at = copies[i].Translation - draw.InstanceOrigin;
+            nearest = MathF.Min(nearest, at.X * vp.M14 + at.Y * vp.M24 + at.Z * vp.M34 + vp.M44);
+        }
+        return MathF.Max(nearest, 0);
+    }
+
     bool[] _early = new bool[64];   // DrawScene: which prepared draws had their depth drawn first
 
     /// <summary>Draws a frame into <paramref name="target"/> (submitted with this slot's fence; the interface reads the picture after it, in the same queue).</summary>
@@ -977,6 +1003,13 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
             using (Profiler.Scope("Vulkan: Ink")) scene = ApplyInk(commands, scene, ink);
             _gpu.EndLabel(commands);
         }
+        // Before the fog, so it lies over them, and before temporal anti-aliasing, which steadies the lines.
+        if (frame.Cavity is { } cavity)
+        {
+            _gpu.BeginLabel(commands, "Edges and creases");
+            using (Profiler.Scope("Vulkan: Edges and creases")) scene = ApplyCavity(commands, scene, depth, cavity);
+            _gpu.EndLabel(commands);
+        }
         // Sunbeams from the scene's light before fog (as OpenGL takes it), for the grade.
         VkTarget? beams = null;
         if (frame.Shafts is { } shafts)
@@ -1038,6 +1071,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         _viewHistory = frame.Post is not null ? HistoryFor(target, frame) : null;
         if (Meters(frame.Post) || HasOverlay(frame.Post)) MeterLight(commands, scene, _viewHistory!, Meters(frame.Post), HasOverlay(frame.Post));
         _flaresFor = frame.Flares;
+        _bentFor = frame.Distortions;
         using (Profiler.Scope("Vulkan: Post")) FinishPicture(commands, scene, target, frame.Post, depth, frame.ScreenPasses);
         _gpu.EndLabel(commands);
         if (frame.Lines.Count > 0)
@@ -1319,8 +1353,13 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         var bytes = new Span<byte>((void*)p, LightClusterBytes);
         var source = System.Runtime.InteropServices.MemoryMarshal.AsBytes(lights.AsSpan());
         if (source.Length > bytes.Length) source = source[..bytes.Length];
-        source.CopyTo(bytes);
-        bytes[source.Length..].Clear();
+        // The buffer says how much of itself it uses (its 20th number, in 16-byte entries): the rest is never read.
+        if (lights.Length > 19 && lights[19] is > 0 and var used && used * 16 <= source.Length) source[..(int)(used * 16)].CopyTo(bytes);
+        else
+        {
+            source.CopyTo(bytes);
+            bytes[source.Length..].Clear();
+        }
         return _lightsThisFrame[lights] = (b, (uint)offset);
     }
 
@@ -1463,8 +1502,10 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         DisposeScreenShaders();
         DisposeScreenLight();
         DisposeOcclusion();
+        DisposeCavity();
         DisposeShafts();
         DisposeBloom();
+        DisposeStreaks();
         DisposeDepthOfField();
         FinishMeterReads(0);
         FinishMeterReads(1);

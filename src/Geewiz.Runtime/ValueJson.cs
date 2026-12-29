@@ -7,7 +7,7 @@ namespace Geewiz;
 
 /// <summary>
 /// Saves and loads the values of script and data asset fields that System.Text.Json can't do on its own: the project's own classes (their fields
-/// of any visibility, like a script's), objects in the scene, and lists of those. A field that can hold more than one class (an abstract
+/// of any visibility, like a script's), objects in the scene and their components, and lists of those. A field that can hold more than one class (an abstract
 /// class, or one the project extends) is saved with a "$type" naming the class of each value, so a list of gun actions comes back as the
 /// same Recoil, Spawn Object, … it was saved with. Everything else goes through System.Text.Json as before.
 /// </summary>
@@ -25,6 +25,16 @@ static class ValueJson
     /// <summary>Entity references waiting for their targets (resolved after a scene is loaded).</summary>
     [ThreadStatic] static List<Action<Scene>>? _pending;
 
+    /// <summary>What this thread has read but not yet pointed at a scene's objects, handed over to the thread that will.</summary>
+    internal static List<Action<Scene>>? TakePending()
+    {
+        var taken = _pending is { Count: > 0 } ? _pending : null;
+        _pending = null;
+        return taken;
+    }
+
+    internal static void Adopt(List<Action<Scene>> references) => (_pending ??= []).AddRange(references);
+
     public static void ResolveAll(Scene scene)
     {
         if (_pending is not { Count: > 0 } pending) return;
@@ -35,10 +45,13 @@ static class ValueJson
 
     public static void Defer(Action<Scene> resolve) => (_pending ??= []).Add(resolve);
 
-    /// <summary>Whether values of this type need more than System.Text.Json: the project's classes, scene objects, and lists of them.</summary>
+    /// <summary>Whether this type points at something in the scene (an object, or a component of one), which can only be found once the scene has loaded.</summary>
+    static bool IsLink(Type type) => type == typeof(Entity) || ComponentReferences.IsReference(type);
+
+    /// <summary>Whether values of this type need more than System.Text.Json: the project's classes, scene objects, their components, and lists of them.</summary>
     public static bool NeedsCustom(Type type)
     {
-        if (type == typeof(Entity) || type == typeof(object) || ScriptTypes.IsUserType(type)) return true; // object: a field that says what it accepts (see AcceptsAttribute)
+        if (IsLink(type) || type == typeof(object) || ScriptTypes.IsUserType(type)) return true; // object: a field that says what it accepts (see AcceptsAttribute)
         return ElementTypeOf(type) is { } element && NeedsCustom(element);
     }
 
@@ -61,7 +74,7 @@ static class ValueJson
     {
         if (value is null || depth > MaxDepth) return value;
         var type = value.GetType();
-        if (value is Entity or string || type.IsValueType) return value;
+        if (value is Entity or Component or string || type.IsValueType) return value;
         if (value is Curve curve) return curve.Clone();
         if (value is Gradient gradient) return gradient.Clone();
         if (value is IList list && ElementTypeOf(type) is { } element)
@@ -92,6 +105,7 @@ static class ValueJson
             if (value is Entity entity) writer.WriteStringValue(entity.Id.ToString()); else writer.WriteNullValue();
             return;
         }
+        if (ComponentReferences.IsReference(declared)) { ComponentReferences.Write(writer, value, declared); return; }
         if (ElementTypeOf(declared) is { } element && NeedsCustom(element) && value is IList list)
         {
             writer.WriteStartArray();
@@ -122,12 +136,12 @@ static class ValueJson
 
     /// <summary>
     /// Reads a value of <paramref name="declared"/> type. Entity references are filled in once the scene has loaded, through <paramref name="place"/>
-    /// (null for an entity field, which the caller sets).
+    /// (null for an entity or component field, which the caller sets).
     /// </summary>
     public static object? Read(JsonElement json, Type declared, JsonSerializerOptions options, string where = "")
     {
         if (json.ValueKind == JsonValueKind.Null) return null;
-        if (declared == typeof(Entity)) return null; // set by the caller, who knows where it goes (see ReadEntity)
+        if (IsLink(declared)) return null; // set by the caller, who knows where it goes (see ReadEntity)
 
         if (ElementTypeOf(declared) is { } element && NeedsCustom(element))
         {
@@ -145,6 +159,11 @@ static class ValueJson
                         if (entry.ValueKind == JsonValueKind.String && Guid.TryParse(entry.GetString(), out var id))
                             Defer(scene => SetItem(items, slot, scene.Find(id)));
                     }
+                    else if (IsLink(element))
+                    {
+                        items.Add(null);
+                        if (ComponentReferences.Read(entry, element) is { } find) Defer(scene => SetItem(items, slot, find(scene)));
+                    }
                     else items.Add(Read(entry, element, options, $"{where}[{index}]"));
                 }
                 catch (JsonException e)
@@ -153,7 +172,9 @@ static class ValueJson
                 }
                 index++;
             }
-            return Build(declared, element, items);
+            var built = Build(declared, element, items);
+            if (IsLink(element)) Defer(_ => { var into = (IList)built; for (var i = 0; i < items.Count && i < into.Count; i++) into[i] = items[i]; });
+            return built;
         }
 
         if (declared == typeof(object) && !(json.ValueKind == JsonValueKind.Object && json.TryGetProperty(TypeKey, out _)))
@@ -188,19 +209,17 @@ static class ValueJson
         if (slot < items.Count) items[slot] = value;
     }
 
-    /// <summary>A list or array of the right type holding <paramref name="items"/> (entity items are filled in later, so they are copied across when resolved).</summary>
-    static object Build(Type declared, Type element, List<object?> items)
+    /// <summary>A list or array of the right type holding <paramref name="items"/> .</summary>
+    internal static object Build(Type declared, Type element, List<object?> items)
     {
         if (declared.IsArray)
         {
             var array = Array.CreateInstance(element, items.Count);
             for (var i = 0; i < items.Count; i++) array.SetValue(items[i], i);
-            if (element == typeof(Entity)) Defer(_ => { for (var i = 0; i < items.Count && i < array.Length; i++) array.SetValue(items[i], i); });
             return array;
         }
         var list = (IList)Activator.CreateInstance(declared)!;
         foreach (var item in items) list.Add(item);
-        if (element == typeof(Entity)) Defer(_ => { for (var i = 0; i < items.Count && i < list.Count; i++) list[i] = items[i]; });
         return list;
     }
 }

@@ -1,0 +1,2773 @@
+{
+  "format": 1,
+  "name": "Cloth and Hair Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 75,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 9.6,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.45,
+    "windGustiness": 0.7
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "39b89f09-78a6-42b2-a221-1c6f6721a080",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0.5,
+          "y": 2.1,
+          "z": 6
+        },
+        "rotation": {
+          "x": -8,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9286d755-a18e-4187-8abe-bc3ca35dc6bf",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "83d84622-724c-4abd-81d6-0774e50ff164",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5ad009a9-33a3-46cb-be2e-84e6a37c73f6",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 40,
+          "y": 1,
+          "z": 40
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.57,
+              0.52,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "315fe199-6d04-4e3b-ab3d-ac4294ff43ea",
+      "name": "Flag",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3.6,
+          "y": 3.6,
+          "z": -3.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.1,
+              0.08,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Cloth",
+          "useModel": false,
+          "width": 1.9,
+          "height": 1.15,
+          "bottomWidth": 1,
+          "wrap": 0,
+          "detail": 0.06,
+          "thickness": 0.015,
+          "hold": "LeftEdge",
+          "holdPoints": [],
+          "weight": 0.12,
+          "stiffness": 0.15,
+          "damping": 0.15,
+          "gravity": 1,
+          "wind": 1,
+          "friction": 0.4,
+          "touchBody": true,
+          "touchScene": true,
+          "moveDistance": 60
+        }
+      ],
+      "children": [
+        {
+          "id": "e857e586-f744-4fc5-8b99-97628d0b7509",
+          "name": "Pole",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.98,
+              "y": -1.5,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.06,
+              "y": 2.1,
+              "z": 0.06
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.7,
+                  0.7,
+                  0.72,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Cylinder",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "d712f451-3563-4074-8212-259bebe778d2",
+      "name": "Post at 1.2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.2,
+          "y": 1.15,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.09,
+          "y": 1.15,
+          "z": 0.09
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.27,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a3dafc45-68af-4589-ae8c-56e4a82b7a57",
+      "name": "Post at 5.4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.4,
+          "y": 1.15,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.09,
+          "y": 1.15,
+          "z": 0.09
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.27,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fe63fd5f-e748-4d45-a30c-99d835744621",
+      "name": "Washing Line",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.2,
+          "y": 2.2,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "LineRenderer",
+          "points": [
+            {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            {
+              "x": 0,
+              "y": 0,
+              "z": -2
+            }
+          ],
+          "localSpace": true,
+          "loop": false,
+          "smooth": false,
+          "endId": "ecfbccc1-5f38-43db-b302-24378f25322d",
+          "sag": 0.04,
+          "width": 0.02,
+          "color": {
+            "x": 0.1,
+            "y": 0.1,
+            "z": 0.1,
+            "w": 1
+          },
+          "picture": "Stretch",
+          "tileLength": 1,
+          "scrollSpeed": 0,
+          "softness": 0,
+          "blend": "Alpha",
+          "intensity": 1,
+          "lit": true,
+          "facing": "Camera"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ecfbccc1-5f38-43db-b302-24378f25322d",
+      "name": "Washing Line End",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.4,
+          "y": 2.2,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": []
+    },
+    {
+      "id": "5d9282bb-2472-4dec-8247-61ee89452d72",
+      "name": "Sheet",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.1,
+          "y": 2.17,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.86,
+              0.86,
+              0.84,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Cloth",
+          "useModel": false,
+          "width": 1.3,
+          "height": 1.5,
+          "bottomWidth": 1,
+          "wrap": 0,
+          "detail": 0.07,
+          "thickness": 0.015,
+          "hold": "TopCorners",
+          "holdPoints": [],
+          "weight": 0.18,
+          "stiffness": 0.15,
+          "damping": 0.15,
+          "gravity": 1,
+          "wind": 1,
+          "friction": 0.4,
+          "touchBody": true,
+          "touchScene": true,
+          "moveDistance": 60
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "272b6ad5-8f5f-4d4e-8d39-507d8a89fe37",
+      "name": "Towel",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.55,
+          "y": 2.17,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.2,
+              0.45,
+              0.62,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Cloth",
+          "useModel": false,
+          "width": 0.75,
+          "height": 1.1,
+          "bottomWidth": 1,
+          "wrap": 0,
+          "detail": 0.07,
+          "thickness": 0.015,
+          "hold": "TopCorners",
+          "holdPoints": [],
+          "weight": 0.18,
+          "stiffness": 0.15,
+          "damping": 0.15,
+          "gravity": 1,
+          "wind": 1,
+          "friction": 0.4,
+          "touchBody": true,
+          "touchScene": true,
+          "moveDistance": 60
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6a23ed0-8191-4874-9afe-9803f8508ad9",
+      "name": "Cloth",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.6,
+          "y": 2.17,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.88,
+              0.65,
+              0.2,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Cloth",
+          "useModel": false,
+          "width": 0.8,
+          "height": 0.8,
+          "bottomWidth": 1,
+          "wrap": 0,
+          "detail": 0.07,
+          "thickness": 0.015,
+          "hold": "TopCorners",
+          "holdPoints": [],
+          "weight": 0.18,
+          "stiffness": 0.15,
+          "damping": 0.15,
+          "gravity": 1,
+          "wind": 1,
+          "friction": 0.4,
+          "touchBody": true,
+          "touchScene": true,
+          "moveDistance": 60
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0dc48031-22ea-4004-9dd3-14d45dd99588",
+      "name": "Table",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.1,
+          "y": 0,
+          "z": -0.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "24abaafc-de80-4585-a258-d8cd9cc0209e",
+          "name": "Top",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.72,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.3,
+              "y": 0.06,
+              "z": 1.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "8fc83737-34e9-4b50-b0ec-cd23ed9b6918",
+          "name": "Leg",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.55,
+              "y": 0.35,
+              "z": -0.55
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.7,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "27c3abf0-5d2d-405f-8edb-f624775c8f7a",
+          "name": "Leg",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.55,
+              "y": 0.35,
+              "z": 0.55
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.7,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e131680e-ac45-4280-bfed-501af38d0d02",
+          "name": "Leg",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.55,
+              "y": 0.35,
+              "z": -0.55
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.7,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "555dade4-9f53-4623-a1fe-5cd9071897a5",
+          "name": "Leg",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.55,
+              "y": 0.35,
+              "z": 0.55
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.07,
+              "y": 0.7,
+              "z": 0.07
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "5c69f73f-195b-4c92-80d9-a012907b869a",
+          "name": "Ball Under the Cloth",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.15,
+              "y": 0.93,
+              "z": 0.1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.36,
+              "y": 0.36,
+              "z": 0.36
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.8,
+                  0.8,
+                  0.8,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Sphere",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "818ffdfe-1ef4-4305-aaa3-aebd1624cb3c",
+      "name": "Tablecloth",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.1,
+          "y": 1.3,
+          "z": -1.6
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.62,
+              0.14,
+              0.2,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Cloth",
+          "useModel": false,
+          "width": 2,
+          "height": 2,
+          "bottomWidth": 1,
+          "wrap": 0,
+          "detail": 0.05,
+          "thickness": 0.015,
+          "hold": "Points",
+          "holdPoints": [],
+          "weight": 0.35,
+          "stiffness": 0.15,
+          "damping": 0.15,
+          "gravity": 1,
+          "wind": 0.15,
+          "friction": 0.8,
+          "touchBody": true,
+          "touchScene": true,
+          "moveDistance": 60
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2f947356-1249-4911-b8b2-2b3ccd6a0018",
+      "name": "Curtain Frame",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.9,
+          "y": 0,
+          "z": -4.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "21987ca6-325a-4e9b-bc53-125027ca06df",
+          "name": "Side",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1,
+              "y": 1.2,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.1,
+              "y": 2.4,
+              "z": 0.1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "aaa7dac3-3b5c-4359-99b0-32fe551fbf7e",
+          "name": "Side",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 1.2,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.1,
+              "y": 2.4,
+              "z": 0.1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "01df6e52-aa90-4a8c-b96a-fd2c96d76ed4",
+          "name": "Rail",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 2.4,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 2.1,
+              "y": 0.08,
+              "z": 0.1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.42,
+                  0.27,
+                  0.15,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3bfec407-bfa4-4b6f-859c-9705aa72ab06",
+          "name": "Left Curtain",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.47,
+              "y": 2.34,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.3,
+                  0.42,
+                  0.36,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Cloth",
+              "useModel": false,
+              "width": 0.92,
+              "height": 2.2,
+              "bottomWidth": 1,
+              "wrap": 0,
+              "detail": 0.07,
+              "thickness": 0.015,
+              "hold": "TopEdge",
+              "holdPoints": [],
+              "weight": 0.3,
+              "stiffness": 0.15,
+              "damping": 0.15,
+              "gravity": 1,
+              "wind": 0.35,
+              "friction": 0.4,
+              "touchBody": true,
+              "touchScene": true,
+              "moveDistance": 60
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b49d17e7-622a-4183-ab85-1656316f1d72",
+          "name": "Right Curtain",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.47,
+              "y": 2.34,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.3,
+                  0.42,
+                  0.36,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Cloth",
+              "useModel": false,
+              "width": 0.92,
+              "height": 2.2,
+              "bottomWidth": 1,
+              "wrap": 0,
+              "detail": 0.07,
+              "thickness": 0.015,
+              "hold": "TopEdge",
+              "holdPoints": [],
+              "weight": 0.3,
+              "stiffness": 0.15,
+              "damping": 0.15,
+              "gravity": 1,
+              "wind": 0.35,
+              "friction": 0.4,
+              "touchBody": true,
+              "touchScene": true,
+              "moveDistance": 60
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "fa2c95c2-1990-4925-9b98-741387d31cc2",
+      "name": "Ball Through the Curtain",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.9,
+          "y": 0.95,
+          "z": -4.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 0.6,
+          "z": 0.6
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.85,
+              0.45,
+              0.15,
+              1
+            ],
+            "Smoothness": [
+              0.6
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 1,
+          "useGravity": true,
+          "isKinematic": true,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        },
+        {
+          "type": "Script",
+          "script": "ToAndFro",
+          "fields": {
+            "by": {
+              "x": 0,
+              "y": 0,
+              "z": 1.3
+            },
+            "seconds": 5
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "78415491-548c-4092-824f-b6e55172cc76",
+      "name": "Caped Walker",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": 0.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "builtin:Humanoid",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.55,
+              0.58,
+              0.62,
+              1
+            ]
+          }
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": "Walk",
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": true,
+          "applyRootMotion": false,
+          "poseLodDistance": 0,
+          "clips": []
+        },
+        {
+          "type": "Script",
+          "script": "CirclePath",
+          "fields": {
+            "centre": {
+              "x": -1.6,
+              "y": 0,
+              "z": -0.6
+            },
+            "radius": 1.5,
+            "speed": 1.3,
+            "startAt": 0.1,
+            "walkFor": 6,
+            "stopFor": 2
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "e51628ea-4fe6-49ca-b5a8-0ccf5a20beec",
+          "name": "Cape",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 1.512093,
+              "z": 0.15348837
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.45,
+                  0.05,
+                  0.07,
+                  1
+                ],
+                "Smoothness": [
+                  0.2
+                ]
+              }
+            },
+            {
+              "type": "Cloth",
+              "useModel": false,
+              "width": 0.46,
+              "height": 1.2628,
+              "bottomWidth": 1.9,
+              "wrap": 70,
+              "detail": 0.04651163,
+              "thickness": 0.018604651,
+              "hold": "TopEdge",
+              "holdPoints": [],
+              "bone": "Chest",
+              "weight": 0.45,
+              "stiffness": 0.15,
+              "damping": 0.15,
+              "gravity": 1,
+              "wind": 0.6,
+              "friction": 0.4,
+              "touchBody": true,
+              "touchScene": true,
+              "moveDistance": 60
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "04b7da2d-6af0-497f-92d0-b016ab0f6f87",
+      "name": "Fox",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": 0,
+          "z": 1.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "model": "Assets/Models/Fox.glb",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.8,
+              0.33,
+              0.09,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Animator",
+          "controller": null,
+          "clip": "Trot",
+          "loop": true,
+          "speed": 1,
+          "playOnAwake": true,
+          "applyRootMotion": false,
+          "poseLodDistance": 0,
+          "clips": []
+        },
+        {
+          "type": "SpringBones",
+          "chains": [
+            {
+              "bone": "Tail.1",
+              "springiness": 1.6,
+              "damping": 0.25,
+              "gravity": 1,
+              "keepShape": true,
+              "wind": 0.3,
+              "maxBend": 70,
+              "radius": 0.05
+            },
+            {
+              "bone": "Ear.L",
+              "springiness": 5,
+              "damping": 0.15,
+              "gravity": 1,
+              "keepShape": true,
+              "wind": 0.5,
+              "maxBend": 70,
+              "radius": 0.01
+            },
+            {
+              "bone": "Ear.R",
+              "springiness": 5,
+              "damping": 0.15,
+              "gravity": 1,
+              "keepShape": true,
+              "wind": 0.5,
+              "maxBend": 70,
+              "radius": 0.01
+            }
+          ],
+          "weight": 1,
+          "touchBody": true,
+          "touchScene": false,
+          "inertia": 1,
+          "swingDistance": 60
+        },
+        {
+          "type": "Script",
+          "script": "CirclePath",
+          "fields": {
+            "centre": {
+              "x": 1.4,
+              "y": 0,
+              "z": 1
+            },
+            "radius": 0.95,
+            "speed": 1.7,
+            "startAt": 0,
+            "walkFor": 4,
+            "stopFor": 2
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

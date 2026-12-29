@@ -1,0 +1,5814 @@
+{
+  "format": 1,
+  "name": "Controls Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 9.5,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "28fcb1c0-9e34-43c9-a441-4c1eca6ecc09",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a32542f1-645e-4d0d-8c48-439fbfb00b4c",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c96bc86e-084e-4403-a01e-0fbf8afa9f81",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d4b03dc9-8717-4f30-b88a-c6170a64733e",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 40,
+          "y": 1,
+          "z": 40
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.4,
+              0.42,
+              0.4,
+              1
+            ],
+            "Smoothness": [
+              0.12
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "ab86c14f-0a00-4883-a553-ad37f8f05e90",
+      "name": "Step 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.15,
+          "z": -4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.3,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.58,
+              0.53,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "2b64cb75-95b2-409c-829c-4e4222e3c981",
+      "name": "Step 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.45000002,
+          "z": -4.7
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.90000004,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.58,
+              0.53,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6ca43f28-b7c1-49d8-9597-b0f61f055acd",
+      "name": "Step 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.75,
+          "z": -5.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 1.5,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.58,
+              0.53,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "cd704361-a0ff-44af-8a96-b00d06b9f27c",
+      "name": "Step 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 1.0500001,
+          "z": -6.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 2.1000001,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.58,
+              0.53,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "920c6cd7-ebf2-4ce4-84ec-dbff35f87ce9",
+      "name": "Step 5",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 1.35,
+          "z": -6.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 2.7,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6,
+              0.58,
+              0.53,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3f76df2e-6664-4629-ba08-ffa5a0be4e72",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 0.45,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.476,
+              0.323,
+              0.17,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1900682d-898f-4477-b4e1-d9efdf177bf6",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.55,
+          "y": 0.45,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.532,
+              0.361,
+              0.19000001,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a98bb3a8-9e62-43dc-9fa2-ee41e97ea311",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.5,
+          "y": 0.45,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.58800006,
+              0.39900002,
+              0.21000002,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a9033d79-03d8-4194-a829-530d918c0225",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.45,
+          "y": 0.45,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.476,
+              0.323,
+              0.17,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9479b585-0e8d-46eb-96c6-8944d812ae8f",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.07,
+          "y": 1.3499999,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.532,
+              0.361,
+              0.19000001,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "13a685f9-f77e-466e-87d8-480a38c9e7ad",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.02,
+          "y": 1.3499999,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.58800006,
+              0.39900002,
+              0.21000002,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b27258ae-7bfa-437b-86d7-9ae7d58112a2",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.97,
+          "y": 1.3499999,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.476,
+              0.323,
+              0.17,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "0b3522de-67e3-4b57-a95d-9c99dd526d8c",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3.54,
+          "y": 2.25,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.58800006,
+              0.39900002,
+              0.21000002,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "16338123-e141-49ed-8902-ae41fe2b88c6",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.49,
+          "y": 2.25,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.476,
+              0.323,
+              0.17,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3e0aab92-352f-4ebc-a119-b7520b73e8db",
+      "name": "Crate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.0099998,
+          "y": 3.1499999,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.88,
+          "y": 0.88,
+          "z": 0.88
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.476,
+              0.323,
+              0.17,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 8,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4d63a538-14c5-42a5-a5c8-4f039d931f04",
+      "name": "Lamp Post",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.75,
+          "z": -6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.16,
+          "y": 0.75,
+          "z": 0.16
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.2,
+              0.2,
+              0.22,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c86e207b-3126-4a6f-8e3e-a6a01941d444",
+      "name": "Lamp",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.8,
+          "z": -6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.7,
+          "y": 0.7,
+          "z": 0.7
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "Unlit",
+          "properties": {}
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c2b70804-a273-4854-a307-b290e16504c3",
+      "name": "Player",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.95,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "CharacterController",
+          "height": 1.8,
+          "radius": 0.35,
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "slopeLimit": 45,
+          "stepHeight": 0.35,
+          "skinWidth": 0.02,
+          "snapToGround": true,
+          "coyoteTime": 0.1,
+          "pushStrength": 400,
+          "worldCenter": {
+            "x": 0,
+            "y": 0.95,
+            "z": 1
+          },
+          "feet": {
+            "x": 0,
+            "y": 0.050000012,
+            "z": 1
+          }
+        },
+        {
+          "type": "Script",
+          "script": "ControlsRoom",
+          "fields": {
+            "speed": 5,
+            "jump": 5.5,
+            "mouseTurn": 0.15,
+            "stickTurn": 150,
+            "_body": null,
+            "_camera": null,
+            "_game": null,
+            "_lamp": null,
+            "_turn": 0,
+            "_tip": -12,
+            "_shown": 0,
+            "_colour": 0
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "15bed51d-5ec2-41a4-9691-7a1b1098d06a",
+          "name": "Looks",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.7,
+              "y": 0.9,
+              "z": 0.7
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Capsule",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.86,
+                  0.9,
+                  1
+                ],
+                "Smoothness": [
+                  0.5
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "903381be-2efa-44b8-b084-74aac2108bff",
+      "name": "Screen",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "0613e495-0892-401c-8b3d-8986b7b491e7",
+          "name": "Game",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Game",
+              "startVisible": true,
+              "navigable": false,
+              "backMenu": ""
+            }
+          ],
+          "children": [
+            {
+              "id": "2e384339-7e68-4b7c-a7a1-c7927f122e59",
+              "name": "Help",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "\u003Cb\u003E\u003Ckey=Jump\u003E\u003C/b\u003E jump     \u003Cb\u003E\u003Ckey=Fire\u003E\u003C/b\u003E throw     \u003Cb\u003E\u003Ckey=Interact\u003E\u003C/b\u003E change the lamp     \u003Cb\u003E\u003Ckey=Pause\u003E\u003C/b\u003E controls",
+                  "fontSize": 28,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 2,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0.7
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "Bottom",
+                  "offset": {
+                    "x": 0,
+                    "y": -30
+                  },
+                  "size": {
+                    "x": 1700,
+                    "y": 50
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "cd8326b5-d869-4d5f-b08c-cf86b031f293",
+          "name": "Controls",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIMenu",
+              "id": "Controls",
+              "startVisible": false,
+              "navigable": true,
+              "backMenu": "Game"
+            },
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.1,
+                "y": 0.12,
+                "z": 0.16,
+                "w": 0.85
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 1120,
+                "y": 940
+              },
+              "margin": 0
+            },
+            {
+              "type": "ControlsMenu",
+              "fillByItself": true,
+              "secondKey": false,
+              "gamepad": true,
+              "whenTaken": "Swap",
+              "combinations": false,
+              "rowHeight": 52,
+              "boxWidth": 210,
+              "fontSize": 26,
+              "rowColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.04
+              },
+              "headingColor": {
+                "x": 0.55,
+                "y": 0.75,
+                "z": 1,
+                "w": 1
+              }
+            }
+          ],
+          "children": [
+            {
+              "id": "e343b436-06c1-425b-9fbf-9d56ced07ae8",
+              "name": "Title",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Controls",
+                  "fontSize": 42,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 24
+                  },
+                  "size": {
+                    "x": 500,
+                    "y": 60
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "3b7c1686-8a66-41b6-982a-0a1c639b2133",
+              "name": "Keyboard",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Keyboard",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 0.7,
+                    "y": 0.76,
+                    "z": 0.86,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopRight",
+                  "offset": {
+                    "x": -276,
+                    "y": 44
+                  },
+                  "size": {
+                    "x": 210,
+                    "y": 40
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "3dfa1fbf-f4a3-4b0d-8b95-5542a9dac1df",
+              "name": "Gamepad",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Gamepad",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 0.7,
+                    "y": 0.76,
+                    "z": 0.86,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopRight",
+                  "offset": {
+                    "x": -58,
+                    "y": 44
+                  },
+                  "size": {
+                    "x": 210,
+                    "y": 40
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "76f61a6e-9729-433a-86dd-0728be07206b",
+              "name": "Keys",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UILayoutGroup",
+                  "mode": "Vertical",
+                  "padding": 4,
+                  "spacing": 4,
+                  "alignment": "Stretch",
+                  "equalSize": false,
+                  "columns": 2,
+                  "rowHeight": 60,
+                  "clipChildren": false,
+                  "scrollable": true,
+                  "virtualize": false,
+                  "wheelStep": 48,
+                  "dragToScroll": false,
+                  "anchor": "Top",
+                  "offset": {
+                    "x": 0,
+                    "y": 92
+                  },
+                  "size": {
+                    "x": 1072,
+                    "y": 500
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": [
+                {
+                  "id": "d5258688-acda-474d-b3ad-06aa16a81579",
+                  "name": "Move Up",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "8632d062-1c2e-4985-9226-8755972d1c17",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Move Up",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "b2a065f3-394f-4206-bd58-e8951a192d7f",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Move",
+                          "part": "Up",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "903c0af4-3bff-4b5d-b27c-5cf837202488",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Move",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "96b06f3a-a38e-4ef9-a9de-660ffbf98551",
+                  "name": "Move Down",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "c66e643b-fd0f-474a-8d92-6325f6f2adc1",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Move Down",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "44e3f0fc-c893-4458-b585-a5d514450c71",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Move",
+                          "part": "Down",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "7bf4208e-b484-4c01-aa22-da7ecd824b85",
+                  "name": "Move Left",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "2e709996-5d99-4e55-be28-8f55a48ed412",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Move Left",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "f2ab4ecc-c09c-4bad-a556-086eda12f547",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Move",
+                          "part": "Left",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "789982b8-f300-4784-9e6d-6ff8cd9d21cc",
+                  "name": "Move Right",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "646b805f-260c-4347-acc7-006466febe17",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Move Right",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "70daa2e9-d877-4230-addf-c901923b84a1",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Move",
+                          "part": "Right",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "f0c74346-344f-4bdf-95b0-c52ced4be629",
+                  "name": "Look",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "8765bed6-71e0-4451-b5af-a5f0cae39660",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Look",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "1518d5f6-2db2-42fa-9e5f-2bd9d9ba2984",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Look",
+                          "part": "Whole",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "5fde01bb-901f-4cfb-8baa-3bb750191466",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Look",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "51cf6978-9899-4824-a8b6-56a1b8ca6fcb",
+                  "name": "Jump",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "763719a5-5f8c-4172-a1e8-7bd5958d41f0",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Jump",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "d543583e-4919-426e-8351-b88ac42c36a0",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Jump",
+                          "part": "Whole",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "0cce2d17-9853-405e-9971-bca7fc05b175",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Jump",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "e96fbf59-4d92-4a86-9f40-5e26eae858b3",
+                  "name": "Fire",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "b208ff78-7238-46b9-b41c-839886605d0b",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Fire",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "ea3471ee-6f34-4c0b-8de8-bda4ce2aeb81",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Fire",
+                          "part": "Whole",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "a22fce74-5e60-4a85-a956-1722cc4fb101",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Fire",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "f742cab7-592b-4782-bf45-22c7006befc1",
+                  "name": "Interact",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "0194c122-904b-4509-bcfa-6f9fe4d51891",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Interact",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "0e42b600-01f1-4e42-a96f-58d42d26b43e",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Interact",
+                          "part": "Whole",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "1cc7d90d-365d-4f41-a137-98eed5781903",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Interact",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "b52c0388-61ef-4215-b83a-c981328020b7",
+                  "name": "Pause",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIPanel",
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.04
+                      },
+                      "cornerRadius": 6,
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.15
+                      },
+                      "borderWidth": 0,
+                      "anchor": "Center",
+                      "offset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "size": {
+                        "x": 200,
+                        "y": 52
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "7bf019f8-5402-4b09-92aa-1b5770875549",
+                      "name": "Name",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "Pause",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": true,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Left",
+                          "offset": {
+                            "x": 18,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 340,
+                            "y": 52
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "4c09d480-d727-4939-9d46-4856bc28a0f7",
+                      "name": "Key",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Pause",
+                          "part": "Whole",
+                          "device": "Keyboard",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -224,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "0dd67556-2120-4f2f-ac8f-39145ad158ee",
+                      "name": "Gamepad",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIKeyBinding",
+                          "action": "Pause",
+                          "part": "Whole",
+                          "device": "Gamepad",
+                          "which": 0,
+                          "whenTaken": "Swap",
+                          "combinations": false,
+                          "fontSize": 23.92,
+                          "font": null,
+                          "color": {
+                            "x": 0.16,
+                            "y": 0.19,
+                            "z": 0.26,
+                            "w": 1
+                          },
+                          "hoverColor": {
+                            "x": 0.24,
+                            "y": 0.3,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "waitingColor": {
+                            "x": 0.22,
+                            "y": 0.45,
+                            "z": 0.85,
+                            "w": 1
+                          },
+                          "textColor": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "emptyColor": {
+                            "x": 1,
+                            "y": 0.55,
+                            "z": 0.4,
+                            "w": 1
+                          },
+                          "cornerRadius": 8,
+                          "interactable": true,
+                          "method": "",
+                          "anchor": "Right",
+                          "offset": {
+                            "x": -6,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 210,
+                            "y": 44
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "02446a3a-aa05-47e8-bb43-6f984c642f71",
+              "name": "Message",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 1,
+                    "y": 0.86,
+                    "z": 0.5,
+                    "w": 1
+                  },
+                  "align": "Center",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": true,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "Top",
+                  "offset": {
+                    "x": 0,
+                    "y": 600
+                  },
+                  "size": {
+                    "x": 1072,
+                    "y": 44
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "9aae8302-10dc-4933-b46b-677ebd05a3d7",
+              "name": "Mouse Speed Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Mouse Speed",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 662
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 34
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "6d5610ed-4577-41be-892a-bc99c57ad218",
+              "name": "Mouse Speed",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0.1,
+                  "max": 3,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 704
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 24
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "MouseSensitivity"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "cd7ab8b5-4144-4d64-8e2e-7b49f31b5ab4",
+              "name": "Stick Speed Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Stick Speed",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 600,
+                    "y": 662
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 34
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "d98908ea-ed12-4b36-a638-646a830bac4d",
+              "name": "Stick Speed",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0.1,
+                  "max": 3,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 600,
+                    "y": 704
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 24
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "StickSensitivity"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "aee0b0ca-c3f6-4309-abf4-eb1af5818e2e",
+              "name": "Vibration Label",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Vibration",
+                  "fontSize": 24,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 600,
+                    "y": 752
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 34
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "5b8dbd74-eb82-400b-9df8-c078b3d24875",
+              "name": "Vibration",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UISlider",
+                  "value": 1,
+                  "min": 0,
+                  "max": 1,
+                  "backgroundColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.85
+                  },
+                  "fillColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "handleColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 600,
+                    "y": 794
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 24
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "Vibration"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "7f8ccee0-a1ac-4310-9e82-5519155f0390",
+              "name": "Invert Looking",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIToggle",
+                  "isOn": false,
+                  "label": "Push up to look down",
+                  "fontSize": 24,
+                  "font": null,
+                  "boxColor": {
+                    "x": 0.1,
+                    "y": 0.12,
+                    "z": 0.16,
+                    "w": 0.9
+                  },
+                  "checkColor": {
+                    "x": 0.3,
+                    "y": 0.75,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "interactable": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": 768
+                  },
+                  "size": {
+                    "x": 480,
+                    "y": 44
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "UISettingBinding",
+                  "setting": "InvertLook"
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "36aae847-31e8-41ff-aa10-8b3cb603ae76",
+              "name": "Reset",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Reset Keys",
+                  "fontSize": 28,
+                  "font": null,
+                  "color": {
+                    "x": 0.16,
+                    "y": 0.19,
+                    "z": 0.26,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.24,
+                    "y": 0.3,
+                    "z": 0.4,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "",
+                  "sceneTarget": "",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "BottomLeft",
+                  "offset": {
+                    "x": 40,
+                    "y": -28
+                  },
+                  "size": {
+                    "x": 300,
+                    "y": 60
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "ResetControls",
+                  "action": "",
+                  "settingsToo": false
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "19a211ef-1e29-4239-be08-e43f6ca1aac0",
+              "name": "Back",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIButton",
+                  "text": "Back",
+                  "fontSize": 28,
+                  "font": null,
+                  "color": {
+                    "x": 0.22,
+                    "y": 0.45,
+                    "z": 0.85,
+                    "w": 1
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.55,
+                    "z": 0.95,
+                    "w": 1
+                  },
+                  "pressedColor": {
+                    "x": 0.15,
+                    "y": 0.35,
+                    "z": 0.7,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 10,
+                  "interactable": true,
+                  "method": "",
+                  "menuTarget": "Game",
+                  "sceneTarget": "",
+                  "transitionId": "",
+                  "loadingScene": "",
+                  "anchor": "BottomRight",
+                  "offset": {
+                    "x": -40,
+                    "y": -28
+                  },
+                  "size": {
+                    "x": 300,
+                    "y": 60
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

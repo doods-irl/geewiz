@@ -125,6 +125,15 @@ public class TreeFoliageTests
         var counts = tree.Lods.Select((l, i) => l.Leaves!.Positions.Count / (i == 0 ? 6 : 4)).ToList();
         Assert.True(counts[0] > counts[1] && counts[1] > counts[2], string.Join(", ", counts));
         Assert.True(tree.Lods[2].Triangles < tree.Lods[0].Triangles / 2);
+        // The simpler levels keep some of the full tree's own leaves, where they are there: the crown is as wide and as high, and each leaf the same number (which is its tone).
+        static HashSet<int> Numbers(Mesh m) => [.. m.UVs!.Select(uv => (int)MathF.Floor(uv.Y))];
+        var whole = tree.Lods[0].Leaves!;
+        foreach (var lod in tree.Lods.Skip(1))
+        {
+            Assert.Subset(Numbers(whole), Numbers(lod.Leaves!));
+            Assert.InRange(lod.Leaves!.Bounds.Size.X / whole.Bounds.Size.X, .85f, 1.15f);
+            Assert.InRange(lod.Leaves!.Bounds.Size.Y / whole.Bounds.Size.Y, .85f, 1.15f);
+        }
     }
 
     [Fact]
@@ -205,9 +214,9 @@ public class TreeFoliageTests
         SceneRenderer.Render(context, scene, new SceneView(view, Vector4.One));
         var masked = context.ShadowCasters.Where(c => c.Mask is not null).ToList();
         Assert.NotEmpty(masked);
-        Assert.All(masked, c => Assert.Equal(LeafTextures.ClusterKey, c.Mask));
+        Assert.All(masked.Where(c => c.Card is null), c => Assert.Equal(LeafTextures.ClusterKey, c.Mask));   // (the far cascades take the tree's picture instead)
         Assert.Contains(context.ShadowCasters, c => c.Mask is null && c.Instances is not null);   // the trunk and branches: the whole mesh
-        Assert.Equal(LeafTextures.ClusterKey, masked[0].Mask);
+        Assert.Contains(masked, c => c.Card is null);
     }
 
     [Fact]

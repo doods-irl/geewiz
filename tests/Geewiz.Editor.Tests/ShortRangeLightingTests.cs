@@ -73,3 +73,40 @@ public class ShortRangeLightingTests
         Assert.Contains("float penumbra = s.z * max(distance - blocker, 0.0) / max(blocker, 0.05);", glsl);
     }
 }
+
+/// <summary>The bounce's own reading of depth: open ground with nothing near it is not darkened by itself.</summary>
+public class ScreenBounceGroundTests
+{
+    [Theory]
+    [InlineData(320, 180)]
+    [InlineData(321, 181)]
+    public void OpenGround_IsNotInItsOwnWay(int width, int height)
+    {
+        using var gpu = TestVulkan.Device(out _);
+        if (gpu == null) return;
+        using var renderer = new Geewiz.Vulkan.VkSceneRenderer(gpu);
+        using var target = renderer.CreateTarget(width, height);
+        var history = new ScreenLightState();
+        var eye = new Vector3(0, 2.4f, 7);
+        var view = Matrix4x4.CreateLookAt(eye, new Vector3(0, .9f, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(1, width / (float)height, .1f, 500);
+        byte[] picture = [];
+        byte[] Draw(float bounce)
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var context = new VulkanContext(width, height, renderer, screenLight: history);
+                var seen = new RenderView(view, eye, new Lighting(-Vector3.UnitY, Vector3.Zero, Vector3.One), 0, Hdr: true);
+                context.Clear(Vector4.Zero);
+                context.DrawMesh(Primitives.Get(PrimitiveShape.Cube), Matrix4x4.CreateScale(80, 1, 80) * Matrix4x4.CreateTranslation(0, -.5f, 0), Shaders.Find("Lit")!, [], seen);
+                context.PostProcess(new PostSettings { PostExposure = .0001f, ScreenBounce = bounce, ScreenBounceRadius = 3.4f }, seen, []);
+                renderer.Draw(target, context.Frame());
+            }
+            return renderer.ReadBack(target);
+        }
+        var (plain, lit) = (Draw(0), Draw(1));
+        var worst = 0;
+        for (var y = height * 6 / 10; y < height - 4; y++) worst = Math.Max(worst, plain[(y * width + width / 3) * 4 + 1] - lit[(y * width + width / 3) * 4 + 1]);
+        Assert.True(plain[((height - 10) * width + width / 3) * 4 + 1] > 40);
+        Assert.True(worst <= 3, $"a row of the ground came out {worst} levels darker");
+    }
+}

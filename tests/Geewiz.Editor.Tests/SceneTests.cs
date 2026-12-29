@@ -394,7 +394,7 @@ public class ScenePanelTests
         Assert.Contains(new FlyoutItem("Lighting", "Point Light"), options);
         Assert.Contains(new FlyoutItem("Effects", "Fire Particles"), options);
         Assert.Contains(new FlyoutItem("UI", "Button"), options);
-        Assert.Equal(["Basics", "3D", "Lighting", "Volumes", "Audio", "Effects", "UI"], options.Select(option => option.Group).Distinct());
+        Assert.Equal(["Basics", "3D", "Level Building", "Lighting", "Volumes", "Audio", "Cloth", "Effects", "Breakable", "Saving", "UI"], options.Select(option => option.Group).Distinct());
 
         var create = new FakeGui();
         create.FlyoutChoice[""] = Array.IndexOf(options.ToArray(), new FlyoutItem("UI", "Button"));
