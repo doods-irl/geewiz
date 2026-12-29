@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Tests;
 [Collection("Input")]
 public sealed unsafe class ControllersTests : IDisposable
 {
-    readonly Sdl _sdl = Sdl.GetApi();
+    readonly Sdl _sdl = SdlLibrary.Open();
     readonly Controllers? _controllers = Controllers.Start();
     static (ushort Low, ushort High) _shaken;
 

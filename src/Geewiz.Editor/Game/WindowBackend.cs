@@ -52,7 +52,7 @@ public static class WindowBackend
                 if (IsSdl)
                 {
                     // (SDL calls the places by what an American keyboard prints there, like Geewiz.)
-                    var sdl = _sdl ??= Sdl.GetApi();
+                    var sdl = _sdl ??= SdlLibrary.Open();
                     var place = sdl.GetScancodeFromName(key <= Geewiz.Key.Z ? key.ToString() : Input.PlainKeyName(key));
                     if (place != Scancode.ScancodeUnknown) label = sdl.GetKeyNameS(sdl.GetKeyFromScancode(place));
                 }
@@ -71,7 +71,7 @@ public static class WindowBackend
     {
         into.Clear();
         if (!IsSdl) return;
-        var sdl = _sdl ??= Sdl.GetApi();
+        var sdl = _sdl ??= SdlLibrary.Open();
         var devices = sdl.GetNumTouchDevices();
         for (int d = 0; d < devices; d++)
         {

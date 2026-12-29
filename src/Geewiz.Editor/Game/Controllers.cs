@@ -37,7 +37,7 @@ public sealed unsafe class Controllers : IDisposable
         if (string.Equals(Environment.GetEnvironmentVariable("GEEWIZ_GAMEPADS"), "window", StringComparison.OrdinalIgnoreCase)) return null;
         try
         {
-            var sdl = Sdl.GetApi();
+            var sdl = SdlLibrary.Open();
             sdl.SetHint("SDL_NO_SIGNAL_HANDLERS", "1");                         // Ctrl+C stays ours
             sdl.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");          // the window isn't SDL's, so to it we are always in the background
             sdl.SetHint("SDL_JOYSTICK_THREAD", "1");
