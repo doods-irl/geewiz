@@ -31,8 +31,9 @@ jobs:
           global-json-file: global.json
 
       # Shaders are compiled to SPIR-V with glslangValidator (some tests compile every built-in shader).
-      - name: Shader compilers and OpenAL
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends glslang-tools glslc libopenal-dev
+      # Gamepads are read through SDL; a test plugs pretend ones into it.
+      - name: Shader compilers, OpenAL and SDL
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends glslang-tools glslc libopenal-dev libsdl2-2.0-0
 
       - name: Restore
         run: dotnet restore Geewiz.sln

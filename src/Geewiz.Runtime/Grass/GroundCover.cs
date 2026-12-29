@@ -522,7 +522,7 @@ public sealed class GroundCover : Component, IInstanceLayers
                     if (layer.Kind == CoverKind.WaterLilies)
                     {
                         // On the water, over a bed not far down, and never where it would be carried off.
-                        if (deep < .25f || wet.SpeedAt(new Vector3(x, y, z)) > .45f) continue;
+                        if (deep < .25f || wet.DepthAt(new Vector3(x, y, z)) < .25f || wet.SpeedAt(new Vector3(x, y, z)) > .45f) continue;
                         (y, up, ground) = (surface!.Value, Vector3.UnitY, Vector3.Zero);
                     }
                 }

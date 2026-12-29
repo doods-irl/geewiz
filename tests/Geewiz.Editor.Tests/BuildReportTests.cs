@@ -27,6 +27,9 @@ public sealed class BuildReportTests : IDisposable
         foreach (var system in new[] { "linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx", "osx-arm64", "osx-x64", "ios" }) _engine.Write($"runtimes/{system}/native/lib.bin", "x");
         foreach (var name in new[] { "libthing.so", "libthing.so.1", "libthing.so.1.2" }) _engine.Write(name, new string('s', 3000));
         _engine.Write("libthing.so.old", new string('o', 3000));
+        // The same with the odd one first both by name and by when it was written: the order a disk lists them in must not matter.
+        _engine.Write("libzed.so.0ld", new string('o', 3000));
+        foreach (var name in new[] { "libzed.so.1.2", "libzed.so.1", "libzed.so" }) _engine.Write(name, new string('z', 3000));
     }
 
     public void Dispose() { _project.Dispose(); _out.Dispose(); _engine.Dispose(); _copy.Dispose(); }
@@ -48,6 +51,8 @@ public sealed class BuildReportTests : IDisposable
             Assert.Equal("libthing.so.1.2", new FileInfo(Path.Combine(engine, "libthing.so")).LinkTarget);
             Assert.Equal(new string('s', 3000), File.ReadAllText(Path.Combine(engine, "libthing.so.1")));
             Assert.Null(new FileInfo(Path.Combine(engine, "libthing.so.old")).LinkTarget);      // as long, but not the same
+            Assert.Equal("libzed.so.1.2", new FileInfo(Path.Combine(engine, "libzed.so")).LinkTarget);
+            Assert.Null(new FileInfo(Path.Combine(engine, "libzed.so.0ld")).LinkTarget);
         }
         // One that uses the player's .NET can be taken to another system: everything stays.
         Assert.Equal(8, Directory.GetDirectories(Path.Combine(Build(own: false), "Engine", "runtimes")).Length);

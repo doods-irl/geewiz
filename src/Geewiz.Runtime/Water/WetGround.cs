@@ -41,6 +41,14 @@ internal sealed class WetGround
         return null;
     }
 
+    /// <summary>How deep the water itself says it is: beside a bank it runs out to nothing, though its level carries on over lower ground.</summary>
+    public float DepthAt(Vector3 ground)
+    {
+        foreach (var water in _flowing) if (water.DepthAt(ground) is > .04f and var deep) return deep;
+        foreach (var river in _rivers) if (river.Wading(ground) is > .04f and var deep) return deep;
+        return Surface(ground) is { } level ? level - ground.Y : 0;
+    }
+
     public float SpeedAt(Vector3 world)
     {
         foreach (var water in _flowing) if (water.DepthAt(world) > .04f) return water.FlowAt(world).Length();

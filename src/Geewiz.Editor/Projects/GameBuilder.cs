@@ -134,12 +134,14 @@ public static class GameBuilder
         if (!OperatingSystem.IsLinux()) return;
         foreach (var same in new DirectoryInfo(engine).EnumerateFiles("*.so*").Where(f => f.LinkTarget is null).GroupBy(f => (f.Name[..f.Name.IndexOf(".so", StringComparison.Ordinal)], f.Length)).ToList())
         {
-            var files = same.OrderByDescending(f => f.Name.Length).ToList();
-            foreach (var copy in files.Skip(1))
+            // Each is compared with every different one before it: names of the same length come in whatever order the disk has them.
+            var kept = new List<(string Name, byte[] Bytes)>();
+            foreach (var copy in same.OrderByDescending(f => f.Name.Length).ThenBy(f => f.Name, StringComparer.Ordinal).ToList())
             {
-                if (!File.ReadAllBytes(copy.FullName).AsSpan().SequenceEqual(File.ReadAllBytes(files[0].FullName))) continue;
+                var bytes = File.ReadAllBytes(copy.FullName);
+                if (kept.FirstOrDefault(k => k.Bytes.AsSpan().SequenceEqual(bytes)).Name is not { } whole) { kept.Add((copy.Name, bytes)); continue; }
                 var link = copy.FullName + ".link";
-                try { File.CreateSymbolicLink(link, files[0].Name); }
+                try { File.CreateSymbolicLink(link, whole); }
                 catch (IOException) { return; }      // a disk without links: the copies stay
                 File.Move(link, copy.FullName, overwrite: true);
             }
