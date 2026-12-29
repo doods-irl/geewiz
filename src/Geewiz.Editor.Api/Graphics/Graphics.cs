@@ -1087,6 +1087,14 @@ public readonly record struct LocalLight(Vector3 Position, Vector3 Color, float 
     public Vector3 AxisZ { get; init; } = Vector3.UnitZ;
     public Vector3 Extents { get; init; }
 
+    /// <summary>The picture it throws: its corner and size in <see cref="Lighting.Pictures"/> (size 0: none), how blurred it is (0 to 1), and how much light gets through it on the whole.</summary>
+    public Vector4 Picture { get; init; }
+    public float PictureBlur { get; init; }
+    public Vector3 PictureShare { get; init; } = Vector3.One;
+
+    /// <summary>For a spot light's picture: half the cone's width a metre away (0: a point light, whose picture goes all round).</summary>
+    public float PictureReach => CosOuter > -0.5f ? MathF.Sqrt(MathF.Max(1 - CosOuter * CosOuter, 0)) / MathF.Max(CosOuter, 0.01f) : 0;
+
     /// <summary>Rectangles light both sides (mesh lights) rather than just the front (area lights).</summary>
     public bool TwoSided { get; init; }
 
@@ -1137,6 +1145,30 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
 
     /// <summary>The marks on the scene's surfaces, laid on before they are lit (null: none).</summary>
     public DecalView? Decals { get; init; }
+
+    /// <summary>The sheet of the pictures that lights throw (see <see cref="LocalLight.Picture"/>), or null when none does.</summary>
+    public Texture? Pictures { get; init; }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, DecalSheet> PictureSheets = new();
+
+    /// <summary>Puts the pictures of the lights that have one into the scene's sheet, and notes where they are.</summary>
+    static Texture? PlacePictures(Scene scene, List<ILightSource> lights, LocalLight[] locals)
+    {
+        Dictionary<Guid, (Texture Picture, float Blur)>? shown = null;
+        foreach (var light in lights)
+            if (LightPictures.Of(light) is { } picture) (shown ??= [])[light.Entity!.Id] = (picture, Math.Clamp(light.PictureBlur, 0, 1));
+        if (shown is null) return null;
+        var sheet = PictureSheets.GetValue(scene, _ => new());
+        lock (sheet)
+        {
+            sheet.Begin();
+            foreach (var local in locals) if (local.Shape == LightShape.Point && shown.TryGetValue(local.Entity, out var look)) sheet.Place(look.Picture, false);   // (it may grow and move them)
+            for (var i = 0; i < locals.Length; i++)
+                if (locals[i].Shape == LightShape.Point && shown.TryGetValue(locals[i].Entity, out var look) && sheet.Place(look.Picture, false) is { } at)
+                    locals[i] = locals[i] with { Picture = at, PictureBlur = look.Blur, PictureShare = LightPictures.Average(look.Picture) };
+            return sheet.Picture;
+        }
+    }
 
     /// <summary>Ambient light on surfaces facing down; <see cref="Ambient"/> is for those facing up. Unset: a darker <see cref="Ambient"/>.</summary>
     public Vector3? AmbientBelow { get; init; }
@@ -1323,6 +1355,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         if (camera is { } eye && locals.Length > MaxLocalLights)
             locals = [.. locals.OrderBy(l => MathF.Max(0, Vector3.Distance(l.Position, eye) - l.Range - l.Extents.Length())).ThenBy(l => Vector3.DistanceSquared(l.Position, eye)).Take(MaxLocalLights)];
         else if (locals.Length > MaxLocalLights) locals = locals[..MaxLocalLights];
+        var pictures = PlacePictures(scene!, lights, locals);
         if (sun is null)
         {
             var virtualDirection = UniverseSky.DirectionToSun(scene!) is { } towards ? -towards : -Vector3.UnitY;
@@ -1339,7 +1372,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                     (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
                 }
             }
-            return new Lighting(virtualDirection, virtualColor, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
+            return new Lighting(virtualDirection, virtualColor, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
         }
 
         var direction = sun.Entity!.Transform.Forward();
@@ -1358,7 +1391,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }
         }
-        return new Lighting(direction, color, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
+        return new Lighting(direction, color, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
             .WithReflections(environment, rawSky);
     }
 

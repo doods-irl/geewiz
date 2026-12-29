@@ -417,7 +417,7 @@ public static class ProbeBaker
                         LightShape.Capsule => e.X * e.X + 4 * e.X * e.Y * 0.785f / MathF.PI,
                         _ => 0.01f,
                     };
-                    _lamps.Add(new Lamp(l.Position, l.Color, l.Range, l.Direction, l.CosOuter, l.CosInner, r2));
+                    _lamps.Add(new Lamp(l.Position, l.Color * l.PictureShare, l.Range, l.Direction, l.CosOuter, l.CosInner, r2));
                 }
             _toSun = -Vector3.Normalize(lighting.Direction);
             _sunColor = lighting.Color;

@@ -403,6 +403,11 @@ public sealed class ProjectSettingsPanel : EditorPanel
             gui.Paragraph("This computer has a player's own controls for this game (picked in its controls menu). They come before what is set here, while playing.", TextTone.Muted);
             if (gui.Button("Forget Them##controls")) File.Delete(Controls.File);
         }
+        if (File.Exists(PlayerSettings.File) && !Editor.PlayMode.IsPlaying)
+        {
+            gui.Paragraph("This computer has a player's own settings for this game (volumes, subtitles, graphics: picked in its settings menu). They come before the project's, while playing.", TextTone.Muted);
+            if (gui.Button("Forget Them##preferences")) File.Delete(PlayerSettings.File);
+        }
 
         for (var i = 0; i < settings.Actions.Count; i++)
         {

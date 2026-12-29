@@ -331,6 +331,16 @@ var zoom = Input.Axis("Zoom");              // −1..1, for an action you add
   - `Input.Horizontal` / `Input.Vertical` follow the Move action.
 - **Mistakes:** asking for an action that doesn't exist logs a warning once, listing the actions the project has.
 
+### Settings the player keeps
+
+What a player changes in a settings menu (anything with a **UI Setting Binding**: volumes, subtitles, shaking and flashing, graphics) is kept from one run to the next by itself, in `Settings.json` beside the saved games. Starting a new game or deleting a save doesn't lose it. The project's own settings stay as they are, also after changing sliders during Play in the editor. Project Settings > Input can forget them on your computer. A game keeps its own options there too:
+
+```csharp
+PlayerSettings.Set("difficulty", 2);                    // a number, a text, yes or no, a vector, a class of your own
+var difficulty = PlayerSettings.Get("difficulty", 1);   // 1 when it was never set
+PlayerSettings.ForgetAll();                             // everything back to how the game comes
+```
+
 ### Letting players change their controls
 
 **GameObject > UI > Controls Menu** makes the whole menu: a line for every action, each with a box for its key and one for its gamepad button, how fast looking is, vibration, and Reset Keys. **Settings Menus** has one too. The player clicks a box (or chooses it with a gamepad) and presses the new key. Escape leaves it as it was; right-click, Delete or the gamepad's Y empties it.
@@ -740,6 +750,7 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - **Directional** lights shine everywhere from one direction, like the sun. **A scene can have several** (a sun and a moon, a coloured fill): the first active one in the scene is the **main** light, which casts the shadows, gets the physical sky's tint and lights the fog; the next **three** add their light and colour from their own directions, without shadows and without the sky's tint (any more are left out). Each light's Inspector says which it is. Their highlights show on shiny surfaces too, and they light everything the main light does (built-in shaders, PBR, terrain).
   - **Point** lights shine all around and fade out by their **Range**.
   - **Spot** lights shine in a cone, **Spot Angle** wide.
+  - **Picture** makes a spot or point light throw a picture on what it falls on, as if a cut-out stood in front of it (a "light cookie" or "gobo"): **Window**, **Blinds**, **Leaves**, **Grille**, **Torch** (the uneven rings of a real torch), **Stars**, **Ripples** (what water throws on a ceiling), or **Custom**, an image of your own whose colours tint the light. A spot light's fills its cone; a point light's goes all the way round it, like a paper lantern's. **Picture Blur** puts it out of focus. Turn the object to turn the picture. In volumetric fog the beams show it too, for the eight lights nearest the camera. Up to 64 different pictures show at once; light probes take only the overall colour, and the path tracer doesn't show them yet. The **Light Pictures Demo** scene has all of them.
   - **Area** lights shine from a rectangle (**Area Size**), from its front (−Z) side only: windows, panels, light boxes.
   - **Mesh** lights shine from their object's shape (and scale): put one on a glowing sphere, tube or box. **GameObject > Light > Glowing Sphere** makes one.
   - **Laser** lights shine a thin beam along forward (−Z) to the first thing within **Range**, and draw a dot there: see **Lasers** below. **GameObject > Light > Laser** makes one.
@@ -2350,6 +2361,62 @@ var made = GridGenerator.Generate(grid, grid.Rectangle(10, 10), GridPattern.Scat
 ```
 
 On a hex grid a `GridCell` is **axial** (q, r); `FromOffset(column, row)` and `ToOffset(cell)` convert to rows and columns. Cells are centred on whole-number positions, so cell (0, 0) is at the grid's origin and the grid moves, turns and scales with its object.
+
+#### Dungeons and caves
+
+Under **Generate**, **Dungeon** and **Cave** fill the grid's block with a map made up from a seed, on square and hex grids. Choose a brush for the floor, the walls, the corridors and the doors; **Next** makes another. It is one undo step. The **Dungeon Demo** scene makes a new one at every level.
+
+- **Dungeon:** rooms are scattered, joined by the shortest corridors that reach them all, and then **Loops** adds more ways round. **Winding** makes corridors wander. Doors go only where they fill an opening.
+- **Cave:** rock scattered at random and worn smooth. **Openness** is how much of it is hollow. Small hollows are filled in and the others joined.
+- Every open cell can be reached from every other, whatever the settings (never by a slanted step alone).
+
+```csharp
+var map = GridMaps.Dungeon(grid, 44, 32, seed: level, new() { Rooms = 14, Loops = .3f });   // or GridMaps.Cave(grid, 44, 32, level, openness: .5f)
+grid.Clear();
+map.Place(grid, floor: 0, wall: 1, corridor: 2, door: 3);   // brushes of the palette, by number
+hero.Warp(map.Start);
+exit.Warp(map.End);                                          // the furthest from it on foot; map.Rooms has each room's cells
+```
+
+#### Finding the way over a grid
+
+Tiles can be walked on, and paths go the cheapest way over them (A*), on square and hex grids alike. The **Tile Grids Demo** scene has one of each: move the hero with the mouse, Space ends the turn.
+
+- **Each brush** in the palette has **Walkable** (off for walls and water), **Move Cost** (1 as usual, 0.5 for a quick road, 3 for mud) and **Blocks Sight**. Changing a brush changes the tiles already painted with it. A single tile can be shut with **Blocked** on its Grid Tile: a closed door. A prefab's **Stand Height** is how high above the cell things stand on it.
+- **The grid's Walking section:** **Empty Is Open** makes cells without a tile open ground, as far as Columns and Rows. With **Diagonals**, **Diagonal Cost** is what a slanted step costs (1.41 is how much longer it is; 1 counts it as one step), and **Cut Corners** lets such steps squeeze past the corner of something shut.
+- **The Route tool**, beside Paint and Erase, shows the way between two cells you drag between, with what it costs and whether one can see the other. Shut tiles turn red. It changes nothing.
+- **`GridMover`** (Add Component) walks a character over the grid nearest to it, the one it is under, or the one set as **On**. It stands on top of the tiles, faces its way, can **Hop** like a board-game piece, goes round other movers, and finds another way if its own is shut before it gets there. **Moves Per Turn** limits what its steps may cost until `NewTurn()`. Its scripts hear `OnGridStep(GridCell cell)`, `OnGridArrived(GridCell cell)` and `OnGridBlocked(GridCell cell)`.
+
+```csharp
+var hero = Find("Hero").Get<GridMover>();
+if (Input.MousePressed(0) && grid.CellUnderMouse() is { } cell) hero.MoveTo(cell);   // false: no way, or too far for this turn
+hero.MoveTo(enemy.Cell, orNearest: true);                // up to it, or as far as the turn goes
+grid.Mark("reach", hero.Reach(), new(.3f, .6f, 1, .4f)); // colour the cells it can get to
+if (hero.PathTo(cell) is { } path) grid.MarkPath("way", path, new(1, .8f, .2f, 1));   // and the way to one
+grid.Unmark();
+
+var way = grid.FindPath(a, b);                           // null: no way. Its cells, Cost and Steps
+var safe = grid.FindPath(a, b, new() { Avoid = c => fire.Contains(c), Extra = c => danger[c], MaxCost = 12 });
+var near = grid.Reachable(a, 5);                         // every cell within a cost of 5, with CostTo and PathTo
+bool seen = grid.CanSee(a, b);                           // and grid.VisibleFrom(a, 6)
+grid.TileAt(door).Blocked = false;                       // the door opens
+```
+
+`Range` and `Distance` count cells as if nothing were in the way; `Reachable` and `FindPath` go round walls and pay for mud. **Not here yet:** pieces larger than one cell, several grids joined by stairs, and tiles that can only be left one way.
+
+#### Hiding what hasn't been explored
+
+Add a **`GridVeil`** beside the Grid, and give the player's pieces some **Sight** on their Grid Mover (in steps). Tiles stay hidden until one of them has seen them; tiles that **Block Sight** hide what is behind. What was seen before stays, darker (**Remembered**), and other pieces show only where the player's are looking, with whatever is on them, lamps included. In the editor everything shows.
+
+- Tiles hide with the objects under them. Something loose on the board (a chest) hides when it has a Grid Mover of its own, with a Speed of 0.
+- Hidden things are only not drawn: they still collide, and paths still go through them unless you say otherwise.
+- **Saved games** keep what was explored by themselves.
+
+```csharp
+if (veil.IsExplored(cell)) hero.MoveTo(cell, walk: new() { Avoid = c => !veil.IsExplored(c) });
+veil.Reveal(grid.Range(tower, 6));     // a map was found; RevealAll and CoverAll do the whole board
+bool caught = veil.IsSeen(foe.Cell);
+```
 
 ### Vehicles: tyres, cars and bullets
 

@@ -217,7 +217,7 @@ public static partial class Shaders
         #define resource gw_resource
         """;
 
-    public const string ClusterCode = """
+    public const string ClusterCode = LightPictures.ShaderCode + "\n" + """
         vec4 GwF(int e) { return uintBitsToFloat(gwData[e]); }
         int gwLightBase(int i) { return int(gwData[4].x) + i * int(gwData[0].w); }
         vec3 GwLightPosition(int i) { return GwF(gwLightBase(i)).xyz; }
@@ -232,8 +232,18 @@ public static partial class Shaders
         vec4 GwEmitterRegion(int i, int r) { return GwF(gwLightBase(i) + 9 + r); }
         uint gwUint(int at) { return gwData[at >> 2][at & 3]; }
         int gwBroadStart, gwBroadCount, gwCellStart, gwCellCount;
+        float gwDetail = 0.0;
+        vec3 GwLightPicture(int i)
+        {
+            int b = gwLightBase(i);
+            vec4 z = GwF(b + 6);
+            if (z.w <= 0.0) return vec3(1.0);
+            vec4 x = GwF(b + 4), y = GwF(b + 5), cone = GwF(b + 3);
+            return GwThroughPicture(vec4(x.w, y.w, z.w, GwF(b + 7).w), vRelativePosition - GwLightPosition(i), x.xyz, y.xyz, z.xyz, cone.z, cone.w, gwDetail);
+        }
         void GwFindLights()
         {
+            gwDetail = length(fwidth(vRelativePosition)) * 0.7;
             gwBroadCount = 0; gwCellCount = 0;
             int cells = int(gwData[0].y);
             for (int level = 0; level < int(gwData[0].z); level++)
@@ -1746,7 +1756,7 @@ public static partial class Shaders
                 // An area light shines from its front (its −Z side) only.
                 if (int(GwLightShape(i).x + 0.5) == 1 && mod(GwLightShape(i).y, 2.0) < 0.5) fade *= clamp(dot(-GwLightAxis(i, 2), -l) * 4.0, 0.0, 1.0);
                 if (fade <= 0.0) return vec3(0.0);
-                return GwLightColor(i) * fade * LocalShadow(i);
+                return GwLightColor(i) * GwLightPicture(i) * fade * LocalShadow(i);
             }
             vec3 GgxHighlight(vec3 l, vec3 f0, float alpha);
             vec3 ShapeLight(int i, vec3 f0, float alpha, out vec3 spec);

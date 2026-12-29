@@ -123,9 +123,12 @@ internal sealed partial class VulkanContext
                 V("uSpotDirection", l.Direction, i);
                 f.Set("uLightRange", [MathF.Max(l.Range,.01f)], i);
                 f.Set("uSpotCone", [l.CosOuter,l.CosInner], i);
+                f.Set("uLocalPicture", [l.Picture.X,l.Picture.Y,l.Picture.Z,l.Picture.W], i);
+                f.Set("uLocalRight", [l.AxisX.X,l.AxisX.Y,l.AxisX.Z,l.PictureReach], i);
+                f.Set("uLocalUp", [l.AxisY.X,l.AxisY.Y,l.AxisY.Z,l.PictureBlur], i);
             }
             Volumes(f);
-        }, [.. pictures]);
+        }, [.. pictures], light.Pictures ?? LightPictures.Blank);
     }
 
     /// <summary>How thick a scene's own fog is at its thickest, per metre, for what shines through it: fog that goes by distance alone is taken as thick as it averages out to.</summary>

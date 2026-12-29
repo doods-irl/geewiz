@@ -61,6 +61,29 @@ public sealed class SavedGameTests : IDisposable
     static void Tick(GameSession session, int frames = 2) { for (var i = 0; i < frames; i++) session.Tick(1 / 60f); }
 
     [Fact]
+    public void WhatWasExploredOfAGrid_IsKept_WithoutATick()
+    {
+        var level = Write("Maze", s =>
+        {
+            var board = Put(s, "Board", default, new Grid { Columns = 8, Rows = 1, Palette = [new() { Name = "Floor" }] }, new GridVeil { FadeTime = 0 });
+            for (var x = 0; x < 8; x++) board.Get<Grid>()!.Place(new(x, 0), 0);
+            Put(s, "Hero", default, new GridMover { Sight = 1 });
+        });
+        var game = Play(level);
+        Get(game, "Board").Get<GridVeil>()!.Reveal([new(5, 0)]);
+        Tick(game);
+        Assert.True(SavedGame.Save("Map"));
+        game = Play(level);
+        Assert.False(Get(game, "Board").Get<GridVeil>()!.IsExplored(new(5, 0)));
+        Assert.True(SavedGame.Load("Map"));
+        Tick(game);
+        var veil = Get(game, "Board").Get<GridVeil>()!;
+        Assert.Equal((true, true, false), (veil.IsExplored(new(5, 0)), veil.IsSeen(new(1, 0)), veil.IsExplored(new(4, 0))));
+        Assert.True(veil.Grid!.Get<MeshRenderer>(new(5, 0))!.Enabled);
+        Assert.False(veil.Grid.Get<MeshRenderer>(new(4, 0))!.Enabled);
+    }
+
+    [Fact]
     public void WhatIsTicked_ComesBack_AndTheRestStartsAfresh()
     {
         var level = Write("Level", s =>

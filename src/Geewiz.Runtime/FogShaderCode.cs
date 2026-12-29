@@ -35,6 +35,7 @@ public static class FogShaderCode
         #version 330 core
         {{CloudShaderCode.Uniforms}}
         {{CloudShaderCode.Functions}}
+        {{LightPictures.ShaderCode}}
         uniform float uCloudShadow;
         in vec2 vNdc;
         uniform sampler2D uNormalDepth;
@@ -57,6 +58,7 @@ public static class FogShaderCode
         uniform vec3 uLightPosition[8], uLocalColor[8], uSpotDirection[8];
         uniform float uLightRange[8];
         uniform vec2 uSpotCone[8];
+        uniform vec4 uLocalPicture[8], uLocalRight[8], uLocalUp[8];    // the picture it throws: where in the sheet, and its axes (w: the cone's reach; how blurred)
         // Fog volumes: world to each one's frame (metres), its half size (w: 1 for a ball), its colour and thickness, its soft edge and fall-off with height.
         // The light probes (their combined texture), for the sky's light inside a probe grid: a room or a forest's fog is lit by what reaches in, not the open sky.
         uniform sampler3D uProbes;
@@ -202,7 +204,10 @@ public static class FogShaderCode
                         fade *= smoothstep(uSpotCone[j].x, uSpotCone[j].y, dot(-l, uSpotDirection[j])) * 3.5 / sqrt(max(1.0 - uSpotCone[j].x, 0.02));
                     }
                     else fade *= fade / (1.0 + d * d * 0.25);
-                    if (fade > 0.0) light += uLocalColor[j] * fade * Phase(dot(dir, l), uAnisotropy);
+                    if (fade <= 0.0) continue;
+                    vec3 shone = uLocalColor[j] * fade;
+                    if (uLocalPicture[j].z > 0.0) shone *= GwThroughPicture(uLocalPicture[j], -toLight, uLocalRight[j].xyz, uLocalUp[j].xyz, cross(uLocalRight[j].xyz, uLocalUp[j].xyz), uLocalRight[j].w, uLocalUp[j].w, d * 0.004);
+                    light += shone * Phase(dot(dir, l), uAnisotropy);
                 }
                 float stepThrough = exp(-sigma * dt);
                 scattered += through * (1.0 - stepThrough) * light * tint;

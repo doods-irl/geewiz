@@ -95,7 +95,7 @@ public sealed class SavedField
         return [enabled, .. type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(p => p.DeclaringType != typeof(Component) && p.GetMethod is { IsPublic: true } && p.SetMethod is { IsPublic: true } set && p.GetIndexParameters().Length == 0
                 && !set.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit))
-                && !p.IsDefined(typeof(HideAttribute)) && p.PropertyType != typeof(Entity) && !ComponentReferences.IsReference(p.PropertyType)
+                && (!p.IsDefined(typeof(HideAttribute)) || p.IsDefined(typeof(SavedAttribute))) && p.PropertyType != typeof(Entity) && !ComponentReferences.IsReference(p.PropertyType)
                 && (p.GetCustomAttribute<JsonIgnoreAttribute>() is not { Condition: JsonIgnoreCondition.Always } || p.PropertyType.IsValueType || p.PropertyType == typeof(string)))
             .OrderBy(p => p.MetadataToken).Select(p => new SavedField(p, p.PropertyType))];
     });

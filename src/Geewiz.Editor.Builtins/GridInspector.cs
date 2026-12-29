@@ -9,13 +9,14 @@ namespace Geewiz.Editor.Builtins;
 public static class GridInspector
 {
     static readonly string[] ToolNames = Enum.GetNames<GridTool>();
-    static readonly string[] PatternNames = ["Solid", "Random", "Scatter", "Checker", "Border"];
+    static readonly string[] PatternNames = ["Solid", "Random", "Scatter", "Checker", "Border", "Dungeon", "Cave"];
     static readonly string[] AreaNames = ["Grid block", "Radius"];
     static readonly string[] ShapeNames = Enum.GetNames<PrimitiveShape>();
 
     static int _area, _radius = 4, _seed = 1;
     static GridPattern _pattern = GridPattern.Random;
-    static float _density = 0.3f;
+    static float _density = 0.3f, _openness = 0.5f, _loops = 0.2f, _winding = 0.3f;
+    static int _made, _rooms = 12, _largest = 8, _floor, _wall = 1, _corridor = -1, _door = -1;
     static bool _replace = true, _rotateTiles;
     static string? _status;
 
@@ -44,6 +45,20 @@ public static class GridInspector
         gui.Separator();
         DrawTools(gui, grid);
         DrawPalette(gui, editor, grid, members);
+        if (gui.Section("Walking", defaultOpen: false))
+        {
+            Field(nameof(Grid.EmptyIsOpen));
+            gui.Tooltip("Cells with no tile are open ground, as far as Columns and Rows. Off: only tiles can be walked on");
+            if (grid is { Shape: GridShape.Square, Diagonals: true })
+            {
+                Field(nameof(Grid.DiagonalCost), 0.1f, 2);
+                gui.Tooltip("How much more a slanted step costs than a straight one: 1.41 is how much longer it is, 1 counts it as one step");
+                Field(nameof(Grid.CutCorners));
+                gui.Tooltip("Slanted steps may squeeze past the corner of something shut");
+            }
+            var shut = grid.Palette.Count(b => !b.Walkable);
+            gui.Paragraph($"{(shut == 0 ? "Every brush can" : $"{shut} of {grid.Palette.Count} brushes can't")} be walked on: see Walkable and Move Cost in the palette. Give a character a Grid Mover to walk here, and try routes with the Route tool.", TextTone.Muted);
+        }
         DrawGenerate(gui, editor, grid);
 
         var tiles = grid.Tiles.Count();
@@ -60,8 +75,14 @@ public static class GridInspector
             GridTools.Tool = (GridTool)tool;
             _status = null;
         }
-        gui.Tooltip("Off: leave the grid alone · Paint: drag over cells to fill them · Erase: drag to clear them · Box: drag a rectangle to fill it");
+        gui.Tooltip("Off: leave the grid alone · Paint: drag over cells to fill them · Erase: drag to clear them · Box: drag a rectangle to fill it · Route: drag from one cell to another to see the way between them");
         if (GridTools.Tool == GridTool.Off) return;
+        if (GridTools.Tool == GridTool.Route)
+        {
+            gui.Text(GridTools.RouteText ?? "Drag from one cell to another.", TextTone.Muted);
+            gui.Paragraph("The cheapest way over the tiles, with what it costs. Red tiles are shut. Nothing is changed.", TextTone.Muted);
+            return;
+        }
 
         var random = GridTools.RandomBrush;
         if (gui.Toggle("Random brush", ref random)) GridTools.RandomBrush = random;
@@ -121,6 +142,20 @@ public static class GridInspector
             }
             members.Draw(gui, editor, chosen, brushMembers[nameof(GridBrush.Weight)], min: 0, max: 10);
             gui.Tooltip("How likely this brush is picked when painting or filling at random, against the others");
+            members.Draw(gui, editor, chosen, brushMembers[nameof(GridBrush.Walkable)]);
+            gui.Tooltip("Whether characters can stand on it. Off for walls and water. Tiles already painted follow at once");
+            if (chosen.Walkable)
+            {
+                members.Draw(gui, editor, chosen, brushMembers[nameof(GridBrush.MoveCost)], min: 0.1f, max: 10);
+                gui.Tooltip("What a step onto it costs: 1 as usual, 0.5 for a quick road, 3 for mud. Paths go the cheapest way");
+            }
+            members.Draw(gui, editor, chosen, brushMembers[nameof(GridBrush.BlocksSight)]);
+            gui.Tooltip("Nobody sees past it (Grid.CanSee)");
+            if (!string.IsNullOrWhiteSpace(chosen.Prefab))
+            {
+                members.Draw(gui, editor, chosen, brushMembers[nameof(GridBrush.StandHeight)]);
+                gui.Tooltip("How high above the middle of the cell characters stand on this prefab, in metres");
+            }
         }
 
         gui.Space();
@@ -141,7 +176,7 @@ public static class GridInspector
         gui.OverlayRect(new Vector2(5, 5), new Vector2(35, 35), new Vector4(0, 0, 0, 0.5f), 3, 1);
         gui.OverlayText(new Vector2(44, 4), brush.Name, new Vector4(1, 1, 1, 0.92f));
         var what = string.IsNullOrWhiteSpace(brush.Prefab) ? brush.Shape.ToString() : Path.GetFileNameWithoutExtension(brush.Prefab);
-        gui.OverlayText(new Vector2(44, 21), $"{what} · {share:P0} of random picks", new Vector4(1, 1, 1, 0.5f));
+        gui.OverlayText(new Vector2(44, 21), $"{what} · {share:P0} of random picks{(brush.Walkable ? brush.MoveCost == 1 ? "" : $" · cost {brush.MoveCost:0.##}" : " · shut")}", new Vector4(1, 1, 1, 0.5f));
     }
 
     /// <summary>The prefab or model a brush places (or nothing, for a plain block).</summary>
@@ -184,10 +219,13 @@ public static class GridInspector
         if (!gui.Section("Generate", defaultOpen: false)) return;
         gui.Paragraph("Fills cells with tiles from the palette by a pattern. The same seed gives the same result.", TextTone.Muted);
 
-        gui.Segmented("Area", ref _area, AreaNames);
-        if (_area == 1) gui.Slider("Radius (cells)", ref _radius, 0, 30);
-        var pattern = (int)_pattern;
-        if (gui.Segmented("Pattern", ref pattern, PatternNames)) _pattern = (GridPattern)pattern;
+        var pattern = _made > 0 ? (int)GridPattern.Border + _made : (int)_pattern;
+        if (gui.Segmented("Pattern", ref pattern, PatternNames))
+        {
+            _made = Math.Max(0, pattern - (int)GridPattern.Border);
+            if (_made == 0) _pattern = (GridPattern)pattern;
+        }
+        if (_made > 0) { DrawMaps(gui, editor, grid); return; }
         gui.Tooltip(_pattern switch
         {
             GridPattern.Solid => "Every cell gets the selected brush",
@@ -196,6 +234,8 @@ public static class GridInspector
             GridPattern.Checker => "Alternating brushes from the selected one: two on a square grid, three on a hex grid",
             _ => "Only the cells round the edge of the area get the selected brush",
         });
+        gui.Segmented("Area", ref _area, AreaNames);
+        if (_area == 1) gui.Slider("Radius (cells)", ref _radius, 0, 30);
         if (_pattern == GridPattern.Scatter) gui.Slider("Density", ref _density, 0, 1);
         if (_pattern is GridPattern.Random or GridPattern.Scatter) gui.IntField("Seed", ref _seed);
         gui.Toggle("Turn tiles at random", ref _rotateTiles);
@@ -209,6 +249,56 @@ public static class GridInspector
         gui.SameLine();
         if (gui.Button("Clear All##grid")) _status = $"Removed {GridEdit.Clear(editor, grid):N0} tiles.";
         if (_status is not null) gui.Text(_status, TextTone.Muted);
+    }
+
+    /// <summary>A dungeon or a cave over the grid's block, with a brush for each of its parts.</summary>
+    static void DrawMaps(Gui gui, IEditorContext editor, Grid grid)
+    {
+        gui.Tooltip(_made == 1 ? "Rooms joined by corridors" : "Hollows worn out of rock");
+        if (_made == 1)
+        {
+            gui.Slider("Rooms", ref _rooms, 1, 60);
+            gui.Slider("Largest room", ref _largest, 3, 20);
+            gui.Slider("Loops", ref _loops, 0, 1);
+            gui.Tooltip("How many ways round there are, besides those that join every room to the rest");
+            gui.Slider("Winding", ref _winding, 0, 1);
+            gui.Tooltip("0: corridors go straight there. 1: like an old mine");
+        }
+        else gui.Slider("Openness", ref _openness, 0, 1);
+        gui.IntField("Seed", ref _seed);
+        gui.SameLine();
+        if (gui.Button("Next##gridseed")) { _seed++; _status = MakeMap(editor, grid); }
+        gui.Tooltip("Makes another one, with the next seed");
+
+        var brushes = grid.Palette.Select(b => b.Name).ToArray();
+        void Brush(string label, ref int brush, string? none)
+        {
+            string[] names = none is null ? brushes : [none, .. brushes];
+            var shift = none is null ? 0 : 1;
+            var chosen = Math.Clamp(brush, -shift, brushes.Length - 1) + shift;
+            if (gui.Dropdown(label, ref chosen, names)) brush = chosen - shift;
+        }
+        if (brushes.Length > 0)
+        {
+            Brush("Floor", ref _floor, null);
+            Brush("Walls", ref _wall, "Leave empty");
+            Brush("Corridors", ref _corridor, "As the floor");
+            if (_made == 1) Brush("Doors", ref _door, "None");
+        }
+        if (gui.Button("Generate##grid")) _status = MakeMap(editor, grid);
+        gui.SameLine();
+        if (gui.Button("Clear All##grid")) _status = $"Removed {GridEdit.Clear(editor, grid):N0} tiles.";
+        gui.Text(_status ?? $"Fills {grid.Columns} × {grid.Rows} cells, instead of what is there.", TextTone.Muted);
+    }
+
+    static string MakeMap(IEditorContext editor, Grid grid)
+    {
+        if (grid.Palette.Count == 0) return "Add a brush to the palette first.";
+        var map = _made == 1 ? GridMaps.Dungeon(grid, grid.Columns, grid.Rows, _seed, new() { Rooms = _rooms, LargestRoom = _largest, Loops = _loops, Winding = _winding, Doors = _door >= 0 })
+            : GridMaps.Cave(grid, grid.Columns, grid.Rows, _seed, _openness);
+        var last = grid.Palette.Count - 1;
+        var made = GridEdit.Lay(editor, grid, map, Math.Min(_floor, last), Math.Min(_wall, last), Math.Min(_corridor, last), Math.Min(_door, last));
+        return $"Made {made:N0} tiles" + (map.Rooms.Count > 0 ? $", {map.Rooms.Count} rooms." : ".");
     }
 
     static string Generate(IEditorContext editor, Grid grid, IEnumerable<GridCell> area)
@@ -237,6 +327,8 @@ public static class GridTileInspector
         members.Draw(gui, editor, tile, all[nameof(GridTile.X)]);
         members.Draw(gui, editor, tile, all[nameof(GridTile.Y)]);
         members.Draw(gui, editor, tile, all[nameof(GridTile.Rotation)], min: 0, max: grid.RotationSteps - 1);
+        members.Draw(gui, editor, tile, all[nameof(GridTile.Blocked)]);
+        gui.Tooltip("Shut, whatever its brush says: a closed door. Scripts can change it while the game runs");
 
         var entity = tile.Entity!;
         var (position, rotation) = (entity.Transform.Position, entity.Transform.Rotation);

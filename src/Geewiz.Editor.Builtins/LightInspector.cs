@@ -58,7 +58,24 @@ public static class LightInspector
         {
             Field(nameof(Light.SpotAngle), 1, 179);
         }
-        if (light.Kind is LightType.Point or LightType.Spot) Field(nameof(Light.Radius), 0, 2);
+        if (light.Kind is LightType.Point or LightType.Spot)
+        {
+            Field(nameof(Light.Radius), 0, 2);
+            Field(nameof(Light.Picture));
+            gui.Tooltip(light.Kind == LightType.Spot ? "What the light throws on what it falls on, as if a cut-out stood in front of it. It fills the cone" : "What the light throws all round it, like a paper lantern");
+            if (light.Picture == LightPicture.Custom)
+            {
+                var slot = gui.Slot("Image", light.PictureFile is { Length: > 0 } file ? Path.GetFileName(file) : null, AssetSlots.Image(editor, light.PictureFile));
+                if (slot.Chosen is not null || slot.Cleared)
+                {
+                    var (before, after) = (light.PictureFile, slot.Chosen);
+                    editor.Undo.Execute("Set Light Picture", () => light.PictureFile = after, () => light.PictureFile = before);
+                }
+                if (slot.Reveal) AssetSlots.Reveal(editor, light.PictureFile);
+                if (string.IsNullOrEmpty(light.PictureFile)) gui.Text("Choose an image. Its colours tint the light; black or see-through parts keep it out.", TextTone.Muted);
+            }
+            if (light.Picture != LightPicture.None) Field(nameof(Light.PictureBlur), 0, 1);
+        }
         if (light.Kind == LightType.Area) Field(nameof(Light.AreaSize));
 
         var environment = editor.Scenes.Active.Environment;

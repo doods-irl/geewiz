@@ -925,6 +925,8 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(Distortion)] = "Bends what is seen through it: hot air over a fire, a shockwave, a ball of glass.",
         [nameof(DayAndNight)] = "Runs the clock while the game plays: the sun rises and sets, and scripts are told.",
         [nameof(NightLights)] = "Turns the lights on it and under it on when it gets dark, and off in the morning.",
+        [nameof(GridVeil)] = "Hides a Grid's tiles until the player's pieces have seen them, and what goes on where they aren't looking.",
+        [nameof(GridMover)] = "Walks over a Grid from cell to cell, finds its way round walls and others, and can have so many moves a turn.",
         [nameof(DailyRoutine)] = "Where a character is at each hour of the day. It walks there with its Nav Agent.",
         [nameof(Spawner)] = "Makes copies of prefabs while the game runs: a trickle, a set number, or waves.",
         [nameof(Footsteps)] = "Steps heard as a character walks, runs and lands, by what is underfoot. Has sounds of its own.",

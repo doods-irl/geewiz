@@ -158,6 +158,18 @@ public static class ComponentChecks
             case DailyRoutine when entity is not null && entity.Get<NavAgent>() is null:
                 yield return (Warning, "Without a Nav Agent, the character jumps from place to place instead of walking.");
                 break;
+            case GridMover { OnId: not null, Grid: null }:
+                yield return (Warning, "The object it walks on isn't in the scene any more, or has no Grid.");
+                break;
+            case GridMover when entity?.Scene is { } on && !on.Active<Grid>().Any():
+                yield return (Warning, "It walks on a Grid, and there is none in the scene.");
+                break;
+            case GridVeil when entity?.Get<Grid>() is null:
+                yield return (Warning, "It hides the tiles of a Grid on the same object, and there is none.");
+                break;
+            case GridVeil veil when entity!.Scene is { } on && !on.Active<GridMover>().Any(m => m.Sight > 0 && m.Grid == veil.Grid):
+                yield return (Warning, "Nothing uncovers it: give a Grid Mover some Sight, or call Reveal from a script.");
+                break;
             case WeakSpot when Health.Of(entity) is null:
                 yield return (Warning, "A weak spot belongs to a body: neither this object nor one above it has Health.");
                 break;

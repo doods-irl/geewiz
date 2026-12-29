@@ -356,6 +356,7 @@ public sealed class MeshRenderer : Component, IShaderSettings
         if (Entity?.Get<Rope>() is { Enabled: true } rope) return rope.Mesh;
         if (Entity?.Get<SplineMesh>() is { Enabled: true } tube) return tube.Mesh; // a spline's tube is drawn instead
         if (Entity?.Get<BrokenPiece>() is { Drawn: { } piece }) return piece; // a piece of something broken
+        if (Entity?.Get<GridMarks>() is { Drawn: { } marked }) return marked; // cells marked on a grid
         if (LevelBlock.MeshOf(Entity) is { } block) return block; // a block built in the Scene view, or one of its other surfaces
         if (string.IsNullOrEmpty(Model) || Models.Load(Model) is not { } model) return Primitives.Get(Shape);
         if (string.IsNullOrEmpty(ModelPart))
@@ -770,6 +771,19 @@ public sealed class Light : Component, ILightSource
 
     /// <summary>Point and spot lights: the size of the bulb, in metres. Bigger softens their shadows.</summary>
     public float Radius { get; set; } = 0.1f;
+
+    /// <summary>
+    /// Spot and point lights: a picture their light throws on what it falls on, as if a cut-out stood in front of it: a window's panes, leaves, a badge ("light cookie", "gobo"). A spot light's fills its cone;
+    /// a point light's goes all the way round it, like a paper lantern's. Turn the object to turn it.
+    /// </summary>
+    public LightPicture Picture { get; set; }
+
+    /// <summary>With <see cref="Picture"/> on Custom: an image in the project. Its colours tint the light; where it is black or see-through no light comes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PictureFile { get; set; }
+
+    /// <summary>How soft the picture is: 0 sharp, 1 out of focus.</summary>
+    public float PictureBlur { get; set; }
 
     /// <summary>Area lights: width and height in metres (scaled with the object).</summary>
     public Vector2 AreaSize { get; set; } = new(2f, 1f);

@@ -155,9 +155,8 @@ internal sealed class SavedState(GameSession session)
             {
                 var values = new Dictionary<string, JsonElement>();
                 foreach (var component in entity.Components)
-                    if (component is Script)
-                        foreach (var field in SavedField.Of(component.GetType()))
-                            if (field.Always && field.Read(component) is { } value) values[$"{SaveThis.NameOf(component)}.{field.Name}"] = value;
+                    foreach (var field in SavedField.Of(component.GetType()))
+                        if (field.Always && field.Read(component) is { } value) values[$"{SaveThis.NameOf(component)}.{field.Name}"] = value;
                 foreach (var name in own?.Values ?? [])
                     if (!values.ContainsKey(name) && SaveThis.Find(entity, name) is var (component, field) && field.Read(component) is { } value) values[name] = value;
                 if (ticks is not null || values.Count > 0)

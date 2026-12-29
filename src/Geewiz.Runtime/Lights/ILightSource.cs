@@ -28,6 +28,11 @@ public interface ILightSource
     /// <summary>Point and spot lights: the size of the bulb, in metres (bigger softens shadows).</summary>
     float Radius => 0.1f;
 
+    /// <summary>Spot and point lights: what their light is shaped by (see the same settings on <see cref="Light"/>).</summary>
+    LightPicture Picture => LightPicture.None;
+    string? PictureFile => null;
+    float PictureBlur => 0f;
+
     /// <summary>Area lights: width and height in metres.</summary>
     Vector2 AreaSize => new(2f, 1f);
 

@@ -43,6 +43,18 @@ public sealed class GridBrush
 
     /// <summary>How likely this one is picked when painting randomly or filling, against the others.</summary>
     public float Weight { get; set; } = 1;
+
+    /// <summary>Whether a <see cref="GridMover"/> can stand on it, and a path (<see cref="Grid.FindPath"/>) go over it. Off for walls, water, chasms.</summary>
+    public bool Walkable { get; set; } = true;
+
+    /// <summary>What a step onto it costs: 1 as usual, 0.5 for a road that is quick, 3 for mud. Paths go the cheapest way.</summary>
+    public float MoveCost { get; set; } = 1;
+
+    /// <summary>Nobody sees past it (<see cref="Grid.CanSee"/>).</summary>
+    public bool BlocksSight { get; set; }
+
+    /// <summary>How high above the cell's middle things stand on it, for a prefab or a model. (A plain block's top is known.)</summary>
+    public float StandHeight { get; set; }
 }
 
 /// <summary>
@@ -60,6 +72,9 @@ public sealed class GridTile : Component
     /// <summary>How many steps it is turned, each a quarter turn on a square grid and a sixth on a hex grid.</summary>
     public int Rotation { get; set; }
 
+    /// <summary>Shut, whatever its brush says: a closed door, a tile that is on fire. Scripts can turn it on and off while the game runs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Blocked { get; set; }
+
     [JsonIgnore, Hide] public GridCell Cell { get => new(X, Y); set => (X, Y) = (value.X, value.Y); }
 }
 
@@ -69,7 +84,7 @@ public sealed class GridTile : Component
 /// can select and change. Scripts look things up by cell: <c>grid.Get(grid.WorldToCell(point))</c>, <c>grid.Neighbors(cell)</c>,
 /// <c>grid.Distance(a, b)</c>. Cells are centred on whole-number positions, so cell (0, 0) is at the grid's origin.
 /// </summary>
-public sealed class Grid : Component
+public sealed partial class Grid : Component
 {
     public GridShape Shape { get; set; } = GridShape.Square;
     public HexOrientation Orientation { get; set; } = HexOrientation.PointyTop;
@@ -80,6 +95,15 @@ public sealed class Grid : Component
 
     /// <summary>On a square grid, whether the corner cells count as neighbours (eight instead of four) and a diagonal step is one move.</summary>
     public bool Diagonals { get; set; }
+
+    /// <summary>On a square grid with <see cref="Diagonals"/>, how much more a slanted step costs than a straight one: about 1.41 is how much longer it is, 1 for board games that count it as one.</summary>
+    public float DiagonalCost { get; set; } = 1.4142f;
+
+    /// <summary>Slanted steps may squeeze past the corner of something shut. Off: both cells beside the step must be open.</summary>
+    public bool CutCorners { get; set; }
+
+    /// <summary>Cells with no tile are open ground, as far as the grid's <see cref="Columns"/> and <see cref="Rows"/>. Off: only tiles can be walked on.</summary>
+    public bool EmptyIsOpen { get; set; }
 
     /// <summary>How many columns the grid shows and fills when generating (cells 0..Columns-1 across).</summary>
     public int Columns { get; set; } = 10;
@@ -232,12 +256,19 @@ public sealed class Grid : Component
     public IReadOnlyList<GridCell> Line(GridCell from, GridCell to)
     {
         var count = Math.Max(1, Distance(from, to));
+        return Line(from, to, count, 1e-4f);
+    }
+
+    List<GridCell> Line(GridCell from, GridCell to, int count, float aside)
+    {
         var cells = new List<GridCell>(count + 1);
+        // A hair off-centre, so a line straight between two cells doesn't tie on an edge. On a square grid it is off to the line's side, not along it: along it, both
+        // coordinates would turn over at once, and a grid without diagonals would get a slanted step.
+        var asideY = !IsHex && (long)(to.X - from.X) * (to.Y - from.Y) > 0 ? -aside : aside;
         for (var i = 0; i <= count; i++)
         {
             var t = i / (float)count;
-            // A hair off-centre, so a line straight between two cells doesn't tie on an edge.
-            float x = from.X + (to.X - from.X) * t + 1e-4f, y = from.Y + (to.Y - from.Y) * t + 1e-4f;
+            float x = from.X + (to.X - from.X) * t + aside, y = from.Y + (to.Y - from.Y) * t + asideY;
             cells.Add(IsHex ? RoundHex(x, y) : new GridCell((int)MathF.Round(x), (int)MathF.Round(y)));
         }
         return cells;
@@ -395,9 +426,14 @@ public sealed class Grid : Component
         Clear(cell);
         var entity = CreateTile(cell, brushIndex, rotation);
         scene.Attach(entity, Entity);
-        Refresh();
+        // (Noted here rather than looked up afresh, which would go through every tile for each one placed.)
+        if (_index is not null && _indexedChildren == Entity.Children.Count - 1) (_index[cell], _indexedChildren) = (entity, Entity.Children.Count);
+        else Refresh();
         return entity;
     }
+
+    /// <summary>Empties the whole grid, while a game runs.</summary>
+    public void Clear() { foreach (var tile in Tiles.ToList()) Clear(tile.Cell); }
 
     /// <summary>For a game that's running: removes what is in a cell.</summary>
     public void Clear(GridCell cell)
@@ -405,6 +441,6 @@ public sealed class Grid : Component
         if (Get(cell) is not { } entity) return;
         if (entity.Get<GridTile>() is { } tile) entity.Remove(tile); // gone from lookups at once; the object is destroyed at the end of the frame
         ScriptRunner.QueueDestroy(entity);
-        Refresh();
+        _index?.Remove(cell);
     }
 }

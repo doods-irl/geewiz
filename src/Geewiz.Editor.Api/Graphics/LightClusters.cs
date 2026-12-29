@@ -96,11 +96,11 @@ public static class LightClusters
             V(at, l.Position - origin, l.Range);
             V(at + 1, l.Color, l.EmitterRegions is null ? (float)l.Shape : 5f);
             V(at + 2, l.Direction, flags);
-            V(at + 3, new Vector3(l.CosOuter, l.CosInner, 0), 0);
-            V(at + 4, l.AxisX, 0);
-            V(at + 5, l.AxisY, 0);
-            V(at + 6, l.AxisZ, 0);
-            V(at + 7, l.Extents, 0);
+            V(at + 3, new Vector3(l.CosOuter, l.CosInner, l.PictureReach), l.PictureBlur);
+            V(at + 4, l.AxisX, l.Picture.X);        // (where the picture it throws is, in the axes' and extents' fourth numbers)
+            V(at + 5, l.AxisY, l.Picture.Y);
+            V(at + 6, l.AxisZ, l.Picture.Z);
+            V(at + 7, l.Extents, l.Picture.W);
             var slot = l.ShadowIndex >= 0 ? shadowSlot?.Invoke(l) ?? l.ShadowIndex : -1;
             F(at + 8, 0, slot); F(at + 8, 1, l.ShadowStrength); F(at + 8, 2, l.ShadowSoftness); F(at + 8, 3, l.ShadowBias);
             if (l.EmitterRegions is { } regions)

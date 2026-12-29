@@ -369,37 +369,35 @@ public sealed class UISettingBinding : Component
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
         if (IsToggle(Setting) ? toggle is not { Enabled: true } : slider is not { Enabled: true }) return;
-        switch (Setting)
+        PlayerSettings.Keep(Setting, toggle is not null && IsToggle(Setting) ? toggle.IsOn ? 1 : 0 : slider!.Value);
+    }
+
+    /// <summary>Puts one of the engine's settings at a value for this game (a toggle: 1 is on). The project's own settings stay as they are.</summary>
+    internal static void Write(GameSetting setting, float value)
+    {
+        switch (setting)
         {
-            case GameSetting.MasterVolume when slider is not null:
-                AudioSettings.Current.MasterVolume = slider.Value;
-                Audio.Master = slider.Value;
-                break;
-            case GameSetting.MusicVolume when slider is not null:
-                if (AudioSettings.Current.Bus("Music") is { } music) music.Volume = slider.Value;
-                Audio.SetBusVolume("Music", slider.Value);
-                break;
-            case GameSetting.EffectsVolume when slider is not null:
-                if (AudioSettings.Current.Bus("Effects") is { } effects) effects.Volume = slider.Value;
-                Audio.SetBusVolume("Effects", slider.Value);
-                break;
-            case GameSetting.CameraShake when slider is not null: Feedback.Shaking = slider.Value; break;
-            case GameSetting.Flashing when slider is not null: Feedback.Flashing = slider.Value; break;
-            case GameSetting.MouseSensitivity when slider is not null: Controls.MouseSensitivity = slider.Value; break;
-            case GameSetting.StickSensitivity when slider is not null: Controls.StickSensitivity = slider.Value; break;
-            case GameSetting.Vibration when slider is not null: Controls.Vibration = slider.Value; break;
-            case GameSetting.InvertLook when toggle is not null: Controls.InvertLook = toggle.IsOn; break;
-            case GameSetting.Subtitles when toggle is not null: Subtitles.On = toggle.IsOn; break;
-            case GameSetting.SoundCaptions when toggle is not null: Subtitles.Sounds = toggle.IsOn; break;
-            case GameSetting.SubtitleSize when slider is not null: Subtitles.Size = slider.Value; break;
-            case GameSetting.SubtitleBackground when slider is not null: Subtitles.Background = slider.Value; break;
-            case GameSetting.RenderScale when slider is not null: GraphicsSettings.Current.RenderScale = Math.Clamp(slider.Value, .25f, 1); break;
-            case GameSetting.AdaptiveResolution when toggle is not null: GraphicsSettings.Current.AdaptiveResolution = toggle.IsOn; break;
-            case GameSetting.ShadowCascades when slider is not null: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(slider.Value), 1, 4); break;
+            case GameSetting.MasterVolume: Audio.Master = value; break;
+            case GameSetting.MusicVolume: Audio.SetBusVolume("Music", value); break;
+            case GameSetting.EffectsVolume: Audio.SetBusVolume("Effects", value); break;
+            case GameSetting.CameraShake: Feedback.Shaking = value; break;
+            case GameSetting.Flashing: Feedback.Flashing = value; break;
+            case GameSetting.MouseSensitivity: Controls.MouseSensitivity = value; break;
+            case GameSetting.StickSensitivity: Controls.StickSensitivity = value; break;
+            case GameSetting.Vibration: Controls.Vibration = value; break;
+            case GameSetting.InvertLook: Controls.InvertLook = value > .5f; break;
+            case GameSetting.Subtitles: Subtitles.On = value > .5f; break;
+            case GameSetting.SoundCaptions: Subtitles.Sounds = value > .5f; break;
+            case GameSetting.SubtitleSize: Subtitles.Size = value; break;
+            case GameSetting.SubtitleBackground: Subtitles.Background = value; break;
+            case GameSetting.RenderScale: GraphicsSettings.Current.RenderScale = Math.Clamp(value, .25f, 1); break;
+            case GameSetting.AdaptiveResolution: GraphicsSettings.Current.AdaptiveResolution = value > .5f; break;
+            case GameSetting.ShadowCascades: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(value), 1, 4); break;
         }
     }
 
-    float ReadValue() => Setting switch
+    /// <summary>One of the engine's settings as it is now (a toggle: 1 is on).</summary>
+    internal static float Read(GameSetting setting) => setting switch
     {
         GameSetting.MasterVolume => Audio.Master,
         GameSetting.MusicVolume => Audio.GetBusVolume("Music"),
@@ -409,20 +407,19 @@ public sealed class UISettingBinding : Component
         GameSetting.MouseSensitivity => Controls.MouseSensitivity,
         GameSetting.StickSensitivity => Controls.StickSensitivity,
         GameSetting.Vibration => Controls.Vibration,
+        GameSetting.InvertLook => Controls.InvertLook ? 1 : 0,
+        GameSetting.Subtitles => Subtitles.On ? 1 : 0,
+        GameSetting.SoundCaptions => Subtitles.Sounds ? 1 : 0,
         GameSetting.SubtitleSize => Subtitles.Size,
         GameSetting.SubtitleBackground => Subtitles.Background,
         GameSetting.RenderScale => GraphicsSettings.Current.RenderScale,
+        GameSetting.AdaptiveResolution => GraphicsSettings.Current.AdaptiveResolution ? 1 : 0,
         GameSetting.ShadowCascades => GraphicsSettings.Current.ShadowCascades,
         _ => 0,
     };
 
-    bool ReadToggle() => Setting switch
-    {
-        GameSetting.InvertLook => Controls.InvertLook,
-        GameSetting.Subtitles => Subtitles.On,
-        GameSetting.SoundCaptions => Subtitles.Sounds,
-        _ => GraphicsSettings.Current.AdaptiveResolution,
-    };
+    float ReadValue() => Read(Setting);
+    bool ReadToggle() => Read(Setting) > .5f;
 
     /// <summary>Whether a setting is on or off (a toggle) rather than an amount (a slider).</summary>
     public static bool IsToggle(GameSetting setting) => setting is GameSetting.AdaptiveResolution or GameSetting.InvertLook or GameSetting.Subtitles or GameSetting.SoundCaptions;

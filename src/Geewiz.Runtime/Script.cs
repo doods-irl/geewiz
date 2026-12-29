@@ -1099,6 +1099,7 @@ public sealed class ScriptRunner : IDisposable
             foreach (var script in scripts) Call(script, MethodsOf(script).Update, "Update");
         using (Profiler.Scope("AI: Planners")) Planner.UpdateAll(_scene, Time.Delta); // plans use the facts scripts just set; the actions they start run this frame
         using (Profiler.Scope("AI: Navigation")) { NavMesh.Follow(_scene); NavAgent.UpdateAll(_scene, Time.Delta); } // and agents walk where they were just told to
+        using (Profiler.Scope("Grid Movers")) { GridMover.UpdateAll(_scene, Time.Delta); GridVeil.UpdateAll(_scene, Time.UnscaledDelta); }
         using (Profiler.Scope("Animation")) Animator.UpdateAll(_scene, Time.Delta); // and animations play with the parameters scripts set and where agents moved
         using (Profiler.Scope("Timelines")) Timeline.UpdateAll(_scene, Time.Delta);
         using (Profiler.Scope("Routines")) _routines.Tick(); // routines carry on after Update, like coroutines

@@ -198,6 +198,8 @@ public sealed class GameSession : IDisposable
         Scene = scene;
         Current = this;
         Controls.Load();
+        AudioSystem.Active = _audio;        // (the player's volumes go to it)
+        PlayerSettings.Load();
         Input.EnableAllGroups();
         Quests.Forget();
         Items.Forget();
@@ -241,6 +243,7 @@ public sealed class GameSession : IDisposable
         UISettingBinding.SyncAll(Scene);
         ControlsMenu.UpdateAll(Scene);
         Controls.Tick(seconds);
+        PlayerSettings.Tick(seconds);
         Runner.Tick(seconds);
         Saved.Played(Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
         SaveAction.UpdateAll(Scene, Time.Delta, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
@@ -512,6 +515,7 @@ public sealed class GameSession : IDisposable
 
     public void Dispose()
     {
+        PlayerSettings.Finish();
         Runner.Dispose();
         _audio.Dispose();
         Controls.Finish();

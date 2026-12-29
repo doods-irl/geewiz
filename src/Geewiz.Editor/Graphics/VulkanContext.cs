@@ -252,6 +252,8 @@ internal sealed partial class VulkanContext(int width, int height, VkSceneRender
                     pictures[i] = new VkTextureSource(view.AirPaths, Vector4.Zero);
                 if (slots[i].Sampler.Name == "uDecalSheet" && view.Lighting.Decals is { } decals)
                     pictures[i] = new VkTextureSource(decals.Sheet, Vector4.Zero);
+                if (slots[i].Sampler.Name == "uLightPictures")
+                    pictures[i] = new VkTextureSource(view.Lighting.Pictures ?? LightPictures.Blank, Vector4.One);
                 if (slots[i].Sampler.Name == "uLandLight" && view.LandLight != null)
                     pictures[i] = new VkTextureSource(view.LandLight, Vector4.Zero);
                 if (slots[i].Sampler.Name == "uCanopySky" && view.CanopySky != null)

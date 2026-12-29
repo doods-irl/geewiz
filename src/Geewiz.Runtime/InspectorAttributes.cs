@@ -86,7 +86,7 @@ public sealed class SpaceAttribute(float height = 8) : Attribute
 public sealed class ReadOnlyAttribute : Attribute;
 
 /// <summary>This script field is kept in saved games (see <see cref="SavedGame"/>), without a <see cref="SaveThis"/> tick: <c>[Saved] public int coins;</c></summary>
-[AttributeUsage(AttributeTargets.Field)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class SavedAttribute : Attribute;
 
 /// <summary>A text field holds an image's path in the project, and is a slot to drop or choose one in: <c>[PictureFile] public string icon = "";</c></summary>
