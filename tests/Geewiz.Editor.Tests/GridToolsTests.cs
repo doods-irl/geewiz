@@ -229,6 +229,27 @@ public class GridToolsTests : IDisposable
     }
 
     [Fact]
+    public void TheRouteTool_ShowsTheWay_AndChangesNothing()
+    {
+        for (var x = 0; x < 3; x++) for (var y = 0; y < 2; y++) _grid.Place(new(x, y), x == 1 && y == 0 ? 1 : 0);
+        _grid.Palette[1].Walkable = false;
+        GridTools.Tool = GridTool.Route;
+        var before = _editor.Undo.UndoEntries.Count;
+        Assert.Null(GridTools.RouteText);
+        Stroke(new(0, 0), new(2, 0));
+        Assert.Equal([new(0, 0), new(0, 1), new(1, 1), new(2, 1), new(2, 0)], GridTools.RoutePath!);
+        Assert.Contains("4 steps, cost 4", GridTools.RouteText);
+        Assert.Equal(["4"], Frame(Vector2.Zero, false).OverlayLabels);
+        Stroke(new(0, 0), new(1, 0));
+        Assert.Equal("No way there.", GridTools.RouteText);
+        Assert.Equal(6, _grid.Tiles.Count());
+        Assert.Equal(before, _editor.Undo.UndoEntries.Count);
+        GridTools.Tool = GridTool.Off;
+        Frame(Vector2.Zero, false);
+        Assert.Null(GridTools.RoutePath);
+    }
+
+    [Fact]
     public void DeselectingTheGrid_StopsTheTool_AndKeepsWhatWasPainted()
     {
         GridTools.Tool = GridTool.Paint;

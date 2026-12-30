@@ -105,16 +105,51 @@ public class EnvironmentTests
 
         var environment = editor.Scenes.Active.Environment;
         Assert.Equal(FogMode.ExponentialSquared, environment.Fog);
-        Assert.Contains("Fog Density", gui.Drawn.Concat(Draw(panel)));
-        Assert.DoesNotContain("Fog Start", Draw(panel)); // only what applies
+        Assert.Contains("Fog Density", Draw(panel, "Fog"));
+        Assert.DoesNotContain("Fog Start", Draw(panel, "Fog")); // only what applies
+        Assert.DoesNotContain("Fog Density", Draw(panel, "Sky")); // and only the page that's chosen
 
         editor.Undo.Undo();
         Assert.Equal(FogMode.Off, environment.Fog);
     }
 
-    static List<string> Draw(EditorPanel panel)
+    [Fact]
+    public void EnvironmentPanel_HasAPageForEachPart_ThatAddsItOrEditsItInPlace()
     {
-        var gui = new FakeGui();
+        var editor = new EditorContext();
+        new ExtensionHost(editor).LoadBuiltin(typeof(EnvironmentPanel).Assembly, "Standard");
+        foreach (var root in editor.Scenes.Active.Roots.ToList()) editor.Scenes.Active.Detach(root);
+        var panel = editor.Panels.Open("geewiz.environment");
+        FakeGui On(string page, params string[] click)
+        {
+            var gui = new FakeGui { Pages = { ["environment"] = page } };
+            foreach (var c in click) gui.Click.Add(c);
+            panel.OnGui(gui);
+            return gui;
+        }
+
+        Assert.Equal(["Presets", "Camera", "Sun", "Global Volume", "Weather", "Director", "Sky", "Clouds", "Wind", "Ambient Light", "Fog"], On("Presets").Navs["environment"].Select(i => i.Label));
+        Assert.Equal(TextTone.Warning, On("Presets").Navs["environment"][1].Tone);          // no camera yet
+        foreach (var (page, add, has) in new (string, string, Func<Scene, bool>)[]
+                 {
+                     ("Camera", "Add camera", s => s.Active<Camera>().Any()), ("Sun", "Add sun", s => s.Active<Light>().Any()), ("Global Volume", "Add global volume", s => s.Active<Volume>().Any(v => v.IsGlobal)),
+                     ("Weather", "Add weather", s => Weather.Of(s) is not null), ("Director", "Add director", s => EnvironmentDirector.Of(s) is not null),
+                 })
+        {
+            Assert.Contains(add, On(page).Drawn);
+            On(page, add);
+            Assert.True(has(editor.Scenes.Active), page);
+            var after = On(page);
+            Assert.DoesNotContain(add, after.Drawn);
+            Assert.Contains("Select", after.Drawn);
+            Assert.True(after.Drawn.Count > 6, $"{page} shows its settings: {string.Join(", ", after.Drawn)}");
+            Assert.Equal(TextTone.Normal, after.Navs["environment"].Single(i => i.Label == page).Tone);
+        }
+    }
+
+    static List<string> Draw(EditorPanel panel, string page)
+    {
+        var gui = new FakeGui { Pages = { ["environment"] = page } };
         panel.OnGui(gui);
         return gui.Drawn;
     }

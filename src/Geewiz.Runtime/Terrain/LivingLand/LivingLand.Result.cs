@@ -140,7 +140,7 @@ public static partial class LivingLand
                     var here = (int)(line[k].Y + .5f) * N + (int)(line[k].X + .5f);
                     level = MathF.Min(level, still ? _level[i] : MathF.Min(H[here], H[i]) - depth * .25f);
                     level = MathF.Max(level, _sea);
-                    if (!still && !_marine[i])
+                    if (_s.CutRivers && !still && !_marine[i])
                     {
                         // The bed: a bowl as wide as the water, and always at least a point across so the water is not left standing on the ground.
                         var half = MathF.Max(width * .5f, Cell * 1.05f);
@@ -299,7 +299,7 @@ public static partial class LivingLand
             if (down != 0) rivers = [.. rivers.Select(r => r with { Points = [.. r.Points.Select(p => p with { Y = p.Y - down })] })];
             return new LivingLandResult
             {
-                Map = map, Trees = trees, Rivers = rivers, Balance = balance, Ground = ground, Discharge = Kept(i => _water[i]), SeaLevel = _s.SeaLevel > 0 ? _s.SeaLevel - down : -1, Columns = Column,
+                Map = map, Rocks = Rocks(), Stoniness = _s.Rocks, Trees = trees, Rivers = rivers, Balance = balance, Ground = ground, Discharge = Kept(i => _water[i]), SeaLevel = _s.SeaLevel > 0 ? _s.SeaLevel - down : -1, Columns = Column,
             };
         }
     }

@@ -71,6 +71,8 @@ public static class VolumeInspector
         [
             new(nameof(BloomOverride.Intensity), 0f, 2f), new(nameof(BloomOverride.Threshold), 0f, 10f), new(nameof(BloomOverride.Scatter), 0f, 1f), new(nameof(BloomOverride.Tint)),
         ]);
+        Effect(gui, editor, members, "Streaks", volume.Streaks, _ =>
+            [new(nameof(StreaksOverride.Intensity), 0f, 2f), new(nameof(StreaksOverride.Threshold), 0.5f, 10f), new(nameof(StreaksOverride.Length), 0f, 1f), new(nameof(StreaksOverride.Tint))]);
         Effect(gui, editor, members, "Color Adjustments", volume.ColorAdjustments, _ =>
         [
             new(nameof(ColorAdjustmentsOverride.PostExposure), -5f, 5f), new(nameof(ColorAdjustmentsOverride.Contrast), -100f, 100f),
@@ -94,6 +96,8 @@ public static class VolumeInspector
         Effect(gui, editor, members, "Film Grain", volume.FilmGrain, _ => [new(nameof(FilmGrainOverride.Intensity), 0f, 1f)]);
         Effect(gui, editor, members, "Ambient Occlusion", volume.AmbientOcclusion, _ =>
             [new(nameof(AmbientOcclusionOverride.Intensity), 0f, 4f), new(nameof(AmbientOcclusionOverride.Radius), 0.05f, 5f), new(nameof(AmbientOcclusionOverride.IndirectOnly)), new(nameof(AmbientOcclusionOverride.HorizonSampling))]);
+        Effect(gui, editor, members, "Edges And Creases", volume.Cavity, _ =>
+            [new(nameof(CavityOverride.Ridge), 0f, 2f), new(nameof(CavityOverride.Valley), 0f, 2f), new(nameof(CavityOverride.Width), 1f, 6f), new(nameof(CavityOverride.Distance), 5f, 300f)]);
         Effect(gui, editor, members, "Screen Space Reflections", volume.ScreenSpaceReflections, _ =>
             [new(nameof(ScreenSpaceReflectionsOverride.Intensity), 0f, 1f), new(nameof(ScreenSpaceReflectionsOverride.MaxDistance), 1f, 200f)]);
         Effect(gui, editor, members, "Depth Of Field", volume.DepthOfField, _ =>
@@ -117,7 +121,7 @@ public static class VolumeInspector
 
     /// <summary>Every effect on the volume (to tell whether any is ticked).</summary>
     static IEnumerable<VolumeOverride> EffectsOf(Volume v) =>
-        [v.Exposure, v.Tonemapping, v.Bloom, v.ColorAdjustments, v.WhiteBalance, v.LiftGammaGain, v.ColorLookup, v.Vignette, v.FilmGrain, v.AmbientOcclusion, v.ScreenSpaceReflections, v.DepthOfField, v.VolumetricFog, v.LightShafts, v.ScreenLighting];
+        [v.Exposure, v.Tonemapping, v.Bloom, v.Streaks, v.ColorAdjustments, v.WhiteBalance, v.LiftGammaGain, v.ColorLookup, v.Vignette, v.FilmGrain, v.AmbientOcclusion, v.Cavity, v.ScreenSpaceReflections, v.DepthOfField, v.VolumetricFog, v.LightShafts, v.ScreenLighting];
 
     /// <summary>The lookup table's image: a slot to drop it on, and what is wrong with it if it isn't one.</summary>
     static void DrawLookupTexture(Gui gui, IEditorContext editor, ColorLookupOverride lookup)

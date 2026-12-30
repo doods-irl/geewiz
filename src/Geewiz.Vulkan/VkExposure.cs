@@ -94,7 +94,7 @@ public sealed unsafe partial class VkSceneRenderer
     static bool Meters(PostSettings? post) => post is not null && (post.ExposureMode is ExposureMode.Automatic or ExposureMode.Histogram || post.Lens is { Auto: true });
 
     /// <summary>Whether something is on the lens (dirt, rain, frost): the grade reads the frame's light blurred, from its mip levels.</summary>
-    static bool HasOverlay(PostSettings? post) => post?.Overlay is { } o && o.Dirt + o.Rain + o.Frost > 0;
+    static bool HasOverlay(PostSettings? post) => post?.Overlay is { } o && o.Dirt + o.Rain + o.Frost + o.Own.Length > 0;
 
     /// <summary>
     /// Shrinks the frame's light down its mip chain to the level OpenGL meters (five above the single pixel: about 40 × 22 for 2560 × 1440) and copies that level

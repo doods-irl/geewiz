@@ -40,6 +40,7 @@ public static class LensEffects
                 var radius = float.DegreesToRadians(Math.Clamp(light.AngularDiameter, 0.05f, 60f) / 2);
                 source = new FlareSource(true, towards, color, radius, 0, 0, 0, 0, 0, 0);
             }
+            else if (light.Kind == LightType.Laser) continue;   // (its light goes one way: it is not a lamp seen from every side)
             else source = new FlareSource(false, entity.Transform.WorldPosition(), color, MathF.Max(light.Radius, 0.02f), MathF.Max(light.Range, 0.1f), 0, 0, 0, 0, 0);
             (found ??= []).Add(source with
             {

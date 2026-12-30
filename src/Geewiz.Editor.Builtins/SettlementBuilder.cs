@@ -93,6 +93,7 @@ public static class SettlementBuilder
     {
         var roads = scene.All().Where(e => e != ignore && e.IsActiveInHierarchy()).Select(e => e.Get<Road>()).OfType<Road>().Where(r => r.Enabled).ToList();
         var rivers = scene.All().Select(e => e.Get<River>()).OfType<River>().Where(r => r.Enabled).ToList();
+        var flowing = FlowingWater.In(scene).Waters;
         var lakes = scene.All().Select(e => e.Get<Water>()).OfType<Water>().Where(w => w.Enabled).ToList();
         var solid = scene.All().Where(e => e.IsActiveInHierarchy() && e.Get<MeshRenderer>() is { Enabled: true, Model: not null })
             .Select(SceneRenderer.WorldBounds).Where(b => b.Size.X * b.Size.Z > 1 && b.Size.Y > 0.6f).ToList();
@@ -104,7 +105,7 @@ public static class SettlementBuilder
                 var at = new Vector3(p.X, 0, p.Y);
                 if (!terrain.Contains(at)) return true;
                 at.Y = terrain.HeightAt(at);
-                if (roads.Any(r => r.Contains(at, includeShoulder: true)) || rivers.Any(r => r.Contains(at))) return true;
+                if (roads.Any(r => r.Contains(at, includeShoulder: true)) || rivers.Any(r => r.Contains(at)) || FlowingWater.Covers(flowing, at)) return true;
                 if (lakes.Any(w => w is WaterBody body ? body.Contains(at with { Y = body.Level - 0.05f }) && at.Y < body.Level : at.Y < w.Level)) return true;
                 if (solid.Any(b => MathF.Abs(p.X - b.Center.X) < b.Size.X / 2 && MathF.Abs(p.Y - b.Center.Z) < b.Size.Z / 2)) return true;
             }
@@ -151,7 +152,13 @@ public static class SettlementBuilder
         var centre = layout.Aggregate(Vector2.Zero, (sum, p) => sum + p.At) / layout.Count;
         var group = new Entity { Name = name };
         group.Transform.Position = new Vector3(centre.X, terrain.HeightAt(new Vector3(centre.X, 0, centre.Y)), centre.Y);
-        scene.Attach(group, null);
+        // In the terrain's Buildings; the folder is made without its own undo step, and stays with this one's.
+        var ground = terrain.Entity;
+        var folder = ground?.Children.FirstOrDefault(c => c.Name == TerrainLayout.Buildings && TerrainLayout.IsGroup(c));
+        var newFolder = ground is not null && folder is null;
+        if (newFolder) scene.Attach(folder = new Entity { Name = TerrainLayout.Buildings }, ground);
+        if (folder is not null) TerrainLayout.ToLocal(group, folder);
+        scene.Attach(group, folder);
         foreach (var placement in layout)
         {
             var (piece, box) = (pieces[placement.Piece], bounds[placement.Piece]);
@@ -175,7 +182,8 @@ public static class SettlementBuilder
             var turned = Vector3.Transform(new Vector3(box.Center.X, 0, box.Center.Z), Quaternion.CreateFromAxisAngle(Vector3.UnitY, placement.Yaw * MathF.PI / 180));
             var y = terrain.HeightAt(new Vector3(placement.At.X, 0, placement.At.Y)) - (box.Center.Y - box.Size.Y / 2) - 0.03f;
             entity.Transform.SetWorldPosition(new Vector3(placement.At.X - turned.X, y, placement.At.Y - turned.Z));
-            entity.Transform.Rotation = new Vector3(0, placement.Yaw, 0);
+            if (terrain.Entity is null || group.Transform.WorldRotation() is var above && MathF.Abs(above.W) > 1 - 1e-6f) entity.Transform.Rotation = new Vector3(0, placement.Yaw, 0);
+            else entity.Transform.SetWorldRotation(Quaternion.CreateFromAxisAngle(Vector3.UnitY, placement.Yaw * MathF.PI / 180));
         }
 
         // What was painted where they now stand goes.
@@ -201,13 +209,15 @@ public static class SettlementBuilder
             () =>
             {
                 if (after is not null) terrain.Restore(after);
-                scene.Attach(group, null);
+                if (newFolder) scene.Attach(folder!, ground);
+                scene.Attach(group, folder);
                 foreach (var (layer, gone) in cleared) { layer.Apply([], gone); layer.Save(); }
                 editor.Scenes.MarkDirty();
             },
             () =>
             {
                 scene.Detach(group);
+                if (newFolder) scene.Detach(folder!);
                 if (before is not null) terrain.Restore(before);
                 foreach (var (layer, gone) in cleared) { layer.Apply(gone, []); layer.Save(); }
                 editor.Selection.Clear();

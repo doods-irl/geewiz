@@ -1,0 +1,18 @@
+{
+  "type": "GameItem",
+  "fields": {
+    "Title": "Old Sword",
+    "About": "Notched, but it holds an edge.",
+    "Picture": "Assets/Textures/Icons/Sword.png",
+    "Color": {
+      "x": 1,
+      "y": 1,
+      "z": 1,
+      "w": 1
+    },
+    "Kind": "Weapon",
+    "Stack": 1,
+    "Worth": 40,
+    "UsedUp": false
+  }
+}

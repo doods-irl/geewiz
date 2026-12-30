@@ -48,7 +48,7 @@ public class InspectorKitTests
 
         LightInspector.Draw(gui, editor, light, new MemberEditor());
 
-        Assert.Equal(["Directional", "Point", "Spot", "Area", "Mesh"], gui.SegmentOptions["Kind"]);
+        Assert.Equal(["Directional", "Point", "Spot", "Area", "Mesh", "Laser"], gui.SegmentOptions["Kind"]);
         Assert.Equal(LightType.Spot, light.Kind);
     }
 
@@ -148,6 +148,7 @@ public class InspectorKitTests
         var gui = new FakeGui();
         CharacterControllerInspector.Draw(gui, editor, entity.Get<CharacterController>()!, new MemberEditor());
         Assert.Contains("##walkable", gui.Canvases);
+        Assert.Contains("Push Strength", gui.Drawn);
         Assert.True(gui.OverlayShapes > 5);
     }
 

@@ -34,6 +34,7 @@ public readonly record struct RichStyle
     /// <summary>Added to the size, in the element's units (<c>&lt;size=+8&gt;</c>).</summary>
     public float SizeAdded { get; init; }
     public bool Bold { get; init; }
+    public bool Italic { get; init; }
     public bool Underline { get; init; }
     public bool Strike { get; init; }
     /// <summary>A highlight behind it (<c>&lt;mark=#ffff0066&gt;</c>).</summary>
@@ -48,7 +49,7 @@ public readonly record struct RichStyle
 }
 
 /// <summary>
-/// Text with tags, as TextMesh Pro writes them: <c>&lt;b&gt;</c>, <c>&lt;u&gt;</c>, <c>&lt;s&gt;</c>, <c>&lt;color=#ff8800&gt;</c> (or a name), <c>&lt;alpha=50%&gt;</c>,
+/// Text with tags, as TextMesh Pro writes them: <c>&lt;b&gt;</c>, <c>&lt;i&gt;</c>, <c>&lt;u&gt;</c>, <c>&lt;s&gt;</c>, <c>&lt;color=#ff8800&gt;</c> (or a name), <c>&lt;alpha=50%&gt;</c>,
 /// <c>&lt;size=150%&gt;</c> / <c>&lt;size=48&gt;</c> / <c>&lt;size=+8&gt;</c>, <c>&lt;mark=#ffff0066&gt;</c>, the moving <c>&lt;wave&gt;</c>, <c>&lt;shake&gt;</c>, <c>&lt;rainbow&gt;</c> and
 /// <c>&lt;pulse&gt;</c> (each with an optional strength, <c>&lt;wave=2&gt;</c>), and for letter-by-letter reveals <c>&lt;pause=0.5&gt;</c> and <c>&lt;speed=2&gt;</c>.
 /// Each is closed with <c>&lt;/name&gt;</c>. A tag it doesn't know is left in the text as written; <c>&lt;noparse&gt;...&lt;/noparse&gt;</c> keeps tags as text.
@@ -159,6 +160,7 @@ public sealed class RichText
         switch (name)
         {
             case "b": next = style with { Bold = true }; return value == null;
+            case "i": next = style with { Italic = true }; return value == null;
             case "u": next = style with { Underline = true }; return value == null;
             case "s": next = style with { Strike = true }; return value == null;
             case "color" when value != null && ParseColor(value) is { } color: next = style with { Color = color }; return true;
@@ -260,26 +262,15 @@ public sealed class RichText
     /// (null: all shown), at <paramref name="lettersPerSecond"/>.
     /// </summary>
     internal void Draw(IUIPainter painter, float size, float scale, Vector4 color, Vector2 min, Vector2 max, TextAlign align, VerticalAlign vertical, bool wrap,
-        double now, double? revealed = null, float lettersPerSecond = 0, TextReveal arrive = TextReveal.Fade, bool pauseAtPunctuation = true)
+        double now, double? revealed = null, float lettersPerSecond = 0, TextReveal arrive = TextReveal.Fade, bool pauseAtPunctuation = true,
+        TextLook look = default, float lineSpacing = 1)
     {
         var n = _units.Length;
         if (n == 0 || size <= 0) return;
         var appear = revealed != null && lettersPerSecond > 0 ? AppearTimes(lettersPerSecond, pauseAtPunctuation) : null;
 
-        // Each letter's size and width, then lines broken at spaces.
-        var sizes = new float[n];
-        var widths = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            var s = _styles[i];
-            sizes[i] = MathF.Max(1, (s.Size > 0 ? s.Size * scale : size) * s.SizeFactor + s.SizeAdded * scale);
-            widths[i] = _units[i] == "\n" ? 0 : painter.Measure(_units[i], sizes[i]).X;
-        }
-        // Bold is drawn twice, a little apart: the last bold letter of a run is that much wider (the others overlap their neighbours' copies).
-        for (int i = 0; i < n; i++)
-            if (_styles[i].Bold && (i + 1 >= n || !_styles[i + 1].Bold)) widths[i] += Embolden(sizes[i]);
-        var lines = Lines(widths, wrap ? max.X - min.X : float.MaxValue);
-        var heights = lines.Select(l => LineSize(l, sizes, size) * 1.2f).ToArray();
+        var (sizes, widths, lines) = LayOut(painter, size, scale, wrap ? max.X - min.X : float.MaxValue, look);
+        var heights = lines.Select(l => LineSize(l, sizes, size) * 1.2f * lineSpacing).ToArray();
         var total = heights.Sum();
         var y = vertical switch { VerticalAlign.Top => min.Y, VerticalAlign.Bottom => max.Y - total, _ => (min.Y + max.Y - total) / 2 };
         var t = (float)(now % 3600);
@@ -288,7 +279,7 @@ public sealed class RichText
         for (int l = 0; l < lines.Count; l++)
         {
             var (from, to) = lines[l];
-            var big = heights[l] / 1.2f;
+            var big = LineSize(lines[l], sizes, size);
             var width = 0f;
             for (int i = from; i < to; i++) width += widths[i];
             var x = align switch { TextAlign.Left => min.X, TextAlign.Right => max.X - width, _ => (min.X + max.X - width) / 2 };
@@ -297,7 +288,7 @@ public sealed class RichText
                 var s = _styles[i];
                 var letter = sizes[i];
                 // Smaller letters sit on the line's baseline (about 0.8 of a size below the top of a letter).
-                var top = y + 0.1f * big + 0.8f * (big - letter);
+                var top = y + (heights[l] - big) / 2 + 0.8f * (big - letter);
                 // A tag's colour replaces the element's; the element's own alpha (a fade) still applies.
                 var tint = (s.Color ?? color) with { W = (s.Color?.W ?? 1) * color.W * s.Alpha };
                 var at = new Vector2(x, top);
@@ -332,8 +323,9 @@ public sealed class RichText
             var text = run.ToString();
             if (text.Trim().Length > 0 && first.Color.W > 0)
             {
-                painter.Text(first.Position, text, first.Size, first.Color);
-                if (_styles[first.Index].Bold) painter.Text(first.Position + new Vector2(Embolden(first.Size), 0), text, first.Size, first.Color);
+                var style = _styles[first.Index];
+                var moving = (style.Motion & ~TextMotion.Rainbow) != TextMotion.None || appear != null && arrive is TextReveal.Rise or TextReveal.Pop;
+                painter.Text(first.Position, text, first.Size, first.Color, LookOf(first.Index, look) with { Moving = look.Moving || moving });
             }
             k = j;
         }
@@ -347,8 +339,52 @@ public sealed class RichText
         }
     }
 
-    /// <summary>Bold, without a bold font: the letters drawn twice, this far apart.</summary>
-    static float Embolden(float size) => MathF.Max(1, size * 0.035f);
+    TextLook LookOf(int i, in TextLook look) => look with { Bold = look.Bold || _styles[i].Bold, Italic = look.Italic || _styles[i].Italic };
+
+    /// <summary>Each letter's size and width, and the lines they break into at spaces.</summary>
+    (float[] Sizes, float[] Widths, List<(int From, int To)> Lines) LayOut(IUIPainter painter, float size, float scale, float width, in TextLook look)
+    {
+        var n = _units.Length;
+        var sizes = new float[n];
+        var widths = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var s = _styles[i];
+            sizes[i] = MathF.Max(1, (s.Size > 0 ? s.Size * scale : size) * s.SizeFactor + s.SizeAdded * scale);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (_units[i] == "\n") continue;
+            var own = LookOf(i, look);
+            // With kerning, a letter's width depends on the one after it (in the same style, so drawn in one go with it).
+            if (painter.Kerns && i + 1 < n && _units[i + 1] != "\n" && _styles[i + 1] == _styles[i])
+                widths[i] = painter.Measure(_units[i] + _units[i + 1], sizes[i], own).X - painter.Measure(_units[i + 1], sizes[i], own).X;
+            else widths[i] = painter.Measure(_units[i], sizes[i], own).X;
+        }
+        // The last bold letter of a run is a little wider (the others overlap their neighbours).
+        for (int i = 0; i < n; i++)
+            if (_styles[i].Bold && (i + 1 >= n || !_styles[i + 1].Bold)) widths[i] += Embolden(sizes[i]);
+        return (sizes, widths, Lines(widths, width));
+    }
+
+    /// <summary>How much room the text takes when wrapped at <paramref name="width"/>.</summary>
+    internal Vector2 Measure(IUIPainter painter, float size, float scale, float width, in TextLook look, float lineSpacing)
+    {
+        var (sizes, widths, lines) = LayOut(painter, size, scale, width, look);
+        var most = 0f;
+        var height = 0f;
+        foreach (var line in lines)
+        {
+            var sum = 0f;
+            for (var i = line.From; i < line.To; i++) sum += widths[i];
+            most = MathF.Max(most, sum);
+            height += LineSize(line, sizes, size) * 1.2f * lineSpacing;
+        }
+        return new(most, height);
+    }
+
+    /// <summary>How much further bold letters reach than plain ones.</summary>
+    internal static float Embolden(float size) => MathF.Max(1, size * 0.035f);
 
     static float LineSize((int From, int To) line, float[] sizes, float fallback)
     {
@@ -371,7 +407,8 @@ public sealed class RichText
             // A word: up to the next space or newline.
             int end = i;
             float word = 0;
-            while (end < n && _units[end] is not (" " or "\n")) word += widths[end++];
+            do word += widths[end++];
+            while (end < n && _units[end] is not (" " or "\n") && !TextBreaks.Between(_units[end - 1], _units[end]));
             if (used > 0 && used + word > width && LastWordEnd(start, i) is var last and > 0)
             {
                 lines.Add((start, last));

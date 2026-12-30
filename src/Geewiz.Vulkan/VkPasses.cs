@@ -5,20 +5,33 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 
 namespace Geewiz.Vulkan;
 
-public sealed record VkBlocker(Mesh Mesh, Matrix4x4[] Worlds, Texture? Mask);
-public sealed record VkShadowMap(int Slot, int Size, Matrix4x4[] Matrices, VkBlocker[] Casters, Vector4 Lamp, TerrainShadowLevel[]? Terrain = null, Vector3[]?[]? Slices = null);
+public sealed record VkBlocker(Mesh Mesh, Matrix4x4[] Worlds, Texture? Mask, int Faces = -1, VkSunCard? Card = null)
+{
+    /// <summary>How many of <see cref="Worlds"/> count (it may be lent, and longer).</summary>
+    public int Count { get; init; } = Worlds.Length;
+}
+/// <summary>A tree's far card for casting its shadow, turned to the sun: its pictures from every side (cover, depth), how many each way, and the middle and reach of the tree.</summary>
+public sealed record VkSunCard(Texture Views, Texture Shape, float Grid, Vector4 Middle);
+public sealed record VkShadowMap(int Slot, int Size, Matrix4x4[] Matrices, VkBlocker[] Casters, Vector4 Lamp, TerrainShadowLevel[]? Terrain = null, Vector3[]?[]? Slices = null)
+{
+    /// <summary>A number for each face's picture: one the map already holds is not drawn again. Null: all are drawn.</summary>
+    public long[]? Stamps { get; init; }
+}
 
 public sealed unsafe partial class VkSceneRenderer
 {
     const Format HdrFormat = Format.R16G16B16A16Sfloat;
     readonly RenderPass _outputPass, _screenPass;
     RenderPass _shadowPass;
-    VkMaterial? _depth, _grade, _resolve;
+    VkMaterial? _depth, _depthPlain, _depthCut, _depthCard, _grade, _resolve;
     VkTarget? _scene, _graded;
     readonly InputTable _inputs = new();
     readonly Dictionary<int, DepthLayers> _maps = [];
 
-    sealed record DepthLayers(int Size, VkTextures.GpuImage Image, ImageView[] Views, Framebuffer[] Frames);
+    sealed record DepthLayers(int Size, VkTextures.GpuImage Image, ImageView[] Views, Framebuffer[] Frames)
+    {
+        public readonly long[] Stamps = new long[Frames.Length];
+    }
 
     /// <summary>Lets shadow maps go (a new size or count): destroyed once the frames in flight that may read them have finished.</summary>
     void FreeLayers(DepthLayers layers) => _gpu.Retire(() =>
@@ -33,6 +46,9 @@ public sealed unsafe partial class VkSceneRenderer
         ReleaseTerrain();
         foreach (var layers in _maps.Values) FreeLayers(layers);
         _depth?.Dispose();
+        _depthPlain?.Dispose();
+        _depthCut?.Dispose();
+        _depthCard?.Dispose();
         _grade?.Dispose();
         _directGrade?.Dispose();
         _resolve?.Dispose();
@@ -81,6 +97,9 @@ public sealed unsafe partial class VkSceneRenderer
         VkGpu.Check(_gpu.Vk.CreateRenderPass(_gpu.Device, &info, null, &pass), "creating shadow pass");
         return pass;
     }
+
+    /// <summary>Whether a face of a shadow map holds the picture drawn with this stamp.</summary>
+    public bool HoldsShadow(int slot, int face, long stamp) => stamp != 0 && _maps.TryGetValue(slot, out var map) && face < map.Stamps.Length && map.Stamps[face] == stamp;
 
     DepthLayers Layers(VkShadowMap map)
     {
@@ -148,6 +167,86 @@ public sealed unsafe partial class VkSceneRenderer
         void main() {
             if (masked > 0.5 && texture(maskTex, vec2(card.x,clamp((fract(card.y)-0.01)/0.97,0,1))).a < 0.5) discard;
             gl_FragDepth = lamp.w > 0 ? clamp(length(world-lamp.xyz)/lamp.w,0,1) : gl_FragCoord.z;
+        }
+        """;
+
+    // The sun's own, which write no depth of their own: whole things need no fragment at all, and what is hidden from the sun is turned away early.
+    const string PlainFragment = """
+        #version 450
+        void main() { }
+        """;
+    const string CutFragment = """
+        #version 450
+        in vec2 card;
+        uniform sampler2D maskTex;
+        void main() {
+            if (texture(maskTex, vec2(card.x,clamp((fract(card.y)-0.01)/0.97,0,1))).a < 0.5) discard;
+        }
+        """;
+
+    // A tree's far card (TreeImpostor) turned to the sun, showing the picture made from nearest there, put on the plane it was drawn on and moved by its depth as the Impostor shader does.
+    // Its depth is the tree's own, so a tree in it shades its far side and not its near one.
+    const string CardVertex = """
+        #version 450
+        layout(location=0) in vec3 position;
+        layout(location=2) in vec2 uv;
+        layout(location=4) in mat4 model;
+        uniform mat4 vp;
+        uniform vec4 toSun;
+        uniform vec4 middle;
+        uniform vec4 gridSize;
+        out vec2 corner;
+        flat out vec3 sun;
+        flat out vec2 pick;
+        flat out float rise;
+        void main() {
+            corner = uv - 11.0;
+            mat3 turn = mat3(model);
+            vec3 own = transpose(turn) * toSun.xyz;
+            own.y = max(own.y, 0.0);
+            own = normalize(own + vec3(1e-5, 0.0, 0.0));
+            vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), own) + vec3(0.0, 0.0, 1e-6));
+            vec3 up = cross(own, right);
+            sun = own;
+            vec3 flatSun = own / (abs(own.x) + abs(own.y) + abs(own.z));
+            pick = floor(clamp(vec2(flatSun.x + flatSun.z, flatSun.x - flatSun.z) * 0.5 + 0.5, 0.0, 1.0) * (gridSize.x - 1.0) + 0.5);
+            rise = (vp * vec4(turn * own * middle.w, 0.0)).z * 0.5;
+            vec3 at = (model * vec4(middle.xyz, 1.0)).xyz + turn * ((right * corner.x + up * corner.y) * middle.w) + position * 0.0;
+            gl_Position = uv.x < 5.0 ? vec4(0.0, 0.0, 0.0, 1.0) : vp * vec4(at, 1.0);
+            gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;
+        }
+        """;
+    const string CardFragment = """
+        #version 450
+        in vec2 corner;
+        flat in vec3 sun;
+        flat in vec2 pick;
+        flat in float rise;
+        uniform sampler2D views;
+        uniform sampler2D shape;
+        uniform vec4 grid;
+        void main() {
+            vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), sun) + vec3(0.0, 0.0, 1e-6));
+            vec3 point = side * corner.x + cross(sun, side) * corner.y;
+            vec2 g = pick / (grid.x - 1.0) * 2.0 - 1.0;
+            vec2 q = vec2(g.x + g.y, g.x - g.y) * 0.5;
+            vec3 toward = normalize(vec3(q.x, max(0.0, 1.0 - abs(q.x) - abs(q.y)), q.y));
+            vec3 across = cross(vec3(0.0, 1.0, 0.0), toward);
+            across = dot(across, across) < 1e-6 ? vec3(1.0, 0.0, 0.0) : normalize(across);
+            vec3 over = cross(toward, across);
+            float lod = clamp(log2(max(length(dFdx(corner)), length(dFdy(corner))) * 0.5 * float(textureSize(views, 0).x) / grid.x), 0.0, 4.0);
+            float slant = max(dot(sun, toward), 0.2);
+            float off = dot(point, toward);
+            vec3 hit = point - sun * (off / slant);
+            vec2 uv = vec2(dot(hit, across), -dot(hit, over)) * 0.5 + 0.5;
+            float deep = textureLod(shape, (pick + clamp(uv, 0.01, 0.99)) / grid.x, max(lod - 1.0, 0.0)).b * 2.0 - 1.0;
+            float along = (deep - off) / slant;
+            hit = point + sun * along;
+            uv = vec2(dot(hit, across), -dot(hit, over)) * 0.5 + 0.5;
+            if (uv.x < 0.005 || uv.y < 0.005 || uv.x > 0.995 || uv.y > 0.995) discard;
+            if (textureLod(views, (pick + uv) / grid.x, lod).a < 0.5 / (1.0 + 0.15 * lod)) discard;
+            // (A little inside the leaves it is of, so that they do not shade themselves.)
+            gl_FragDepth = clamp(gl_FragCoord.z + rise * (along - 0.05), 0.0, 1.0);
         }
         """;
 
@@ -239,6 +338,9 @@ public sealed unsafe partial class VkSceneRenderer
             if (material.Mesh.IsSkinned) _visibleSkins.Add(material.Mesh);
         if (_shadowPass.Handle == 0) _shadowPass = ShadowPass();
         _depth ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, DepthFragment, true);
+        _depthPlain ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, PlainFragment, true);
+        _depthCut ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, DepthVertex, CutFragment, true);
+        _depthCard ??= new VkMaterial(_gpu, _shadowPass, Shaders.Find("Lit")!, CardVertex, CardFragment, true);
         var vk = _gpu.Vk;
         var buffers = stackalloc VkBuffer[2];
         var offsets = stackalloc ulong[2];
@@ -246,10 +348,11 @@ public sealed unsafe partial class VkSceneRenderer
         foreach (var map in maps)
         {
             var layers = Layers(map);
-            var frusta = map.Matrices.Select(matrix => new Frustum(matrix)).ToArray();
-            // (A few pixels wider, for the soft filter and the push along the surface.)
-            var slices = map.Matrices.Select((matrix, i) => map.Slices is { } s && i < s.Length && s[i] is { } corners ? new ShadowSlice(corners, matrix, 32f / map.Size) : null).ToArray();
-            var batches = new List<(GpuMesh Mesh, VkBuffer Buffer, ulong Offset, uint Count, Texture? Mask, int Visible)>();
+            var sight = new ShadowSight([.. map.Matrices.Select((matrix, i) => (matrix, map.Slices is { } s && i < s.Length ? s[i] : null))], map.Size);
+            var faceCount = map.Matrices.Length;
+            var held = 0;
+            for (int i = 0; i < faceCount; i++) if (map.Stamps is { } stamps && HoldsShadow(map.Slot, i, stamps[i])) held |= 1 << i;
+            var batches = new List<(GpuMesh Mesh, VkBuffer Buffer, ulong Offset, uint Count, Texture? Mask, VkSunCard? Card, int Visible)>();
             // Each face draws only the copies in its own light view. A batch (one mesh's copies, which can spread over the whole shadow distance) is
             // otherwise drawn whole into every cascade that any one of its copies touches: the outer cascades would draw nearly every tree.
             // Which faces each copy is in is worked out on all the cores; the uploads then go in order.
@@ -257,10 +360,11 @@ public sealed unsafe partial class VkSceneRenderer
             var sorted = new (byte[] FaceOf, int[] Counts)[casters.Length];
             void Sort(int c)
             {
-                var worlds = casters[c].Worlds;
+                var worlds = casters[c].Worlds.AsSpan(0, casters[c].Count);
                 var faceOf = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Max(1, worlds.Length));
-                var counts = new int[frusta.Length];
+                var counts = new int[faceCount];
                 var bounds = casters[c].Mesh.Bounds;
+                var only = casters[c].Faces & ~held;
                 var half = (bounds.Size * 0.5f).Length();
                 for (int w = 0; w < worlds.Length; w++)
                 {
@@ -270,63 +374,119 @@ public sealed unsafe partial class VkSceneRenderer
                     var scale = MathF.Sqrt(MathF.Max(new Vector3(world.M11, world.M12, world.M13).LengthSquared(),
                         MathF.Max(new Vector3(world.M21, world.M22, world.M23).LengthSquared(), new Vector3(world.M31, world.M32, world.M33).LengthSquared())));
                     int faces = 0;
-                    for (int i = 0; i < frusta.Length; i++)
-                        if (frusta[i].Intersects(centre, half * scale) && slices[i]?.Reaches(centre, half * scale) != false) { faces |= 1 << i; counts[i]++; }
+                    for (int i = 0; i < faceCount; i++)
+                        if ((only & (1 << i)) != 0 && sight.Reaches(i, centre, half * scale)) { faces |= 1 << i; counts[i]++; }
                     faceOf[w] = (byte)faces;
                 }
                 sorted[c] = (faceOf, counts);
             }
-            if (casters.Sum(c => (long)c.Worlds.Length) > 2048) Parallel.For(0, casters.Length, Sort);
+            if (casters.Sum(c => (long)c.Count) > 2048) Parallel.For(0, casters.Length, Sort);
             else for (int c = 0; c < casters.Length; c++) Sort(c);
-            var picked = new List<Matrix4x4>();
+            // Room for each face's own copies is set aside in order; they are then picked out and put there on all the cores.
+            var picks = new List<(int Caster, int Face, bool Ordered, nint Into)>();
+            var toPick = 0L;
             for (int c = 0; c < casters.Length; c++)
             {
                 var caster = casters[c];
-                var worlds = caster.Worlds;
-                var (faceOf, counts) = sorted[c];
+                var worlds = caster.Worlds.AsSpan(0, caster.Count);
+                var counts = sorted[c].Counts;
                 if (counts.All(n => n == 0) || ShadowStream(caster.Mesh) is not { } mesh) continue;
                 // Faces that see every copy share one upload; the others get just their own copies.
                 (VkBuffer Buffer, ulong Offset)? whole = null;
-                for (int i = 0; i < frusta.Length; i++)
+                for (int i = 0; i < faceCount; i++)
                 {
                     if (counts[i] == 0) continue;
-                    if (counts[i] == worlds.Length)
+                    // Cut-outs go nearest the light first: the leaves in front then hide the ones behind before those are looked up.
+                    var ordered = map.Slot < 0 && caster.Mask != null && caster.Card == null && counts[i] is > 1 and < 4000;
+                    if (counts[i] == worlds.Length && !ordered)
                     {
                         whole ??= _ring.Put<Matrix4x4>(worlds, 16);
-                        batches.Add((mesh, whole.Value.Buffer, whole.Value.Offset, (uint)worlds.Length, caster.Mask, 1 << i));
+                        batches.Add((mesh, whole.Value.Buffer, whole.Value.Offset, (uint)worlds.Length, caster.Mask, caster.Card, 1 << i));
                         continue;
                     }
-                    picked.Clear();
-                    for (int w = 0; w < worlds.Length; w++)
-                        if ((faceOf[w] & (1 << i)) != 0) picked.Add(worlds[w]);
-                    var (buffer, offset) = _ring.Put<Matrix4x4>(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(picked), 16);
-                    batches.Add((mesh, buffer, offset, (uint)picked.Count, caster.Mask, 1 << i));
+                    var (buffer, offset, pointer) = _ring.Reserve((ulong)(counts[i] * sizeof(Matrix4x4)), 16);
+                    picks.Add((c, i, ordered, pointer));
+                    toPick += worlds.Length;
+                    batches.Add((mesh, buffer, offset, (uint)counts[i], caster.Mask, caster.Card, 1 << i));
                 }
             }
+            void Pick(int p)
+            {
+                var (c, i, ordered, pointer) = picks[p];
+                var worlds = casters[c].Worlds.AsSpan(0, casters[c].Count);
+                var (faceOf, counts) = sorted[c];
+                var into = new Span<Matrix4x4>((void*)pointer, counts[i]);
+                var next = 0;
+                if (!ordered)
+                {
+                    for (int w = 0; w < worlds.Length; w++) if ((faceOf[w] & (1 << i)) != 0) into[next++] = worlds[w];
+                    return;
+                }
+                // (The card's memory is slow to read back: sorted here first.)
+                var depths = System.Buffers.ArrayPool<float>.Shared.Rent(counts[i]);
+                var order = System.Buffers.ArrayPool<int>.Shared.Rent(counts[i]);
+                ref readonly var m = ref map.Matrices[i];
+                for (int w = 0; w < worlds.Length; w++)
+                {
+                    if ((faceOf[w] & (1 << i)) == 0) continue;
+                    var at = worlds[w].Translation;
+                    (depths[next], order[next++]) = (at.X * m.M13 + at.Y * m.M23 + at.Z * m.M33, w);
+                }
+                depths.AsSpan(0, next).Sort(order.AsSpan(0, next));
+                for (int w = 0; w < next; w++) into[w] = worlds[order[w]];
+                System.Buffers.ArrayPool<float>.Shared.Return(depths);
+                System.Buffers.ArrayPool<int>.Shared.Return(order);
+            }
+            if (toPick > 2048) Parallel.For(0, picks.Count, Pick);
+            else for (int p = 0; p < picks.Count; p++) Pick(p);
             foreach (var (faceOf, _) in sorted) System.Buffers.ArrayPool<byte>.Shared.Return(faceOf);
             for (int face = 0; face < layers.Frames.Length; face++)
             {
-                var vertex = _depth.VertexWriter();
-                vertex.Set("vp", MemoryMarshal.Cast<Matrix4x4, float>(map.Matrices.AsSpan(face, 1)));
+                if ((held & (1 << face)) != 0) continue;
+                layers.Stamps[face] = map.Stamps?[face] ?? 0;
+                VkMaterial Drawn(Texture? mask, VkSunCard? card) => map.Slot >= 0 ? _depth! : card != null ? _depthCard! : mask != null ? _depthCut! : _depthPlain!;
+                var matrix = map.Matrices[face];
                 // Share one set per mask per face. Upload before beginning the render pass.
-                var sets = new Dictionary<VkTextureSource, VkBound>();
+                var sets = new Dictionary<(Texture?, VkSunCard?), VkBound>();
                 foreach (var batch in batches)
                 {
-                    if ((batch.Visible & (1 << face)) == 0) continue;
-                    var source = new VkTextureSource(batch.Mask, Vector4.One);
-                    if (sets.ContainsKey(source)) continue;
-                    var frag = _depth.FragmentWriter();
-                    frag.Set("masked", [batch.Mask == null ? 0 : 1]);
-                    var l = map.Lamp;
-                    frag.Set("lamp", [l.X,l.Y,l.Z,l.W]);
-                    sets[source] = DescriptorsFor(_depth, vertex.Data, frag.Data, [source], cmd);
+                    if ((batch.Visible & (1 << face)) == 0 || sets.ContainsKey((batch.Mask, batch.Card))) continue;
+                    var with = Drawn(batch.Mask, batch.Card);
+                    var vertex = with.VertexWriter();
+                    vertex.Set("vp", MemoryMarshal.Cast<Matrix4x4, float>(new ReadOnlySpan<Matrix4x4>(in matrix)));
+                    var frag = with.FragmentWriter();
+                    VkTextureSource?[] pictures = [];
+                    if (with == _depthCard)
+                    {
+                        // Towards the sun: the way the map's depth runs, turned round.
+                        var sun = -Vector3.Normalize(new Vector3(matrix.M13, matrix.M23, matrix.M33));
+                        var c = batch.Card!;
+                        vertex.Set("toSun", [sun.X, sun.Y, sun.Z, 0]);
+                        vertex.Set("middle", [c.Middle.X, c.Middle.Y, c.Middle.Z, c.Middle.W]);
+                        vertex.Set("gridSize", [c.Grid, 0, 0, 0]);
+                        frag.Set("grid", [c.Grid, 0, 0, 0]);
+                        pictures = [.. with.Samplers.Select(s => (VkTextureSource?)new VkTextureSource(s.Sampler.Name == "views" ? c.Views : c.Shape, Vector4.One))];
+                    }
+                    else if (with == _depth)
+                    {
+                        frag.Set("masked", [batch.Mask == null ? 0 : 1]);
+                        var l = map.Lamp;
+                        frag.Set("lamp", [l.X,l.Y,l.Z,l.W]);
+                        pictures = [new VkTextureSource(batch.Mask, Vector4.One)];
+                    }
+                    else if (with == _depthCut) pictures = [new VkTextureSource(batch.Mask, Vector4.One)];
+                    sets[(batch.Mask, batch.Card)] = DescriptorsFor(with, vertex.Data, frag.Data, pictures, cmd);
                 }
                 Begin(cmd, _shadowPass, layers.Frames[face], map.Size, map.Size, _depth, true);
+                VkMaterial current = _depth;
+                // Whole things first: they hide the most for the least.
+                for (int step = 0; step < 2; step++)
                 foreach (var batch in batches)
                 {
-                    if ((batch.Visible & (1 << face)) == 0) continue;
-                    var set = sets[new(batch.Mask, Vector4.One)];
-                    BindSet(cmd, _depth, set);
+                    if ((batch.Visible & (1 << face)) == 0 || (batch.Mask == null && batch.Card == null) != (step == 0)) continue;
+                    var with = Drawn(batch.Mask, batch.Card);
+                    if (with != current) { vk.CmdBindPipeline(cmd, PipelineBindPoint.Graphics, with.Pipeline); current = with; }
+                    BindSet(cmd, with, sets[(batch.Mask, batch.Card)]);
                     buffers[0] = batch.Mesh.Vertices;
                     buffers[1] = batch.Buffer;
                     offsets[1] = batch.Offset;
@@ -396,6 +556,7 @@ public sealed unsafe partial class VkSceneRenderer
     const string Grade = """
         #version 450
         in vec2 uv;
+        """ + "\n" + LensBend.Glsl + "\n" + """
         uniform sampler2D picture;
         uniform sampler2D glow;
         uniform sampler2D occlusion;   // kept bottom row first (as OpenGL keeps it): read with y turned
@@ -413,6 +574,18 @@ public sealed unsafe partial class VkSceneRenderer
         uniform sampler2D sceneMips;   // the frame's light with its mip levels: blurred, for what is on the lens
         uniform vec4 overlay;          // on the lens: dirt, rain, frost, and how strongly light lights them
         uniform float overlayTime;
+        uniform sampler2D own0, own1, own2, own3;   // the camera's own pictures on the lens (top row first)
+        uniform float ownCount;
+        uniform vec4 ownLook[4];       // opacity, lit by the scene, shows in light, glow
+        uniform vec4 ownTint[4];       // colour, and 0 over, 1 add, 2 darken
+        uniform vec4 ownPlace[4];      // the image's uv from the picture's: scale, offset
+        vec4 OwnPicture(int i, vec2 at)
+        {
+            vec2 q = (at - 0.5) * ownPlace[i].xy + 0.5 + ownPlace[i].zw;
+            vec4 t = i == 0 ? textureLod(own0, q, 0.0) : i == 1 ? textureLod(own1, q, 0.0) : i == 2 ? textureLod(own2, q, 0.0) : textureLod(own3, q, 0.0);
+            vec2 within = step(vec2(0.0), q) * step(q, vec2(1.0));
+            return vec4(t.rgb * ownTint[i].rgb, t.a * ownLook[i].x * within.x * within.y);
+        }
         // What is on the lens (GlGraphics.Lens.cs), in OpenGL's picture coordinates (y up).
         float OHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         vec2 OHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -554,6 +727,8 @@ public sealed unsafe partial class VkSceneRenderer
             float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
             return mix(c, vec3(newPeak), g);
         }
+        uniform sampler2D streaks;
+        uniform vec4 streakTint;               // in w: there are any
         uniform vec3 tint, bloomTint, vignetteColor, lift, gammaPower, gain;
         uniform vec4 controls;
         // The camera's picture profile and grade (CameraGrade): the grade on the scene's light, then a log encoding and its LUT in place of the tone curve.
@@ -585,14 +760,62 @@ public sealed unsafe partial class VkSceneRenderer
             return max(mix(vec3(y), c, 1.0 + gradeTone.y), 0.0);
         }
         uniform vec2 vignette;
+        // Air that bends what is behind it (see Distortion): heat, a shockwave's ring, a ball of glass.
+        uniform sampler2D sceneDepth;
+        uniform float bentCount;
+        uniform vec4 bentPlace[12];    // its middle, and half its width and height in picture heights
+        uniform vec4 bentLook[12];     // kind, strength, phase, and the depth of its near side
+        uniform vec4 bentRipples[12];  // the ripples' size, in picture heights
+        // How far from this point of the picture what is seen here comes from.
+        vec2 Bent(vec2 at)
+        {
+            vec2 push = vec2(0.0);
+            float aspect = lens.y;
+            for (int i = 0; i < int(bentCount); i++)
+            {
+                vec2 off = (at - bentPlace[i].xy) * vec2(aspect, 1.0);
+                vec2 d = off / bentPlace[i].zw;
+                float r = length(d);
+                if (r >= 1.0 || textureLod(sceneDepth, at, 0.0).r <= bentLook[i].w) continue;
+                float kind = bentLook[i].x, strength = bentLook[i].y, phase = bentLook[i].z;
+                vec2 way;
+                if (kind < 0.5)
+                {
+                    // Two layers of ripples that rise, strongest low in the middle.
+                    float fade = smoothstep(1.0, 0.25, r) * mix(0.45, 1.0, clamp(d.y * 0.5 + 0.5, 0.0, 1.0));
+                    vec2 q = off / bentRipples[i].x;
+                    vec2 a = vec2(ONoise(q + vec2(0.0, phase * 3.0)), ONoise(q + vec2(17.3, phase * 3.4 + 4.0))) - 0.5;
+                    vec2 b = vec2(ONoise(q * 2.3 + vec2(phase * 0.7, phase * 5.0)), ONoise(q * 2.3 + vec2(9.1 - phase * 0.7, phase * 5.6))) - 0.5;
+                    way = (a + b * 0.5) * fade * strength * bentRipples[i].x * 0.2;
+                }
+                else if (kind < 1.5)
+                {
+                    float ring = smoothstep(0.55, 0.86, r) * smoothstep(1.0, 0.88, r);
+                    way = -d / max(r, 1e-4) * ring * strength * min(bentPlace[i].w * 0.22, 0.09);
+                }
+                else
+                {
+                    float inside = 1.0 - r * r;
+                    way = -off * inside * strength * 0.75;
+                }
+                // Not from what stands in front of it.
+                vec2 from = way / vec2(aspect, 1.0);
+                if (textureLod(sceneDepth, clamp(at + from, vec2(0.0), vec2(1.0)), 0.0).r > bentLook[i].w) push += from;
+            }
+            return push;
+        }
         out vec4 result;
         void main() {
-            vec3 c = texture(picture,uv).rgb;
+            float inside;
+            vec2 at = LensSource(uv, inside);      // where the lens takes this point of the picture from
+            vec2 bent = bentCount > 0.0 ? Bent(at) : vec2(0.0);
+            at = clamp(at + bent, vec2(0.0), vec2(1.0));
+            vec3 c = texture(picture,at).rgb;
             if (controls.w < 0) { result = vec4(c,1); return; }
             if (showExposure > 1.5)
             {
-                float visible = occlusionIntensity > 0.0 ? pow(clamp(texture(occlusion,vec2(uv.x,1.0-uv.y)).r,0.0,1.0),occlusionIntensity) : 1.0;
-                vec3 bent = texture(occlusion,vec2(uv.x,1.0-uv.y)).gba;
+                float visible = occlusionIntensity > 0.0 ? pow(clamp(texture(occlusion,vec2(at.x,1.0-at.y)).r,0.0,1.0),occlusionIntensity) : 1.0;
+                vec3 bent = texture(occlusion,vec2(at.x,1.0-at.y)).gba;
                 result = vec4(showExposure > 2.5 && occlusionIntensity > 0.0 ? bent*.5+.5 : vec3(visible),1);
                 return;
             }
@@ -634,32 +857,55 @@ public sealed unsafe partial class VkSceneRenderer
                 seen += vec2(frost.x / lens.y, frost.y);
                 lod = max(lod, 3.5 * frost.z);
             }
-            if (overlay.y + overlay.z > 0.0) c = lod > 0.0 ? textureLod(sceneMips, vec2(seen.x, 1.0 - seen.y), lod).rgb : texture(picture, vec2(seen.x, 1.0 - seen.y)).rgb;
+            if (overlay.y + overlay.z > 0.0)
+            {
+                float within;
+                vec2 from = LensSource(vec2(seen.x, 1.0 - seen.y), within) + bent;
+                c = lod > 0.0 ? textureLod(sceneMips, from, lod).rgb : texture(picture, from).rgb;
+            }
             if (lens.x > 0 && lod <= 0.0)
             {
                 // Chromatic aberration: red and blue pulled apart towards the edges (symmetric about the middle, so the same either way up).
+                float within;
                 vec2 shift = (uv - 0.5) * dot(uv - 0.5, uv - 0.5) * lens.x * 0.03;
-                c = vec3(texture(picture, uv + shift).r, c.g, texture(picture, uv - shift).b);
+                c = vec3(texture(picture, LensSource(uv + shift, within) + bent).r, c.g, texture(picture, LensSource(uv - shift, within) + bent).b);
             }
-            if (occlusionIntensity > 0) c *= pow(texture(occlusion, vec2(uv.x, 1.0 - uv.y)).r, occlusionIntensity);
-            if (flareOn > 0) c += texture(flare, vec2(uv.x, 1.0 - uv.y)).rgb;
-            c += texture(glow,uv).rgb * bloomTint;
-            vec4 flareAndLens = lensFlareOn > 0 ? texture(lensFlare, up) : vec4(0.0);
+            if (occlusionIntensity > 0) c *= pow(texture(occlusion, vec2(at.x, 1.0 - at.y)).r, occlusionIntensity);
+            if (flareOn > 0) c += texture(flare, vec2(at.x, 1.0 - at.y)).rgb;
+            c += texture(glow,at).rgb * bloomTint;
+            if (streakTint.w > 0.0)
+            {
+                // Mostly the lens's own colour, whatever the light's: a warm lamp has a blue streak too.
+                vec3 streak = texture(streaks,at).rgb;
+                c += mix(streak, vec3(dot(streak, vec3(0.3, 0.5, 0.2))), 0.8) * streakTint.rgb;
+            }
+            vec4 flareAndLens = lensFlareOn > 0 ? texture(lensFlare, vec2(at.x, 1.0 - at.y)) : vec4(0.0);
             c += flareAndLens.rgb;
             c *= controls.x * (1.0 - 0.45 * dropEdge);
             if (lensVignette.z > 0) c *= LensVignette(vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0));
+            c *= inside;                          // (outside a short fisheye's round image nothing reaches the sensor)
             // Light falling on the lens lights what is on it: the frame's light, spread wide (bright things and the sun's own disc), and any flare.
-            if (overlay.x + overlay.y + overlay.z > 0.0)
+            float shining = 0.0;
+            vec3 around = vec3(1.0);
+            if (overlay.x + overlay.y + overlay.z + ownCount > 0.0)
             {
-                vec3 wide = (textureLod(sceneMips, uv, 5.0).rgb * 0.5 + textureLod(sceneMips, uv, 7.0).rgb * 0.5) * controls.x;
+                vec3 wide = (textureLod(sceneMips, at, 5.0).rgb * 0.5 + textureLod(sceneMips, at, 7.0).rgb * 0.5) * controls.x;
                 vec3 onLens = max(wide - 0.6, 0.0) + (flareAndLens.rgb * 2.0 + flareAndLens.a * vec3(1.0, 0.92, 0.8)) * controls.x;
+                shining = 1.0 - exp(-2.0 * dot(onLens, vec3(0.2126, 0.7152, 0.0722)));
+                around = pow(1.0 - exp(-wide * 6.0), vec3(1.0 / 2.2));
+                for (int i = 0; i < int(ownCount); i++)
+                    if (ownLook[i].w > 0.0)
+                    {
+                        vec4 own = OwnPicture(i, uv);
+                        c += onLens * pow(own.rgb, vec3(2.2)) * own.a * ownLook[i].w;
+                    }
                 float lit = 0.0;
                 if (overlay.x > 0.0) lit += Dirt(p) * overlay.x;
                 lit += drop.w * 3.0 + drop.z * 0.12;
                 if (overlay.z > 0.0)
                 {
                     // Frost scatters the light about: a milky, blurred picture, its crystals' spines catching more of it.
-                    vec3 milky = textureLod(sceneMips, uv, 4.0).rgb * controls.x * 1.1 + 0.04;
+                    vec3 milky = textureLod(sceneMips, at, 4.0).rgb * controls.x * 1.1 + 0.04;
                     c = mix(c, milky, frost.z * 0.6);
                     c += milky * frost.w * 0.6;
                     lit += frost.z * 0.4 + frost.w * 1.2;
@@ -692,6 +938,16 @@ public sealed unsafe partial class VkSceneRenderer
             if (profile.x < 0.5 && profile.z > 0.0) c = mix(c, Lookup(cameraLut, profile.y, c), profile.z);   // with the tone curve, a LUT grades the finished picture
             if (lookup.z > 0) c = mix(c, Lookup(lookupA, lookup.x, c), lookup.z);
             if (lookup.w > 0) c = mix(c, Lookup(lookupB, lookup.y, c), lookup.w);
+            // The camera's own pictures on the lens: in their own colours (or as the scene's light shows them), over the finished picture.
+            for (int i = 0; i < int(ownCount); i++)
+            {
+                vec4 own = OwnPicture(i, uv);
+                float seenAs = own.a * mix(1.0, shining, ownLook[i].z);
+                vec3 colour = own.rgb * mix(vec3(1.0), around, ownLook[i].y);
+                if (ownTint[i].a > 1.5) c *= mix(vec3(1.0), own.rgb, seenAs);
+                else if (ownTint[i].a > 0.5) c += colour * seenAs;
+                else c = mix(c, colour, seenAs);
+            }
             if (grain.x > 0)
             {
                 float noise = fract(sin(dot(gl_FragCoord.xy + fract(grain.y) * 91.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -740,6 +996,41 @@ public sealed unsafe partial class VkSceneRenderer
         _gpu.Vk.CmdEndRenderPass(cmd);
     }
 
+    static readonly string[] OwnInputs = ["own0", "own1", "own2", "own3"];
+
+    /// <summary>The camera's own pictures on its lens (see <see cref="CameraOverlay"/>): each image, how it lies on the picture, and how it takes the light.</summary>
+    void SetOwnOverlays(CommandBuffer cmd, SpirvBlockWriter f, PostSettings post, float aspect)
+    {
+        var count = 0;
+        var (look, tint, place) = (new float[16], new float[16], new float[16]);
+        foreach (var own in post.Overlay?.Own ?? [])
+        {
+            if (count == OwnInputs.Length) break;
+            if (Textures.Load(own.Image!) is not { } image) continue;
+            var (view, _) = _textures.Sample(image, cmd);
+            _inputs[OwnInputs[count]] = (view, _textures.Clamp);
+            var shape = image.Width / (float)Math.Max(image.Height, 1) / aspect;      // over 1: wider than the picture
+            var fit = own.Fit switch
+            {
+                OverlayFit.Fill => shape > 1 ? new Vector2(1 / shape, 1) : new Vector2(1, shape),
+                OverlayFit.Whole => shape > 1 ? new Vector2(1, shape) : new Vector2(1 / shape, 1),
+                _ => Vector2.One,
+            } / Math.Clamp(own.Size, .01f, 100);
+            ReadOnlySpan<float> l = [Math.Clamp(own.Opacity, 0, 1) * Math.Clamp(own.Tint.W, 0, 1), Math.Clamp(own.LitByScene, 0, 1), Math.Clamp(own.ShowsInLight, 0, 1), Math.Clamp(own.Glow, 0, 10)];
+            ReadOnlySpan<float> t = [own.Tint.X, own.Tint.Y, own.Tint.Z, (float)own.Blend], p = [fit.X, fit.Y, -own.Offset.X * fit.X, own.Offset.Y * fit.Y];
+            l.CopyTo(look.AsSpan(count * 4));
+            t.CopyTo(tint.AsSpan(count * 4));
+            p.CopyTo(place.AsSpan(count * 4));
+            count++;
+        }
+        for (var i = count; i < OwnInputs.Length; i++) _inputs.Remove(OwnInputs[i]);
+        f.Set("ownCount", [count]);
+        if (count == 0) return;
+        f.Set("ownLook", look);
+        f.Set("ownTint", tint);
+        f.Set("ownPlace", place);
+    }
+
     void FinishPicture(CommandBuffer cmd, VkTarget scene, VkTarget target, PostSettings? post, VkTarget? depth = null, IReadOnlyList<VkScreenPass>? screens = null)
     {
         var lit = Shaders.Find("Lit")!;
@@ -766,6 +1057,16 @@ public sealed unsafe partial class VkSceneRenderer
             if (post.ShowOcclusion) f.Set("showExposure", [post.ShowBentNormals ? 3 : 2]);
             else if (post.ShowExposure) f.Set("showExposure", [1]);
             if (_viewHistory is not null) _viewHistory.LastExposure = MathF.Pow(2, Math.Clamp(stops, -16, 16));
+            if (post.StreakIntensity > 0)
+            {
+                _gpu.BeginLabel(cmd, "Streaks");
+                var drawn = RenderStreaks(cmd, scene, MathF.Max(post.StreakThreshold, 0.01f) / MathF.Pow(2, Math.Clamp(stops, -16, 16)), post.StreakLength);
+                _gpu.EndLabel(cmd);
+                _inputs["streaks"] = (drawn.ColorView, _textures.Clamp);
+                var colour = post.StreakTint * post.StreakIntensity * 3;
+                f.Set("streakTint", [colour.X, colour.Y, colour.Z, 1]);
+            }
+            else _inputs.Remove("streaks");
             // Lens flares, from the frame's light (as it comes out at this exposure) and depth; and what is on the lens, lit by the frame's light spread wide.
             if (_flaresFor is { } flares)
             {
@@ -783,6 +1084,22 @@ public sealed unsafe partial class VkSceneRenderer
                 f.Set("overlayTime", [(float)(System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency % 10000)]);
             }
             else _inputs.Remove("sceneMips");
+            if (_bentFor is { } air && depth is not null)
+            {
+                SceneDepthReadable(cmd, depth);
+                _inputs["sceneDepth"] = (depth.DepthView, _textures.Nearest);
+                f.Set("bentCount", [air.Places.Length]);
+                f.Set("bentPlace", Flatten(air.Places, 12));
+                f.Set("bentLook", Flatten(air.Looks, 12));
+                f.Set("bentRipples", Flatten(air.Ripples, 12));
+            }
+            else _inputs.Remove("sceneDepth");
+            SetOwnOverlays(cmd, f, post, scene.Width / (float)scene.Height);
+            if (post.Bend is { } bend)
+            {
+                f.Set("uLensBend", bend.BendUniform(scene.Width / (float)scene.Height));
+                f.Set("uLensShape", bend.ShapeUniform);
+            }
             if (post.Lens is { Vignetting: > 0 } vignetting)
                 f.Set("lensVignette", [MathF.Tan(float.DegreesToRadians(PhysicalCamera.FieldOfView(vignetting.FocalLengthMm, vignetting.SensorHeightMm)) / 2), vignetting.Aperture, vignetting.Vignetting, 0]);
             f.Set("lens", [post.Lens?.ChromaticAberration ?? 0, scene.Width / (float)scene.Height]);

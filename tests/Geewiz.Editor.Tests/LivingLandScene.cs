@@ -76,6 +76,70 @@ public class LivingLandScene
                 View(name, new(p.X, MathF.Max(Ground(p.X, p.Z), at.Y) + 1.65f, p.Z), on + new Vector3(0, .8f, 0));
             }
         }
+        if (land.Water is { } map)
+        {
+            // From above: the ground shaded, its water by depth, white where it is quick, and the sea.
+            var side = map.Side;
+            var pixels = new byte[side * side * 4];
+            for (var i = 0; i < side * side; i++)
+            {
+                var (x, z) = (Math.Clamp(i % side, 1, side - 2), Math.Clamp(i / side, 1, side - 2));
+                var c = z * side + x;
+                var light = Math.Clamp(.62f + (map.Ground[c + 1] - map.Ground[c - 1] + map.Ground[c + side] - map.Ground[c - side]) / map.Cell * .22f, .1f, 1);
+                var speed = MathF.Sqrt(map.East[i] * map.East[i] + map.South[i] * map.South[i]);
+                var colour = map.Marine[i] ? new Vector3(.1f, .25f + .3f * map.Fresh[i], .5f) : map.Depth[i] > .02f ? Vector3.Lerp(new(.35f, .75f, 1), new(0, .1f, .6f), Math.Clamp(map.Depth[i] / 2, 0, 1)) + new Vector3(speed * .25f) : new Vector3(.75f, .7f, .55f) * light;
+                (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = ((byte)Math.Clamp(colour.X * 255, 0, 255), (byte)Math.Clamp(colour.Y * 255, 0, 255), (byte)Math.Clamp(colour.Z * 255, 0, 255), 255);
+            }
+            GroundImages.SavePng(new Texture("map", side, side, pixels), Path.Combine(root, "map.png"));
+        }
+        // The widest stretch of marsh: from its edge at eye height, and from above.
+        {
+            const int n = LivingLandSite.Fine, step = 16;
+            // (How much there is, and how much of it lies inland, along the rivers rather than at their mouths.)
+            var hectares = land.Map.Size.X / n * land.Map.Size.X / n / 1e4f;
+            var inland = Enumerable.Range(0, n * n).Where(i => site.Edge[i] > 0 && site.Level[i] > land.SeaLevel + 1).ToList();
+            File.WriteAllText(Path.Combine(root, "marsh.txt"), $"{site.Marsh.Sum() * hectares:0.0} ha of marsh, {inland.Sum(i => site.Marsh[i]) * hectares:0.0} inland; inland within 12 m of water {inland.Count(i => site.Edge[i] < 12) * hectares:0.0} ha, low {inland.Count(i => site.Edge[i] < 12 && site.Height((i % n + .5f) * land.Map.Size.X / n - half, (i / n + .5f) * land.Map.Size.X / n - half) - site.Level[i] < 1.2f) * hectares:0.0} ha");
+            foreach (var ashore in new[] { false, true })
+            {
+            var (best, at) = (0f, 0);
+            for (var z = step; z < n - step; z += 4)
+                for (var x = step; x < n - step; x += 4)
+                {
+                    if (ashore && site.Level[z * n + x] < land.SeaLevel + 1) continue;
+                    var sum = 0f;
+                    for (var dz = -step; dz <= step; dz += 4) for (var dx = -step; dx <= step; dx += 4) sum += site.Marsh[(z + dz) * n + x + dx];
+                    if (sum > best) (best, at) = (sum, z * n + x);
+                }
+            var cell = land.Map.Size.X / n;
+            var middle = new Vector3(at % n * cell - half, 0, at / n * cell - half);
+            middle.Y = Ground(middle.X, middle.Z);
+            var k = 0;
+            foreach (var off in new Vector2[] { new(17, 12), new(-16, 14), new(-12, -17) })
+                View((ashore ? "inland" : "marsh") + ++k, new(middle.X + off.X, MathF.Max(Ground(middle.X + off.X, middle.Z + off.Y), middle.Y) + 1.8f, middle.Z + off.Y), middle + new Vector3(0, .9f, 0));
+            View(ashore ? "inlandair" : "marshair", middle + new Vector3(55, 42, 55), middle);
+            }
+        }
+        // Where the biggest river that reaches the sea does so: from the bank, looking out, and from the air. And the biggest lake.
+        if (land.Water is { } water)
+        {
+            var mouths = land.Rivers.Where(r => land.SeaLevel > 0 && r.Points[^1].Y < land.SeaLevel + .6f && r.Points.Count > 30).ToList();
+            if (mouths.MaxBy(r => r.Widths.Max()) is { } last)
+            {
+                Vector3 end = last.Points[^1], back = last.Points[^25];
+                var along = Vector3.Normalize((end - back) with { Y = 0 });
+                var side = new Vector3(-along.Z, 0, along.X);
+                var stand = back + side * (last.Widths[^25] * .5f + 3);
+                View("mouth", new(stand.X, MathF.Max(Ground(stand.X, stand.Z), land.SeaLevel) + 2.2f, stand.Z), end + along * 12);
+                View("estuary", end - along * 70 + new Vector3(0, 55, 0), end + along * 15);
+                View("fromsea", end + along * 45 + new Vector3(0, 6, 0), end - along * 30);
+            }
+            var deepest = Enumerable.Range(0, water.Depth.Length).Where(i => !water.Marine[i]).MaxBy(i => water.Depth[i]);
+            var lake = new Vector3(deepest % water.Side * water.Cell - half, water.Level(deepest), deepest / water.Side * water.Cell - half);
+            View("lake", lake + new Vector3(45, 30, 45), lake);
+            var wide = land.Rivers.MaxBy(r => r.Widths.Max() * r.Points.Count)!;
+            var middle = wide.Points[wide.Points.Count / 2];
+            View("course", middle + new Vector3(60, 90, 60), middle);
+        }
         // The thickest wood on ground one could stand on, and the same wood from outside it.
         var cells = land.Trees.Where(t => MathF.Max(MathF.Abs(t.X), MathF.Abs(t.Z)) < half * .8f && site.Slope(t.X, t.Z) < 18)
             .GroupBy(t => ((int)MathF.Floor(t.X / 60), (int)MathF.Floor(t.Z / 60))).OrderByDescending(g => g.Count()).ToList();
@@ -98,8 +162,17 @@ public class LivingLandScene
         var cliff = places.OrderByDescending(p => site.Slope(p.X, p.Z)).First();
         var foot = Enumerable.Range(0, 24).Select(i => (X: cliff.X + 45 * MathF.Cos(i * MathF.Tau / 24), Z: cliff.Z + 45 * MathF.Sin(i * MathF.Tau / 24))).MinBy(p => Ground(p.X, p.Z));
         View("cliff", new(foot.X, Ground(foot.X, foot.Z) + 1.65f, foot.Z), new(cliff.X, Ground(cliff.X, cliff.Z), cliff.Z));
+        // Where most has fallen, from the open side of it; and the biggest crag, from below.
+        void Below(string name, Vector2 at, float far)
+        {
+            var from = Enumerable.Range(0, 24).Select(i => at + far * new Vector2(MathF.Cos(i * MathF.Tau / 24), MathF.Sin(i * MathF.Tau / 24))).MinBy(p => Ground(p.X, p.Y));
+            View(name, new(from.X, Ground(from.X, from.Y) + 5, from.Y), new(at.X, Ground(at.X, at.Y) + 1.5f, at.Y));
+        }
+        var inside = land.Rocks.Where(r => MathF.Max(MathF.Abs(r.X), MathF.Abs(r.Z)) < half * .85f).ToList();
+        if (inside.Where(r => r.Travelled > 0).GroupBy(r => ((int)MathF.Floor(r.X / 30), (int)MathF.Floor(r.Z / 30))).MaxBy(g => g.Sum(r => r.Size)) is { } heap) Below("fallen", new(heap.Average(r => r.X), heap.Average(r => r.Z)), 38);
+        if (inside.Where(r => r.Kind == RockKind.Outcrop).OrderByDescending(r => r.Size).Skip(20).Select(r => (LivingRock?)r).FirstOrDefault() is { } crag) Below("crag", new(crag.X, crag.Z), 26);
         File.WriteAllLines(Path.Combine(root, "views.txt"), views);
-        File.WriteAllText(Path.Combine(root, "made.txt"), $"Simulated and dressed in {made:0.0} s, applied in {clock.Elapsed.TotalSeconds - made:0.0} s. {state.Report}\n"
+        File.WriteAllText(Path.Combine(root, "made.txt"), $"Water in {land.Water?.Inflow:0.00} out {land.Water?.Outflow:0.00} m³/s, {land.Water?.Side} points of {land.Water?.Cell:0.00} m. Simulated and dressed in {made:0.0} s, applied in {clock.Elapsed.TotalSeconds - made:0.0} s. {state.Report}\n"
             + string.Join("\n", editor.Scenes.Active.All().Select(e => (e.Name, e.Get<PaintedInstances>()?.Items.Count)).Where(e => e.Count is not null).Select(e => $"{e.Name}: {e.Count:N0}")));
     }
 

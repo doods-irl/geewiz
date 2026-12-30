@@ -1,0 +1,1788 @@
+{
+  "format": 1,
+  "name": "Timeline Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 17.6,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "9bdcfae4-109c-4459-80fc-256630d12bdf",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 2.6,
+          "z": 9
+        },
+        "rotation": {
+          "x": -6,
+          "y": 22,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e8b16dbf-664f-43b5-81fc-3b5b56731e6a",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c0fc9a38-0b6a-49ef-a15c-af6c62f37546",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "cavity": {
+            "ridge": 0.6,
+            "valley": 0.7,
+            "width": 1.5,
+            "distance": 80,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b3dd115b-5dfc-475d-b7a1-819c96b66421",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 40,
+          "y": 1,
+          "z": 40
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.36,
+              0.36,
+              0.37,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "14e89964-b26d-4b83-ab93-9656677d60ae",
+      "name": "Wall Left",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -4.25,
+          "y": 2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 5.5,
+          "y": 4,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "17159646-969b-4201-8472-7f004dc755f4",
+      "name": "Wall Right",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 4.25,
+          "y": 2,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 5.5,
+          "y": 4,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "55a56b18-4098-4fb6-8ceb-72378cbe9c37",
+      "name": "Lintel",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "6c7e8032-f0e9-45d8-b4c1-d11490f4f613",
+      "name": "Vault Back",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 6,
+          "y": 4,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "b6735196-bb82-47b0-a178-455df72ef2d4",
+      "name": "Vault Roof",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 4.15,
+          "z": -2.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 14,
+          "y": 0.3,
+          "z": 5.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "536de13a-e46b-4abb-a163-979f53b7b188",
+      "name": "Vault Side L",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 2,
+          "z": -2.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.4,
+          "y": 4,
+          "z": 4.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "533464a4-17cf-45cc-9846-079e5054c05f",
+      "name": "Vault Side R",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.8,
+          "y": 2,
+          "z": -2.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.4,
+          "y": 4,
+          "z": 4.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.43,
+              0.47,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "397d6b8e-7b6b-4742-839e-2e27dc6f78fb",
+      "name": "Pillar",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.1,
+          "y": 2,
+          "z": 0.7
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 4,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "77bf623a-cd52-42d4-838b-e7c5ff5525f6",
+      "name": "Pillar Foot",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.1,
+          "y": 0.2,
+          "z": 0.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 0.4,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5d553aa6-be02-4623-bf7d-47a4844a7082",
+      "name": "Pillar Head",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.1,
+          "y": 3.9,
+          "z": 0.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 0.3,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5c31b623-d6c4-491d-8ecf-0fe7d73efa1e",
+      "name": "Pillar",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.1,
+          "y": 2,
+          "z": 0.7
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 4,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "566c116b-39f2-4d44-b55a-b215e1438b1d",
+      "name": "Pillar Foot",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.1,
+          "y": 0.2,
+          "z": 0.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 0.4,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "363ebe06-652e-4fa3-8020-b3759bf7b365",
+      "name": "Pillar Head",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.1,
+          "y": 3.9,
+          "z": 0.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 0.3,
+          "z": 0.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.525,
+              0.5375,
+              0.5875,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "08d84c27-0712-4299-afa0-dafe2a4805dc",
+      "name": "Left Door",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -0.75,
+          "y": 1.5,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 3,
+          "z": 0.25
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.3,
+              0.34,
+              0.4,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0.9
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "322656bb-bcd0-479d-be45-373e45e96d31",
+      "name": "Right Door",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0.75,
+          "y": 1.5,
+          "z": 0.1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 3,
+          "z": 0.25
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.3,
+              0.34,
+              0.4,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0.9
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "081dac8b-e420-4c06-bb5e-b7f5962636fd",
+      "name": "Pedestal",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.45,
+          "z": -2.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 0.9,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.54599994,
+              0.559,
+              0.611,
+              1
+            ],
+            "Smoothness": [
+              0.25
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8256a38f-1e2b-42fa-9ddc-963c631152f2",
+      "name": "Treasure",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.15,
+          "z": -2.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.55,
+          "y": 0.55,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              1,
+              0.72,
+              0.25,
+              1
+            ],
+            "Smoothness": [
+              0.8
+            ],
+            "Metallic": [
+              1
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "59a422a4-32c5-4add-9add-2eeece73a7b2",
+      "name": "Vault Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.3,
+          "z": -2.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Point",
+          "color": {
+            "x": 1,
+            "y": 0.75,
+            "z": 0.4,
+            "w": 1
+          },
+          "intensity": 0,
+          "range": 14,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "High",
+          "shadowDistance": 120,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "e9ffa0d8-d1c7-4b02-9ed2-7ea934e141aa",
+      "name": "Opening",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Timeline",
+          "asset": "Assets/Timelines/Vault Opens.asset",
+          "playOnAwake": true,
+          "loop": false,
+          "speed": 1
+        }
+      ],
+      "children": []
+    }
+  ]
+}

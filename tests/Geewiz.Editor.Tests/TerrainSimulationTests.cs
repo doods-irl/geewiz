@@ -81,7 +81,7 @@ public class TerrainSimulationTests
         return ~crc;
     }
 
-    static void WritePngRgb(string path, byte[] rgb, int width, int height)
+    internal static void WritePngRgb(string path, byte[] rgb, int width, int height)
     {
         using var raw = new MemoryStream();
         using (var z = new ZLibStream(raw, CompressionLevel.Fastest, true))

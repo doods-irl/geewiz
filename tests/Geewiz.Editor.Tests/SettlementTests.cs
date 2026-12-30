@@ -170,9 +170,9 @@ public class SettlementBuilderTests : IDisposable
         design.Click(design.OnGround(new Vector2(-100, 0)));
         design.Click(design.OnGround(new Vector2(100, 0)));
         Assert.True(design.Finish());
-        var street = editor.Scenes.Active.Roots.Single(e => e.Name == "Street Buildings");
+        var street = editor.Scenes.Active.All().Single(e => e.Name == "Street Buildings");
         Assert.True(street.Children.Count >= 12, design.Report);
-        Assert.Contains(editor.Scenes.Active.Roots, e => e.Get<Road>() is not null);
+        Assert.Contains(editor.Scenes.Active.All(), e => e.Get<Road>() is not null);
         Assert.True(painted.Items.Count < scattered, "nothing was cleared from under the buildings");
         foreach (var house in street.Children)
         {
@@ -200,10 +200,10 @@ public class SettlementBuilderTests : IDisposable
         }
 
         editor.Undo.Undo();
-        Assert.DoesNotContain(editor.Scenes.Active.Roots, e => e.Name == "Street Buildings");
+        Assert.DoesNotContain(editor.Scenes.Active.All(), e => e.Name == "Street Buildings");
         Assert.Equal(scattered, painted.Items.Count);
         editor.Undo.Redo();
-        Assert.Contains(editor.Scenes.Active.Roots, e => e.Name == "Street Buildings");
+        Assert.Contains(editor.Scenes.Active.All(), e => e.Name == "Street Buildings");
     }
 
     [Fact]
@@ -214,11 +214,11 @@ public class SettlementBuilderTests : IDisposable
         (design.WallRound, design.ClutterDensity) = (true, 0.5f);
         foreach (var at in new[] { new Vector2(-60, -50), new Vector2(60, -50), new Vector2(60, 50), new Vector2(-60, 50) }) design.Click(design.OnGround(at));
         Assert.True(design.Finish());
-        var names = editor.Scenes.Active.Roots.Select(e => e.Name).ToList();
+        var names = editor.Scenes.Active.All().Select(e => e.Name).ToList();
         Assert.Contains("Compound Wall", names);
         Assert.Contains("Compound Buildings", names);
         Assert.Contains("Compound Clutter", names);
-        var houses = editor.Scenes.Active.Roots.Single(e => e.Name == "Compound Buildings").Children;
+        var houses = editor.Scenes.Active.All().Single(e => e.Name == "Compound Buildings").Children;
         Assert.All(houses, h => Assert.True(MathF.Abs(SceneRenderer.WorldBounds(h).Center.X) < 60 && MathF.Abs(SceneRenderer.WorldBounds(h).Center.Z) < 50));
 
         design.Mode = DesignMode.Roads;
@@ -230,7 +230,7 @@ public class SettlementBuilderTests : IDisposable
         design.Click(design.OnGround(new Vector2(80, 0)));
         design.Click(design.OnGround(new Vector2(160, 0)));
         Assert.True(design.Finish());
-        var wall = editor.Scenes.Active.Roots.Single(e => e.Name == "Wall");
+        var wall = editor.Scenes.Active.All().Single(e => e.Name == "Wall");
         Assert.True(wall.Children.Count > 10);
         Assert.All(wall.Children, p => Assert.True(MathF.Abs(SceneRenderer.WorldBounds(p).Center.X - 120) > 3.5f, "a wall across the road"));
 

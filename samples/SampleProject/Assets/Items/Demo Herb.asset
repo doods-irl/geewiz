@@ -1,0 +1,18 @@
+{
+  "type": "GameItem",
+  "fields": {
+    "Title": "Green Herb",
+    "About": "Bitter. Three of them clear a well.",
+    "Picture": "Assets/Textures/Icons/Herb.png",
+    "Color": {
+      "x": 1,
+      "y": 1,
+      "z": 1,
+      "w": 1
+    },
+    "Kind": "Plant",
+    "Stack": 10,
+    "Worth": 2,
+    "UsedUp": false
+  }
+}

@@ -45,6 +45,9 @@ public abstract class RenderTexture : IDisposable
 
 public interface IRenderContext
 {
+    /// <summary>Whether a cascade of the sun's shadow map still holds the picture drawn with this stamp (see <see cref="ShadowView.Stamps"/>).</summary>
+    bool HoldsSunShadow(int face, long stamp) => false;
+
     /// <summary>Uses the scene depth buffer for effects. Only ink still needs a CPU solid list.</summary>
     bool UsesSceneDepth => false;
 
@@ -174,6 +177,9 @@ public interface IRenderContext
     /// not hiding anything behind them. Call after the meshes, so they blend over them. Does nothing where there's no GPU.
     /// </summary>
     void DrawParticles(ParticleBatch batch, in RenderView view) { }
+
+    /// <summary>Draws a line or trail, as <see cref="DrawParticles"/> does particles.</summary>
+    void DrawRibbon(RibbonBatch batch, in RenderView view) { }
 }
 
 /// <summary>A baked grid of light probes for the shaders: the data (uploaded as a 3D texture when it changes), how much it replaces the sky's ambient, and how far in from its edge it is at full strength.</summary>
@@ -704,6 +710,18 @@ public readonly record struct FogView(FogMode Mode, Vector3 Color, float Start, 
     /// <summary>The height (world Y) the fog thins upwards from (0 for atmosphere fog, which thins from sea level).</summary>
     public float Floor { get; init; }
 
+    /// <summary>Falloff fog: the amount at sixteen even steps from the start to the end.</summary>
+    public float[]? Falloff { get; init; }
+    public const int FalloffSteps = 16;
+
+    float AtFalloff(float distance)
+    {
+        if (Falloff is not { } steps) return 0;
+        var at = Math.Clamp((distance - Start) / (End - Start), 0, 1) * (steps.Length - 1);
+        var i = Math.Min((int)at, steps.Length - 2);
+        return steps[i] + (steps[i + 1] - steps[i]) * (at - i);
+    }
+
     /// <summary>
     /// The fog as it looks under the clouds above the camera: the sky's light in it is dimmed and greyed where cloud covers the sky (as surfaces' ambient light is), and
     /// its glow towards the sun fades as far as the clouds block the sun. Fog under a dark sky is dark, not bright white.
@@ -747,13 +765,18 @@ public readonly record struct FogView(FogMode Mode, Vector3 Color, float Start, 
             extinction = atmosphere.GroundExtinctionPerMetre(environment.AtmosphereFogScale);
         }
         return new FogView(environment.Fog, color, MathF.Max(0, environment.FogStart),
-            MathF.Max(environment.FogStart + 0.01f, environment.FogEnd), MathF.Max(0, environment.FogDensity), extinction, towards, sun, scaleHeight) { Floor = floor };
+            MathF.Max(environment.FogStart + 0.01f, environment.FogEnd), MathF.Max(0, environment.FogDensity), extinction, towards, sun, scaleHeight)
+        {
+            Floor = floor,
+            Falloff = environment.Fog == FogMode.Falloff ? [.. Enumerable.Range(0, FalloffSteps).Select(i => Math.Clamp(environment.FogFalloff.Evaluate(i / (FalloffSteps - 1f)), 0, 1))] : null,
+        };
     }
 
     /// <summary>How much fog at a distance: 0 none, 1 completely (the same sums the shaders do). The heights (world Y) matter only to atmosphere fog with a scale height.</summary>
     public float Amount(float distance, float cameraY = 0, float pointY = 0) => Mode switch
     {
         FogMode.Linear => Math.Clamp((distance - Start) / (End - Start), 0, 1),
+        FogMode.Falloff => AtFalloff(distance),
         FogMode.Exponential => 1 - MathF.Exp(-Density * distance * HeightFactor(ScaleHeight, cameraY - Floor, pointY - Floor)),
         FogMode.ExponentialSquared => 1 - MathF.Exp(-MathF.Pow(Density * distance * HeightFactor(ScaleHeight, cameraY - Floor, pointY - Floor), 2)),
         FogMode.Atmosphere => 1 - MathF.Exp(-(Extinction.X + Extinction.Y + Extinction.Z) / 3 * distance * HeightFactor(ScaleHeight, cameraY, pointY)),
@@ -783,7 +806,12 @@ public readonly record struct OutlineObject(Mesh Mesh, Matrix4x4 World, Vector4 
 /// A picture (a texture path or key) whose alpha cuts the shape out: leaves on a card. Where it is under half, no light is blocked. Its texture coordinates are read as the Leaves shader
 /// reads them (U across, V the card's number plus 0.01 + 0.97 of how far along it is). Null: the whole mesh blocks light.
 /// </param>
-public readonly record struct ShadowCaster(Mesh Mesh, Matrix4x4 World, Matrix4x4[]? Instances = null, int InstanceCount = 0, string? Mask = null);
+/// <param name="Faces">Which of the sun's cascades it is drawn into, a bit for each (−1: all). A tree is its whole mesh in the near ones and a <paramref name="Card"/> in the others.</param>
+/// <param name="Card">Not the mesh but a tree's far card, turned to the sun: its outline and depth from there.</param>
+public readonly record struct ShadowCaster(Mesh Mesh, Matrix4x4 World, Matrix4x4[]? Instances = null, int InstanceCount = 0, string? Mask = null, int Faces = -1, SunCard? Card = null);
+
+/// <summary>The pictures of a tree from every side (see TreeImpostor), for casting its shadow: the keys of the one with its cover and the one with its depth, how many each way, and the middle and reach of the tree.</summary>
+public sealed record SunCard(string Views, string Shape, float Grid, Vector4 Middle);
 
 /// <summary>One shadow detail level: the box the light sees for one slice of the camera's view.</summary>
 /// <param name="End">Where the slice ends: metres in front of the camera.</param>
@@ -793,6 +821,22 @@ public readonly record struct ShadowCascade(Matrix4x4 LightViewProjection, float
 {
     /// <summary>The corners of the part of the camera's view this cascade is read for. What casts no shadow into it (seen along the light, it stands outside them) need not be drawn. Null: draw all the box holds.</summary>
     public Vector3[]? Slice { get; init; }
+
+    /// <summary>The same corners without the room to spare that <see cref="Slice"/> may have.</summary>
+    public Vector3[]? Seen { get; init; }
+
+    /// <summary>Whether this cascade's picture, drawn a little while ago, still holds everything another one fitted since is read for.</summary>
+    public bool Covers(in ShadowCascade now)
+    {
+        if (Slice is not { } drawn || now.Seen is not { } seen) return false;
+        var outline = new ShadowSlice(drawn, LightViewProjection, 0);
+        for (var i = 0; i < seen.Length; i++)
+        {
+            var p = Vector4.Transform(seen[i], LightViewProjection);
+            if (!outline.Reaches(seen[i], 0) || i >= seen.Length / 2 && (MathF.Abs(p.X) > .995f || MathF.Abs(p.Y) > .995f) || p.Z is < 0 or > 1) return false;
+        }
+        return true;
+    }
 }
 
 /// <summary>
@@ -810,6 +854,9 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
     /// <summary>The ground's own shadow from any distance (see <see cref="TerrainShadows"/>): a fine grid, then a coarse one. Null or empty without terrain.</summary>
     public TerrainShadowLevel[]? Terrain { get; init; }
 
+    /// <summary>A number for each cascade's picture. One the shadow map already holds (see <see cref="IRenderContext.HoldsSunShadow"/>) is left as it is. Null: all are drawn.</summary>
+    public long[]? Stamps { get; init; }
+
     /// <summary>A view straight down round the camera, drawn into a spare layer of the shadow map: what it cannot see is under cover and stays dry. Null in dry weather.</summary>
     public Matrix4x4? RainCover { get; init; }
 
@@ -819,7 +866,8 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
     /// whole texels. The sphere's size doesn't change as the camera turns, so shadow edges stay still.
     /// </summary>
     /// <param name="reach">How far behind each box (towards the light) casters still count, in metres.</param>
-    public static ShadowCascade[] FitCascades(Vector3 lightDirection, Matrix4x4 cameraViewProjection, IReadOnlyList<float> ends, int resolution, float bias, float reach = 50f)
+    /// <param name="room">How much wider than the view needs, as a share, the cascades after the first are made whose texels are over <see cref="CoarseTexel"/>: so that one picture does for a few frames as the camera moves.</param>
+    public static ShadowCascade[] FitCascades(Vector3 lightDirection, Matrix4x4 cameraViewProjection, IReadOnlyList<float> ends, int resolution, float bias, float reach = 50f, float room = 0)
     {
         var camera = RenderView.CameraPositionOf(cameraViewProjection);
         var forward = RenderView.ForwardOf(cameraViewProjection);
@@ -852,20 +900,29 @@ public readonly record struct ShadowView(ShadowCascade[] Cascades, int Resolutio
             foreach (var p in corners) center += p / 8;
             var radius = 0f;
             foreach (var p in corners) radius = MathF.Max(radius, Vector3.Distance(p, center));
-            radius = MathF.Ceiling(radius * 16) / 16; // steady against float noise as the camera moves
+            var spare = c > 0 && radius * 2 / resolution > CoarseTexel ? 1 + room : 1;
+            radius = MathF.Ceiling(radius * spare * 16) / 16; // steady against float noise as the camera moves
 
             var matrix = FitSphere(lightDirection, center, radius, resolution, reach);
             var texel = radius * 2 / resolution;
             var depthRange = radius * 2 + reach;
             // The last half of the slice before, at most, blends into this one (see Blend).
             var from = (start + before) / 2;
-            cascades[c] = new ShadowCascade(matrix, end, texel, bias / depthRange * 0.5f + 0.00005f)
-            {
-                Slice = [At(rays[0], from), At(rays[1], from), At(rays[2], from), At(rays[3], from), corners[4], corners[5], corners[6], corners[7]],
-            };
+            Vector3[] slice = [At(rays[0], from), At(rays[1], from), At(rays[2], from), At(rays[3], from), corners[4], corners[5], corners[6], corners[7]];
+            cascades[c] = new ShadowCascade(matrix, end, texel, bias / depthRange * 0.5f + 0.00005f) { Slice = spare > 1 ? Widened(slice, spare) : slice, Seen = slice };
             (before, start) = (start, end);
         }
         return cascades;
+    }
+
+    /// <summary>Metres to a texel from which a cascade shows trees as their cards rather than their leaves.</summary>
+    public const float CoarseTexel = .065f;
+
+    static Vector3[] Widened(Vector3[] corners, float by)
+    {
+        var middle = Vector3.Zero;
+        foreach (var p in corners) middle += p / corners.Length;
+        return [.. corners.Select(p => middle + (p - middle) * by)];
     }
 
     /// <summary>A light box around a sphere, its centre snapped to whole texels so edges don't shimmer.</summary>
@@ -943,6 +1000,9 @@ public readonly record struct RenderView(Matrix4x4 ViewProjection, Vector3 Camer
     public float Wetness { get; init; }
     public CoastalWash? Coast { get; init; }
     public Texture? RunoffMap { get; init; }
+
+    /// <summary>What is being drawn doesn't show decals (a Mesh Renderer with Receive Decals off).</summary>
+    public bool NoDecals { get; init; }
 
     /// <summary>Where grass has been pressed down: a picture and the square of the world it covers (null: nowhere).</summary>
     public Texture? GrassTrail { get; init; }
@@ -1027,6 +1087,14 @@ public readonly record struct LocalLight(Vector3 Position, Vector3 Color, float 
     public Vector3 AxisZ { get; init; } = Vector3.UnitZ;
     public Vector3 Extents { get; init; }
 
+    /// <summary>The picture it throws: its corner and size in <see cref="Lighting.Pictures"/> (size 0: none), how blurred it is (0 to 1), and how much light gets through it on the whole.</summary>
+    public Vector4 Picture { get; init; }
+    public float PictureBlur { get; init; }
+    public Vector3 PictureShare { get; init; } = Vector3.One;
+
+    /// <summary>For a spot light's picture: half the cone's width a metre away (0: a point light, whose picture goes all round).</summary>
+    public float PictureReach => CosOuter > -0.5f ? MathF.Sqrt(MathF.Max(1 - CosOuter * CosOuter, 0)) / MathF.Max(CosOuter, 0.01f) : 0;
+
     /// <summary>Rectangles light both sides (mesh lights) rather than just the front (area lights).</summary>
     public bool TwoSided { get; init; }
 
@@ -1074,6 +1142,33 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     public DirectionalLight[] Suns { get; init; } = [];
 
     public LocalLight[] Locals { get; init; } = [];
+
+    /// <summary>The marks on the scene's surfaces, laid on before they are lit (null: none).</summary>
+    public DecalView? Decals { get; init; }
+
+    /// <summary>The sheet of the pictures that lights throw (see <see cref="LocalLight.Picture"/>), or null when none does.</summary>
+    public Texture? Pictures { get; init; }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, DecalSheet> PictureSheets = new();
+
+    /// <summary>Puts the pictures of the lights that have one into the scene's sheet, and notes where they are.</summary>
+    static Texture? PlacePictures(Scene scene, List<ILightSource> lights, LocalLight[] locals)
+    {
+        Dictionary<Guid, (Texture Picture, float Blur)>? shown = null;
+        foreach (var light in lights)
+            if (LightPictures.Of(light) is { } picture) (shown ??= [])[light.Entity!.Id] = (picture, Math.Clamp(light.PictureBlur, 0, 1));
+        if (shown is null) return null;
+        var sheet = PictureSheets.GetValue(scene, _ => new());
+        lock (sheet)
+        {
+            sheet.Begin();
+            foreach (var local in locals) if (local.Shape == LightShape.Point && shown.TryGetValue(local.Entity, out var look)) sheet.Place(look.Picture, false);   // (it may grow and move them)
+            for (var i = 0; i < locals.Length; i++)
+                if (locals[i].Shape == LightShape.Point && shown.TryGetValue(locals[i].Entity, out var look) && sheet.Place(look.Picture, false) is { } at)
+                    locals[i] = locals[i] with { Picture = at, PictureBlur = look.Blur, PictureShare = LightPictures.Average(look.Picture) };
+            return sheet.Picture;
+        }
+    }
 
     /// <summary>Ambient light on surfaces facing down; <see cref="Ambient"/> is for those facing up. Unset: a darker <see cref="Ambient"/>.</summary>
     public Vector3? AmbientBelow { get; init; }
@@ -1148,6 +1243,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         {
             h.Add(e.PlanetRadius); h.Add(e.AtmosphereThickness); h.Add(e.AirDensity); h.Add(e.AirColor); h.Add(e.AirHeight); h.Add(e.Haze); h.Add(e.HazeHeight); h.Add(e.HazeForwardScattering);
             h.Add(e.Ozone); h.Add(e.OzoneAltitude); h.Add(e.OzoneThickness); h.Add(e.GroundColor); h.Add(e.MultipleScattering); h.Add(e.NightSky);
+            h.Add(e.PhysicalSkyLight); h.Add(e.Clouds ? e.CloudCoverage : 0); h.Add(e.AmbientIntensity);
         }
         else { h.Add(e.SkyTop); h.Add(e.SkyHorizon); h.Add(e.SkyGround); h.Add(e.HorizonSharpness); }
         var key = h.ToHashCode();
@@ -1155,7 +1251,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         {
             if (FullShCache.TryGetValue(key, out var cached)) return cached;
             Vector3[] coefficients;
-            if (e.Sky == SkyMode.Physical) coefficients = Atmosphere.From(e).AmbientSh(-sunTravel, sunLight, up);
+            if (e.Sky == SkyMode.Physical) coefficients = Atmosphere.From(e).AmbientSh(-sunTravel, sunLight, up, e.Clouds ? e.CloudCoverage : 0, MathF.Max(0, e.AmbientIntensity));
             else
             {
                 static Vector3 Rgb(Vector4 c) => new(c.X, c.Y, c.Z);
@@ -1252,12 +1348,14 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
         // Shadow maps go to the first shadowed lights in scene order (as before, so they don't jump between lights as the camera moves); the lights
         // themselves, when there are more than fit, are the ones nearest the camera, nearest first.
         var shadowIndex = 0;
-        var locals = lights.Where(l => l.Kind != LightType.Directional)
+        var locals = lights.Where(l => l.Kind is not (LightType.Directional or LightType.Laser))
             .Select(l => Local(l, l.Shadows != ShadowMode.None && shadowIndex < MaxLocalShadows ? shadowIndex++ : -1))
+            .Concat(lights.Where(l => l.Kind == LightType.Laser).Select(Spill).OfType<LocalLight>())
             .ToArray();
         if (camera is { } eye && locals.Length > MaxLocalLights)
             locals = [.. locals.OrderBy(l => MathF.Max(0, Vector3.Distance(l.Position, eye) - l.Range - l.Extents.Length())).ThenBy(l => Vector3.DistanceSquared(l.Position, eye)).Take(MaxLocalLights)];
         else if (locals.Length > MaxLocalLights) locals = locals[..MaxLocalLights];
+        var pictures = PlacePictures(scene!, lights, locals);
         if (sun is null)
         {
             var virtualDirection = UniverseSky.DirectionToSun(scene!) is { } towards ? -towards : -Vector3.UnitY;
@@ -1274,7 +1372,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                     (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
                 }
             }
-            return new Lighting(virtualDirection, virtualColor, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
+            return new Lighting(virtualDirection, virtualColor, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
         }
 
         var direction = sun.Entity!.Transform.Forward();
@@ -1293,7 +1391,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }
         }
-        return new Lighting(direction, color, ambientSky) { Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
+        return new Lighting(direction, color, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
             .WithReflections(environment, rawSky);
     }
 
@@ -1324,6 +1422,15 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
 
     /// <summary>Point, spot, area and mesh lights that can cast shadows at once.</summary>
     public const int MaxLocalShadows = 4;
+
+    /// <summary>The light a laser's dot throws on what is around it: a small lamp just off the surface (null: it lands on nothing, or throws none).</summary>
+    static LocalLight? Spill(ILightSource light)
+    {
+        if (light.DotSpill <= 0 || light.DotBrightness <= 0 || Laser.Shining(light, Water.Clock) <= 0 || Laser.Latest(light)?.Hit is not { } hit) return null;
+        var color = new Vector3(light.Color.X, light.Color.Y, light.Color.Z) * light.Intensity * light.DotSpill * 0.6f;
+        // (well off the surface, or it makes a bright spot of its own in the middle of a ring)
+        return new LocalLight(hit.Point + hit.Normal * (0.45f + MathF.Min(light.DotSize, 1) * 0.5f), color, 3, Vector3.Zero, -1, -1) { Entity = light.Entity!.Id };
+    }
 
     /// <summary>A point, spot, area or mesh light, for shaders: its colour, reach, shape and shadow.</summary>
     static LocalLight Local(ILightSource light, int shadowIndex)
@@ -1374,7 +1481,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// </summary>
     static LocalLight MeshShape(LocalLight light, MeshRenderer? renderer, Vector3 scale, Quaternion rotation)
     {
-        if (renderer is { Model.Length: > 0 } || renderer?.Entity?.Get<SplineMesh>() is { Enabled: true })
+        if (renderer is { Model.Length: > 0 } || renderer?.Entity?.Get<SplineMesh>() is { Enabled: true } || renderer?.Entity?.Get<Cloth>() is { Enabled: true } || renderer?.Entity?.Get<Rope>() is { Enabled: true } || renderer?.Entity?.Get<Ladder>() is { Enabled: true } || LevelBlock.MeshOf(renderer?.Entity) is not null)
         {
             var mesh = renderer!.Mesh();
             var bounds = mesh.Bounds;

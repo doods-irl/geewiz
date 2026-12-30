@@ -163,37 +163,6 @@ public class TerrainInspectorTests
     }
 
     [Fact]
-    public void HillsPreview_ShowsWhatGenerateWouldMake_WithoutChangingTheGround()
-    {
-        var (_, terrain) = Make();
-        var preview = TerrainMap.Hills(terrain, 3, 3, 5, 0.6f);
-        Assert.Equal(0f, terrain.HeightAtLocal(0, 0), 4);               // untouched
-        var again = TerrainMap.Hills(terrain, 3, 3, 5, 0.6f);
-        Assert.Same(preview, again);
-        var before = preview.Pixels.Take(2000).ToArray();
-        var other = TerrainMap.Hills(terrain, 9, 3, 5, 0.6f);
-        Assert.NotEqual(before, other.Pixels.Take(2000).ToArray());     // another seed, other hills
-
-        // And it matches the real thing.
-        var scratch = new Terrain { Resolution = 65, Size = terrain.Size };
-        scratch.Generate(9, 3, 5, 0.6f, 0.1f);
-        Assert.Equal(TerrainMap.Pixels(scratch, TerrainMap.Resolution, MapView.Height), other.Pixels);
-    }
-
-    [Fact]
-    public void ErodeButton_WeathersTheGround_AndCanBeUndone()
-    {
-        var (terrain, editor, _) = Draw(setup: t => t.Generate(4, 4, 6, .8f, .1f), gui: g => { g.SectionsOpen = true; g.Click.Add("Erode"); });
-        var before = new Terrain { Resolution = 65, Size = terrain.Size };
-        before.Generate(4, 4, 6, .8f, .1f);
-        var changed = Enumerable.Range(0, 65 * 65).Any(i => terrain.HeightAtGrid(i % 65, i / 65) != before.HeightAtGrid(i % 65, i / 65));
-        Assert.True(changed, "Erode should have changed the heights");
-        Assert.True(editor.Scenes.HasUnsavedChanges);
-        editor.Undo.Undo();
-        Assert.Equal(before.HeightAtGrid(20, 20), terrain.HeightAtGrid(20, 20), 4);
-    }
-
-    [Fact]
     public void AutoPaintPreview_MatchesAutoPaint_AndLeavesThePaintAlone()
     {
         var (_, terrain) = Make();
@@ -318,10 +287,11 @@ public class TerrainInspectorTests
     }
 
     [Fact]
-    public void GenerateAndAutoPaint_ShowTheirPreviews_WhenOpen()
+    public void AutoPaint_ShowsItsPreview_AndAFlatStartIsStillOffered()
     {
         var gui = Draw().Gui;
-        Assert.Contains("##hillsPreview", gui.Canvases);
+        Assert.DoesNotContain("##hillsPreview", gui.Canvases);
+        Assert.Contains("Flat height (m)", gui.Sliders.Keys);
         Assert.Contains("##autoPaintPreview", gui.Canvases);
         Assert.Contains("Sand and snow (m)", gui.Ranges.Keys);
         Assert.Equal((0f, 10f), gui.Ranges["Sand and snow (m)"]);        // in metres of the terrain's height

@@ -43,6 +43,7 @@ internal sealed partial class VulkanContext
             f.Set("uEnd", [air.End]);
             f.Set("uScaleHeight", [air.ScaleHeight]);
             f.Set("uFloor", [air.Floor]);
+            f.Set("uMost", [air.Falloff is { } steps ? steps[^1] : 0]);
             f.Set("uHdr", [hdr ? 1 : 0]);
         };
     }

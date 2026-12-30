@@ -20,6 +20,7 @@ public class InstanceField
 
     Matrix4x4[] _sorted = [];
     Cell[] _cells = [];
+    BoundingBox _bounds;        // of the mesh they were sorted for: every level's
 
     /// <summary>How many copies there are.</summary>
     public virtual int Count => _sorted.Length;
@@ -47,6 +48,7 @@ public class InstanceField
 
     internal void Build(IReadOnlyList<Matrix4x4> copies, BoundingBox bounds)
     {
+        _bounds = bounds;
         // The radius each copy needs, from the mesh's own size and the copy's scale.
         var halfDiagonal = (bounds.Size * 0.5f).Length();
         var centre = bounds.Center;
@@ -175,6 +177,15 @@ public class InstanceField
     /// </summary>
     public float LodScale { get; set; } = 1;
 
+    /// <summary>
+    /// For the sun's shadows: what its cascades can show, and which of them these copies are for. <see cref="Near"/> then leaves out the cells none of whose shadows can be seen.
+    /// Null (as it is for a lamp): everything within the radius. Set it before asking, and back after.
+    /// </summary>
+    public (ShadowSight Sight, int Faces)? Sight { get; set; }
+
+    /// <summary>For a camera: what hides things from it. <see cref="Visible"/> then leaves out the cells wholly behind that. Null: nothing does. Set it before asking, and back after.</summary>
+    public OcclusionBuffer? Occlusion { get; set; }
+
     int LevelAt(float distanceSquared)
     {
         distanceSquared *= LodScale * LodScale;
@@ -200,6 +211,21 @@ public class InstanceField
                 Counts = new int[levels];
             }
             Array.Clear(Counts);
+        }
+
+        float[] _keys = [];
+
+        /// <summary>Puts each level's copies in order, so that those in front hide the ones behind before they are shaded. Not where there are very many (they are small, and sorting them costs more).</summary>
+        public void NearestFirst(Vector3 from)
+        {
+            for (var level = 0; level < Counts.Length; level++)
+            {
+                var count = Counts[level];
+                if (count is < 2 or > 1500) continue;
+                if (_keys.Length < count) _keys = new float[Math.Max(count, 2 * _keys.Length)];
+                for (var i = 0; i < count; i++) _keys[i] = Vector3.DistanceSquared(Arrays[level][i].Translation, from);
+                Array.Sort(_keys, Arrays[level], 0, count);
+            }
         }
 
         void Room(int level, int extra)
@@ -252,18 +278,29 @@ public class InstanceField
     // ---------------------------------------------------------------- gathered ahead
 
     // What the buffers already hold, when they were filled before being asked for: used once, and only for the very same question.
-    readonly record struct Asked(Frustum Frustum, Vector3 From, float Radius, Vector3 Lod, Vector3 Origin, float LodScale, float Dissolve, bool FadeAtOrigin);
+    readonly record struct Asked(Frustum Frustum, Vector3 From, float Radius, Vector3 Lod, Vector3 Origin, float LodScale, float Dissolve, bool FadeAtOrigin, (ShadowSight, int)? Sight = null, OcclusionBuffer? Occlusion = null);
     Asked? _visibleAhead, _nearAhead;
 
+    /// <summary>True for a field that is grown as the camera comes near (grass, flowers, ground cover): give it to <see cref="GrowAhead"/> before drawing it.</summary>
+    public virtual bool GrowsAhead => false;
+
+    /// <summary>
+    /// Grows what the coming draws of these fields need (each with its draw distance), on all the cores at once and within one budget of time for all of them: what is in view first, then
+    /// the nearest. What there was no time for is grown on the frames to come. Fields that don't grow are left alone. Returns how many pieces were grown.
+    /// </summary>
+    public static int GrowAhead(IReadOnlyList<(InstanceField Field, float Distance)> fields, in Frustum frustum, Vector3 camera, Vector3 frustumOrigin = default) =>
+        GrassField.GrowAhead([.. fields.Where(f => f.Field is GrassField).Select(f => ((GrassField)f.Field, f.Distance))], frustum, camera, frustumOrigin);
+
     /// <summary>Whether <see cref="GatherVisible"/> and <see cref="GatherNear"/> do anything: not for fields that make their copies in their own way.</summary>
-    public bool GathersAhead => GetType() == typeof(InstanceField) && _lods.Length > 0 && _sorted.Length > 0;
+    public virtual bool GathersAhead => GetType() == typeof(InstanceField) && _lods.Length > 0 && _sorted.Length > 0;
 
     /// <summary>Does the work of the next <see cref="Visible"/> with these arguments now. Different fields may do it at once on different threads; one field may not.</summary>
-    public void GatherVisible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
+    public virtual void GatherVisible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
     {
         if (!GathersAhead) return;
         Collect(_mainBuckets, true, frustum, frustumOrigin, camera, drawDistance, camera, Vector3.Zero);
-        _visibleAhead = new(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin);
+        _mainBuckets.NearestFirst(camera);
+        _visibleAhead = new(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin, null, Occlusion);
     }
 
     /// <summary>Does the work of the next <see cref="Near"/> with these arguments now, as <see cref="GatherVisible"/> does.</summary>
@@ -271,7 +308,7 @@ public class InstanceField
     {
         if (!GathersAhead) return;
         Collect(_shadowBuckets, false, default, Vector3.Zero, centre, radius, centre, origin);
-        _nearAhead = new(default, centre, radius, centre, origin, LodScale, Dissolve, FadeAtOrigin);
+        _nearAhead = new(default, centre, radius, centre, origin, LodScale, Dissolve, FadeAtOrigin, Sight);
     }
 
     // ---------------------------------------------------------------- what the renderer asks for
@@ -284,8 +321,11 @@ public class InstanceField
     public virtual ReadOnlySpan<InstanceDraw> Visible(in Frustum frustum, Vector3 camera, float drawDistance, Vector3 frustumOrigin = default)
     {
         if (_lods.Length == 0) return default;
-        if (_visibleAhead != new Asked(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin))
+        if (_visibleAhead != new Asked(frustum, camera, drawDistance, camera, frustumOrigin, LodScale, Dissolve, FadeAtOrigin, null, Occlusion))
+        {
             Collect(_mainBuckets, true, frustum, frustumOrigin, camera, drawDistance, camera, Vector3.Zero);
+            _mainBuckets.NearestFirst(camera);
+        }
         _visibleAhead = null;
         _mainBuckets.Draws = Finish(_mainBuckets, _lods, true);
         DrawnLast = 0;
@@ -309,7 +349,7 @@ public class InstanceField
     public virtual ReadOnlySpan<InstanceDraw> Near(Vector3 centre, float radius, Vector3 origin, Vector3? lodPoint = null)
     {
         if (_lods.Length == 0) return default;
-        if (_nearAhead != new Asked(default, centre, radius, lodPoint ?? centre, origin, LodScale, Dissolve, FadeAtOrigin))
+        if (_nearAhead != new Asked(default, centre, radius, lodPoint ?? centre, origin, LodScale, Dissolve, FadeAtOrigin, Sight))
             Collect(_shadowBuckets, false, default, Vector3.Zero, centre, radius, lodPoint ?? centre, origin);
         _nearAhead = null;
         _shadowBuckets.Draws = Finish(_shadowBuckets, _lods, false);
@@ -337,11 +377,24 @@ public class InstanceField
         float reach = fade && !FadeAtOrigin ? _lods[0].Mesh.Bounds.Size.Length() * .5f : 0;
         float margin = fade ? reach * 3 + _lods[^1].From * Dissolve * .5f : 0;
         bool endsEmpty = ReferenceEquals(_lods[^1].Mesh, TreeBillboard.Nothing);
+        // A cell at the edge of the view holds trees outside it too: worth asking of each when a copy is more than a few triangles.
+        var (middle, half) = (_bounds.Center, _bounds.Size.Length() * .5f);
         foreach (var cell in _cells)
         {
             if (useFrustum && !frustum.Intersects(cell.Min - frustumOrigin, cell.Max - frustumOrigin)) continue;
+            if (useFrustum && Occlusion is { } hidden && hidden.Hides(cell.Min - frustumOrigin, cell.Max - frustumOrigin)) continue;
             if (radius > 0 && Vector3.DistanceSquared(Vector3.Clamp(selectPoint, cell.Min, cell.Max), selectPoint) > limit) continue;
+            if (!useFrustum && Sight is { } sun && !sun.Sight.Reaches((cell.Min + cell.Max) * .5f - origin, (cell.Max - cell.Min).Length() * .5f, sun.Faces)) continue;
 
+            var ask = useFrustum && !FadeAtOrigin && _lods[0].Mesh.TriangleCount > 60 && !frustum.Holds(cell.Min - frustumOrigin, cell.Max - frustumOrigin);
+            bool Shows(in Matrix4x4 m, in Frustum f) => f.Intersects(Vector3.Transform(middle, m) - frustumOrigin, half * MathF.Sqrt(MathF.Max(
+                new Vector3(m.M11, m.M12, m.M13).LengthSquared(), MathF.Max(new Vector3(m.M21, m.M22, m.M23).LengthSquared(), new Vector3(m.M31, m.M32, m.M33).LengthSquared()))));
+
+            if (_lods.Length == 1 && ask)
+            {
+                for (var i = cell.Start; i < cell.Start + cell.Count; i++) if (Shows(_sorted[i], frustum)) buckets.Add(0, _sorted[i], origin);
+                continue;
+            }
             if (_lods.Length == 1) { buckets.AddRange(0, _sorted, cell.Start, cell.Count, origin); continue; }
             // A character's authored pivot can lie outside its animated bounds.
             // Cull by those bounds, but match the shader's pivot distance exactly.
@@ -371,14 +424,15 @@ public class InstanceField
                 var outer = MathF.Sqrt(far) + margin;
                 if (LevelAt(inner * inner) != LevelAt(outer * outer))
                 {
-                    for (var i = cell.Start; i < cell.Start + cell.Count; i++) AddDissolving(buckets, _sorted[i], lodPoint, reach, origin);
+                    for (var i = cell.Start; i < cell.Start + cell.Count; i++) if (!ask || Shows(_sorted[i], frustum)) AddDissolving(buckets, _sorted[i], lodPoint, reach, origin);
                     continue;
                 }
             }
-            if (first == last) { buckets.AddRange(first, _sorted, cell.Start, cell.Count, origin); continue; }
+            if (first == last && !ask) { buckets.AddRange(first, _sorted, cell.Start, cell.Count, origin); continue; }
             for (var i = cell.Start; i < cell.Start + cell.Count; i++)
             {
                 var m = _sorted[i];
+                if (ask && !Shows(m, frustum)) continue;
                 buckets.Add(LevelAt(Vector3.DistanceSquared(lodPoint, m.Translation)), m, origin);
             }
         }
@@ -386,7 +440,12 @@ public class InstanceField
 }
 
 /// <summary>One drawing job from something that makes many copies: what they are made of, whether they cast and receive shadows, and the copies.</summary>
-public sealed record InstanceLayer(IShaderSettings Settings, bool CastShadows, bool ReceiveShadows, InstanceField Field, float DrawDistance, float ShadowDistance = 0);
+/// <param name="Sun">How it casts the sun's shadow. By distance: whatever level is drawn there, one coarser. A grown tree instead is the whole tree in the near cascades and, further off, its far card
+/// turned to the sun, made from the same whole tree: so its shadow keeps its shape however far it is seen from.</param>
+public sealed record InstanceLayer(IShaderSettings Settings, bool CastShadows, bool ReceiveShadows, InstanceField Field, float DrawDistance, float ShadowDistance = 0, SunShadow Sun = SunShadow.ByDistance);
+
+/// <summary>See <see cref="InstanceLayer"/>.</summary>
+public enum SunShadow { ByDistance, NearCascades, FarCascades }
 
 /// <summary>A component whose copies are drawn instanced: the scene renderer asks each for its layers every frame (see <see cref="MeshInstances"/> for one that isn't).</summary>
 public interface IInstanceLayers

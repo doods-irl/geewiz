@@ -1,0 +1,32 @@
+{
+  "type": "Quest",
+  "fields": {
+    "Title": "Herbs for the Well",
+    "About": "The water has turned. The old remedy is three bunches of herbs.",
+    "Steps": [
+      {
+        "Text": "Pick herbs west of the village",
+        "ListensFor": "Herb",
+        "Count": 3,
+        "Optional": false
+      },
+      {
+        "Text": "Look out from the watch tower",
+        "ListensFor": "Tower",
+        "Count": 1,
+        "Optional": true
+      },
+      {
+        "Text": "Bring them to the well",
+        "ListensFor": "Well",
+        "Count": 1,
+        "Optional": false
+      }
+    ],
+    "InOrder": true,
+    "After": [],
+    "StartsByItself": false,
+    "Again": false,
+    "Notes": true
+  }
+}

@@ -105,6 +105,7 @@ public static class Network
         if (position is { } p) entity.Transform.Position = p;
         scene.Attach(entity, null);
         ComponentConverter.ResolveEntityReferences(scene);
+        ComponentReferences.Fill(entity);
         if (Peer is { IsServer: true } peer) peer.Spawn(entity, owner);
         else if (Peer is not null) Log.Warning($"Network: only the server can spawn \"{prefab}\"; this client's copy exists only here.");
         return entity;

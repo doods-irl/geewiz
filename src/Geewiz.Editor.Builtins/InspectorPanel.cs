@@ -24,11 +24,20 @@ public sealed record InspectorMember(string Name, Type Type, MemberInfo Member, 
     public float? SliderMax { get; init; }
     /// <summary>The lowest value an edit can leave.</summary>
     public float? AtLeast { get; init; }
+    // [SliderBetween], [MinMaxSlider], [ColorWheel], [ColorRgb], [Falloff].
+    public SliderBetweenAttribute? Between { get; init; }
+    public MinMaxSliderAttribute? MinMax { get; init; }
+    public ColorWheelAttribute? Wheel { get; init; }
+    public bool IsColor { get; init; }
+    public FalloffAttribute? Falloff { get; init; }
     public string? Tooltip { get; init; }
     public string? Header { get; init; }
     public float SpaceAbove { get; init; }
     public bool ReadOnly { get; init; }
     public int Lines { get; init; }
+    public bool IsPicture { get; init; }
+    public bool IsPrefab { get; init; }
+    public bool IsSound { get; init; }
     // [ShowIf], [HideIf], [EnableIf], [DisableIf], [OnChanged], [Required], [InfoBox], [Foldout]: see InspectorConditions.
     public IReadOnlyList<InspectorConditionAttribute> Conditions { get; init; } = [];
     public string? OnChanged { get; init; }
@@ -47,11 +56,19 @@ public sealed record InspectorMember(string Name, Type Type, MemberInfo Member, 
             SliderMin = range?.Min,
             SliderMax = range?.Max,
             AtLeast = range is null ? min?.Min : range.Min,
+            Between = Member.GetCustomAttribute<SliderBetweenAttribute>(),
+            MinMax = Member.GetCustomAttribute<MinMaxSliderAttribute>(),
+            Wheel = Member.GetCustomAttribute<ColorWheelAttribute>(),
+            IsColor = Member.IsDefined(typeof(ColorRgbAttribute)),
+            Falloff = Member.GetCustomAttribute<FalloffAttribute>(),
             Tooltip = Member.GetCustomAttribute<TooltipAttribute>()?.Text,
             Header = Member.GetCustomAttribute<HeaderAttribute>()?.Text,
             SpaceAbove = Member.GetCustomAttribute<SpaceAttribute>()?.Height ?? 0,
             ReadOnly = Member.IsDefined(typeof(ReadOnlyAttribute)),
             Lines = Member.GetCustomAttribute<MultilineAttribute>()?.Lines ?? 0,
+            IsPicture = Member.IsDefined(typeof(PictureFileAttribute)),
+            IsPrefab = Member.IsDefined(typeof(PrefabFileAttribute)),
+            IsSound = Member.IsDefined(typeof(SoundFileAttribute)),
             Conditions = [.. Member.GetCustomAttributes<InspectorConditionAttribute>()],
             OnChanged = Member.GetCustomAttribute<OnChangedAttribute>()?.Method,
             Required = Member.GetCustomAttribute<RequiredAttribute>(),
@@ -130,8 +147,8 @@ public static class ReflectionInspector
     static bool IsInitOnly(MethodInfo setter) =>
         setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 
-    /// <summary>Values that are edited with one field: numbers, text, vectors, enums, curves, objects in the scene and data assets.</summary>
-    public static bool IsSimple(Type type) => Editable.Contains(type) || type.IsEnum || type.IsSubclassOf(typeof(DataAsset));
+    /// <summary>Values that are edited with one field: numbers, text, vectors, enums, curves, objects in the scene, their components and data assets.</summary>
+    public static bool IsSimple(Type type) => Editable.Contains(type) || type.IsEnum || type.IsSubclassOf(typeof(DataAsset)) || ComponentReferences.IsReference(type);
 
     /// <summary>
     /// A class whose fields are shown inside the Inspector, one by one: the project's own classes, and the engine's plain data classes (a grid's brush, a terrain
@@ -147,7 +164,7 @@ public static class ReflectionInspector
     }
 
     public static bool CanEdit(InspectorMember member) =>
-        member.Writable && (Editable.Contains(member.Type) || member.Type.IsEnum || member.Type.IsSubclassOf(typeof(DataAsset)));
+        member.Writable && IsSimple(member.Type);
 
     /// <summary>A short, single-line rendering of a value for read-only display.</summary>
     public static string Format(object? value) => value switch
@@ -160,6 +177,7 @@ public static class ReflectionInspector
         Vector3 v => $"({v.X:G4}, {v.Y:G4}, {v.Z:G4})",
         Vector4 v => $"({v.X:G4}, {v.Y:G4}, {v.Z:G4}, {v.W:G4})",
         Entity e => e.Name,
+        Component c => ComponentReferences.IsGone(c) ? "null" : AssetSlots.NameOf(c),
         ICollection c => $"{c.Count} item{(c.Count == 1 ? "" : "s")}",
         _ => value.ToString() ?? "",
     };
@@ -249,29 +267,59 @@ public sealed partial class MemberEditor
                 if (box.VisibleIf is not { } when || InspectorConditions.Holds(target, when, null, false))
                     gui.Text(box.Text, box.Kind switch { InfoBoxKind.Warning => TextTone.Warning, InfoBoxKind.Error => TextTone.Error, _ => TextTone.Muted });
         }
+        if (min is null && max is null && custom is null && member.Between is { } between && DrawBetween(gui, editor, target, member, between, label, style, whenNull)) return;
         if (min is null && max is null) (min, max) = (member.SliderMin, member.SliderMax);
         using (gui.Disabled(member.ReadOnly || !InspectorConditions.Enabled(target, member.Conditions)))
         {
             var overridden = IsOverridden?.Invoke(target, member) == true;
+            var kept = !cell && SaveTicks.IsKept(target, member);
+            if (kept) label = SaveTicks.Marked(label ?? member.Label);
             if (!overridden)
             {
                 DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
                 if (member.Tooltip is { } tip) gui.Tooltip(tip);
+                if (kept) gui.Tooltip(SaveTicks.MarkTip);
+                if (!cell) SaveTicks.FieldMenu(gui, editor, target, member, Peers?.Invoke(target) ?? []);
             }
             else
             {
                 using (gui.Bold()) DrawField(gui, editor, target, member, label, min, max, style, whenNull, custom);
                 if (member.Tooltip is { } tooltip) gui.Tooltip(tooltip);
                 gui.Tooltip("Changed from the prefab. Right-click to revert.");
+                if (kept) gui.Tooltip(SaveTicks.MarkTip);
                 if (Revert is { } revert && gui.ContextMenu($"##override:{member.Name}"))
                 {
                     if (gui.MenuItem("Revert to Prefab")) revert(target, member);
+                    if (!cell) SaveTicks.FieldItem(gui, editor, target, member, Peers?.Invoke(target) ?? []);
                     gui.EndContextMenu();
                 }
             }
         }
-        if (member.Required is { } required && InspectorConditions.IsEmpty(SafeValue(target, member)))
+        if (member.Required is { } required && InspectorConditions.IsMissing(target, member, SafeValue(target, member)))
             gui.Text(required.Message ?? $"{member.Label} is required.", TextTone.Warning);
+    }
+
+    /// <summary>A slider with its two ends as fields either side. Each of the three is a field of its own (its own undo, its own override), so only their places are special.</summary>
+    bool DrawBetween(Gui gui, IEditorContext editor, object target, InspectorMember member, SliderBetweenAttribute between, string? label, FieldStyle style, object? whenNull)
+    {
+        var all = ReflectionInspector.Members(target.GetType());
+        if (all.FirstOrDefault(m => m.Name == between.Min) is not { } low || all.FirstOrDefault(m => m.Name == between.Max) is not { } high) return false;
+        static float? Number(object? value) => value switch { float f => f, int i => i, double d => (float)d, _ => null };
+        if (Number(SafeValue(target, low)) is not { } lo || Number(SafeValue(target, high)) is not { } hi) return false;
+        label ??= member.Label;
+        var bare = member with { Between = null, Header = null, SpaceAbove = 0, InfoBoxes = [] };
+        gui.Text(label.Split("##")[0]);
+        var width = gui.AvailableWidth;
+        var end = Math.Clamp(width * .2f, 40, 80);
+        gui.NextItemWidth(end);
+        Draw(gui, editor, target, low with { Header = null, SpaceAbove = 0, Tooltip = low.Tooltip ?? "The slider's lowest value" }, "##lowest");
+        gui.SameLine();
+        gui.NextItemWidth(MathF.Max(width - end * 2 - 20, 40));
+        Draw(gui, editor, target, bare, "##between", MathF.Min(lo, hi), MathF.Max(MathF.Max(lo, hi), MathF.Min(lo, hi) + 1e-4f), style, whenNull);
+        gui.SameLine();
+        gui.NextItemWidth(end);
+        Draw(gui, editor, target, high with { Header = null, SpaceAbove = 0, Tooltip = high.Tooltip ?? "The slider's highest value" }, "##highest");
+        return true;
     }
 
     static object? SafeValue(object target, InspectorMember member)
@@ -323,10 +371,27 @@ public sealed partial class MemberEditor
             var t when slider is var (a, b) && t == typeof(float) => Edit(ref edited, (ref float v) => gui.Slider(label, ref v, a, b)),
             var t when slider is var (a, b) && t == typeof(int) => Edit(ref edited, (ref int v) => gui.Slider(label, ref v, (int)MathF.Ceiling(a), (int)MathF.Floor(b))),
             var t when slider is var (a, b) && t == typeof(double) => EditDoubleSlider(gui, label, a, b, ref edited),
+            var t when member.MinMax is { } ends && t == typeof(Vector2) => Edit(ref edited, (ref Vector2 v) =>
+            {
+                var (a, b) = (v.X, MathF.Max(v.X, v.Y));
+                if (!gui.RangeSlider(label, ref a, ref b, ends.Min, ends.Max)) return false;
+                v = new(a, b);
+                return true;
+            }),
+            var t when member.Wheel is { } wheel && (t == typeof(Vector4) || t == typeof(Color) || t == typeof(Vector3)) => EditWheel(gui, label, t != typeof(Vector3) && wheel.Alpha, ref edited),
+            var t when member.IsColor && t == typeof(Vector3) => Edit(ref edited, (ref Vector3 v) =>
+            {
+                var rgba = new Vector4(v, 1);
+                if (!gui.ColorField(label, ref rgba)) return false;
+                v = new(rgba.X, rgba.Y, rgba.Z);
+                return true;
+            }),
+            var t when member.Falloff is { } falloff && t == typeof(Curve) => EditFalloff(gui, label, falloff.From, falloff.To, falloff.Unit, ref edited),
             var t when t == typeof(bool) => Edit(ref edited, (ref bool v) => gui.Toggle(label, ref v)),
             var t when t == typeof(int) => Edit(ref edited, (ref int v) => gui.IntField(label, ref v)),
             var t when t == typeof(float) => Edit(ref edited, (ref float v) => gui.FloatField(label, ref v)),
             var t when t == typeof(double) => EditDouble(gui, label, ref edited),
+            var t when t == typeof(string) && (member.IsPicture || member.IsPrefab || member.IsSound) => EditFile(gui, editor, label, member, ref edited),
             var t when t == typeof(string) && member.Lines > 1 => Edit(ref edited, (ref string v) => gui.TextArea(label, ref v, 22f * member.Lines), ""),
             var t when t == typeof(string) => Edit(ref edited, (ref string v) => gui.TextField(label, ref v, 1024), ""),
             var t when t == typeof(Vector2) => Edit(ref edited, (ref Vector2 v) => gui.Vector2Field(label, ref v)),
@@ -336,6 +401,7 @@ public sealed partial class MemberEditor
             var t when t == typeof(Vector4) => Edit(ref edited, (ref Vector4 v) => gui.ColorField(label, ref v)), // usually a colour
             var t when t == typeof(Color) => EditColor(gui, label, ref edited),
             var t when t == typeof(Entity) => EditEntity(gui, editor, label, target, member, ref edited),
+            var t when ComponentReferences.IsReference(t) => EditComponent(gui, editor, label, target, member, ref edited),
             var t when t.IsSubclassOf(typeof(DataAsset)) => EditDataAsset(gui, editor, label, member.Type, ref edited),
             var t when t == typeof(Curve) => EditCurve(gui, label, min, max, ref edited),
             var t when t == typeof(Gradient) => EditGradient(gui, label, ref edited),
@@ -413,8 +479,11 @@ public sealed partial class MemberEditor
     public void DrawMembers(Gui gui, IEditorContext editor, object target, IReadOnlyList<InspectorMember> members)
     {
         HashSet<string>? groups = null;
+        // (the ends of a [SliderBetween] are drawn at its ends)
+        var ends = members.Where(m => m.Between is not null).SelectMany(m => new[] { m.Between!.Min, m.Between.Max }).ToHashSet();
         foreach (var member in members)
         {
+            if (ends.Contains(member.Name)) continue;
             if (member.Foldout is not { } foldout)
             {
                 Draw(gui, editor, target, member);
@@ -505,6 +574,25 @@ public sealed partial class MemberEditor
     }
 
     /// <summary>A curve edited on a copy, so the old one stays intact for undo. A missing one starts as a straight rise.</summary>
+    static bool EditWheel(Gui gui, string label, bool alpha, ref object? boxed)
+    {
+        var value = boxed switch { Color c => (Vector4)c, Vector4 v => v, Vector3 v => new Vector4(v, 1), _ => Vector4.One };
+        if (!gui.ColorWheel(label, ref value, alpha)) return false;
+        boxed = boxed switch { Color => (Color)value, Vector3 => new Vector3(value.X, value.Y, value.Z), _ => value };
+        return true;
+    }
+
+    /// <summary>For a caller that knows what the ends stand for (metres of fog, say): a widget for <see cref="Draw"/>.</summary>
+    public static CustomWidget Falloff(Gui gui, string label, float from, float to, string unit) => (ref object? boxed) => EditFalloff(gui, label, from, to, unit, ref boxed);
+
+    static bool EditFalloff(Gui gui, string label, float from, float to, string unit, ref object? boxed)
+    {
+        var curve = (boxed as Curve ?? Curve.Linear(0, 1)).Clone();
+        if (!gui.FalloffField(label, curve, from, to, unit)) return false;
+        boxed = curve;
+        return true;
+    }
+
     static bool EditCurve(Gui gui, string label, float? min, float? max, ref object? boxed)
     {
         var curve = (boxed as Curve ?? Curve.Linear(0, 1)).Clone();
@@ -543,6 +631,21 @@ public sealed partial class MemberEditor
         return false;
     }
 
+    /// <summary>
+    /// A reference to a component in the scene: drag an object that has one from the Hierarchy, or search the list of those that do. One that has been removed
+    /// shows as none. A [FromSelf] field that is empty shows what it will find.
+    /// </summary>
+    static bool EditComponent(Gui gui, IEditorContext editor, string label, object target, InspectorMember member, ref object? boxed)
+    {
+        var current = boxed is Component held && !ComponentReferences.IsGone(held) ? held : null;
+        var found = current is null && target is Component script ? ComponentReferences.FoundFor(script, member.Member).FirstOrDefault() : null;
+        var result = gui.Slot(label, (current ?? found) is { } shown ? AssetSlots.NameOf(shown) : null, AssetSlots.Component(editor, member.Type, current, found));
+        if (result.Reveal && (current ?? found)?.Entity is { } on) editor.Selection.Select(on);
+        if (result.Cleared) { boxed = null; return true; }
+        if (result.Chosen is { } value && AssetSlots.ComponentOf(editor, value, member.Type) is { } chosen) { boxed = chosen; return true; }
+        return false;
+    }
+
     /// <summary>A field holding a data asset: a slot offering the project's asset files of that class.</summary>
     static bool EditDataAsset(Gui gui, IEditorContext editor, string label, Type type, ref object? boxed)
     {
@@ -551,6 +654,17 @@ public sealed partial class MemberEditor
         if (result.Cleared) { boxed = null; return true; }
         if (result.Chosen is { } path && DataAssets.Load(path) is { } chosen && type.IsInstanceOfType(chosen)) { boxed = chosen; return true; }
         return false;
+    }
+
+    internal static bool EditFile(Gui gui, IEditorContext editor, string label, InspectorMember member, ref object? boxed)
+    {
+        var path = boxed as string is { Length: > 0 } some ? some : null;
+        var result = gui.Slot(label, path is null ? null : Path.GetFileName(path), member.IsPrefab ? AssetSlots.PrefabOrModel(editor, path) : member.IsSound ? AssetSlots.Clip(editor, path) : AssetSlots.Image(editor, path));
+        if (result.Reveal && path is not null) AssetSlots.Reveal(editor, path);
+        if (result.Cleared) { boxed = ""; return true; }
+        if (result.Chosen is not { } picked || picked == path) return false;
+        boxed = picked;
+        return true;
     }
 
     static bool EditDoubleSlider(Gui gui, string label, float min, float max, ref object? boxed)
@@ -573,7 +687,7 @@ public sealed partial class MemberEditor
     {
         var names = Enum.GetNames(type);
         var index = boxed is null ? 0 : Math.Max(0, Array.IndexOf(names, boxed.ToString()));
-        if (!(segmented ? gui.Segmented(label, ref index, [.. names.Select(ReflectionInspector.Pretty)]) : gui.Dropdown(label, ref index, names))) return false;
+        if (!(segmented ? gui.Segmented(label, ref index, [.. names.Select(ReflectionInspector.Pretty)]) : gui.Dropdown(label, ref index, [.. names.Select(ReflectionInspector.Pretty)]))) return false;
         boxed = Enum.Parse(type, names[index]);
         return true;
     }
@@ -630,9 +744,9 @@ public static class EntityInspector
     static readonly Tab[] SpaceTabs = [new("Local", Tooltip: "Relative to the parent (what's saved)"), new("Global", Tooltip: "In world space, whatever the parents")];
     /// <summary>Component types the Add Component menu offers.</summary>
     public static readonly Type[] ComponentTypes =
-        [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(ChaseCamera), typeof(EnvironmentDirector), typeof(Weather), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
-         typeof(Canvas), typeof(UILayoutGroup), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle),
-         typeof(UIMenu), typeof(UISettingBinding), typeof(LocalizedText), typeof(Timeline), typeof(Grid), typeof(Spline),
+        [typeof(MeshRenderer), typeof(Camera), typeof(CameraRig), typeof(EnvironmentDirector), typeof(Weather), typeof(FellableTrees), typeof(Watershed), typeof(ShallowWater), typeof(Light), typeof(SimpleLight), typeof(Rigidbody), typeof(Collider), typeof(Joint), typeof(Zone), typeof(FlowingWater), typeof(Outline), typeof(SceneLink), typeof(Volume), typeof(ReflectionProbe), typeof(LightProbeGrid), typeof(IKRig), typeof(Ragdoll), typeof(AudioSource), typeof(AudioListener), typeof(ReverbZone), typeof(ParticleSystem), typeof(Distortion), typeof(LevelBlock), typeof(Breakable), typeof(Explosive), typeof(SaveThis), typeof(SaveAction), typeof(Feedback), typeof(Cloth), typeof(Rope), typeof(OnRope), typeof(SpringBones), typeof(Decal), typeof(LineRenderer), typeof(TrailRenderer), typeof(Terrain), typeof(CharacterController), typeof(NavMeshSurface), typeof(NavAgent), typeof(Animator), typeof(Planner),
+         typeof(Canvas), typeof(UILayoutGroup), typeof(UIPanel), typeof(UIText), typeof(UIButton), typeof(UISlider), typeof(UIToggle), typeof(UITextBox), typeof(UIDropdown), typeof(UIImage), typeof(UIMap), typeof(UICompass), typeof(UIMarkers), typeof(UIQuests), typeof(UIInventory), typeof(UITrade), typeof(UISubtitles), typeof(Shop), typeof(CraftStation), typeof(Marker), typeof(QuestAction), typeof(Inventory), typeof(ItemPickup), typeof(Usable), typeof(Health), typeof(WeakSpot), typeof(Hurts), typeof(Spawner), typeof(DayAndNight), typeof(NightLights), typeof(DailyRoutine), typeof(Footsteps), typeof(GroundIs), typeof(Checkpoint), typeof(UIHealth), typeof(Door), typeof(UIPrompt), typeof(UIKeyBinding),
+         typeof(UIMenu), typeof(UISettingBinding), typeof(ControlsMenu), typeof(ResetControls), typeof(LocalizedText), typeof(Timeline), typeof(Grid), typeof(GridMover), typeof(GridVeil), typeof(CharacterMovement), typeof(Ladder), typeof(PlayingCard), typeof(CardFlip), typeof(CardPile), typeof(CardHand), typeof(CardTarget), typeof(CardPlayer), typeof(Spline),
          typeof(NetworkManager), typeof(NetworkObject), typeof(NetworkTransform), typeof(Car), typeof(Tyre), typeof(Bullet), typeof(Buoyant)];
 
     public static void Draw(Gui gui, IEditorContext editor, Entity entity, MemberEditor members) =>
@@ -649,6 +763,7 @@ public static class EntityInspector
         members.Draw(gui, editor, entity, entityMembers[nameof(Entity.Name)], "##name");
         members.Draw(gui, editor, entity, entityMembers[nameof(Entity.Layer)], "Layer", custom: (ref object? value) => DrawLayer(gui, editor, ref value));
         gui.Tooltip("Layers decide what collides with what and what a raycast sees. Name them in Edit > Project Settings > Physics.");
+        TagField.Draw(gui, editor, entity, members.Peers?.Invoke(entity));
         DrawPrefabBar(gui, editor, entity, members);
 
         gui.SearchField("##inspectorFilter",ref members.Filter,"Filter attached components or fields");
@@ -743,6 +858,24 @@ public static class EntityInspector
         return true;
     }
 
+    /// <summary>One component's own fields, without the object around it: for panels that edit a scene's camera, sun or volume in place.</summary>
+    public static void DrawComponent(Gui gui, IEditorContext editor, Component component, MemberEditor members)
+    {
+        if (component.Entity is not { } entity) return;
+        SetOverrideMarks(editor, entity, members);
+        using var id = gui.Id(entity.Components.IndexOf(component));
+        DrawBody(gui, editor, entity, component, members);
+    }
+
+    /// <summary>The same surroundings (marks on what differs from the prefab, ids of its own) round a part of a component's settings that <paramref name="draw"/> draws.</summary>
+    internal static void DrawComponent(Gui gui, IEditorContext editor, Component component, MemberEditor members, Action draw)
+    {
+        if (component.Entity is not { } entity) return;
+        SetOverrideMarks(editor, entity, members);
+        using var id = gui.Id(entity.Components.IndexOf(component));
+        draw();
+    }
+
     static readonly HashSet<string> Reported = [];
 
     /// <summary>
@@ -832,25 +965,29 @@ public static class EntityInspector
         if (!exists)
         {
             gui.Text("The prefab file is missing. Unpack to keep these as plain objects.", TextTone.Warning);
-            if (gui.Button("Unpack")) Unpack(editor, root);
+            if (gui.Button("Unpack")) PrefabCommands.Unpack(editor, root);
             return;
         }
 
         var playing = editor.PlayMode.IsPlaying;
+        using (gui.Disabled(playing))
+            if (gui.Button("Open Prefab")) PrefabCommands.Open(editor, link.Prefab);
+        gui.Tooltip("Edit the prefab by itself; saving it updates every copy");
+        gui.SameLine();
         if (gui.Button("Select Prefab") && editor.Project.Root is { } projectRoot) editor.Selection.Select(new ProjectItem(Path.Combine(projectRoot, link.Prefab)));
         gui.SameLine();
         using (gui.Disabled(changes == 0 || playing))
         {
-            if (gui.Button("Apply")) Prefabs.Apply(root);
+            if (gui.Button("Apply")) PrefabCommands.Apply(editor, root);
             gui.Tooltip("Save this copy's changes into the prefab: every copy gets them");
             gui.SameLine();
-            if (gui.Button("Revert") && Prefabs.Revert(editor.Scenes.Active, root) is not null) Reselect(editor, entity);
+            if (gui.Button("Revert")) PrefabCommands.Revert(editor, root);
             gui.Tooltip("Go back to the prefab's values (keeps where this copy is placed)");
         }
         gui.SameLine();
         using (gui.Disabled(playing))
         {
-            if (gui.Button("Unpack")) Unpack(editor, root);
+            if (gui.Button("Unpack")) PrefabCommands.Unpack(editor, root);
         }
         gui.Tooltip("Turn this copy into plain objects, no longer linked to the prefab");
         gui.Text(changes == 0 ? "Same as the prefab." : $"{changes} change{(changes == 1 ? "" : "s")} from the prefab (in bold below).", TextTone.Muted);
@@ -906,9 +1043,8 @@ public static class EntityInspector
         {
             if (gui.Button("Apply Selected"))
             {
-                Prefabs.ApplyOnly(root, picks.Where(c => !c.Placement).Select(c => c.Key));
+                PrefabCommands.Apply(editor, root, [.. picks.Where(c => !c.Placement).Select(c => c.Key)]);
                 members.PrefabPicks.ExceptWith(picks.Where(c => !c.Placement).Select(c => c.Key));
-                editor.Scenes.MarkDirty();
             }
             gui.Tooltip("Save just the ticked changes into the prefab: every copy gets them, and the others stay this copy's own");
         }
@@ -917,9 +1053,8 @@ public static class EntityInspector
         {
             if (gui.Button("Revert Selected"))
             {
-                Prefabs.RevertSelected(editor.Scenes.Active, root, picks.Select(c => c.Key));
+                PrefabCommands.RevertSelected(editor, root, [.. picks.Select(c => c.Key)]);
                 members.PrefabPicks.Clear();
-                Reselect(editor, entity);
             }
             gui.Tooltip("Go back to the prefab's value for just the ticked changes");
         }
@@ -935,21 +1070,8 @@ public static class EntityInspector
         members.IsOverridden = (target, member) => OverrideKey(entity, target, member) is { } key && (keys.Contains(key) || keys.Any(k => k.StartsWith(key + "/", StringComparison.Ordinal)));
         members.Revert = (target, member) =>
         {
-            if (OverrideKey(entity, target, member) is { } key && Prefabs.Revert(editor.Scenes.Active, root, key) is not null) Reselect(editor, entity);
+            if (OverrideKey(entity, target, member) is { } key) PrefabCommands.RevertField(editor, root, key);
         };
-    }
-
-    static void Unpack(IEditorContext editor, Entity root)
-    {
-        Prefabs.Unpack(root);
-        editor.Scenes.MarkDirty();
-    }
-
-    /// <summary>After an instance is rebuilt, its objects are new: select the one with the same id.</summary>
-    static void Reselect(IEditorContext editor, Entity entity)
-    {
-        if (editor.Scenes.Active.Find(entity.Id) is { } fresh) editor.Selection.Select(fresh);
-        editor.Scenes.MarkDirty();
     }
 
     /// <summary>Where a field lives in prefab overrides ("prefab entity id/components/Rigidbody/mass"), or null.</summary>

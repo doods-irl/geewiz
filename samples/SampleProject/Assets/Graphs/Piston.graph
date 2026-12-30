@@ -1,0 +1,171 @@
+{
+  "description": "Goes up and down for ever, each one as high and as slow as it is told in its Inspector.",
+  "variables": [
+    {
+      "name": "height",
+      "kind": "Number",
+      "value": "1.5",
+      "shown": true,
+      "saved": false
+    },
+    {
+      "name": "seconds",
+      "kind": "Number",
+      "value": "1.5",
+      "shown": true,
+      "saved": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "6d68201f",
+      "type": "event.start",
+      "x": 0,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "edc755ce",
+      "type": "flow.loop.while",
+      "x": 300,
+      "y": 0,
+      "set": {
+        "condition": "yes"
+      }
+    },
+    {
+      "id": "a7e5b03e",
+      "type": "move.by",
+      "x": 900,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "4575bb2d",
+      "type": "flow.wait",
+      "x": 1200,
+      "y": 0,
+      "set": {
+        "seconds": "0.3"
+      }
+    },
+    {
+      "id": "881154cb",
+      "type": "move.by",
+      "x": 1500,
+      "y": 0,
+      "set": {}
+    },
+    {
+      "id": "fd7a171b",
+      "type": "flow.wait",
+      "x": 1800,
+      "y": 0,
+      "set": {
+        "seconds": "0.3"
+      }
+    },
+    {
+      "id": "63c8d2c5",
+      "type": "variable.get",
+      "x": 300,
+      "y": 120,
+      "set": {
+        "variable": "height"
+      }
+    },
+    {
+      "id": "e4933657",
+      "type": "variable.get",
+      "x": 600,
+      "y": 220,
+      "set": {
+        "variable": "seconds"
+      }
+    },
+    {
+      "id": "5959335d",
+      "type": "MakeVector",
+      "x": 600,
+      "y": 100,
+      "set": {}
+    },
+    {
+      "id": "740c1301",
+      "type": "Times",
+      "x": 1200,
+      "y": 140,
+      "set": {
+        "times": "-1"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "6d68201f",
+      "out": "then",
+      "to": "edc755ce",
+      "in": "do"
+    },
+    {
+      "from": "edc755ce",
+      "out": "each",
+      "to": "a7e5b03e",
+      "in": "do"
+    },
+    {
+      "from": "a7e5b03e",
+      "out": "then",
+      "to": "4575bb2d",
+      "in": "do"
+    },
+    {
+      "from": "4575bb2d",
+      "out": "then",
+      "to": "881154cb",
+      "in": "do"
+    },
+    {
+      "from": "881154cb",
+      "out": "then",
+      "to": "fd7a171b",
+      "in": "do"
+    },
+    {
+      "from": "63c8d2c5",
+      "out": "value",
+      "to": "5959335d",
+      "in": "y"
+    },
+    {
+      "from": "5959335d",
+      "out": "result",
+      "to": "a7e5b03e",
+      "in": "by"
+    },
+    {
+      "from": "5959335d",
+      "out": "result",
+      "to": "740c1301",
+      "in": "vector"
+    },
+    {
+      "from": "740c1301",
+      "out": "result",
+      "to": "881154cb",
+      "in": "by"
+    },
+    {
+      "from": "e4933657",
+      "out": "value",
+      "to": "a7e5b03e",
+      "in": "seconds"
+    },
+    {
+      "from": "e4933657",
+      "out": "value",
+      "to": "881154cb",
+      "in": "seconds"
+    }
+  ]
+}

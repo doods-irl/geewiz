@@ -15,6 +15,7 @@ namespace Geewiz;
 public sealed partial class PhysicsWorld : IDisposable
 {
     readonly Scene _scene;
+    internal Scene Scene => _scene;
     readonly PhysicsSettings _settings;
     readonly uint[] _layerMasks;   // for each layer, the layers it collides with
     readonly PhysicsSystem _system;
@@ -39,6 +40,8 @@ public sealed partial class PhysicsWorld : IDisposable
         public Body? Body;
         /// <summary>For a terrain: the heightfield tiles that exist now, by chunk (a terrain has no single body).</summary>
         public Dictionary<(int X, int Z), TerrainTile>? Tiles;
+        /// <summary>For a layer of painted things: those that have a body now, by body (see <see cref="StreamPainted"/>).</summary>
+        public Dictionary<uint, PaintedThing>? Painted;
         public Mobility Mobility;
         /// <summary>Shapes made for this body; let go of when it goes.</summary>
         public readonly List<Shape> Shapes = [];
@@ -46,6 +49,7 @@ public sealed partial class PhysicsWorld : IDisposable
         public float Friction, Bounciness;
         /// <summary>The transform as this world last wrote or read it, to notice scripts moving the object.</summary>
         public Vector3 SeenPosition, SeenRotation;
+        public Matrix4x4 SeenParent;   // (where what it is part of was)
         public Rigidbody? Rigidbody;
         public bool Kinematic;
         /// <summary>A Rigidbody with no colliders: moved by gravity and velocity only, touching nothing.</summary>
@@ -68,7 +72,7 @@ public sealed partial class PhysicsWorld : IDisposable
     int _itemCounter;
 
     // Contacts the simulation reported during a step (from its worker threads), turned into hits and trigger events after it.
-    readonly record struct ContactEvent(bool Added, Item A, Item B, Vector3 Point, Vector3 Normal, float Speed, bool Trigger);
+    readonly record struct ContactEvent(bool Added, Item A, Item B, Vector3 Point, Vector3 Normal, float Speed, bool Trigger, Vector3 MotionA = default, Vector3 MotionB = default);
     readonly List<ContactEvent> _events = [];
     readonly object _eventLock = new();
     // Touching pairs and how many contact points join them. A pair ends a few steps after the last point goes
@@ -148,7 +152,11 @@ public sealed partial class PhysicsWorld : IDisposable
         }
     }
 
-    public float StepSeconds => 1f / Math.Clamp(_settings.StepsPerSecond, 10, 1000);
+    public float StepSeconds => Slowness / Math.Clamp(_settings.StepsPerSecond, 10, 1000);
+
+    /// <summary>In slow motion the steps get shorter by as much, down to a tenth, so things move as smoothly as at full speed instead of in jerks.</summary>
+    internal float Slowness { get => _slowness; set => _slowness = Math.Clamp(value, 0.1f, 1); }
+    float _slowness = 1;
 
     /// <summary>
     /// Advances by <paramref name="seconds"/> in fixed steps (at most <see cref="PhysicsSettings.MaxStepsPerFrame"/>);
@@ -173,12 +181,14 @@ public sealed partial class PhysicsWorld : IDisposable
     {
         using (Profiler.Scope("Physics: Sync Scene")) SyncFromScene(dt);
         using (Profiler.Scope("Physics: Terrain Tiles")) StreamTerrain();
+        using (Profiler.Scope("Physics: Painted Things")) StreamPainted();
         using (Profiler.Scope("Physics: Joints")) SyncJoints();
         using (Profiler.Scope("Physics: Forces")) ApplyForcesAndGravity(dt);
         using (Profiler.Scope("Physics: Ragdolls")) DriveRagdolls(dt);
         lock (_eventLock) _events.Clear();
         PhysicsUpdateError problem;
         using (Profiler.Scope("Physics: Simulate")) lock (JoltEngine.Gate) problem = _system.Update(dt, 1, JoltEngine.Jobs);
+        _gonePainted.Clear();
         if (problem != PhysicsUpdateError.None && _warnedUpdate.Add(problem)) Log.Warning($"Physics ran out of room ({problem}): too many bodies touching at once.");
         using (Profiler.Scope("Physics: Breaks")) CheckBreaks(dt);
         using (Profiler.Scope("Physics: Write Back")) WriteBack(dt);
@@ -213,6 +223,8 @@ public sealed partial class PhysicsWorld : IDisposable
     static Signature? SignatureOf(Entity entity)
     {
         if (!entity.IsActiveInHierarchy()) return null;
+        if (entity.Get<BrokenRemains>() is { } remains)
+            return remains.Pieces.Count == 0 ? null : new Signature(entity.Get<Rigidbody>() is null ? "static" : "dynamic", entity.Get<Rigidbody>()?.Mass ?? 0, false, Vector3.One, $"remains{remains.Revision}");
         var colliders = entity.Components.OfType<Collider>().Where(c => c.Enabled && (!c.UsesMesh || c.Geometry() is { Valid:true })).ToList();
         var body = entity.Get<Rigidbody>() is { Enabled: true } r ? r : null;
         if (colliders.Count == 0 && body is null)
@@ -257,6 +269,7 @@ public sealed partial class PhysicsWorld : IDisposable
         item.Bounciness = colliders.Count == 0 ? 0 : colliders.Max(c => c.Bounciness);
         item.SeenPosition = entity.Transform.Position;
         item.SeenRotation = entity.Transform.Rotation;
+        item.SeenParent = entity.Parent?.Transform.WorldMatrix() ?? default;
         item.Layer = entity.Layer;
         if (item.Rigidbody is { } rb) rb.World = this;
 
@@ -297,7 +310,9 @@ public sealed partial class PhysicsWorld : IDisposable
             return;
         }
 
-        var shape = BuildShape(item, colliders, scale);
+        var broken = entity.Get<BrokenRemains>();
+        if (broken is not null) (item.Friction, item.Bounciness) = (broken.Kind.Friction, broken.Kind.Bounciness);
+        var shape = broken is not null ? BuildRemains(item, broken) : BuildShape(item, colliders, scale);
 
         // A trigger that never moves still has to find the static things it overlaps, which only a (kinematic) sensor does.
         var isStatic = signature.Kind == "static";
@@ -352,6 +367,24 @@ public sealed partial class PhysicsWorld : IDisposable
             var offset = collider.Center * scale;
             var orientation = collider.Orientation;
             compound.AddShape(offset, orientation, shape, 0);
+        }
+        var made = compound.Create();
+        item.Shapes.Add(made);
+        return made;
+    }
+
+    readonly Dictionary<CollisionGeometry, Shape> _pieceHulls = [];
+
+    /// <summary>What is left of something broken: the hulls of the pieces that still hold, each made once however often the rest changes.</summary>
+    Shape BuildRemains(Item item, BrokenRemains remains)
+    {
+        using var compound = new StaticCompoundShapeSettings();
+        foreach (var piece in remains.Pieces)
+        {
+            var hull = piece.Cut.Hull;
+            if (!hull.Valid) continue;
+            if (!_pieceHulls.TryGetValue(hull, out var shape)) _pieceHulls[hull] = shape = hull.Create(Vector3.One);
+            compound.AddShape(piece.Cut.Centre, Quaternion.Identity, shape, 0);
         }
         var made = compound.Create();
         item.Shapes.Add(made);
@@ -427,6 +460,8 @@ public sealed partial class PhysicsWorld : IDisposable
     {
         var transform = item.Entity.Transform;
         var moved = transform.Position != item.SeenPosition || transform.Rotation != item.SeenRotation;
+        // Carried along by what it is part of. (What the simulation moves goes its own way.)
+        if (item.Mobility != Mobility.Dynamic && item.Entity.Parent is { } parent && parent.Transform.WorldMatrix() is var carried && carried != item.SeenParent) (item.SeenParent, moved) = (carried, true);
         if (item.Body is not { } body)
         {
             if (moved) (item.SeenPosition, item.SeenRotation) = (transform.Position, transform.Rotation);
@@ -587,14 +622,17 @@ public sealed partial class PhysicsWorld : IDisposable
         if (Lookup(a.ID) is not { } first || Lookup(b.ID) is not { } second || first.IsRagdoll || second.IsRagdoll) return;
         var speed = MathF.Max(0, Vector3.Dot(a.GetPointVelocity(point) - b.GetPointVelocity(point), normal));
         var trigger = first.IsTrigger || second.IsTrigger;
-        lock (_eventLock) _events.Add(new ContactEvent(true, first, second, point, normal, speed, trigger));
+        if (trigger && (first.Painted ?? second.Painted) is not null) return; // painted things come and go with what is near, which a trigger must not notice
+        lock (_eventLock) _events.Add(new ContactEvent(true, first, second, point, normal, speed, trigger, a.IsStatic ? default : a.GetLinearVelocity(), b.IsStatic ? default : b.GetLinearVelocity()));
     }
 
     /// <summary>A contact point went away (called from the simulation's threads).</summary>
     void OnContactRemoved(PhysicsSystem system, ref SubShapeIDPair pair)
     {
         if (_ragdollBodies.Count > 0) RagdollContactRemoved(pair.Body1ID, pair.Body2ID);
-        if (Lookup(pair.Body1ID) is not { } first || Lookup(pair.Body2ID) is not { } second || first.IsRagdoll || second.IsRagdoll) return;
+        if ((Lookup(pair.Body1ID) ?? _gonePainted.GetValueOrDefault(pair.Body1ID.ID)) is not { } first || (Lookup(pair.Body2ID) ?? _gonePainted.GetValueOrDefault(pair.Body2ID.ID)) is not { } second
+            || first.IsRagdoll || second.IsRagdoll) return;
+        if ((first.IsTrigger || second.IsTrigger) && (first.Painted ?? second.Painted) is not null) return;
         lock (_eventLock) _events.Add(new ContactEvent(false, first, second, default, default, 0, first.IsTrigger || second.IsTrigger));
     }
 
@@ -616,6 +654,24 @@ public sealed partial class PhysicsWorld : IDisposable
             return c != 0 ? c : y.Added.CompareTo(x.Added); // new points before lost ones
         });
 
+        // Trees that something heavy ran into. (Every contact, not only the first between two objects: all of a painted forest is one object.)
+        if (events.Count > 0 && _scene.Active<FellableTrees>().Any())
+            foreach (var e in events)
+            {
+                if (!e.Added || e.Trigger || e.Speed <= 0.5f) continue;
+                FellableTrees.Rammed(e.A.Entity, e.B.Entity, e.Point, e.Speed, e.MotionB);
+                FellableTrees.Rammed(e.B.Entity, e.A.Entity, e.Point, e.Speed, e.MotionA);
+            }
+
+        // And things that break. (Also every contact: what is left of a wall is one object, hit in many places.)
+        if (events.Count > 0 && BreakState.Of(_scene).Any)
+            foreach (var e in events)
+            {
+                if (!e.Added || e.Trigger || e.Speed <= 1) continue;
+                Breaking.Rammed(e.A.Entity, e.B.Entity, e.Point, -e.Normal, e.Speed, e.MotionA, e.MotionB);
+                Breaking.Rammed(e.B.Entity, e.A.Entity, e.Point, e.Normal, e.Speed, e.MotionB, e.MotionA);
+            }
+
         var hits = new List<(Entity Self, Collision Hit)>();
         var entered = new List<(Entity, Entity)>();
         var exited = new List<(Entity, Entity)>();
@@ -629,11 +685,16 @@ public sealed partial class PhysicsWorld : IDisposable
                 if (e.Added)
                 {
                     _overlapCounts[key] = count + 1;
-                    if (count == 0) entered.Add(key);
+                    if (count == 0 && !_restingIn.Remove(key)) entered.Add(key);
                 }
                 else if (count > 0)
                 {
-                    if (count == 1) { _overlapCounts.Remove(key); exited.Add(key); }
+                    if (count == 1)
+                    {
+                        _overlapCounts.Remove(key);
+                        if (IsRestingIn(e.A, e.B)) _restingIn[key] = (e.A, e.B, _stepIndex);
+                        else exited.Add(key);
+                    }
                     else _overlapCounts[key] = count - 1;
                 }
                 continue;
@@ -661,19 +722,32 @@ public sealed partial class PhysicsWorld : IDisposable
         }
 
         // A touch that has been over for a few steps is over; so is one with an object that's gone.
-        var ended = _ending.Where(p => _stepIndex - p.Value > GraceSteps || !_items.ContainsKey(p.Key.Item1) || !_items.ContainsKey(p.Key.Item2))
+        var ended = _ending.Where(p => _stepIndex - p.Value > GraceSteps || !Known(p.Key.Item1) || !Known(p.Key.Item2))
             .Select(p => p.Key).ToList();
         foreach (var key in ended) _ending.Remove(key);
-        foreach (var key in _contactCounts.Keys.Where(k => !_items.ContainsKey(k.Item1) || !_items.ContainsKey(k.Item2)).ToList())
+        foreach (var key in _contactCounts.Keys.Where(k => !Known(k.Item1) || !Known(k.Item2)).ToList())
         {
             _contactCounts.Remove(key);
             ended.Add(key);
         }
-        foreach (var key in _overlapCounts.Keys.Where(k => !_items.ContainsKey(k.Item1) || !_items.ContainsKey(k.Item2)).ToList())
+        foreach (var key in _overlapCounts.Keys.Where(k => !Known(k.Item1) || !Known(k.Item2)).ToList())
         {
             _overlapCounts.Remove(key);
             exited.Add(key);
         }
+
+        foreach (var (key, (a, b, since)) in _restingIn.ToList())
+        {
+            if (Known(key.Item1) && Known(key.Item2))
+            {
+                if (IsRestingIn(a, b)) { _restingIn[key] = (a, b, _stepIndex); continue; }
+                if (_stepIndex - since <= 2) continue; // just woken: the simulation says next step whether it is still inside
+            }
+            _restingIn.Remove(key);
+            exited.Add(key);
+        }
+
+        CharactersInTriggers(entered, exited);
 
         foreach (var (self, hit) in hits) ScriptRunner.Send(self, "OnHit", hit);
         foreach (var (a, b) in ended) { ScriptRunner.Send(a, "OnHitEnd", b); ScriptRunner.Send(b, "OnHitEnd", a); }
@@ -681,6 +755,18 @@ public sealed partial class PhysicsWorld : IDisposable
         foreach (var (a, b) in exited) { ScriptRunner.Send(a, "OnTriggerExit", b); ScriptRunner.Send(b, "OnTriggerExit", a); }
     }
 
+
+    /// <summary>What went to sleep inside a trigger: the simulation stops reporting those as touching, but they haven't left.</summary>
+    readonly Dictionary<(Entity, Entity), (Item A, Item B, long Since)> _restingIn = [];
+
+    bool IsRestingIn(Item a, Item b)
+    {
+        if (a.Body is not { } first || b.Body is not { } second) return false;
+        bool Asleep(Item item, Body body) => !item.IsTrigger && item.Mobility != Mobility.Static && !_bodies.IsActive(body.ID);
+        if (!Asleep(a, first) && !Asleep(b, second)) return false;
+        var (x, y) = (first.WorldSpaceBounds, second.WorldSpaceBounds);
+        return x.Min.X <= y.Max.X && y.Min.X <= x.Max.X && x.Min.Y <= y.Max.Y && y.Min.Y <= x.Max.Y && x.Min.Z <= y.Max.Z && y.Min.Z <= x.Max.Z;
+    }
 
     static (Entity, Entity) Key(Entity a, Entity b) => RuntimeHelpers.GetHashCode(a) <= RuntimeHelpers.GetHashCode(b) ? (a, b) : (b, a);
 
@@ -706,6 +792,7 @@ public sealed partial class PhysicsWorld : IDisposable
     List<(Item Item, float T, Vector3 Normal)> RayHits(Vector3 origin, Vector3 direction, float maxDistance, bool hitTriggers, Entity? ignore, int layerMask)
     {
         EnsureTerrainAlong(origin, origin + direction * maxDistance, 0.5f);
+        EnsurePaintedAlong(origin, direction, maxDistance, 0);
         var found = new List<RayCastResult>();
         var ray = new JoltPhysicsSharp.Ray(origin, direction * maxDistance);
         _system.NarrowPhaseQuery.CastRay(ray, RaySettings, CollisionCollectorType.AllHit, found);
@@ -714,7 +801,7 @@ public sealed partial class PhysicsWorld : IDisposable
         {
             if (!Wanted(result.BodyID, hitTriggers, ignore, layerMask, out var item)) continue;
             var t = result.Fraction * maxDistance;
-            var normal = (item.Body ?? item.Tiles![TileOf(item, result.BodyID)].Body).GetWorldSpaceSurfaceNormal(new SubShapeID(result.subShapeID2), origin + direction * t);
+            var normal = (item.Body ?? item.Painted?[result.BodyID.ID].Body ?? item.Tiles![TileOf(item, result.BodyID)].Body).GetWorldSpaceSurfaceNormal(new SubShapeID(result.subShapeID2), origin + direction * t);
             hits.Add((item, t, normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : -direction));
         }
         return hits;
@@ -740,6 +827,7 @@ public sealed partial class PhysicsWorld : IDisposable
             if (item.Body is { } body && item.Mobility == Mobility.Dynamic) item.Rigidbody?.Remember(body.GetLinearVelocity(), body.GetAngularVelocity());
             if (item.Rigidbody is { } rb && ReferenceEquals(rb.World, this)) rb.World = null;
         }
+        DisposePainted();
         DisposeRagdolls();
         DisposeJoints();
         _disposed = true;

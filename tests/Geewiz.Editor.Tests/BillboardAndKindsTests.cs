@@ -3,7 +3,7 @@ using Geewiz.Editor.Builtins;
 
 namespace Geewiz.Editor.Tests;
 
-/// <summary>Trees far away as crossed cards that show the tree itself, and the other kinds of ground cover (clover, mushrooms, pebbles, fallen branches).</summary>
+/// <summary>Trees far away as cards that show the tree itself, and the other kinds of ground cover (clover, mushrooms, pebbles, fallen branches).</summary>
 public class BillboardAndKindsTests
 {
     static Entity Add(Scene scene, string name, Vector3 position, params Component[] components)
@@ -18,10 +18,9 @@ public class BillboardAndKindsTests
     // ---------------------------------------------------------------- billboards
 
     [Fact]
-    public void ATreeBillboard_IsTheTreeItselfDrawnFromThreeSides_OnThreeCrossedCards()
+    public void ATreeBillboard_CastsTheTreesOwnShape_FromThreeCrossedCards()
     {
         var oak = Trees.BuiltIn("Oak")!;
-        oak.BillboardViews = 0;
         var tree = TreeGenerator.Generate(oak, 4);
         var billboard = tree.Billboard!;
         Assert.NotNull(billboard);
@@ -43,10 +42,10 @@ public class BillboardAndKindsTests
         Assert.NotEmpty(crown);
         Assert.True(crown.Average(c => c.Item2) > crown.Average(c => c.Item1), "the crown is greener than red");
 
-        Assert.Equal(6, billboard.Mesh.TriangleCount);                                     // three quads
-        Assert.Equal(12, billboard.Mesh.Positions.Count);
+        Assert.All(Enumerable.Range(0, 12), i => Assert.True(billboard.Mesh.UVs![i].X <= 1));   // three quads first, for the shadow; then the card that is seen
+        Assert.All(Enumerable.Range(12, billboard.Mesh.Positions.Count - 12), i => Assert.True(billboard.Mesh.UVs![i].X >= 10));
         Assert.InRange(billboard.Mesh.Bounds.Max.Y, tree.Lods[0].Bark.Bounds.Max.Y, tree.Lods[0].Bark.Bounds.Max.Y + 6);
-        Assert.Equal("Billboard", billboard.Material.Shader);
+        Assert.Equal("Impostor", billboard.Material.Shader);
         Assert.Equal(billboard.TextureKey, billboard.Material.Textures["Cutout"]);
         Assert.Equal(billboard.Extent.Y, billboard.Material.Properties["Height"][0]);
 
@@ -57,16 +56,17 @@ public class BillboardAndKindsTests
     }
 
     [Fact]
-    public void BillboardsCanBeSwitchedOff_AndTheShaderIsBuiltIn()
+    public void BillboardsCanBeSwitchedOff_AndTheOldShaderIsGone()
     {
         Assert.Equal(320f, new TreeDefinition().BillboardDistance);
         var none = Trees.BuiltIn("Pine")!;
         none.BillboardDistance = 0;
         Assert.Null(TreeGenerator.Generate(none, 1).Billboard);
-        var shader = Shaders.Find("Billboard")!;
+        Assert.Null(Shaders.Find("Billboard"));
+        var shader = Shaders.Find("Impostor")!;
         Assert.Null(shader.Error);
         Assert.Equal(ShaderCull.Off, shader.Cull);
-        foreach (var property in new[] { "Color", "Cutout", "Brightness", "Sway", "Height" }) Assert.NotNull(shader.Find(property));
+        foreach (var property in new[] { "Cutout", "Views", "Shape", "Brightness", "Sway", "Height" }) Assert.NotNull(shader.Find(property));
         Assert.Contains("discard", shader.Surface);
         Assert.Equal(1, TreeBillboard.Nothing.TriangleCount);
         Assert.Equal(0f, TreeBillboard.Nothing.Bounds.Size.Length());                       // and it covers no area
@@ -176,9 +176,9 @@ public class BillboardAndKindsTests
         }
         Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Leaves")!.Surface);          // the meshes drop pixels more and more with distance
         Assert.Contains("Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo", Shaders.Find("Bark")!.Surface);
-        Assert.Contains("Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5", Shaders.Find("Billboard")!.Surface);       // and the cards keep just the pixels they drop
+        Assert.Contains("Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5", Shaders.Find("Impostor")!.Surface);       // and the cards keep just the pixels they drop
         Assert.True(Shaders.Find("Bark")!.Surface.IndexOf("BumpNormal(", StringComparison.Ordinal) < Shaders.Find("Bark")!.Surface.IndexOf("Dither()", StringComparison.Ordinal));   // after the relief, which needs derivatives
-        foreach (var name in new[] { "Leaves", "Bark", "Billboard" })
+        foreach (var name in new[] { "Leaves", "Bark", "Impostor" })
         {
             Assert.NotNull(Shaders.Find(name)!.Find("FadeFrom"));
             Assert.NotNull(Shaders.Find(name)!.Find("FadeTo"));
@@ -305,7 +305,7 @@ public class BillboardAndKindsTests
         var scene = new Scene { Name = "Kinds" };
         var cover = new GroundCover { Area = new Vector2(40, 40), Layers = [.. Enum.GetValues<CoverKind>().Select(CoverLayer.Preset)] };
         Add(scene, "Cover", Vector3.Zero, cover);
-        Assert.Equal(7, cover.Layers.Count);
+        Assert.Equal(10, cover.Layers.Count);
         foreach (var layer in cover.Layers)
         {
             var shader = Shaders.Find(layer.Material.Shader)!;
@@ -314,10 +314,10 @@ public class BillboardAndKindsTests
             Assert.Equal(layer.Kind is CoverKind.Ferns or CoverKind.Litter or CoverKind.Clover or CoverKind.Tussocks, layer.IsCutOut);
             Assert.Equal(layer.Kind is CoverKind.Litter or CoverKind.Clover or CoverKind.Pebbles or CoverKind.Branches, layer.LiesFlat);
         }
-        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail", "Cover"], cover.Layers.Select(l => l.Material.Shader));
+        Assert.Equal(["Cover", "Cover", "Cover", "Detail", "Detail", "Detail", "Cover", "Detail", "Detail", "Detail"], cover.Layers.Select(l => l.Material.Shader));
         Assert.Equal(1f, cover.Layers[3].Material.Properties["Stem"][0]);                   // a mushroom's stem has its own colour
         var layers = cover.InstanceLayers();
-        Assert.Equal(7, layers.Count);
+        Assert.Equal(10, layers.Count);
         Assert.Equal(LeafTextures.CloverKey, layers[2].Settings.Textures["Cutout"]);
         Assert.All(layers.Skip(3).Take(3), l => Assert.False(l.Settings.Textures.ContainsKey("Cutout")));
         Assert.Equal(LeafTextures.EnsureGrass(), layers[6].Settings.Textures["Cutout"]);
@@ -342,6 +342,7 @@ public class BillboardAndKindsTests
         for (var i = 0; i < cover.Layers.Count; i++)
         {
             var items = cover.MakeChunk(i, 1, 1).Items;
+            if (cover.Layers[i].Kind == CoverKind.WaterLilies) { Assert.Empty(items); continue; }        // (no water here)
             Assert.NotEmpty(items);
             var tilt = items.Average(m => m.M22 / new Vector3(m.M21, m.M22, m.M23).Length());
             if (cover.Layers[i].LiesFlat) Assert.True(tilt < 0.99f, $"{cover.Layers[i].Kind} lies at {tilt:0.000}");
@@ -364,6 +365,7 @@ public class BillboardAndKindsTests
         SceneRenderer.Render(context, scene, new SceneView(view, Vector4.One));
         for (var i = 0; i < cover.Layers.Count; i++)
         {
+            if (cover.Layers[i].Kind == CoverKind.WaterLilies) continue;
             var sizes = cover.MeshesOf(i).Select(m => m.TriangleCount).ToHashSet();
             Assert.Contains(context.Instanced, d => d.Count > 0 && sizes.Contains(d.Mesh.TriangleCount) && cover.MeshesOf(i).Any(m => ReferenceEquals(m, d.Mesh)));
         }

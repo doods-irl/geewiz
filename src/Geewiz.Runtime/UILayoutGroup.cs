@@ -76,6 +76,9 @@ public sealed class UILayoutGroup : UIElement
         }
     }
     public float WheelStep { get; set; } = 48;
+
+    /// <summary>Scroll by dragging the rows, as with a finger; let go while moving and it glides on.</summary>
+    public bool DragToScroll { get; set; }
     [JsonIgnore, Hide] public float ScrollOffset { get; set; }
     [JsonIgnore, Hide] public float MaxScroll { get; private set; }
     internal bool Horizontal => Mode==UILayoutMode.Horizontal;

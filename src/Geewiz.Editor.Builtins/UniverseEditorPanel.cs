@@ -244,7 +244,7 @@ public sealed class UniverseEditorPanel : EditorPanel
         using (gui.ScrollArea("##universeForms"))
         {
             if (body is null) gui.Paragraph("Select a body, or add one with the + buttons, to edit it.", TextTone.Muted);
-            else DrawForms(gui, body);
+            else DrawPages(gui, body);
         }
     }
 
@@ -264,6 +264,30 @@ public sealed class UniverseEditorPanel : EditorPanel
         gui.Tooltip("Where everything is, this many days after the starting date (J2000)");
     }
 
+    InspectorPage _page;                 // which of the forms is drawn: all of them, foldouts one under another, unless the bar has picked one
+    string _shownPage = "What it is";
+
+    static bool CanHaveRings(BodyDoc body) => body.Kind is "rocky" or "gasGiant" or "iceGiant" or "dwarf";
+
+    /// <summary>The selected body's settings, one page at a time from a bar.</summary>
+    void DrawPages(Gui gui, BodyDoc body)
+    {
+        List<NavItem> pages = [new("What it is", body.Name, Tooltip: "Name, kind and what it orbits"), new("Size and mass", body.Name, Tooltip: "Radius, gravity, day length and light")];
+        if (body.Parent is not null) pages.Add(new("How it moves", body.Name, Tooltip: "Its orbit and the length of its year"));
+        pages.Add(new("How it spins", body.Name, Tooltip: "Which way its poles point"));
+        pages.Add(new("How it looks", body.Name, Tooltip: "Surface, colours, clouds and air"));
+        if (CanHaveRings(body)) pages.Add(new("Rings", body.Name, body.Rings.Count > 0 ? TextTone.Normal : TextTone.Muted, "Bands of ice and dust around it"));
+        pages.Add(new("A scene here", "Use it", _model?.Find(body.Id) is { } found && PlanetScene.CanStandOn(found) ? TextTone.Normal : TextTone.Muted, "Make a scene that stands on it"));
+
+        var at = Math.Max(0, pages.FindIndex(p => p.Label == _shownPage));      // a star has no orbit, a moon no rings
+        using var content = gui.SideNav("universe", ref at, pages);
+        _shownPage = pages[at].Label;
+        gui.Heading(_shownPage);
+        _page = new(_shownPage);
+        try { DrawForms(gui, body); }
+        finally { _page = default; }
+    }
+
     void DrawForms(Gui gui, BodyDoc body)
     {
         DrawSceneHere(gui, body);
@@ -272,7 +296,7 @@ public sealed class UniverseEditorPanel : EditorPanel
         if (body.Parent is not null) DrawOrbit(gui, body);
         DrawSpin(gui, body);
         DrawLook(gui, body);
-        if (body.Kind is "rocky" or "gasGiant" or "iceGiant" or "dwarf") DrawRings(gui, body);
+        if (CanHaveRings(body)) DrawRings(gui, body);
     }
 
     // ---------------------------------------------------------------- a scene on this planet
@@ -282,7 +306,7 @@ public sealed class UniverseEditorPanel : EditorPanel
     /// <summary>Making a scene that stands on the selected body: where on it, and the button.</summary>
     void DrawSceneHere(Gui gui, BodyDoc body)
     {
-        if (_model?.Find(body.Id) is not { } found || !gui.Section("A scene here")) return;
+        if (_model?.Find(body.Id) is not { } found || !_page.Section(gui, "A scene here")) return;
         if (!PlanetScene.CanStandOn(found))
         {
             gui.Paragraph($"{body.Name} has no surface to stand on.", TextTone.Muted);
@@ -519,7 +543,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawIdentity(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("What it is")) return;
+        if (!_page.Section(gui, "What it is")) return;
         var name = body.Name;
         Edited(gui, "Rename Body", gui.TextField("Name", ref name) && Apply(() => body.Name = name));
         var id = body.Id;
@@ -555,7 +579,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawPhysical(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("Size and mass")) return;
+        if (!_page.Section(gui, "Size and mass")) return;
         Edited(gui, "Change Radius", Num(gui, "Radius (km)", body.RadiusKm, v => body.RadiusKm = Math.Max(1, v), "From the centre to the surface at the equator"));
         Edited(gui, "Change Polar Radius", Num(gui, "Polar radius (km)", body.PolarRadiusKm, v => body.PolarRadiusKm = Math.Max(0, v), "0 makes a perfect sphere; a smaller number flattens the poles like Saturn's"));
 
@@ -583,7 +607,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawOrbit(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("How it moves")) return;
+        if (!_page.Section(gui, "How it moves")) return;
         var orbit = body.Orbit ??= new OrbitDoc { Type = _doc.Find(body.Parent)?.IsStar == true ? "kepler" : "moon" };
         Edited(gui, "Change Orbit Type", Pick(gui, "Moves", OrbitTypes, OrbitNames, orbit.Type, t => orbit.Type = t));
         if (orbit.Type == "fixed")
@@ -609,7 +633,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawSpin(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("How it spins", defaultOpen: false)) return;
+        if (!_page.Section(gui, "How it spins", defaultOpen: false)) return;
         Edited(gui, "Change Pole", Slide(gui, "Pole direction (RA)", body.PoleRa, 0, 360, v => body.PoleRa = v, "Which way its north pole points on the sky (right ascension, degrees)"));
         Edited(gui, "Change Pole Tilt", Slide(gui, "Pole height (Dec)", body.PoleDec, -90, 90, v => body.PoleDec = v, "90 points at the sky's north pole; the lower it is, the more it leans. Rings lie in the equator, so this tilts them."));
         Edited(gui, "Change Prime Meridian", Slide(gui, "Prime meridian", body.PoleW0, 0, 360, v => body.PoleW0 = v, "Which longitude faces the starting date's reference direction"));
@@ -622,7 +646,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawLook(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("How it looks")) return;
+        if (!_page.Section(gui, "How it looks")) return;
         if (body.Look is null)
         {
             gui.Text("Using the default look for its kind", TextTone.Muted);
@@ -653,7 +677,7 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     void DrawRings(Gui gui, BodyDoc body)
     {
-        if (!gui.Section("Rings", defaultOpen: body.Rings.Count > 0)) return;
+        if (!_page.Section(gui, "Rings", defaultOpen: body.Rings.Count > 0)) return;
         if (body.Rings.Count == 0)
         {
             gui.Text("No rings", TextTone.Muted);

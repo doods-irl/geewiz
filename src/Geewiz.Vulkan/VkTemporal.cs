@@ -157,6 +157,9 @@ public sealed unsafe partial class VkSceneRenderer
             current *= ao;
             float z = texture(uDepth, uv).r;
             fragColor = vec4(current, 0.0);
+            // The sky was drawn where it belongs, not a fraction of a pixel off (it has a history of its own: SkyShaderCode.CloudResolveShader): undoing an offset it never
+            // had shook the clouds against the land from frame to frame. (Beside an outline the offset still stands: there the land's edge is in the sample too.)
+            if (z >= 1.0 && all(greaterThanEqual(textureGather(uDepth, cuv), vec4(1.0)))) fragColor.rgb = textureLod(uScene, uv, 0.0).rgb * ao;
             if (z >= 1.0) { if (uShowHistory > 0.5) fragColor.rgb = vec3(0.12); return; }   // (the sky keeps no history: grey in the history view)
             vec4 p = uInverse * vec4(ndc, z * 2.0 - 1.0, 1.0);
             if (p.w <= 0.0) return;

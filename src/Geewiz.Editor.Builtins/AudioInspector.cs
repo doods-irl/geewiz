@@ -143,6 +143,13 @@ public static class AudioSourceInspector
         Field(nameof(AudioSource.Loop));
         Field(nameof(AudioSource.PlayOnAwake));
         DrawBus(gui, editor, source);
+        Field(nameof(AudioSource.Caption));
+        gui.Tooltip("What it says, or what sound it is, for subtitles. A line may begin with its time in the sound: 2.5 And then…");
+        if (source.Caption.Trim().Length > 0)
+        {
+            Field(nameof(AudioSource.Speaker));
+            if (source.Entity?.Scene is { } its && !its.All().Any(e => e.Get<UISubtitles>() is not null)) gui.Paragraph("Nothing shows it in this scene yet: GameObject > UI > Subtitles.", TextTone.Muted);
+        }
         Field(nameof(AudioSource.Spatial));
         if (source.Spatial)
         {
@@ -153,8 +160,7 @@ public static class AudioSourceInspector
             Field(nameof(AudioSource.Rolloff), style: FieldStyle.Segmented);
             if (source.Rolloff == AudioRolloff.Custom)
             {
-                members.Draw(gui, editor, source, all[nameof(AudioSource.RolloffCurve)], "Volume by distance (0 to the maximum)", 0, 1, whenNull: Curve.Linear(1, 0));
-                gui.Text($"Left: at the source. Right: {source.MaxDistance:0.#} m away, where it is silent.", TextTone.Muted);
+                members.Draw(gui, editor, source, all[nameof(AudioSource.RolloffCurve)], whenNull: Curve.Linear(1, 0), custom: MemberEditor.Falloff(gui, "Volume by distance", 0, source.MaxDistance, "m"));
             }
             else
             {

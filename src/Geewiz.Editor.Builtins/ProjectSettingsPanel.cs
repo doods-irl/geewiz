@@ -6,7 +6,7 @@ namespace Geewiz.Editor.Builtins;
 [Panel("Project Settings", Id = "geewiz.projectSettings", Zone = DockZone.Floating, Menu = "Edit/Project Settings...", MenuOrder = 200, Width = 560, Height = 520)]
 public sealed class ProjectSettingsPanel : EditorPanel
 {
-    static readonly Tab[] Pages = [new("Physics"), new("Input"), new("Graphics"), new("Audio"), new("Platform")];
+    static readonly Tab[] Pages = [new("Physics"), new("Input"), new("Graphics"), new("Audio"), new("Platform"), new("Colours")];
 
     readonly MemberEditor _members = new();
     [Persist] int _page;
@@ -38,7 +38,8 @@ public sealed class ProjectSettingsPanel : EditorPanel
             else if (_page == 1) DrawInput(gui);
             else if (_page == 2) DrawGraphics(gui);
             else if (_page == 3) DrawAudio(gui);
-            else DrawPlatform(gui);
+            else if (_page == 4) DrawPlatform(gui);
+            else ColourSettings.Draw(gui, Editor, root);
         }
         SaveChanges(root);
     }
@@ -265,6 +266,9 @@ public sealed class ProjectSettingsPanel : EditorPanel
         var adaptive = settings.AdaptiveResolution;
         if (gui.Toggle("Adapt in built games", ref adaptive)) ChangeGraphics("Change Adaptive Resolution", s => s.AdaptiveResolution = adaptive);
         gui.Tooltip("A built game draws fewer pixels (down to 40% of the window) while it can't keep 60 frames a second, and more again when there's room");
+        var hides = settings.OcclusionCulling;
+        if (gui.Toggle("Leave out what is hidden", ref hides)) ChangeGraphics("Change Occlusion Culling", s => s.OcclusionCulling = hides);
+        gui.Tooltip("Things wholly behind walls, hills and other solid things aren't drawn. They still cast shadows. The Profiler counts them as Hidden behind things");
 
         gui.Space();
         gui.Heading("Sky and clouds");
@@ -394,6 +398,17 @@ public sealed class ProjectSettingsPanel : EditorPanel
         DrawGamepads(gui, settings);
         if (_listening is not null) Listen(gui);
 
+        if (File.Exists(Controls.File) && !Editor.PlayMode.IsPlaying)
+        {
+            gui.Paragraph("This computer has a player's own controls for this game (picked in its controls menu). They come before what is set here, while playing.", TextTone.Muted);
+            if (gui.Button("Forget Them##controls")) File.Delete(Controls.File);
+        }
+        if (File.Exists(PlayerSettings.File) && !Editor.PlayMode.IsPlaying)
+        {
+            gui.Paragraph("This computer has a player's own settings for this game (volumes, subtitles, graphics: picked in its settings menu). They come before the project's, while playing.", TextTone.Muted);
+            if (gui.Button("Forget Them##preferences")) File.Delete(PlayerSettings.File);
+        }
+
         for (var i = 0; i < settings.Actions.Count; i++)
         {
             using var id = gui.Id(i);
@@ -437,6 +452,22 @@ public sealed class ProjectSettingsPanel : EditorPanel
             Change("Change Input Action Type", s => s.Actions[index].Type = (InputActionType)type);
         }
 
+        var at = settings.Actions.IndexOf(action);
+        var groupName = action.Group;
+        if (gui.TextField("Group", ref groupName, 40)) Change("Change Input Group", s => s.Actions[at].Group = groupName.Trim(), merge: true);
+        gui.Tooltip("What it belongs to, such as On Foot or Driving. Input.OnlyGroup(\"Driving\") switches groups; the same key can do different things in different ones. Empty: always on");
+        if (action.Type == InputActionType.Button)
+        {
+            var toggle = action.Toggle;
+            if (gui.Toggle("Stays On", ref toggle)) Change("Change Input Toggle", s => s.Actions[at].Toggle = toggle);
+            gui.Tooltip("One press switches it on and the next off, instead of holding it");
+        }
+        var players = action.CanRebind;
+        if (gui.Toggle("Players Can Change It", ref players)) Change("Change Input Rebinding", s => s.Actions[at].CanRebind = players);
+        gui.Tooltip("Whether it is in the controls menu");
+        gui.Text($"Now: {Input.Describe(action, InputDevices.Frame)}", TextTone.Muted);
+        gui.Tooltip("Press its keys to try it");
+
         for (var b = 0; b < action.Bindings.Count; b++)
         {
             using var bid = gui.Id($"binding{b}");
@@ -460,10 +491,10 @@ public sealed class ProjectSettingsPanel : EditorPanel
             var text = listening ? "press…" : labels[p].Length > 0 ? $"{labels[p]}: {parts[p]}" : parts[p];
             if (gui.Button($"{text}##part{p}"))
             {
-                if (InputControls.KindOf(parts[p]) == InputControlKind.Button && !parts[p].StartsWith("Mouse ", StringComparison.Ordinal)) StartListening(action, index, p);
+                if (InputControls.KindOf(InputControls.Last(parts[p])) == InputControlKind.Button && !parts[p].StartsWith("Mouse ", StringComparison.Ordinal)) StartListening(action, index, p);
                 else Log.Info($"{parts[p]} isn't a key: remove this binding and add another to change it.");
             }
-            gui.Tooltip("Click, then press a key or gamepad button");
+            gui.Tooltip("Click, then press a key or gamepad button. Hold Shift, Control, Alt or a bumper with it for both at once");
         }
         gui.SameLine();
         if (gui.Button("×##remove"))
@@ -473,8 +504,16 @@ public sealed class ProjectSettingsPanel : EditorPanel
             return false;
         }
         gui.Tooltip("Remove this binding");
-        if (!InputControls.Exists(parts[0]) || parts.Any(part => !InputControls.Exists(part)))
-            gui.Text($"\"{binding}\" isn't a control Geewiz knows.", TextTone.Warning);
+        if (parts.Any(part => !part.Split('+').All(InputControls.Exists))) gui.Text($"\"{binding}\" isn't a control Geewiz knows.", TextTone.Warning);
+        else if (!Editor.PlayMode.IsPlaying)
+        {
+            // The same key twice where both could be on.
+            var pad = binding.StartsWith("Gamepad ", StringComparison.Ordinal);
+            var which = action.Bindings.Take(index).Count(b => b.StartsWith("Gamepad ", StringComparison.Ordinal) == pad);
+            for (var p = 0; p < parts.Length; p++)
+                if (Controls.Clashes(new(action.Name, pad ? InputDevice.Gamepad : InputDevice.KeyboardMouse, parts.Length == 1 ? -1 : p, which), parts[p]) is { Count: > 0 } clashes)
+                    gui.Text($"{Input.Label(parts[p])} is also {string.Join(" and ", clashes.Select(Controls.Name).Distinct())}.", TextTone.Warning);
+        }
         return true;
     }
 
@@ -500,7 +539,7 @@ public sealed class ProjectSettingsPanel : EditorPanel
         }
         else
         {
-            foreach (var mouse in new[] { InputControls.MouseLeft, InputControls.MouseRight, InputControls.MouseMiddle, InputControls.LeftTrigger, InputControls.RightTrigger })
+            foreach (var mouse in new[] { InputControls.MouseLeft, InputControls.MouseRight, InputControls.MouseMiddle, InputControls.MouseBack, InputControls.MouseForward, InputControls.ScrollUp, InputControls.ScrollDown, InputControls.LeftTrigger, InputControls.RightTrigger })
                 options.Add((mouse, () => Add(mouse)));
         }
 
@@ -513,11 +552,16 @@ public sealed class ProjectSettingsPanel : EditorPanel
     void StartListening(InputAction action, int binding, int part)
     {
         _listening = (action, binding, part);
+        _ear = new ControlEar(combinations: true, c => !c.StartsWith("Mouse ", StringComparison.Ordinal) && InputControls.KindOf(c) == InputControlKind.Button || c is InputControls.LeftTrigger or InputControls.RightTrigger);
         InputDevices.Listening = true; // editor shortcuts leave keys alone meanwhile
     }
 
+    ControlEar? _ear;
+    InputFrame? _heard;
+
     void StopListening()
     {
+        _ear = null;
         _listening = null;
         InputDevices.Listening = false;
     }
@@ -529,7 +573,9 @@ public sealed class ProjectSettingsPanel : EditorPanel
         gui.Text($"Press a key or gamepad button for {listening.Action.Name}…", TextTone.Success);
         gui.SameLine();
         if (gui.Button("Cancel##listen")) { StopListening(); return; }
-        if (InputDevices.JustPressed is not { } control) return;
+        if (ReferenceEquals(_heard, InputDevices.Frame)) return;    // drawn twice in one frame
+        _heard = InputDevices.Frame;
+        if (_ear?.Hear(_heard) is not { } control) return;
 
         var actionIndex = Input.Settings.Actions.IndexOf(listening.Action);
         StopListening();
@@ -565,6 +611,15 @@ public sealed class ProjectSettingsPanel : EditorPanel
         var deadZone = settings.StickDeadZone;
         if (gui.Slider("Stick dead zone", ref deadZone, 0, 0.5f)) Change("Change Stick Dead Zone", s => s.StickDeadZone = deadZone, merge: true);
         gui.Tooltip("How far a stick has to move before it counts. Raise it if a worn stick drifts.");
+        var edge = settings.StickEdge;
+        if (gui.Slider("Stick edge", ref edge, 0.6f, 1)) Change("Change Stick Edge", s => s.StickEdge = edge, merge: true);
+        gui.Tooltip("How far a stick has to go to count as pushed all the way. Lower it for sticks that don't quite get there.");
+        var curve = settings.StickCurve;
+        if (gui.Slider("Stick curve", ref curve, 0.5f, 3)) Change("Change Stick Curve", s => s.StickCurve = curve, merge: true);
+        gui.Tooltip("1: even. More: gentle near the middle, for careful aiming.");
+        var twice = settings.DoubleTapSeconds;
+        if (gui.Slider("Double tap within", ref twice, 0.1f, 0.8f)) Change("Change Double Tap", s => s.DoubleTapSeconds = twice, merge: true);
+        gui.Tooltip("Seconds between two presses for Input.DoubleTapped.");
         var mouseTouch = settings.MouseAsTouch;
         if (gui.Toggle("Mouse acts as a finger", ref mouseTouch)) Change(mouseTouch ? "Mouse Acts As A Finger" : "Mouse Doesn't Act As A Finger", s => s.MouseAsTouch = mouseTouch);
         gui.Tooltip("The left button counts as a touch for Input.Touches and Gestures. In the Game view, hold Alt for a second finger mirrored about the middle (pinch, twist) or Alt+Shift for one beside it (two-finger drag).");
@@ -577,8 +632,7 @@ public sealed class ProjectSettingsPanel : EditorPanel
         change(settings);
         var after = settings.Clone();
         Editor.Undo.Record(new UndoableAction(name,
-            () => { settings.Actions = after.Clone().Actions; (settings.StickDeadZone, settings.MouseAsTouch) = (after.StickDeadZone, after.MouseAsTouch); },
-            () => { settings.Actions = before.Clone().Actions; (settings.StickDeadZone, settings.MouseAsTouch) = (before.StickDeadZone, before.MouseAsTouch); }));
+            () => settings.CopyFrom(after), () => settings.CopyFrom(before)));
         if (!merge) Editor.Undo.BreakMerge();
     }
 

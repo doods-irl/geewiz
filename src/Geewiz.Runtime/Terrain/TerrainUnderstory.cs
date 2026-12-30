@@ -29,7 +29,16 @@ public static class TerrainUnderstory
         return g;
     }
 
-    public static GroundCover Floor(Terrain t)
+    public static GroundCover Floor(Terrain t) => new()
+    {
+        Area = new(t.Size.X,t.Size.Z), Regional = t.Landscape != null, MaxSlope = 50, Seed = t.Landscape?.Province.ScatterSeed ?? 1, Layers = FloorLayers()
+    };
+
+    /// <summary>Marsh plants for a whole terrain. They keep to the wet ground beside its rivers and lakes.</summary>
+    public static GroundCover Marsh(Terrain t) => new() { Area = new(t.Size.X, t.Size.Z), MaxSlope = 24, NearWater = 1.2f, Seed = 41, Layers = CoverLayer.Marsh() };
+
+    /// <summary>What covers the floor of a wood: ferns, clover, stones, litter and branches.</summary>
+    public static List<CoverLayer> FloorLayers()
     {
         var ferns = CoverLayer.Preset(CoverKind.Ferns);
         var stones = CoverLayer.Preset(CoverKind.Pebbles);
@@ -47,8 +56,7 @@ public static class TerrainUnderstory
         litter.Size = .42f;
         litter.UnderTrees = 1;
         litter.Material.Properties["Color"] = [.57f,.53f,.43f,1];
-        return new GroundCover { Area = new(t.Size.X,t.Size.Z), Regional = t.Landscape != null, MaxSlope = 50,
-            Seed = t.Landscape?.Province.ScatterSeed ?? 1, Layers = [ferns,clover,stones,litter,branches] };
+        return [ferns,clover,stones,litter,branches];
     }
 
     // Keep the index out of scene JSON. Local rework creates a new bake, so an old index

@@ -13,7 +13,7 @@ public class WorkspaceTabsTests
     {
         var tabs = new WorkspaceTabs();
         Assert.Equal(["scenes", "universe", "environment", "terrain", "water", "scene"], tabs.Tabs.Select(t => t.Id).ToArray());
-        Assert.Equal(["scenes", "universe", "environment", "scene"], tabs.Visible.Select(t => t.Id).ToArray());   // content tabs wait for content
+        Assert.Equal(["scenes", "universe", "environment", "terrain", "scene"], tabs.Visible.Select(t => t.Id).ToArray());   // Water waits for content; Terrain is where land is made
         Assert.Equal(WorkspaceTabs.SceneId, tabs.SelectedId);
         Assert.True(tabs.ClassicShowing);
         Assert.Equal("geewiz.sceneFlow", tabs.Tabs[0].PanelId);
@@ -80,6 +80,7 @@ public class WorkspaceTabsTests
         var byId = tabs.Tabs.ToDictionary(t => t.Id);
         Assert.Empty(byId["scene"].Regions);
         Assert.Contains(byId["scenes"].Regions, r => r is { PanelId: "geewiz.inspector", Side: RegionSide.Right, Borrowed: true });
+        Assert.Equal(["geewiz.pick.water", "geewiz.scene"], byId["water"].Regions.Select(r => r.PanelId).ToArray());    // its settings are on its own pages
         Assert.Contains(byId["environment"].Regions, r => r is { PanelId: "geewiz.scene", Side: RegionSide.Fill, Borrowed: true });
         Assert.Equal("geewiz.environment", byId["environment"].PanelId);          // the tab is about its own panel, not the view it borrows
         Assert.Equal("universe", tabs.Owning("geewiz.universeeditor")!.Id);
@@ -139,23 +140,20 @@ public class WorkspaceTabsTests
         var tabs = new WorkspaceTabs();
         var scene = new Scene();
         tabs.SceneIs(scene);
-        Assert.False(tabs.IsVisible("terrain"));
-
-        var land = Put(scene, "Land", new Terrain());
-        tabs.SceneIs(scene);
+        Assert.False(tabs.IsVisible("water"));
         Assert.Equal(["scenes", "universe", "environment", "terrain", "scene"], tabs.Visible.Select(t => t.Id).ToArray());
         var same = tabs.Visible;
         tabs.SceneIs(scene);
         Assert.Same(same, tabs.Visible);                          // nothing changed: no new list every frame
 
-        Put(scene, "Lake", new WaterBody());
+        var lake = Put(scene, "Lake", new WaterBody());
         tabs.SceneIs(scene);
         Assert.True(tabs.IsVisible("water"));
 
-        tabs.Select("terrain");
-        scene.Detach(land);
+        tabs.Select("water");
+        scene.Detach(lake);
         tabs.SceneIs(scene);
-        Assert.False(tabs.IsVisible("terrain"));
+        Assert.False(tabs.IsVisible("water"));
         Assert.Equal(WorkspaceTabs.SceneId, tabs.SelectedId);     // the tab that was showing no longer applies
     }
 
@@ -178,6 +176,49 @@ public class WorkspaceTabsTests
     }
 
     [Fact]
+    public void Water_HasAPageForEachPartOfItsSettings_ByItsKind()
+    {
+        var editor = new EditorContext();
+        new Geewiz.Editor.Host.Extensions.ExtensionHost(editor).LoadBuiltin(typeof(Geewiz.Editor.Builtins.SceneViewPanel).Assembly, "Standard");
+        var scene = editor.Scenes.Active;
+        var sea = Put(scene, "Sea", new Water());
+        var lake = Put(scene, "Lake", new WaterBody());
+        var river = Put(scene, "River", new River());
+        river.Add(new Spline());
+        var panel = editor.Panels.Host("geewiz.pick.water")!;
+        FakeGui Draw(string? page = null)
+        {
+            var gui = new FakeGui();
+            if (page is not null) gui.Pages["Water"] = page;
+            panel.OnGui(gui);
+            return gui;
+        }
+        string[] Pages(FakeGui gui) => [.. gui.Navs["Water"].Select(p => p.Label)];
+
+        Assert.Equal(["Shape", "Waves", "Look", "Depth", "Wakes", "Place"], Pages(Draw()));
+        Assert.Same(sea, editor.Selection.Active);
+        var waves = Draw("Waves");
+        Assert.Contains("Wave Height", waves.Drawn);
+        Assert.DoesNotContain("Clarity", waves.Drawn);              // that is Look's
+        Assert.DoesNotContain("Quality", waves.Drawn);              // and that is Shape's
+        Assert.Contains("Quality", Draw("Shape").Drawn);
+
+        editor.Selection.Select((object)lake);
+        Assert.Equal(["Shape", "Terrain", "Waves", "Look", "Wakes", "Place"], Pages(Draw("Look")));
+        editor.Selection.Select((object)river);                     // the page stays when the next one has it too
+        var look = Draw();
+        Assert.Equal(["Shape", "Channel and floodplain", "Look", "Fit to the land", "River authoring", "Place"], Pages(look));
+        Assert.Contains("Floating Leaves", look.Drawn);
+        Assert.Contains("Carve Channel", Draw("Fit to the land").Drawn);
+        Assert.Contains("Path", Draw("Place").Drawn);
+        foreach (var water in new[] { sea, lake, river })           // every page of every kind has something on it
+        {
+            editor.Selection.Select((object)water);
+            foreach (var page in Pages(Draw())) Assert.True(Draw(page).ItemIds.Count > 1, $"{water.Name}: {page}");
+        }
+    }
+
+    [Fact]
     public void Framing_SeesTheWholeOfATerrain_NotAPointInIt()
     {
         var scene = new Scene();
@@ -194,15 +235,15 @@ public class WorkspaceTabsTests
         tabs.SceneIs(scene);
 
         scene.EditorTabs = tabs.ChoicesWith(scene, "universe", false);
-        scene.EditorTabs = tabs.ChoicesWith(scene, "terrain", true);          // shown although there is no terrain
+        scene.EditorTabs = tabs.ChoicesWith(scene, "water", true);            // shown although there is no water
         tabs.SceneIs(scene);
-        Assert.Equal(["scenes", "environment", "terrain", "scene"], tabs.Visible.Select(t => t.Id).ToArray());
+        Assert.Equal(["scenes", "environment", "terrain", "water", "scene"], tabs.Visible.Select(t => t.Id).ToArray());
 
         var loaded = SceneFile.Deserialize(SceneFile.Serialize(scene));
         Assert.Equal(scene.EditorTabs, loaded.EditorTabs);
 
         scene.EditorTabs = tabs.ChoicesWith(scene, "universe", true);         // back to what it does anyway: not recorded
-        scene.EditorTabs = tabs.ChoicesWith(scene, "terrain", false);
+        scene.EditorTabs = tabs.ChoicesWith(scene, "water", false);
         Assert.Null(scene.EditorTabs);
         Assert.DoesNotContain("editorTabs", SceneFile.Serialize(scene), StringComparison.OrdinalIgnoreCase);
 

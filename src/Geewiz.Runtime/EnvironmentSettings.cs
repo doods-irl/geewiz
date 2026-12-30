@@ -8,7 +8,7 @@ public enum SkyMode { Gradient, Color, Physical }
 public enum AmbientMode { Sky, Color }
 
 /// <summary>Atmosphere: distant things fade into the physical sky's air (blue away from the sun, warm towards it).</summary>
-public enum FogMode { Off, Linear, Exponential, ExponentialSquared, Atmosphere }
+public enum FogMode { Off, Linear, Exponential, ExponentialSquared, Atmosphere, Falloff }
 
 /// <summary>What fills the background of a camera: the scene's sky, or the camera's own background colour.</summary>
 public enum CameraClear { Sky, Color }
@@ -231,6 +231,9 @@ public sealed class EnvironmentSettings
     public float FogStart { get; set; } = 10f;
 
     public float FogEnd { get; set; } = 80f;
+
+    /// <summary>Falloff fog: how much there is from <see cref="FogStart"/> (0 on the curve) to <see cref="FogEnd"/> (1 on it), 0 none to 1 completely. As many points as it takes.</summary>
+    public Curve FogFalloff { get; set; } = Curve.Linear(0, 1);
 
     /// <summary>Exponential fog: how thick it is.</summary>
     public float FogDensity { get; set; } = 0.03f;

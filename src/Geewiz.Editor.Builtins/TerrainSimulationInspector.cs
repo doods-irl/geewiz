@@ -149,9 +149,7 @@ public static class TerrainSimulationInspector
             state.Settings.Size = terrain.Size;
             state.Initialised = true;
         }
-        Collect(state);
-        CollectDetail(editor, terrain, state);
-        CollectRegion(editor, terrain, state);
+        Poll(editor, terrain, state);
         var running = state.Job is { IsDone: false } || state.DetailJob is { IsDone: false } || state.RegionJob is { IsDone: false };
         var s = state.Settings;
 
@@ -270,6 +268,14 @@ public static class TerrainSimulationInspector
         using (gui.Disabled(running)) TerrainStyleEditor.DrawSave(gui, editor, state);
 
         DrawRegion(gui, editor, terrain, state, running);
+    }
+
+    /// <summary>Takes whatever has finished: a result to look at, the fine ground or a reworked region.</summary>
+    public static void Poll(IEditorContext editor, Terrain terrain, State state)
+    {
+        Collect(state);
+        CollectDetail(editor, terrain, state);
+        CollectRegion(editor, terrain, state);
     }
 
     // ---------------------------------------------------------------- reworking a region

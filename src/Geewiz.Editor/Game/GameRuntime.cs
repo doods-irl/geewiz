@@ -25,6 +25,9 @@ public sealed class GameRuntime
     List<Guid> _selectedBeforePlay = [];
 
     readonly IInputContext? _input;
+    readonly Controllers? _controllers;
+    readonly Dictionary<Geewiz.Key, string> _keyLabels = [];
+    long _labelsAt;
     InputFrame _lastPolled = new();
     Vector2 _lastPlayMouse;
     CursorMode _cursorMode = CursorMode.Normal;
@@ -34,6 +37,11 @@ public sealed class GameRuntime
         _editor = editor;
         _keyboard = keyboard;
         _input = input;
+        if (input is not null)
+        {
+            _controllers = Controllers.Start();
+            InputDevices.KeyLabel = key => _keyLabels.GetValueOrDefault(key);
+        }
         scripts.GameScriptsChanged += OnGameScripts;
         editor.PlayMode.StateChanged += OnPlayState;
         editor.PlayMode.Tick += OnTick;
@@ -109,11 +117,12 @@ public sealed class GameRuntime
         _undoBeforePlay = _editor.Undo.SaveState();
         _dirtyBeforePlay = scenes.HasUnsavedChanges;
 
-        var copy = SceneFile.Copy(scenes.Active);
+        var edited = scenes.Active;
+        var copy = SceneFile.Copy(edited);
         WarnBeforePlay(copy);
         scenes.EnterPlay(copy);
         _editor.Selection.Select(selected.Select(copy.Find).OfType<Entity>().Cast<object>());
-        _session = new GameSession(copy, Physics.Settings, _editor.Project.Root);
+        _session = new GameSession(copy, Physics.Settings, _editor.Project.Root, () => SceneFile.Copy(edited));
         _session.SceneChanged += OnSceneChanged;
         _lastPlayMouse = WindowMouse();
     }
@@ -212,7 +221,8 @@ public sealed class GameRuntime
 
     /// <summary>The mouse in editor-window coordinates (unbounded while the cursor is locked).</summary>
     Vector2 WindowMouse() =>
-        _input?.Mice.FirstOrDefault() is { } mouse ? mouse.Position
+        DevMouse is { } pretend ? pretend
+        : _input?.Mice.FirstOrDefault() is { } mouse ? mouse.Position
         : ImGui.GetCurrentContext() != 0 ? ImGui.GetIO().MousePos : Vector2.Zero;
 
     /// <summary>Hides or locks the system pointer as the game asks (hidden only while it's over the game).</summary>
@@ -235,6 +245,12 @@ public sealed class GameRuntime
         var pressed = frame.NewlyPressed(_lastPolled);
         if (pressed is not null && pressed.StartsWith("Mouse ", StringComparison.Ordinal)) pressed = null; // clicks are for the UI
         InputDevices.Update(pressed, frame.GamepadConnected, frame.Pads);
+        InputDevices.Frame = frame;
+        if (Environment.TickCount64 >= _labelsAt)
+        {
+            _labelsAt = Environment.TickCount64 + 2000;     // (the keyboard's language can change while it runs)
+            WindowBackend.ReadKeyLabels(_keyMap, _keyLabels);
+        }
         _lastPolled = frame;
     }
 
@@ -255,15 +271,28 @@ public sealed class GameRuntime
             if (io.MouseDown[0]) frame.Values[InputControls.MouseLeft] = 1;
             if (io.MouseDown[1]) frame.Values[InputControls.MouseRight] = 1;
             if (io.MouseDown[2]) frame.Values[InputControls.MouseMiddle] = 1;
+            if (io.MouseDown[3]) frame.Values[InputControls.MouseBack] = 1;
+            if (io.MouseDown[4]) frame.Values[InputControls.MouseForward] = 1;
             if (io.MouseWheel != 0) frame.Values[InputControls.MouseScroll] = io.MouseWheel;
+            if (!typing)
+            {
+                var typed = new System.Text.StringBuilder();
+                for (var i = 0; i < io.InputQueueCharacters.Size; i++) typed.Append((char)io.InputQueueCharacters[i]);
+                frame.Typed = typed.ToString();
+            }
         }
+        frame.Command = !typing && _keyboard is not null && (OperatingSystem.IsMacOS()
+            ? _keyboard.IsKeyPressed(Silk.NET.Input.Key.SuperLeft) || _keyboard.IsKeyPressed(Silk.NET.Input.Key.SuperRight)
+            : frame.Value(nameof(Geewiz.Key.Control)) >= 0.5f);
 
-        foreach (var pad in (_input?.Gamepads ?? []).Where(g => g.IsConnected).OrderBy(g => g.Index))
+        if (_controllers is not null) _controllers.Read(frame);
+        else foreach (var pad in (_input?.Gamepads ?? []).Where(g => g.IsConnected).OrderBy(g => g.Index))
             frame.AddPad(pad.Index, pad.Name ?? "", controls => ReadPad(pad, controls));
-        if (DevControls.Count > 0 || DevStick != Vector2.Zero)
+        foreach (var key in DevControls) if (!key.StartsWith("Gamepad ", StringComparison.Ordinal)) frame.Values[key] = 1;
+        if (DevControls.Any(c => c.StartsWith("Gamepad ", StringComparison.Ordinal)) || DevStick != Vector2.Zero)
             frame.AddPad(9, "Dev Gamepad", controls =>
             {
-                foreach (var control in DevControls) controls.Values[control] = 1;
+                foreach (var control in DevControls) if (control.StartsWith("Gamepad ", StringComparison.Ordinal)) controls.Values[control] = 1;
                 if (DevStick != Vector2.Zero)
                 {
                     controls.Vectors["Gamepad Left Stick"] = DevStick;
@@ -275,11 +304,14 @@ public sealed class GameRuntime
 
     }
 
-    /// <summary>For captures (--exec "pad:Gamepad DPad Down", "padup:…"): controls held on a pretend gamepad in slot 9.</summary>
+    /// <summary>For captures (--exec "pad:Gamepad DPad Down", "padup:…"): controls held on a pretend gamepad in slot 9, or keys ("pad:F").</summary>
     public HashSet<string> DevControls { get; } = [];
 
     /// <summary>For captures (--exec "padstick:0:1"): where the pretend gamepad's left stick is held (right and up positive).</summary>
     public Vector2 DevStick { get; set; }
+
+    /// <summary>For captures (--exec mouse:x:y): where the pretend pointer is in the window, instead of the real one.</summary>
+    public Vector2? DevMouse { get; set; }
 
     /// <summary>One gamepad's buttons, d-pad, triggers and sticks as control values.</summary>
     static void ReadPad(IGamepad pad, InputFrame controls)
@@ -303,6 +335,7 @@ public sealed class GameRuntime
     /// <summary>Sends what scripts asked of <see cref="Gamepad.Rumble"/> to the gamepads' motors, where the backend has any.</summary>
     void ApplyRumble()
     {
+        if (_controllers is not null) { _controllers.Shake(); return; }
         foreach (var pad in (_input?.Gamepads ?? []).Where(g => g.IsConnected))
         {
             if (pad.VibrationMotors.Count == 0) continue;
@@ -331,7 +364,7 @@ public sealed class GameRuntime
         _ => null,
     };
 
-    static Dictionary<Geewiz.Key, Silk.NET.Input.Key[]> BuildKeyMap()
+    internal static Dictionary<Geewiz.Key, Silk.NET.Input.Key[]> BuildKeyMap()
     {
         var map = new Dictionary<Geewiz.Key, Silk.NET.Input.Key[]>();
         foreach (var key in Enum.GetValues<Geewiz.Key>())
@@ -341,6 +374,15 @@ public sealed class GameRuntime
                 Geewiz.Key.Shift => [Silk.NET.Input.Key.ShiftLeft, Silk.NET.Input.Key.ShiftRight],
                 Geewiz.Key.Control => [Silk.NET.Input.Key.ControlLeft, Silk.NET.Input.Key.ControlRight],
                 Geewiz.Key.Alt => [Silk.NET.Input.Key.AltLeft, Silk.NET.Input.Key.AltRight],
+                Geewiz.Key.Enter => [Silk.NET.Input.Key.Enter, Silk.NET.Input.Key.KeypadEnter],
+                Geewiz.Key.LeftShift => [Silk.NET.Input.Key.ShiftLeft], Geewiz.Key.RightShift => [Silk.NET.Input.Key.ShiftRight],
+                Geewiz.Key.LeftControl => [Silk.NET.Input.Key.ControlLeft], Geewiz.Key.RightControl => [Silk.NET.Input.Key.ControlRight],
+                Geewiz.Key.LeftAlt => [Silk.NET.Input.Key.AltLeft], Geewiz.Key.RightAlt => [Silk.NET.Input.Key.AltRight],
+                Geewiz.Key.Quote => [Silk.NET.Input.Key.Apostrophe], Geewiz.Key.Backslash => [Silk.NET.Input.Key.BackSlash], Geewiz.Key.Backquote => [Silk.NET.Input.Key.GraveAccent],
+                Geewiz.Key.PauseBreak => [Silk.NET.Input.Key.Pause], Geewiz.Key.ContextMenu => [Silk.NET.Input.Key.Menu],
+                >= Geewiz.Key.Numpad0 and <= Geewiz.Key.Numpad9 => [Silk.NET.Input.Key.Keypad0 + (key - Geewiz.Key.Numpad0)],
+                Geewiz.Key.NumpadPlus => [Silk.NET.Input.Key.KeypadAdd], Geewiz.Key.NumpadMinus => [Silk.NET.Input.Key.KeypadSubtract], Geewiz.Key.NumpadMultiply => [Silk.NET.Input.Key.KeypadMultiply],
+                Geewiz.Key.NumpadDivide => [Silk.NET.Input.Key.KeypadDivide], Geewiz.Key.NumpadPeriod => [Silk.NET.Input.Key.KeypadDecimal], Geewiz.Key.NumpadEnter => [Silk.NET.Input.Key.KeypadEnter],
                 _ => Enum.TryParse<Silk.NET.Input.Key>(key.ToString(), out var silk) ? [silk] : [],
             };
         }

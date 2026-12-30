@@ -76,6 +76,30 @@ public class RiverTests
     }
 
     [Fact]
+    public void HoveringBesideASteepRiver_WhereItsWaterRunsDownTheBank_IsNotUnderWater()
+    {
+        var scene = new Scene { Name = "Slope" };
+        var terrain = new Terrain { Resolution = 129, Size = new Vector3(64, 40, 64) };
+        Add(scene, "Terrain", Vector3.Zero, terrain);
+        // A hillside that falls away to the right of the river: its middle is at 20 m, five metres to the right the ground is five metres down.
+        for (var z = 0; z < 129; z++)
+            for (var x = 0; x < 129; x++) { var m = (x - 64) * .5f; terrain.SetHeightAtGrid(x, z, m < 0 ? 19.5f - m : 19.5f - m); }
+        var river = Make(50, setup: r => { r.Width = 14; r.Depth = 1; r.FitToBanks = true; }, at: new Vector3(0, 20, 25), scene: scene);
+        var drawn = river.InstanceLayers()[0].Field.Visible(new Frustum(Matrix4x4.CreateOrthographic(2000, 2000, -2000, 2000)), Vector3.Zero, 0).ToArray().SelectMany(d => d.Mesh.Positions).ToArray();
+        var below = 0;
+        foreach (var v in drawn)
+        {
+            var at = v + new Vector3(0, 20, 25);
+            Assert.False(Underwater.Is(scene, at + Vector3.UnitY * .15f), $"{at}");
+            if (!river.Contains(at)) continue;
+            Assert.Equal(at.Y, river.HeightAt(at), 1);
+            if (at.Y < 18) below++;
+        }
+        Assert.True(below > 10, $"{below} places where the water has run down the bank");
+        Assert.True(Underwater.Is(scene, new Vector3(0, 19.8f, 0)));
+    }
+
+    [Fact]
     public void AVeryLongRiver_GetsCoarserRows_InsteadOfAStalledFrame()
     {
         var river = Make(50_000, setup: r => r.Detail = 0.1f);

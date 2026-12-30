@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "root": {
+    "id": "564bc7b0-36da-4024-bc02-115321cc12c3",
+    "name": "Yard Bullet",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 0.05,
+        "y": 0.05,
+        "z": 0.3
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Sphere",
+        "castShadows": false,
+        "receiveShadows": true,
+        "receiveDecals": true,
+        "levelsOfDetail": false,
+        "lods": [
+          {
+            "distance": 30,
+            "detail": 0.5
+          },
+          {
+            "distance": 80,
+            "detail": 0.2
+          },
+          {
+            "distance": 200,
+            "detail": 0.07
+          }
+        ],
+        "cullDistance": 0,
+        "shader": "Unlit",
+        "properties": {
+          "Color": [
+            1,
+            0.8,
+            0.35,
+            1
+          ]
+        }
+      },
+      {
+        "type": "Bullet",
+        "speed": 70,
+        "gravity": 0,
+        "drag": 0,
+        "radius": 0.03,
+        "lifetime": 5,
+        "layerMask": -1,
+        "hitTriggers": false,
+        "damage": 25,
+        "impulse": 12,
+        "pierce": 0,
+        "pierceKeep": 0.6,
+        "impactPrefab": "",
+        "impactLifetime": 3
+      }
+    ],
+    "children": []
+  }
+}

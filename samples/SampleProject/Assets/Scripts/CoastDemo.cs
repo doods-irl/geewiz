@@ -20,7 +20,7 @@ void FixedUpdate()
     Entity.Transform.Rotation = new Vector3(0, MathF.Atan2(-v.X, -v.Z) * 180 / MathF.PI, 0);
 
     var dive = seconds % 120 > 112;
-    if (dive != under && Find("Camera")?.Get<ChaseCamera>() is { } chase)
+    if (dive != under && Find("Camera")?.Get<CameraRig>() is { } chase)
     {
         under = dive;
         chase.Height = dive ? -1.8f : 2.5f;

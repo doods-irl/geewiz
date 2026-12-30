@@ -134,6 +134,11 @@ public class RichGroundTests
         Assert.True(full.Count > bare.Count * 3, $"{bare.Count} -> {full.Count}");
         Assert.Equal(full, LivingLandFlora.Fill(land, site, stones, false, s.Temperature, s.LapseRate, 3, 1));
         Assert.True(full.Select(p => p.Kind).Distinct().Count() >= 8);          // not one kind of tree over and over
+        // Trees come in every size from sapling to giant, none missing between, with fewer the bigger they are.
+        var tall = full.Where(p => LivingLandFlora.About(p.Kind).Tall).Select(LivingLandFlora.HeightOf).ToList();
+        for (var h = 2f; h < 24; h *= 1.2f) Assert.True(tall.Count(t => t >= h && t < h * 1.2f) > tall.Count / 200, $"few between {h} and {h * 1.2f} m");
+        Assert.InRange(tall.Max(), 24, 50);
+        Assert.True(tall.Count(t => t < 6) > 2 * tall.Count(t => t > 18));
         Assert.NotEmpty(land.Rivers);
         foreach (var river in land.Rivers)
             for (var k = 1; k < river.Points.Count - 1; k += 5)

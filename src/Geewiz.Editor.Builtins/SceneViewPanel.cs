@@ -211,6 +211,11 @@ public sealed class SceneViewPanel : EditorPanel
     /// <summary>Where the most recently drawn Scene view is looking: new objects are created here.</summary>
     public static Vector3 Pivot { get; private set; }
 
+    [Persist] bool _inPrefab;
+    [Persist] OrbitCamera _sceneCamera = OrbitCamera.Default;  // where to go back to after editing a prefab by itself
+    string? _shownPrefab;
+    Entity? _daylight;
+
     long _flownAt;
     [Persist] float _exposure;
     [Persist] OrbitCamera _camera = OrbitCamera.Default;
@@ -247,12 +252,83 @@ public sealed class SceneViewPanel : EditorPanel
     /// <summary>Moves the camera to look at the selected entities.</summary>
     public void FrameSelected()
     {
-        var selected = Editor.Selection.Objects.OfType<Entity>().ToList();
+        Frame(Editor.Selection.Objects.OfType<Entity>().ToList());
+    }
+
+    void Frame(List<Entity> selected)
+    {
         if (selected.Count == 0) return;
         var bounds = BoundingBox.FromPoints(selected.SelectMany(e => SceneRenderer.WorldBounds(e).Corners()));
         var radius = MathF.Max(bounds.Size.Length() * 0.5f, 0.25f);
         _camera = _camera with { Target = bounds.Center, Distance = radius / MathF.Sin(float.DegreesToRadians(OrbitCamera.FieldOfViewDegrees) / 2) * 1.1f };
         _wandered = false;
+    }
+
+    /// <summary>A place to look from, by name.</summary>
+    public sealed record SavedView(string Name, Vector3 Target, float Yaw, float Pitch, float Distance);
+
+    string ViewsKey => $"sceneViews:{Editor.Project.Root}:{Editor.Scenes.Path}";
+
+    /// <summary>The places kept for this scene, on this computer.</summary>
+    public IReadOnlyList<SavedView> SavedViews
+    {
+        get => Editor.Preferences.Get<List<SavedView>>(ViewsKey, []);
+        private set => Editor.Preferences.Set(ViewsKey, value.ToList());
+    }
+
+    public void Show(SavedView view) => (_camera, _wandered) = (new OrbitCamera(view.Target, view.Yaw, view.Pitch, view.Distance), false);
+
+    void DrawSavedViews(Gui gui)
+    {
+        var views = SavedViews;
+        using (gui.Disabled(Editor.Scenes.Path is null))
+        {
+            var number = Enumerable.Range(1, views.Count + 1).First(n => views.All(v => v.Name != $"View {n}"));
+            // After an object, when one is selected: "Vault Door" says more than "View 3".
+            var name = Editor.Selection.Active is Entity entity && views.All(v => v.Name != entity.Name) ? entity.Name : $"View {number}";
+            if (gui.MenuItem("Save This View")) SavedViews = [.. views, new SavedView(name, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance)];
+        }
+        if (Editor.Scenes.Path is null) { gui.Text("Save the scene first", TextTone.Muted); return; }
+        foreach (var view in views) if (gui.MenuItem($"{view.Name}##go")) Show(view);
+        if (views.Count == 0 || !gui.Menu("Forget")) return;
+        foreach (var view in views) if (gui.MenuItem($"{view.Name}##forget")) SavedViews = [.. views.Where(v => v != view)];
+        gui.EndMenu();
+    }
+
+    /// <summary>Opening a prefab by itself frames it; going back puts the view where it was in the scene.</summary>
+    void FollowPrefab()
+    {
+        var prefab = Editor.Scenes.EditingPrefab;
+        if (prefab == _shownPrefab && _inPrefab == prefab is not null) return;
+        _shownPrefab = prefab;
+        if (prefab is null) (_camera, _inPrefab, _wandered) = (_sceneCamera, false, true);
+        else
+        {
+            if (!_inPrefab) (_sceneCamera, _inPrefab) = (_camera, true);
+            Frame([.. Editor.Scenes.Active.Roots.SelectMany(r => r.SelfAndDescendants())]);
+        }
+    }
+
+    /// <summary>A prefab open by itself is lit as on a clear day, unless it brings a sun of its own. The light is only there while the picture is drawn.</summary>
+    IDisposable? Daylight(Scene scene)
+    {
+        if (Editor.Scenes.EditingPrefab is null || scene.Active<Light>().Any(l => l.Enabled && l.Kind == LightType.Directional)) return null;
+        if (_daylight is null)
+        {
+            _daylight = new Entity { Name = "Daylight" };
+            _daylight.Transform.Rotation = new Vector3(-50, -30, 0);
+            var sun = new Light();
+            NaturalLook.Sun(sun);
+            _daylight.Add(sun);
+        }
+        if (_daylight.Scene is not null) return null;
+        scene.Attach(_daylight, null);
+        return new Taken(() => scene.Detach(_daylight));
+    }
+
+    sealed class Taken(Action away) : IDisposable
+    {
+        public void Dispose() => away();
     }
 
     /// <summary>What the camera has around it: how high above the ground it is and how far the land goes on.</summary>
@@ -299,7 +375,7 @@ public sealed class SceneViewPanel : EditorPanel
     void DrawToolbar(Gui gui)
     {
         if (gui.Button(_tool + "##tool")) gui.OpenPopup("sceneTool");
-        gui.Tooltip("The handles on what's selected: move (1), rotate (2) or scale (3). Hold Cmd/Ctrl while dragging to snap");
+        gui.Tooltip("The handles on what's selected: move (1), rotate (2) or scale (3). Hold Cmd/Ctrl while dragging to snap. Drag the white dot to rest it on what is under the pointer (Alt tilts it to the slope); hold V and drag to put one corner on another");
         if (gui.Popup("sceneTool"))
         {
             if (gui.MenuItem("Move", shortcut: "1")) _tool = TransformTool.Move;
@@ -336,6 +412,7 @@ public sealed class SceneViewPanel : EditorPanel
             gui.NextItemWidth(140);
             gui.Slider("Fly speed", ref _flySpeed, 0.1f, 10);
             gui.Tooltip("How fast WASD goes: 1 is by the height above the ground. Scrolling while holding the right button changes it too");
+            if (gui.Menu("Saved Views")) { DrawSavedViews(gui); gui.EndMenu(); }
             if (gui.MenuItem("Reset View")) (_camera, _flySpeed) = (OrbitCamera.DefaultFor(Editor.Scenes.Active), 1);
             gui.EndContextMenu();
         }
@@ -351,16 +428,22 @@ public sealed class SceneViewPanel : EditorPanel
         var size = gui.AvailableSize;
         if (size.X < 2 || size.Y < 2 || _target is null) return;
 
+        FollowPrefab();
         var scene = Editor.Scenes.Active;
         var selected = Editor.Selection.Objects.OfType<Entity>().Where(e => e.Scene == scene).ToList();
         var density = Editor.Graphics.PixelDensity;
         _camera = Surveyed(_camera, scene);
         var viewProjection = _camera.ViewProjection(size.X / size.Y);
+        FeedbackPreview.Tick(scene, Editor.PlayMode.IsPlaying);
+        ClothPreview.Tick(selected, Editor.PlayMode.IsPlaying);
+        TrailPreview.Tick(selected, Editor.PlayMode.IsPlaying);
         ParticlePreview.Tick(selected, Editor.PlayMode.IsPlaying); // what's selected plays, so you see what you're editing
         // (only where a volume has the picture finished as light anyway: smoothing alone would put a plain scene through that, and change its colours)
         var smooth = _smoothEdges && _showEffects && scene.Active<Volume>().Any(v => v.Enabled) ? Antialiasing.TAA : Antialiasing.None;
         _target.Render((int)(size.X * density), (int)(size.Y * density), context =>
         {
+            using (FeedbackPreview.Showing(scene))      // on for this picture only
+            using (Daylight(scene))
             using (DebugViews.Use((DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
                 SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects, smooth) with { EditingExposure = _exposure });
             if (_showGrid) context.DrawLines(_showAxes ? GridWithAxes : PlainGrid, viewProjection);
@@ -372,10 +455,10 @@ public sealed class SceneViewPanel : EditorPanel
         var input = gui.Viewport("##scene", _target, size);
         if (PrefabCommands.DroppedPrefab(gui) is { } prefab)
         {
-            // Placed where the mouse points on the ground (or in front of the camera, looking at the sky).
+            // Placed on what the mouse points at, or on the level ground (or in front of the camera, looking at the sky).
             var ray = SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection);
             var onGround = MathF.Abs(ray.Direction.Y) > 1e-4f && -ray.Origin.Y / ray.Direction.Y is > 0 and < 500 and var t ? ray.At(t) : _camera.Target;
-            PrefabCommands.Place(Editor, prefab, position: onGround);
+            PrefabCommands.Place(Editor, prefab, position: SceneRenderer.Surface(scene, ray) is { } on ? on.Point : onGround);
         }
         // Cameras and lights get clickable icons (under the move/rotate/scale handles); a click on one beats the meshes behind it.
         var icons = _showIcons ? SceneIcons.Place(scene, viewProjection, size) : [];
@@ -385,7 +468,10 @@ public sealed class SceneViewPanel : EditorPanel
             DebugDrawing.DrawLabels(gui, viewProjection, size, Vector2.One);
             if (!Editor.PlayMode.IsPlaying) Debug.Advance(); // a game's frames take away what was drawn for one frame; editing has none
         }
-        if (_gizmo.Update(gui, Editor, input, size, _camera.Position, viewProjection, _tool, _space))
+        var building = LevelTools.Update(gui, Editor, selected, input, size, _camera.Position, viewProjection, _tool, _space);
+        if (building) input = input with { LeftDown = false }; // a corner of a block, or a new block being drawn, has the mouse
+        if (LevelTools.Busy) _gizmo.Cancel();                  // (its own handles are out instead)
+        else if (_gizmo.Update(gui, Editor, input, size, _camera.Position, viewProjection, _tool, _space))
             input = input with { LeftDown = false }; // the handle has the mouse: don't also orbit or pick
         if (SplineTools.Update(gui, Editor, selected, input, size, _camera.Position, viewProjection))
             input = input with { LeftDown = false }; // a spline point has the mouse: don't also orbit or pick
@@ -397,7 +483,7 @@ public sealed class SceneViewPanel : EditorPanel
         if (selected.All(e => e.Get<Terrain>() is null)) TerrainTools.Cancel(Editor);
         if (TerrainTools.Stroke(Editor, input.Hovered ? brush : null, input.LeftDown, input.Modifiers.HasFlag(KeyModifiers.Shift)))
             input = input with { LeftDown = false }; // the brush has the mouse: don't also orbit or pick
-        if (DetectClick(input))
+        if (DetectClick(input) && !LevelTools.Busy)
             Select(SceneIcons.Pick(icons, input.MousePosition) ?? SceneRenderer.Pick(scene, SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection)), input.Modifiers);
         if (_showCameraPreview) DrawCameraPreview(gui, scene, selected, size, density);
         var dragging = input.MouseDelta != Vector2.Zero && (input.LeftDown || input.MiddleDown || input.RightDown);

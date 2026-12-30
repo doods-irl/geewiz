@@ -16,9 +16,17 @@ public class InspectorIdTests
         new Terrain { Resolution = 65 },
         new MeshRenderer(), new Camera(), new Light(), new Light { Kind = LightType.Spot, Shadows = ShadowMode.Soft },
         new Rigidbody(), new Collider(), new Joint(), new Outline(), new SceneLink(), new Volume(), new ReflectionProbe(), new AudioSource { Clip = null },
-        new AudioListener(), new ParticleSystem(), new CharacterController(),
-        new Canvas(), new UIPanel(), new UIText(), new UIButton(), new UISlider(), new UIToggle(),
+        new AudioListener(), new ParticleSystem(), new LevelBlock(), new LevelBlockSurface(), new Breakable(), new Breakable { Pattern = BreakPattern.Bricks, Style = BreakStyle.WhereItIsHit, OwnInside = true }, new Explosive(), new SaveThis(), new SaveAction(), new Feedback(), new Feedback { Effects = [.. Enum.GetValues<FeedbackPreset>().SelectMany(FeedbackPresets.Make), new SpawnEffect(), new CallScriptEffect(), new PlayFeedbackEffect(), new WaitEffect(), new SoundEffect { Others = ["", ""] }] }, new Cloth(), new Cloth { UseModel = true, HoldPoints = [new(), new()] }, new SpringBones { Chains = [new() { Bone = "Hair" }, new() { Bone = "Tail" }] }, new Decal(), new Decal { ShineAmount = 1, Columns = 2, Lifetime = 3 }, new LineRenderer(), new TrailRenderer { Texture = "Assets/a.png", Picture = RibbonPicture.Tile }, new CharacterController(),
+        new Canvas(), new UIPanel(), new UIText(), new UIButton(), new UISlider(), new UIToggle(), new UITextBox(), new UIDropdown(),
     ];
+
+    [Fact]
+    public void FieldsWithOneSuffix_AreStillTwoFields()
+    {
+        // The part before ## used to be dropped where labels stand on the left, so a slider's click also flipped a tick box with the same suffix.
+        Assert.NotEqual(ImGuiGui.FieldId("Show Cracks##breakable"), ImGuiGui.FieldId("Pull Apart##breakable"));
+        Assert.StartsWith("##", ImGuiGui.FieldId("Seed"));
+    }
 
     [Fact]
     public void EveryBuiltInInspector_GivesItsWidgetsDistinctIds()

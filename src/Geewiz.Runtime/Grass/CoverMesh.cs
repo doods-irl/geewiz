@@ -144,6 +144,93 @@ public static class CoverMesh
         Branch("Branch (far)", size, seed, steps: 2, sides: 3, twigs: 0),
     ];
 
+    /// <summary>Cattails <paramref name="height"/> metres tall: a sheaf of long blades (V's whole part 0) with brown heads on stalks standing out of it (part 1).</summary>
+    public static Mesh[] Cattails(float height, int seed = 1) =>
+    [
+        Sheaf("Cattails", height, seed, blades: 13, rows: 4, heads: 2, wide: .010f, spread: .16f, lean: .2f),
+        Sheaf("Cattails (mid)", height, seed, blades: 8, rows: 2, heads: 1, wide: .016f, spread: .16f, lean: .2f),
+        Sheaf("Cattails (far)", height, seed, blades: 5, rows: 2, heads: 0, wide: .034f, spread: .16f, lean: .2f),
+    ];
+
+    /// <summary>Rushes <paramref name="height"/> metres tall: a dense tuft of thin round stems, nearly upright in the middle.</summary>
+    public static Mesh[] Rushes(float height, int seed = 1) =>
+    [
+        Sheaf("Rushes", height, seed, blades: 22, rows: 2, heads: 0, wide: .0085f, spread: .13f, lean: .42f),
+        Sheaf("Rushes (mid)", height, seed, blades: 11, rows: 1, heads: 0, wide: .016f, spread: .13f, lean: .42f),
+        Sheaf("Rushes (far)", height, seed, blades: 5, rows: 1, heads: 0, wide: .036f, spread: .13f, lean: .42f),
+    ];
+
+    /// <summary>Water lilies: round notched leaves (part 0) lying on the water over a patch about <paramref name="size"/> metres across, and a flower among them (part 1).</summary>
+    public static Mesh[] Lilies(float size, int seed = 1) => [Pads("Lilies", size, seed, 9, 12, true), Pads("Lilies (mid)", size, seed, 8, 7, true), Pads("Lilies (far)", size, seed, 6, 5, false)];
+
+    static Mesh Sheaf(string name, float height, int seed, int blades, int rows, int heads, float wide, float spread, float lean)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 43 + 19);
+        for (var b = 0; b < blades + heads; b++)
+        {
+            var head = b >= blades;
+            var angle = b * 2.39996f + random.Range(-.3f, .3f);
+            var outward = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+            var foot = outward * (spread * MathF.Sqrt((b % blades + .5f) / blades) * (head ? .5f : 1));
+            // The outer ones lean, and bend further over towards their tips.
+            var (tall, over) = head ? (height * random.Range(.82f, .98f), lean * .18f) : (height * random.Range(.62f, 1f), lean * random.Range(.25f, 1f) * (.35f + foot.Length() / spread));
+            var facing = angle + random.Range(-1.2f, 1.2f);
+            var side = new Vector3(-MathF.Sin(facing), 0, MathF.Cos(facing));
+            Vector3 At(float t) => foot + outward * (tall * over * t * t) + Vector3.UnitY * (tall * (t - .12f * over * t * t) - .04f);
+            var count = head ? Math.Max(1, rows / 2) : rows;
+            var last = (0, 0);
+            for (var i = 0; i <= count; i++)
+            {
+                var t = i / (float)count;
+                var half = (head ? wide * .35f : wide * (1 - .85f * t * t)) * MathF.Max(height, .6f) * .5f * (head ? 1 : random.Range(.9f, 1.1f));
+                var normal = Vector3.Normalize(Vector3.UnitY * .7f + outward * .6f);
+                var v = .01f + .97f * t;
+                var pair = (builder.AddVertex(At(t) - side * half, normal, new(0, v)), builder.AddVertex(At(t) + side * half, normal, new(1, v)));
+                if (i > 0) { builder.AddTriangle(last.Item1, last.Item2, pair.Item2); builder.AddTriangle(last.Item1, pair.Item2, pair.Item1); }
+                last = pair;
+            }
+            if (!head) continue;
+            var (top, length, thick) = (At(.93f), height * .075f, height * .0052f);
+            Lathe(builder, [(0, top.Y - length), (thick, top.Y - length * .93f), (thick, top.Y - length * .07f), (0, top.Y)], rows > 2 ? 6 : 3, 1, top.X, top.Z);
+        }
+        return builder.ToMesh(name);
+    }
+
+    static Mesh Pads(string name, float size, int seed, int pads, int sides, bool flower)
+    {
+        var builder = new MeshBuilder();
+        var random = new RandomStream((ulong)(uint)seed * 61 + 7);
+        for (var p = 0; p < pads; p++)
+        {
+            var (turn, away) = (p * 2.39996f + random.Range(-.3f, .3f), size * .5f * MathF.Sqrt((p + .3f) / 9));
+            var (ox, oz, radius) = (MathF.Cos(turn) * away, MathF.Sin(turn) * away, size * random.Range(.08f, .135f));
+            var (open, y) = (random.Range(0, MathF.Tau), .012f + .004f * (p % 3));
+            var middle = builder.AddVertex(new Vector3(ox, y, oz), Vector3.UnitY, new Vector2(.5f, .02f));
+            var before = -1;
+            // All the way round but for the notch; the rim a little up.
+            for (var i = 0; i <= sides; i++)
+            {
+                var (sin, cos) = MathF.SinCos(open + .2f + (MathF.Tau - .4f) * i / sides);
+                var rim = builder.AddVertex(new Vector3(ox + cos * radius, y + .006f, oz + sin * radius), Vector3.Normalize(new Vector3(-cos * .12f, 1, -sin * .12f)), new Vector2(i / (float)sides, .6f));
+                if (before >= 0) builder.AddTriangle(middle, rim, before);
+                before = rim;
+            }
+        }
+        if (flower)
+            for (var ring = 0; ring < 2; ring++)
+                for (var k = 0; k < 7; k++)
+                {
+                    var (sin, cos) = MathF.SinCos((k + ring * .5f) * MathF.Tau / 7);
+                    var (reach, up) = ring == 0 ? (.075f, .035f) : (.045f, .06f);
+                    Vector3 outward = new(cos, 0, sin), side = new(-sin, 0, cos), at = new(size * .11f, .015f, size * .06f);
+                    var normal = Vector3.Normalize(Vector3.UnitY + outward * -.4f);
+                    builder.AddTriangle(builder.AddVertex(at, normal, new(.5f, 1.02f)), builder.AddVertex(at + outward * reach * .6f + side * .018f + Vector3.UnitY * up * .5f, normal, new(1, 1.5f)), builder.AddVertex(at + outward * reach + Vector3.UnitY * up, normal, new(.5f, 1.95f)));
+                    builder.AddTriangle(builder.AddVertex(at, normal, new(.5f, 1.02f)), builder.AddVertex(at + outward * reach + Vector3.UnitY * up, normal, new(.5f, 1.95f)), builder.AddVertex(at + outward * reach * .6f - side * .018f + Vector3.UnitY * up * .5f, normal, new(0, 1.5f)));
+                }
+        return builder.ToMesh(name);
+    }
+
     /// <summary>
     /// Turns a profile (radius and height pairs, in order up its outside) round the vertical axis at (<paramref name="ox"/>, <paramref name="oz"/>). Normals are the profile's own, so a dome
     /// is smooth. V is <paramref name="part"/> plus 0.01 + 0.97 of how far along the profile a ring is; U goes round. <paramref name="rough"/> scales a vertex's radius (for stones).

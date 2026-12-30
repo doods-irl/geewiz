@@ -25,9 +25,9 @@ public static partial class LandscapeEvolution
         public bool InPond(float share) => Pond[(int)MathF.Round(Math.Clamp(share, 0, 1) * (Pond.Length - 1))];
     }
 
-    static (IReadOnlyList<ErosionRiver> Rivers, int Cutoffs) Rivers(Grid g, ErosionSettings s, float years, float riverArea, float[] heights, int res, Vector3 size, float[] deposit, CancellationToken cancel)
+    static (IReadOnlyList<ErosionRiver> Rivers, int Cutoffs, RiverMetrics Channels) Rivers(Grid g, ErosionSettings s, float years, float riverArea, float[] heights, int res, Vector3 size, float[] deposit, CancellationToken cancel)
     {
-        if (s.RiverProminence <= 0 || s.MaxRivers <= 0) return ([], 0);
+        if (s.RiverProminence <= 0 || s.MaxRivers <= 0) return ([], 0, RiverMetrics.Measure([]));
         var half = new Vector2(size.X, size.Z) / 2;
         var cell = MathF.Max(size.X, size.Z) / (res - 1);
         var streams = Trace(g, s, riverArea, half, cell);
@@ -164,7 +164,7 @@ public static partial class LandscapeEvolution
             staged.Add(Stage(channels[index].River, channels[index].Pond, heights, res, size, g.Sea, floor));
         }
         rivers.InsertRange(0, staged);
-        return (rivers, cutoffs);
+        return (rivers, cutoffs, RiverMetrics.Measure(channels.Select(c => c.River)));
     }
 
     /// <summary>The water level of a river at the point of it nearest to a place.</summary>
@@ -290,6 +290,36 @@ public static partial class LandscapeEvolution
             if (bottom > float.MinValue) level[i] = Math.Max(level[i], bottom);
             if (i > 0) level[i] = Math.Min(level[i], level[i - 1]);
         }
+        // A rise in the bed doesn't leave a river dry: it stands a little deeper behind it (from the mouth up), and wears down what is left (below).
+        var wanted = new float[count];
+        for (int i = 0; i < count; i++) wanted[i] = Math.Max(.1f, depth[i]);
+        for (int i = count - 2; i >= 0; i--)
+            if (!pond[i] && level[i] < level[i + 1]) level[i] = Math.Min(level[i + 1], level[i] + wanted[i] * .4f);
+        for (int i = 1; i < count; i++) level[i] = Math.Min(level[i], level[i - 1]);
+        bool worn = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (pond[i] || level[i] - sections[i][thalwegs[i]] >= wanted[i] * .7f) continue;
+            // (what is nearest the middle goes down to the bed: the grid has no finer points. Away from that the sides rise so that the water is as wide as it should be.)
+            float half = Math.Max(.5f, river.Widths[i] * .4f), held = Math.Max(0, cell * .71f - half), surface = level[i], bed = wanted[i];
+            var middle = new Vector2(river.Points[i].X, river.Points[i].Z);
+            Disc(res, size, middle, half + held + cell, (k, d) =>
+            {
+                float share = Math.Max(0, d - held) / half;
+                heights[k] = Math.Max(0, Math.Min(heights[k], surface - bed * (1 - share * share)));
+            }, margin: 0);
+            worn = true;
+        }
+        if (worn)
+            for (int i = 0; i < count; i++)
+            {
+                var section = sections[i];
+                int half = section.Length / 2, near = Math.Max(1, (int)MathF.Ceiling(Math.Max(river.Widths[i] * .5f, cell) / steps[i]));
+                var p = new Vector2(river.Points[i].X, river.Points[i].Z);
+                for (int k = 0; k < section.Length; k++) section[k] = Ground(p + across[i] * ((k - half) * steps[i]));
+                thalwegs[i] = half;
+                for (int k = Math.Max(0, half - near); k <= Math.Min(section.Length - 1, half + near); k++) if (section[k] < section[thalwegs[i]]) thalwegs[i] = k;
+            }
         var points = new Vector3[count];
         var widths = new float[count];
         var depths = new float[count];

@@ -100,6 +100,25 @@ public static class Game
         else Log.Warning($"Scene routes run while the game is playing; can't follow {id} through {loadingScene}.");
     }
 
+    /// <summary>
+    /// Puts another scene's objects into the running one, at <paramref name="at"/>, without leaving it. They are here a few frames later: see <see cref="ScenePart.IsLoaded"/> on what this returns,
+    /// and <see cref="ScenePart.Unload"/> to take them away.
+    /// </summary>
+    public static ScenePart? AddScene(string scene, Vector3 at = default)
+    {
+        if (GameSession.Current is not { } session) { Log.Warning($"Scenes load while the game is playing; can't add {scene}."); return null; }
+        if (session.Resolve(scene) is null) { Log.Error($"There's no scene called \"{scene}\" in the project."); return null; }
+        var number = 0;
+        while (session.Scene.Find(ScenePart.IdFor(scene, number)) is not null) number++;
+        var entity = new Entity { Id = ScenePart.IdFor(scene, number), Name = Path.GetFileNameWithoutExtension(scene) };
+        entity.Transform.Position = at;
+        var part = new ScenePart { Scene = scene, When = ScenePartTrigger.Manual };
+        entity.Add(part);
+        session.Scene.Attach(entity, null);
+        part.Load();
+        return part;
+    }
+
     /// <summary>The scene running now.</summary>
     public static Scene? CurrentScene => GameSession.Current?.Scene;
 
@@ -165,27 +184,91 @@ public sealed class GameSession : IDisposable
     public string? LoadingName => _target is { } t ? Path.GetFileNameWithoutExtension(t) : null;
     public float Progress => _target is { } t ? _progress.GetValueOrDefault(t) : 0;
 
-    public GameSession(Scene scene, PhysicsSettings? physics = null, string? projectRoot = null)
+    /// <summary>What saving the game would keep.</summary>
+    internal SavedState Saved { get; }
+
+    readonly Func<Scene>? _again;       // the scene it started with, afresh (it may be new, or changed since it was saved)
+    readonly string _first;
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Scene, string> _paths = new();
+
+    /// <param name="again">Makes a fresh copy of <paramref name="scene"/>, for loading a game that was saved in it. Without this its file is read.</param>
+    public GameSession(Scene scene, PhysicsSettings? physics = null, string? projectRoot = null, Func<Scene>? again = null)
     {
-        (_physics, _projectRoot) = (physics, projectRoot);
+        (_physics, _projectRoot, _again, _first) = (physics, projectRoot, again, scene.Name);
         Scene = scene;
         Current = this;
-        Runner = new ScriptRunner(scene, physics, _audio);
+        Controls.Load();
+        AudioSystem.Active = _audio;        // (the player's volumes go to it)
+        PlayerSettings.Load();
+        Input.EnableAllGroups();
+        Quests.Forget();
+        Items.Forget();
+        Crafting.Forget();
+        UIInventory.Release();
+        UITrade.Reset();
+        Subtitles.Reset();
+        Usable.Reset();
+        Health.Reset();
+        DayAndNight.Reset();
+        Saved = new(this);
+        Saved.Arrive(scene);
+        Runner = Run(scene);
         Started(scene);
     }
+
+    ScriptRunner Run(Scene scene) => new(scene, _physics, _audio) { ScriptStarted = Saved.Started, AllStarted = Saved.AllStarted };
+
+    /// <summary>What a scene is called in saved games: its file's name.</summary>
+    internal string KeyOf(Scene scene) => _paths.TryGetValue(scene, out var path) ? Path.GetFileNameWithoutExtension(path) : scene.Name;
+
+    /// <summary>A scene's file in the project, or null when it didn't come from one.</summary>
+    internal string? PathOf(Scene scene) => _projectRoot is { } root && (_paths.TryGetValue(scene, out var path) ? path : Resolve(scene.Name)) is { } file ? Path.GetRelativePath(root, file).Replace('\\', '/') : null;
+
+    bool IsFirst(string scene) => _again is not null && string.Equals(Path.GetFileNameWithoutExtension(scene), _first, StringComparison.OrdinalIgnoreCase);
+    internal bool CanGo(string scene) => IsFirst(scene) || Resolve(scene) is not null;
+
+    bool _gameLoading;
+
+    /// <summary>Goes to a scene for a loaded or a new game.</summary>
+    internal void GoTo(string scene, string? via) => (_request, _gameLoading) = ((scene, via), true);
+
+    float _questsAt;
 
     /// <summary>One frame: the scene's scripts and physics, then scene links, then any scene change.</summary>
     public void Tick(float seconds)
     {
         Current = this;
         MainThread.Pump(); // finishes background jobs (Jobs.Run(...).Then(...)) on the game's thread
+        if (PhotoMode.UpdateAll(this, seconds)) { Runner.Hold(seconds); return; }
         UISettingBinding.SyncAll(Scene);
+        ControlsMenu.UpdateAll(Scene);
+        Controls.Tick(seconds);
+        PlayerSettings.Tick(seconds);
         Runner.Tick(seconds);
+        Saved.Played(Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
+        SaveAction.UpdateAll(Scene, Time.Delta, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
+        if ((_questsAt -= seconds) <= 0) { _questsAt = .25f; Quests.Update(); }
+        QuestAction.UpdateAll(Scene);
+        DayAndNight.UpdateAll(Scene, Time.Delta);
+        Distortion.UpdateAll(Scene, Time.Delta);
+        Spawner.UpdateAll(Scene, Time.Delta);
+        CraftStation.UpdateAll(Scene, Time.Delta);
+        Shop.UpdateAll(Scene, Time.Delta);
+        Footsteps.UpdateAll(Scene, Time.Delta);
+        Usable.UpdateAll(Scene, Time.Delta);
+        Door.UpdateAll(Scene, Time.Delta);
+        Hurts.UpdateAll(Scene, Time.Delta);
+        Health.UpdateAll(Scene, Time.Delta);
         CheckLinks();
+        ScenePart.UpdateAll(this);
         Advance(seconds);
     }
 
-    internal void Request(string scene, string? via) => _request = (scene, via);
+    internal void Request(string scene, string? via)
+    {
+        (_request, _gameLoading) = ((scene, via), false);
+        Saved.Diverted();
+    }
 
     internal void RequestRoute(string id, string loadingScene)
     {
@@ -209,7 +292,6 @@ public sealed class GameSession : IDisposable
             var go = link.When switch
             {
                 SceneLinkTrigger.OnStart => Time.Elapsed >= link.Delay,
-                SceneLinkTrigger.OnClick => link.Entity?.Get<UIButton>() is { Clicked: true },
                 _ => false,
             };
             if (!go) continue;
@@ -218,9 +300,28 @@ public sealed class GameSession : IDisposable
         }
     }
 
-    /// <summary>Called by physics trigger events: links on the trigger's object fire.</summary>
-    internal static void TriggerEntered(Entity trigger)
+    /// <summary>A button was clicked: links and save actions on it fire. (Straight away: the click itself is forgotten once scripts have seen it.)</summary>
+    internal static void ButtonClicked(Entity button)
     {
+        SaveAction.ButtonClicked(button);
+        QuestAction.ButtonClicked(button);
+        ResetControls.ButtonClicked(button);
+        foreach (var link in button.Components.OfType<SceneLink>())
+            if (link.Enabled && link.When == SceneLinkTrigger.OnClick && !link.Used)
+            {
+                link.Used = true;
+                link.Go();
+            }
+    }
+
+    /// <summary>Called by physics trigger events: links on the trigger's object fire.</summary>
+    internal static void TriggerEntered(Entity trigger, Entity? other)
+    {
+        SaveAction.Entered(trigger, other);
+        QuestAction.Entered(trigger, other);
+        Checkpoint.Entered(trigger, other);
+        Hurts.Touched(trigger, other, true);
+        ItemPickup.Entered(trigger, other);
         foreach (var link in trigger.Components.OfType<SceneLink>())
             if (link.Enabled && link.When == SceneLinkTrigger.OnTriggerEnter && !link.Used)
             {
@@ -280,7 +381,11 @@ public sealed class GameSession : IDisposable
 
     void Begin(string scene, string? via)
     {
+        var gameLoading = _gameLoading;
+        _gameLoading = false;
         var target = Resolve(scene);
+        // In the editor, the scene as it is being edited rather than as it was last saved.
+        if (gameLoading && IsFirst(scene) && (via is null || target is null)) { ChangeTo(_again!(), Scene.Kind == SceneKind.Loading ? Scene.Loading.FadeSeconds : 0); return; }
         if (target is null) { Log.Error($"There's no scene called \"{scene}\" in the project."); return; }
         if (via is not null)
         {
@@ -306,10 +411,12 @@ public sealed class GameSession : IDisposable
 
     void SwitchTo(Scene next)
     {
+        Saved.Leave(Scene);
         Runner.Dispose();
         Scene = next;
         Current = this;
-        Runner = new ScriptRunner(next, _physics, _audio);
+        Saved.Arrive(next);      // before anything runs, so bodies are made where they were left
+        Runner = Run(next);
         SceneChanged?.Invoke(next);
         Started(next);
     }
@@ -318,6 +425,7 @@ public sealed class GameSession : IDisposable
     void Started(Scene scene)
     {
         if (scene.Kind == SceneKind.Menu) (Cursor.Visible, Cursor.Locked) = (true, false);
+        ControlsMenu.StartAll(scene);
         UIMenu.Start(scene);
         if (scene.Kind == SceneKind.Loading)
         {
@@ -343,6 +451,12 @@ public sealed class GameSession : IDisposable
             if (!string.IsNullOrWhiteSpace(button.SceneTarget)) yield return button.SceneTarget;
             if (!string.IsNullOrWhiteSpace(button.LoadingScene)) yield return button.LoadingScene;
         }
+        foreach (var action in scene.All().SelectMany(e => e.Components.OfType<SaveAction>()))
+            if (action.Does == SaveActionKind.NewGame && !string.IsNullOrWhiteSpace(action.Scene)) yield return action.Scene;
+        foreach (var script in scene.All().SelectMany(e => e.Components.OfType<VisualScript>()))
+            foreach (var block in VisualGraphs.Find(script.graph)?.Graph.Blocks.Where(b => b.Type == nameof(Blocks.GoToScene)) ?? [])
+                foreach (var input in (string[])["scene", "loadingScene"])
+                    if (block.Set.GetValueOrDefault(input) is { } to && !string.IsNullOrWhiteSpace(to)) yield return to;
         if (scene.Kind == SceneKind.Loading && !string.IsNullOrWhiteSpace(scene.Loading.Target)) yield return scene.Loading.Target!;
         if (scene.Kind == SceneKind.Loading)
             foreach (var target in scene.Loading.Routes.Values.Where(t => !string.IsNullOrWhiteSpace(t))) yield return target;
@@ -375,6 +489,7 @@ public sealed class GameSession : IDisposable
             var json = File.ReadAllText(path);
             _progress[path] = 0.2f;
             var scene = SceneFile.Deserialize(json);
+            _paths.Add(scene, path);
             _progress[path] = 0.5f;
             var models = scene.All().Select(e => e.Get<MeshRenderer>()?.Model).OfType<string>().Distinct().ToList();
             for (var i = 0; i < models.Count; i++)
@@ -400,8 +515,20 @@ public sealed class GameSession : IDisposable
 
     public void Dispose()
     {
+        PlayerSettings.Finish();
         Runner.Dispose();
         _audio.Dispose();
+        Controls.Finish();
+        Input.EnableAllGroups();
         if (Current == this) Current = null;
+        Quests.Reset();
+        Inventory.Reset();
+        UIInventory.Release();
+        UITrade.Reset();
+        Subtitles.Reset();
+        Usable.Reset();
+        Health.Reset();
+        DayAndNight.Reset();
+        Prefabs.EmptyStocks();
     }
 }

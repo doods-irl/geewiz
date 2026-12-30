@@ -16,7 +16,7 @@
 
 ## Still hard, roughly in order of cost
 
-1. **Building a settlement** — addressed by the Terrain tab's **Build** sub-tab (kits, walls, streets, areas, wrecks). Still missing: saving a laid-out group as a stamp from the tab (a prefab does it by hand), editing a placed wall or street as one thing afterwards, gates and corner pieces, and modular building pieces that snap together.
+1. **Building a settlement** — addressed by the Terrain tab's **Buildings** step (kits, walls, streets, areas, wrecks). Still missing: saving a laid-out group as a stamp from the tab (a prefab does it by hand), editing a placed wall or street as one thing afterwards, gates and corner pieces, and modular building pieces that snap together.
 2. **Bridges are plain, and routing ignores them.** One concrete style, no arches or trusses and none of the pack's pieces; the route finder won't choose a bridge to shorten a way round a gorge. Junctions with sharply different arm heights, or on a bridge, aren't handled.
 3. **Nothing is solid** in the original map. Anything placed with **Build** now gets a box collider; the Wasteland's own hand-placed models still have none, and boxes are crude for open doorways.
 4. **Textures are assigned per object** outside a kit. A kit now says them once per piece; renderers and brushes made any other way still need the atlas set by hand. Some pack meshes (the large industrial block) have no texture coordinates at all.

@@ -8,12 +8,31 @@ public static class DebugDrawing
     static readonly List<ColoredVertex> Hidden = [], Over = [];
 
     /// <summary>Draws the lines (those that respect depth first, then those that go over everything).</summary>
-    public static void DrawLines(IRenderContext context, Matrix4x4 viewProjection)
+    /// <param name="through">The camera whose picture they are drawn on: with a lens that bends it, the lines bend too (and always show, as the picture's depth is no longer under them).</param>
+    public static void DrawLines(IRenderContext context, Matrix4x4 viewProjection, Camera? through = null)
     {
         var lines = Debug.Lines;
         if (lines.Count == 0) return;
         Hidden.Clear();
         Over.Clear();
+        if (through?.Bend is { } bend)
+        {
+            const int Parts = 12;
+            var (view, aspect) = (through.View(), context.Width / (float)Math.Max(context.Height, 1));
+            foreach (var line in lines)
+            {
+                Vector3 from = Vector3.Transform(line.From, view), to = Vector3.Transform(line.To, view);
+                for (var i = 0; i < Parts; i++)
+                {
+                    Vector3 a = Vector3.Lerp(from, to, i / (float)Parts), b = Vector3.Lerp(from, to, (i + 1f) / Parts);
+                    if (a.Z > 0 || b.Z > 0) continue;
+                    Over.Add(new ColoredVertex(new Vector3(bend.Shown(a, aspect), .5f), line.Color));
+                    Over.Add(new ColoredVertex(new Vector3(bend.Shown(b, aspect), .5f), line.Color));
+                }
+            }
+            if (Over.Count > 0) context.DrawLines(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Over), Matrix4x4.Identity, false);
+            return;
+        }
         foreach (var line in lines)
         {
             var target = line.DepthTest ? Hidden : Over;
@@ -35,11 +54,16 @@ public static class DebugDrawing
     }
 
     /// <summary>Draws the labels over the view (<paramref name="scale"/> turns view pixels into panel pixels).</summary>
-    public static void DrawLabels(Gui gui, Matrix4x4 viewProjection, Vector2 size, Vector2 scale)
+    public static void DrawLabels(Gui gui, Matrix4x4 viewProjection, Vector2 size, Vector2 scale, Camera? through = null)
     {
         foreach (var label in Debug.Labels)
         {
             if (Project(label.Position, viewProjection, size) is not { } at) continue;
+            if (through?.Bend is { } bend)
+            {
+                var shown = bend.Shown(Vector3.Transform(label.Position, through.View()), size.X / size.Y);
+                at = new Vector2((shown.X + 1) / 2 * size.X, (1 - shown.Y) / 2 * size.Y);
+            }
             var position = at * scale;
             var width = gui.MeasureText(label.Text, 14).X;
             position -= new Vector2(width / 2, 7); // centred on the point

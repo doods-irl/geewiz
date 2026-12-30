@@ -112,9 +112,9 @@ public sealed class SceneService : IScenes
 
     static (Action Apply, Action Revert) EntityStep(Entity running, Entity target)
     {
-        var after = (running.Name, running.Active, running.Layer);
-        var before = (target.Name, target.Active, target.Layer);
-        return (() => (target.Name, target.Active, target.Layer) = after, () => (target.Name, target.Active, target.Layer) = before);
+        var after = (running.Name, running.Active, running.Layer, running.SavedTags, running.Row);
+        var before = (target.Name, target.Active, target.Layer, target.SavedTags, target.Row);
+        return (() => (target.Name, target.Active, target.Layer, target.SavedTags, target.Row) = after, () => (target.Name, target.Active, target.Layer, target.SavedTags, target.Row) = before);
     }
 
     /// <summary>The target's component of the same kind takes the running one's values (or the target gets one if it has none).</summary>
@@ -129,14 +129,132 @@ public sealed class SceneService : IScenes
 
         void Put(Component? put, Component? taken)
         {
-            var at = taken is null ? -1 : target.Components.IndexOf(taken);
+            if (put is not null && taken is not null && target.Replace(taken, put)) return; // in the same place, and what pointed at it still does
             if (taken is not null) target.Remove(taken);
-            if (put is null) return;
-            target.Add(put);
-            if (at >= 0) { target.Components.Remove(put); target.Components.Insert(Math.Min(at, target.Components.Count), put); }
+            if (put is not null) target.Add(put);
         }
         return (() => Put(fresh, old), () => Put(old, fresh));
     }
+
+    // ---------------------------------------------------------------- a prefab by itself
+
+    /// <summary>The scene that waits while a prefab is open.</summary>
+    sealed record Waiting(Scene Scene, bool Dirty, object Undo, List<object> Selected);
+
+    Waiting? _waiting;
+    string? _waitingPath;
+
+    public string? EditingPrefab { get; private set; }
+
+    /// <summary>The scene's file, also while a prefab is open over it.</summary>
+    public string? ScenePath => _waiting is null ? Path : _waitingPath;
+
+    /// <summary>The scene itself and whether it has unsaved changes, also while a prefab is open over it (crash recovery).</summary>
+    internal (Scene Scene, bool Dirty) SceneBehind => _waiting is { } w ? (w.Scene, w.Dirty) : (Edited, HasUnsavedChanges);
+
+    public bool OpenPrefab(string projectRelativePath) => OpenPrefab(projectRelativePath, null);
+
+    /// <param name="recovered">Unsaved text to start from (see <see cref="Prefabs.ToText"/>).</param>
+    internal bool OpenPrefab(string reference, string? recovered)
+    {
+        if (_project.Root is null) return false;
+        if (reference == EditingPrefab && recovered is null) return true;
+        if (IsPlaying) { Log.Warning("Stop Play mode before opening a prefab."); return false; }
+        if (_waiting is not null) // from one prefab to another: only the one that is open needs saving
+            return LeaveCurrent($"open {System.IO.Path.GetFileNameWithoutExtension(reference)}", () => { BackToScene(); return OpenPrefab(reference, recovered); });
+        Entity? root;
+        try { root = recovered is null ? Prefabs.Open(reference) : Prefabs.OpenText(recovered); }
+        catch (System.Text.Json.JsonException e) { Log.Error($"Couldn't read the prefab {reference}: {e.Message}"); return false; }
+        if (root is null) { Log.Error($"Couldn't open the prefab {reference}."); return false; }
+
+        var stage = new Scene { Name = System.IO.Path.GetFileNameWithoutExtension(reference) };
+        NaturalLook.Sky(stage.Environment);
+        stage.Attach(root, null);
+        ComponentConverter.ResolveEntityReferences(stage);
+        CancelLoading();
+        Prefabs.UpdateCopies(_scene); // so that what changes from here on is noticed on the way back
+        _waiting = new Waiting(_scene, HasUnsavedChanges, _undo.SaveState(), [.. _selection.Objects]);
+        _waitingPath = Path;
+        Show(stage, null, recovered is not null, () => _undo.Clear());
+        EditingPrefab = reference;
+        _selection.Select(root);
+        RaiseChanged();
+        Log.Info($"Editing the prefab {reference}. Saving it updates every copy.");
+        return true;
+    }
+
+    public bool ClosePrefab() => _waiting is not null && LeaveCurrent($"go back to {_waiting.Scene.Name}", () => { BackToScene(); return true; });
+
+    void BackToScene()
+    {
+        if (_waiting is not { } waiting) return;
+        var path = _waitingPath;
+        (_waiting, _waitingPath, EditingPrefab) = (null, null, null);
+        Show(waiting.Scene, path, waiting.Dirty, () => _undo.RestoreState(waiting.Undo));
+        foreach (var (prefab, copies) in Prefabs.UpdateCopies(_scene))
+            Log.Info($"Updated {copies} cop{(copies == 1 ? "y" : "ies")} of {System.IO.Path.GetFileNameWithoutExtension(prefab)} from the prefab.");
+        _selection.Select(waiting.Selected.Where(o => o is not Entity e || e.Scene == _scene).ToArray());
+        RaiseChanged();
+    }
+
+    /// <summary>Changes which scene is shown without that counting as an edit.</summary>
+    void Show(Scene scene, string? path, bool dirty, Action history)
+    {
+        _quiet = true;
+        try
+        {
+            _selection.Clear();
+            history();
+        }
+        finally { _quiet = false; }
+        (_scene, Path, HasUnsavedChanges) = (scene, path, dirty);
+    }
+
+    void RaiseChanged()
+    {
+        try { Changed?.Invoke(); }
+        catch (Exception e) { Log.Error($"Scene Changed handler failed: {e}"); }
+    }
+
+    /// <summary>
+    /// Play runs the scene, not a prefab: with one open, goes back first (asking about unsaved changes) and then does <paramref name="play"/>. False when there was no prefab
+    /// open and nothing was done.
+    /// </summary>
+    internal bool BeforePlay(Action play)
+    {
+        if (_waiting is null) return false;
+        LeaveCurrent("play the scene", () => { BackToScene(); play(); return true; });
+        return true;
+    }
+
+    bool SavePrefab(string reference)
+    {
+        var root = _scene.Roots[0];
+        // (tools that put things straight into the scene leave them beside the prefab's object: they belong under it)
+        foreach (var stray in _scene.Roots.Skip(1).ToList())
+        {
+            _scene.Detach(stray);
+            _scene.Attach(stray, root);
+            Log.Info($"{stray.Name} was put under {root.Name}: a prefab has one object at the top.");
+        }
+        try { Prefabs.Save(reference, root); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Error($"Couldn't save the prefab {reference}: {e.Message}");
+            return false;
+        }
+        HasUnsavedChanges = false;
+        Builtins.ProjectListing.Refresh();
+        Log.Info($"Saved prefab {reference}");
+        Saved?.Invoke(reference);
+        return true;
+    }
+
+    /// <summary>With a prefab open, what would go to the top level goes under its object instead.</summary>
+    Entity? Under(Entity? parent) => parent ?? (_waiting is null ? null : _scene.Roots.FirstOrDefault());
+
+    // ---------------------------------------------------------------- files
+
     public string? Path { get; private set; }
     public bool HasUnsavedChanges { get; private set; }
     public event Action? Changed;
@@ -199,7 +317,11 @@ public sealed class SceneService : IScenes
     public event Action<string>? Saved;
 
     /// <summary>Saves (or, when asking, waits for the answer) and then does <paramref name="then"/>. False when it's waiting, or failed.</summary>
-    bool Leave(string what, Func<bool> then)
+    bool Leave(string what, Func<bool> then) =>
+        _waiting is null ? LeaveCurrent(what, then) : LeaveCurrent(what, () => { BackToScene(); return LeaveCurrent(what, then); });
+
+    /// <summary>The same for just what is open now: a prefab, without the scene behind it.</summary>
+    bool LeaveCurrent(string what, Func<bool> then)
     {
         if (AskBeforeLeaving && HasUnsavedChanges && _project.Root is not null)
         {
@@ -221,13 +343,14 @@ public sealed class SceneService : IScenes
         pending.Then();
     }
 
-    public bool ReloadSaved() => !IsPlaying && !HasUnsavedChanges && Path != null &&
+    public bool ReloadSaved() => _waiting is null && !IsPlaying && !HasUnsavedChanges && Path != null &&
         _project.Root is { } root && TryLoad(root, Path);
 
     public bool Open(string projectRelativePath)
     {
         if (_project.Root is not { } root) return false;
         if (projectRelativePath == Path) return true;
+        if (_waiting is not null && projectRelativePath == _waitingPath) return ClosePrefab();
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
         return Leave($"open {System.IO.Path.GetFileNameWithoutExtension(projectRelativePath)}", () => TryLoad(root, projectRelativePath));
     }
@@ -246,6 +369,7 @@ public sealed class SceneService : IScenes
         if (_project.Root is not { } root) return false;
         if (Loading?.Path == projectRelativePath) return true;
         if (projectRelativePath == Path && Loading is null) return true;
+        if (_waiting is not null && projectRelativePath == _waitingPath) return ClosePrefab();
         if (IsPlaying) { Log.Warning("Stop Play mode before switching scenes."); return false; }
         return Leave($"open {System.IO.Path.GetFileNameWithoutExtension(projectRelativePath)}", () =>
         {
@@ -302,6 +426,7 @@ public sealed class SceneService : IScenes
             return false;
         }
 
+        if (EditingPrefab is { } prefab) return SavePrefab(prefab);
         Path ??= UniquePath(root, Edited.Name);
         try
         {
@@ -322,16 +447,20 @@ public sealed class SceneService : IScenes
     /// <summary>Saves if there's something to save and somewhere to save it (used before switching scenes or projects, and on quit).</summary>
     public void SaveIfNeeded()
     {
-        if (HasUnsavedChanges && _project.Root is not null) Save();
+        if (HasUnsavedChanges && _project.Root is not null && !Save()) return;
+        if (_waiting is null) return;
+        BackToScene();
+        SaveIfNeeded();
     }
 
     public void MarkDirty() => HasUnsavedChanges = true;
 
     public void FileMoved(string fromRelative, string toRelative)
     {
-        if (Path is null) return;
-        if (Path == fromRelative) Path = toRelative;
-        else if (Path.StartsWith(fromRelative + "/", StringComparison.Ordinal)) Path = toRelative + Path[fromRelative.Length..];
+        string? Moved(string? path) => path is null ? null
+            : path == fromRelative ? toRelative
+            : path.StartsWith(fromRelative + "/", StringComparison.Ordinal) ? toRelative + path[fromRelative.Length..] : path;
+        (Path, _waitingPath, EditingPrefab) = (Moved(Path), Moved(_waitingPath), Moved(EditingPrefab));
     }
 
     static string UniquePath(string root, string name)
@@ -367,11 +496,11 @@ public sealed class SceneService : IScenes
         }
         _pending = null;
         CancelLoading();
+        (_waiting, _waitingPath, EditingPrefab) = (null, null, null);
         _scene = scene;
         Path = path;
         HasUnsavedChanges = dirty;
-        try { Changed?.Invoke(); }
-        catch (Exception e) { Log.Error($"Scene Changed handler failed: {e}"); }
+        RaiseChanged();
     }
 
     // ---------------------------------------------------------------- undoable editing
@@ -391,6 +520,7 @@ public sealed class SceneService : IScenes
     public Entity CreateEntity(string name, Entity? parent = null, Action<Entity>? setup = null)
     {
         var scene = _scene;
+        parent = Under(parent);
         var entity = new Entity { Name = name };
         setup?.Invoke(entity);
         _undo.Execute(new UndoableAction($"Create {name}", () => scene.Attach(entity, parent), () => DetachForUndo(scene, entity)));
@@ -401,6 +531,7 @@ public sealed class SceneService : IScenes
     public Entity AddEntity(Entity entity, Entity? parent = null)
     {
         var scene = _scene;
+        parent = Under(parent);
         _undo.Execute(new UndoableAction($"Add {entity.Name}",
             () =>
             {
@@ -416,14 +547,17 @@ public sealed class SceneService : IScenes
     {
         var scene = _scene;
         var targets = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (_waiting is not null && targets.RemoveAll(e => e.Parent is null) > 0) Log.Warning("The prefab's own object can't be deleted while it is open.");
         if (targets.Count == 0) return;
 
         var places = new Dictionary<Entity, (Entity? Parent, int Index)>();
+        Action? remember = null; // while playing, scripts that pointed at a component of these read null at once
         _undo.Execute(new UndoableAction(
             targets.Count == 1 ? $"Delete {targets[0].Name}" : $"Delete {targets.Count} Objects",
             () =>
             {
                 foreach (var entity in targets) places[entity] = scene.Detach(entity);
+                remember = IsPlaying ? ComponentReferences.Forget(scene, ComponentReferences.IsGone) : null;
                 DeselectDetached();
             },
             () =>
@@ -434,28 +568,45 @@ public sealed class SceneService : IScenes
                     var (parent, index) = places[targets[i]];
                     scene.Attach(targets[i], parent, index);
                 }
+                remember?.Invoke();
             }));
     }
 
-    static List<Entity> CloneGroup(List<Entity> originals)
+    List<Entity> CloneGroup(List<Entity> originals)
     {
         var copies = originals.Select(SceneFile.Clone).ToList();
+        // A part of a prefab's copy is the only one of its kind there: a duplicate of it is an addition.
+        foreach (var (original, copy) in originals.Zip(copies))
+            if (original.PrefabId is not null && !Prefabs.IsOwnCopy(original)) Prefabs.Loosen(copy, FollowedBy(original));
         // Resolve links across the whole selection, including separately selected siblings.
         var remap = originals.SelectMany(e => e.SelfAndDescendants())
             .Zip(copies.SelectMany(e => e.SelfAndDescendants())).ToDictionary(pair => pair.First.Id, pair => pair.Second);
         foreach (var copy in remap.Values)
         {
-            foreach (var joint in copy.Components.OfType<Joint>())
-                if (joint.ConnectedId is { } id && remap.TryGetValue(id, out var other)) joint.ConnectedId = other.Id;
-            foreach (var button in copy.Components.OfType<UIButton>())
-                if (button.TargetId is { } targetId && remap.TryGetValue(targetId, out var target)) button.TargetId = target.Id;
+            // Every "that object" a component keeps by its id: a joint's other half, a rig's target, a button's, a picture's camera.
+            foreach (var component in copy.Components)
+                foreach (var link in LinksOf(component.GetType()))
+                    if (link.GetValue(component) is Guid id && remap.TryGetValue(id, out var other)) link.SetValue(component, (Guid?)other.Id);
+            foreach (var effect in copy.Components.OfType<Feedback>().SelectMany(f => f.Effects))
+                if (effect.TargetId is { } effectId && remap.TryGetValue(effectId, out var acted)) effect.TargetId = acted.Id;
             foreach (var script in copy.Components.OfType<Script>())
                 foreach (var field in ScriptTypes.Fields(script.GetType()))
                     if (field.FieldType == typeof(Entity) && field.GetValue(script) is Entity referenced &&
                         remap.TryGetValue(referenced.Id, out var counterpart)) field.SetValue(script, counterpart);
+            foreach (var script in copy.Components.OfType<Script>())
+                ComponentReferences.Rewrite(script, c => c.Entity is { } on && remap.TryGetValue(on.Id, out var twin) ? ComponentReferences.Counterpart(c, twin) ?? c : c);
         }
         return copies;
     }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Type, System.Reflection.PropertyInfo[]> Links = [];
+
+    static System.Reflection.PropertyInfo[] LinksOf(Type component) => Links.GetValue(component, static type =>
+        [.. type.GetProperties().Where(p => p.PropertyType == typeof(Guid?) && p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0)]);
+
+    /// <summary>The prefab whose ids an object's PrefabId is about: that of the copy it is in, or for a variant open by itself, its base.</summary>
+    string? FollowedBy(Entity entity) =>
+        Prefabs.InstanceRootOf(entity)?.Get<PrefabInstance>()?.Prefab ?? (EditingPrefab is { } editing ? Prefabs.BaseOf(editing) : null);
 
     Scene? _clipboard;
     string? _clipboardRoot;
@@ -485,6 +636,7 @@ public sealed class SceneService : IScenes
     {
         var scene = _scene;
         var originals = TopMost(entities.Where(e => e.Scene == scene)).ToList();
+        if (_waiting is not null) originals.RemoveAll(e => e.Parent is null); // a prefab has one object at the top
         if (originals.Count == 0) return [];
 
         var copies = CloneGroup(originals);
@@ -511,6 +663,7 @@ public sealed class SceneService : IScenes
     public bool SetParent(IEnumerable<Entity> entities, Entity? parent, Entity? insertBefore = null)
     {
         var scene = _scene;
+        parent = Under(parent);
         var moving = TopMost(entities.Where(e => e.Scene == scene)).ToList();
         if (moving.Count == 0 || (parent != null && parent.Scene != scene) ||
             (insertBefore != null && insertBefore.Scene != scene)) return false;
@@ -521,6 +674,10 @@ public sealed class SceneService : IScenes
             return false; // already there
 
         var before = moving.Select(e => (Entity: e, e.Parent, Index: (e.Parent?.Children ?? scene.Roots).IndexOf(e), e.Transform.Position, e.Transform.Rotation, e.Transform.Scale)).ToList();
+        // Taken out of a prefab's copy, objects stop being part of it.
+        var leaving = moving.Where(e => !Prefabs.IsOwnCopy(e)).Select(e => (Entity: e, Copy: Prefabs.InstanceRootOf(e)))
+            .Where(m => m.Copy is not null && (parent is null || Prefabs.InstanceRootOf(parent) != m.Copy)).Select(m => (m.Entity, m.Copy!.Get<PrefabInstance>()!.Prefab)).ToList();
+        var prefabIds = leaving.SelectMany(m => m.Entity.SelfAndDescendants()).Select(e => (Entity: e, e.PrefabId)).ToList();
         var name = moving.Count == 1 ? (parent is null ? $"Unparent {moving[0].Name}" : $"Parent {moving[0].Name} to {parent.Name}") : $"Move {moving.Count} Objects";
         _undo.Execute(new UndoableAction(name,
             () =>
@@ -534,6 +691,7 @@ public sealed class SceneService : IScenes
                     scene.Attach(e, parent, index++);
                     KeepWorld(e, worlds[e]);
                 }
+                foreach (var (e, prefab) in leaving) Prefabs.Loosen(e, prefab);
             },
             () =>
             {
@@ -543,6 +701,7 @@ public sealed class SceneService : IScenes
                     scene.Attach(e, oldParent, oldIndex);
                     (e.Transform.Position, e.Transform.Rotation, e.Transform.Scale) = (position, rotation, scale);
                 }
+                foreach (var (e, id) in prefabIds) e.PrefabId = id;
             }));
         return true;
     }

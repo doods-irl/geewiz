@@ -21,7 +21,8 @@ public enum ControllerFlags
 /// small ledges, walks up slopes (but not ones steeper than <see cref="SlopeLimit"/>), stays on the ground going downhill, and falls
 /// and jumps. It isn't pushed around by physics; it moves where scripts tell it to, stopped by what's solid. Scripts call
 /// <see cref="SimpleMove"/> each frame with the speed they want (gravity and jumping are handled), or <see cref="Move"/> for full control.
-/// Give the object a capsule Collider and a kinematic Rigidbody too if physics objects should be pushed by it.
+/// Physics objects it walks into are pushed along (<see cref="PushStrength"/>). Give the object a capsule Collider and a kinematic
+/// Rigidbody too if physics objects should also bump into it.
 /// </summary>
 public sealed class CharacterController : Component
 {
@@ -51,6 +52,25 @@ public sealed class CharacterController : Component
     /// </summary>
     public float CoyoteTime { get; set; } = 0.1f;
 
+    /// <summary>
+    /// How hard it pushes physics objects it walks into, in newtons. They go no faster than it walks; heavier ones get going more slowly, and ones whose
+    /// grip on the ground is stronger than this stay put (400 moves up to about 80 kg at ordinary friction). It only pushes sideways, never up, and never
+    /// what it stands on. 0 turns it off.
+    /// </summary>
+    public float PushStrength { get; set; } = 400f;
+
+    /// <summary>
+    /// Goes along with what it stands on: lifts, moving platforms, turntables, and anything heavy that physics moves (<see cref="CarriedFrom"/> kilograms and up).
+    /// Jumping off keeps the platform's speed.
+    /// </summary>
+    public bool RidePlatforms { get; set; } = true;
+
+    /// <summary>Loose things lighter than this don't carry it, so it doesn't get swept along by a crate it stands on.</summary>
+    internal const float CarriedFrom = 80;
+
+    /// <summary>The fastest a push makes anything go, in metres per second, so one big <see cref="Move"/> doesn't fire things off.</summary>
+    internal const float FastestPush = 10f;
+
     // ---------------------------------------------------------------- state
 
     /// <summary>On the ground (walkable) after the last move.</summary>
@@ -74,6 +94,13 @@ public sealed class CharacterController : Component
 
     /// <summary>Up or down speed from gravity and jumps, for <see cref="SimpleMove"/>.</summary>
     [JsonIgnore, Hide] public float VerticalSpeed { get; set; }
+
+    /// <summary>How fast what it stands on is carrying it, in metres a second.</summary>
+    [JsonIgnore, Hide] public Vector3 PlatformVelocity { get; private set; }
+
+    Vector3 _thrown;
+    Hold? _platform;
+    long _carriedAt = -1;
 
     float _sinceGrounded = float.MaxValue / 2; // not "just left the ground" until it has been on it
     bool _jumpedSinceGrounded;
@@ -115,6 +142,86 @@ public sealed class CharacterController : Component
 
     // ---------------------------------------------------------------- moving
 
+    /// <summary>A place on a thing, that goes where the thing goes: as physics has it, which is what sweeps are stopped by.</summary>
+    internal readonly record struct Hold(Entity On, Vector3 Local, Vector3 Was, Quaternion Turned)
+    {
+        public static Hold At(Entity on, Vector3 point)
+        {
+            var (position, rotation) = Physics.World?.PoseOf(on) ?? (Vector3.Zero, Quaternion.Identity);
+            return new(on, Vector3.Transform(point - position, Quaternion.Conjugate(rotation)), point, rotation);
+        }
+
+        /// <summary>Whether the thing is still there.</summary>
+        public bool Stands => On.Scene is not null && On.IsActiveInHierarchy();
+
+        public Vector3 Now => Physics.World?.PoseOf(On) is var (position, rotation) ? position + Vector3.Transform(Local, rotation) : Was;
+
+        /// <summary>How far it has turned about the vertical since, in degrees.</summary>
+        public float Yaw
+        {
+            get
+            {
+                if (Physics.World?.PoseOf(On) is not var (_, rotation) || rotation == Turned) return 0;
+                var by = rotation * Quaternion.Conjugate(Turned);
+                return 2 * MathF.Atan2(by.Y, by.W) * 180 / MathF.PI is var turn && turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn;
+            }
+        }
+    }
+
+    /// <summary>Goes where what it stands on has gone since it last moved.</summary>
+    void Ride(float dt)
+    {
+        if (_platform is not { } held || !held.Stands || Entity is not { } entity)
+        {
+            (_platform, PlatformVelocity) = (null, default);
+            return;
+        }
+        var by = held.Now - held.Was;
+        var turn = held.Yaw;
+        if (by.LengthSquared() < 1e-12f && MathF.Abs(turn) < 1e-4f)
+        {
+            if (_carriedAt != Time.Frame) PlatformVelocity = default;
+            return;
+        }
+        var center = WorldCenter;
+        _platform = Hold.At(held.On, held.Now);
+        if (by.Length() > 5) { PlatformVelocity = default; return; }    // it was put somewhere else, not moved there
+        (PlatformVelocity, _carriedAt) = (by / dt, Time.Frame);
+        var to = center + by;
+        if (Overlaps(to)) to = Depenetrate(to) ?? center + new Vector3(0, by.Y, 0);
+        if (Overlaps(to)) return;                                       // carried against something: it stays, and the platform slides on
+        entity.Transform.SetWorldPosition(entity.Transform.WorldPosition() + (to - center));
+        if (MathF.Abs(turn) > 1e-4f) entity.Transform.Rotation += new Vector3(0, turn, 0);
+    }
+
+    /// <summary>Remembers what it stands on now, to go along with it.</summary>
+    void Board()
+    {
+        _platform = RidePlatforms && IsGrounded && GroundEntity is { } ground && (ground.Get<Rigidbody>() is not { Enabled: true, IsKinematic: false } body || body.Mass >= CarriedFrom)
+            ? Hold.At(ground, WorldCenter) : null;
+    }
+
+    /// <summary>Puts its middle at a place, off the ground, for moves that go where they are told (up a ledge, along a ladder).</summary>
+    internal void Place(Vector3 center)
+    {
+        if (Entity is not { } entity) return;
+        var by = center - WorldCenter;
+        entity.Transform.SetWorldPosition(entity.Transform.WorldPosition() + by);
+        (IsGrounded, GroundEntity, GroundNormal, Flags, _platform) = (false, null, Vector3.UnitY, ControllerFlags.None, null);
+        (VerticalSpeed, _thrown, _sinceGrounded, _jumpedSinceGrounded) = (0, default, float.MaxValue / 2, true);
+        Velocity = by / (Time.Delta > 0 ? Time.Delta : 1f / 60);
+    }
+
+    /// <summary>Whether there's room for it at a place, as tall as it is or as tall as asked, standing where its feet would be.</summary>
+    internal bool FitsAt(Vector3 feet, float height) =>
+        Physics.World is not { } world || world.CapsuleOverlap(feet + new Vector3(0, height / 2, 0), R, MathF.Max(height, 2 * R + .01f), Entity, layerMask: Stoppers).Count == 0;
+
+    /// <summary>A thin upright probe, for feeling where a ledge is.</summary>
+    internal PhysicsWorld.CapsuleHit? Feel(Vector3 center, float radius, float height, Vector3 way, float distance) =>
+        Physics.World?.CapsuleCast(center, radius, height, way, distance, Entity, layerMask: Stoppers);
+
+    internal float WalkableNormal => WalkableY;
+
     /// <summary>
     /// Walks at <paramref name="velocity"/> (metres per second, sideways only: its Y is ignored) for this frame, with gravity pulling
     /// it down and <see cref="Jump"/>s lifting it. Call it every frame from Update. Returns whether it's on the ground.
@@ -125,18 +232,32 @@ public sealed class CharacterController : Component
         // On the ground, a little downward push keeps it pressed to slopes; in the air gravity speeds it up.
         if (IsGrounded && VerticalSpeed <= 0) VerticalSpeed = -2f;
         else VerticalSpeed += Physics.Gravity.Y * dt;
-        var flags = Move(new Vector3(velocity.X, VerticalSpeed, velocity.Z) * dt);
+        var flags = Move(new Vector3(velocity.X + _thrown.X, VerticalSpeed, velocity.Z + _thrown.Z) * dt);
+        _thrown *= MathF.Exp(-dt * (IsGrounded ? 9 : 1.5f));
+        if (_thrown.LengthSquared() < .01f) _thrown = default;
         if (flags.HasFlag(ControllerFlags.Below) && VerticalSpeed < 0) VerticalSpeed = 0;
         if (flags.HasFlag(ControllerFlags.Above) && VerticalSpeed > 0) VerticalSpeed = 0;
         return IsGrounded;
     }
+
+    /// <summary>Throws it, by a blow or a blast: in metres a second, on top of what <see cref="SimpleMove"/> is asked for, dying away as it slides along the ground.</summary>
+    public void Throw(Vector3 velocity)
+    {
+        _thrown = new(velocity.X, 0, velocity.Z);
+        if (velocity.Y <= 0) return;
+        (VerticalSpeed, IsGrounded, _jumpedSinceGrounded) = (velocity.Y, false, true);
+    }
+
+    internal void Halt() => (VerticalSpeed, _thrown, _platform) = (0, default, null);
 
     /// <summary>Launches it upwards at <paramref name="speed"/> metres per second, if it's on the ground (or <paramref name="evenInTheAir"/>). Returns whether it jumped.</summary>
     public bool Jump(float speed, bool evenInTheAir = false)
     {
         var grace = !_jumpedSinceGrounded && CoyoteTime > 0 && _sinceGrounded <= CoyoteTime && VerticalSpeed <= 0;
         if (!IsGrounded && !grace && !evenInTheAir) return false;
-        VerticalSpeed = speed;
+        VerticalSpeed = speed + MathF.Max(PlatformVelocity.Y, 0);
+        _thrown += PlatformVelocity with { Y = 0 };
+        PlatformVelocity = default;
         IsGrounded = false;
         _jumpedSinceGrounded = true;
         return true;
@@ -149,9 +270,10 @@ public sealed class CharacterController : Component
     public ControllerFlags Move(Vector3 motion)
     {
         if (Entity is not { } entity) return ControllerFlags.None;
+        var dt = Time.Delta > 0 ? Time.Delta : 1f / 60;
+        Ride(dt);
         var start = WorldCenter;
         var center = start;
-        var dt = Time.Delta > 0 ? Time.Delta : 1f / 60;
         // Stepping up is for walking: a moment after leaving the ground still counts (the capsule is lifted off it while riding over a ledge).
         var wasGrounded = IsGrounded || _sinceGrounded < 0.15f;
         var flags = ControllerFlags.None;
@@ -165,7 +287,7 @@ public sealed class CharacterController : Component
         }
 
         var horizontal = new Vector3(motion.X, 0, motion.Z);
-        if (horizontal.LengthSquared() > 1e-10f) center = MoveSideways(center, horizontal, wasGrounded, ref flags);
+        if (horizontal.LengthSquared() > 1e-10f) center = MoveSideways(center, horizontal, wasGrounded, ref flags, horizontal / dt);
 
         if (motion.Y > 1e-6f) center = MoveUp(center, motion.Y, ref flags);
         else center = MoveDown(center, -motion.Y, wasGrounded && SnapToGround, ref flags);
@@ -187,11 +309,30 @@ public sealed class CharacterController : Component
         if (IsGrounded) _jumpedSinceGrounded = false;
         Velocity = (center - start) / dt;
         Flags = flags;
+        Board();
         return flags;
     }
 
-    /// <summary>Slides along what's in the way. Steps up onto low ledges when walking on the ground.</summary>
-    Vector3 MoveSideways(Vector3 center, Vector3 move, bool wasGrounded, ref ControllerFlags flags)
+    /// <summary>
+    /// Pushes a physics object it walked into at <paramref name="walk"/> metres per second. The capsule stops a skin's width short of things, so its
+    /// kinematic body never touches them and physics can't do this by itself.
+    /// </summary>
+    void Push(Entity other, Vector3 normal, Vector3 walk)
+    {
+        if (PushStrength <= 0 || other == GroundEntity || other.Get<Rigidbody>() is not { Enabled: true, IsKinematic: false } body) return;
+        var into = new Vector3(-normal.X, 0, -normal.Z);
+        if (into.LengthSquared() < 1e-6f) return;
+        into = Vector3.Normalize(into);
+        var dt = Time.Delta > 0 ? Time.Delta : 1f / 60;
+        var missing = MathF.Min(Vector3.Dot(walk, into), FastestPush) - Vector3.Dot(body.Velocity, into);
+        if (missing > 0) body.AddVelocity(into * MathF.Min(missing, PushStrength * dt / MathF.Max(body.Mass, 1e-4f)));
+    }
+
+    /// <summary>
+    /// Slides along what's in the way. Steps up onto low ledges when walking on the ground. Physics objects in the way are pushed when it is
+    /// walking, at <paramref name="walk"/> metres per second.
+    /// </summary>
+    Vector3 MoveSideways(Vector3 center, Vector3 move, bool wasGrounded, ref ControllerFlags flags, Vector3 walk = default)
     {
         var remaining = move;
         Vector3? previous = null;
@@ -237,6 +378,7 @@ public sealed class CharacterController : Component
                 if (wasGrounded && StepHeight > 0 && normal.Y > -0.3f && TryStep(ref center, remaining, direction, ref flags)) return center;
                 flags |= ControllerFlags.Sides;
                 (WallEntity, WallNormal) = (found.Entity, normal);
+                Push(found.Entity, normal, walk);
             }
 
             if (walkable)

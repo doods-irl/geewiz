@@ -17,8 +17,8 @@ namespace Geewiz.Editor;
 /// The layout, in 16-byte entries (<c>uvec4</c>; floats stored as their bits): <br/>
 /// [0] light count, cells per side, cascades, entries per light <br/>
 /// [1..3] each cascade's corner (relative to the render origin) and cell size <br/>
-/// [4] where the lights, the cell table, the index list and the everywhere lists start <br/>
-/// [5] each cascade's everywhere list: count in the low 8 bits, start in the index list above them (x, y, z) <br/>
+/// [4] where the lights, the cell table and the index list start; how many entries of the buffer are used <br/>
+/// [5] each cascade's everywhere list: count in the low 8 bits, start in the index list above them (x, y, z); where the decals start (w; 0: none, see <see cref="DecalClusters"/>) <br/>
 /// then the lights, <see cref="LightEntries"/> each (see <see cref="Shaders"/>' GwLight functions), the cells (one uint each: start in the index list
 /// above the low 8 bits, count in them; four to an entry), and the index list (light numbers, four to an entry).
 /// </para>
@@ -45,7 +45,8 @@ public static class LightClusters
     public const int MaxIndices = 32768;
 
     /// <summary>The buffer's whole size in entries, the same for every view (the shaders' descriptor covers it all).</summary>
-    public const int Entries = HeaderEntries + MaxLights * LightEntries + CellCount / 4 + MaxIndices / 4;
+    public const int LightsEnd = HeaderEntries + MaxLights * LightEntries + CellCount / 4 + MaxIndices / 4;
+    public const int Entries = LightsEnd + DecalClusters.Entries;
     public const int Bytes = Entries * 16;
 
     /// <summary>The cell size of cascade <paramref name="level"/>.</summary>
@@ -56,11 +57,12 @@ public static class LightClusters
     /// <paramref name="origin"/> as the shaders take them. <paramref name="shadowSlot"/> says which local shadow map a light reads (−1: none) as the frame
     /// has them.
     /// </summary>
-    public static uint[] Build(ReadOnlySpan<LocalLight> lights, Vector3 origin, Vector3 camera, Func<LocalLight, int>? shadowSlot = null, uint[]? into = null)
+    public static uint[] Build(ReadOnlySpan<LocalLight> lights, Vector3 origin, Vector3 camera, Func<LocalLight, int>? shadowSlot = null, uint[]? into = null, DecalView? decals = null)
     {
         // Written into a buffer kept from frame to frame where the caller has one (a fresh 250 KB array each frame would land on the large object heap).
         var data = into is { Length: Entries * 4 } reuse ? reuse : new uint[Entries * 4];
-        if (ReferenceEquals(data, into)) Array.Clear(data);
+        // (Only as far as this view writes: nothing reads the decals' part unless the header points there.)
+        if (ReferenceEquals(data, into)) Array.Clear(data, 0, (decals is null ? LightsEnd : Entries) * 4);
         var count = Math.Min(lights.Length, MaxLights);
         var lightStart = HeaderEntries;
         var cellStart = lightStart + MaxLights * LightEntries;
@@ -79,7 +81,12 @@ public static class LightClusters
             corners[level] = centre - new Vector3(Cells / 2 * size) - origin;
             V(1 + level, corners[level], size);
         }
-        data[16] = (uint)lightStart; data[17] = (uint)cellStart; data[18] = (uint)indexStart; data[19] = 0;
+        data[16] = (uint)lightStart; data[17] = (uint)cellStart; data[18] = (uint)indexStart; data[19] = (uint)(decals is null ? LightsEnd : Entries);
+        if (decals is not null)
+        {
+            data[23] = LightsEnd;
+            DecalClusters.Write(data, LightsEnd, decals, origin, camera);
+        }
 
         for (var i = 0; i < count; i++)
         {
@@ -89,11 +96,11 @@ public static class LightClusters
             V(at, l.Position - origin, l.Range);
             V(at + 1, l.Color, l.EmitterRegions is null ? (float)l.Shape : 5f);
             V(at + 2, l.Direction, flags);
-            V(at + 3, new Vector3(l.CosOuter, l.CosInner, 0), 0);
-            V(at + 4, l.AxisX, 0);
-            V(at + 5, l.AxisY, 0);
-            V(at + 6, l.AxisZ, 0);
-            V(at + 7, l.Extents, 0);
+            V(at + 3, new Vector3(l.CosOuter, l.CosInner, l.PictureReach), l.PictureBlur);
+            V(at + 4, l.AxisX, l.Picture.X);        // (where the picture it throws is, in the axes' and extents' fourth numbers)
+            V(at + 5, l.AxisY, l.Picture.Y);
+            V(at + 6, l.AxisZ, l.Picture.Z);
+            V(at + 7, l.Extents, l.Picture.W);
             var slot = l.ShadowIndex >= 0 ? shadowSlot?.Invoke(l) ?? l.ShadowIndex : -1;
             F(at + 8, 0, slot); F(at + 8, 1, l.ShadowStrength); F(at + 8, 2, l.ShadowSoftness); F(at + 8, 3, l.ShadowBias);
             if (l.EmitterRegions is { } regions)

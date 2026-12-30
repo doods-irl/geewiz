@@ -46,8 +46,21 @@ public static class CameraInspector
             gui.Tooltip("The lens, in millimetres: 24 wide, 35 street, 50 normal, 85 portrait, 200 telephoto");
             Field(nameof(Camera.SensorHeight), 5, 70);
             gui.Tooltip("The sensor's height in millimetres (24 is full frame, 15.6 a crop sensor)");
+            Field(nameof(Camera.Fisheye));
+            gui.Tooltip("Sees far more to the sides than an ordinary lens of the same length, and curves straight lines round the middle. About 18 mm fills a wide picture; 8 mm makes a round one");
+            Field(nameof(Camera.LensCompensation), 0, 1);
+            gui.Tooltip(camera.Fisheye
+                ? "Straightens the lines the fisheye bends: 0 leaves them, 1 straightens them all, seeing less to the sides and stretching the edges"
+                : "Eases the stretching a short lens gives things towards the edges. Lines there bend a little instead");
             var fov = camera.VerticalFieldOfView;
-            gui.Text($"{fov:0.#}° top to bottom, {InspectorDiagrams.HorizontalFov(fov, 16f / 9):0}° across at 16:9 · {LensName(fov)}", TextTone.Muted);
+            if (camera.Bend is { } bend)
+            {
+                float Seen(float r) => 2 * float.RadiansToDegrees(MathF.Min(bend.AngleAt(r), LensBend.Widest));
+                gui.Text($"{Seen(bend.HalfHeight):0}° top to bottom, {Seen(bend.HalfHeight * 16 / 9):0}° across at 16:9 · {(camera.Fisheye ? "fisheye" : LensName(fov))}", TextTone.Muted);
+                if (bend.AngleAt(bend.HalfHeight * 2.04f) > LensBend.Widest) gui.Paragraph("The corners are dark: this lens is so short that its round picture doesn't reach them.", TextTone.Muted);
+                else if (!camera.Fisheye && camera.FocalLength > 35 * camera.SensorHeight / 24) gui.Paragraph("A lens this long barely stretches the edges, so there is little to undo.", TextTone.Muted);
+            }
+            else gui.Text($"{fov:0.#}° top to bottom, {InspectorDiagrams.HorizontalFov(fov, 16f / 9):0}° across at 16:9 · {LensName(fov)}", TextTone.Muted);
             Field(nameof(Camera.AutoExposure));
             gui.Tooltip("Meter the scene and pick the exposure, adapting over time like an eye. The aperture still decides the blur");
             if (!camera.AutoExposure)
@@ -65,8 +78,7 @@ public static class CameraInspector
             {
                 Field(nameof(Camera.Aperture), 0.95f, 32);
                 gui.Tooltip("Sets only the blur here: the meter changes the exposure");
-                Field(nameof(Camera.MinEv), -6, 20);
-                Field(nameof(Camera.MaxEv), -6, 20);
+                members.DrawRange(gui, editor, camera, all[nameof(Camera.MinEv)], all[nameof(Camera.MaxEv)], "Adapts Between (EV)", -6, 20);
                 gui.Tooltip("The darkest and brightest scenes (EV at ISO 100) it adapts to: night street 4, overcast 12, full sun 15");
                 Field(nameof(Camera.AdaptSpeed), 0.1f, 10);
             }
@@ -94,8 +106,13 @@ public static class CameraInspector
         gui.Tooltip("FXAA smooths a single frame. TAA combines frames for steadier distant detail in perspective views. Fast moving objects may trail.");
         Field(nameof(Camera.Priority), -100, 100);
         gui.Tooltip("Which camera shows: the enabled one with the highest priority. Raise one's priority from a script or a trigger to switch to it");
+        Field(nameof(Camera.OnlyInPictures));
+        gui.Tooltip("It never becomes the game's own view: it is there for the UI's pictures (a mirror, a security screen, a character in a menu)");
         Field(nameof(Camera.BlendIn), 0, 10);
         gui.Tooltip("Seconds the view takes to glide over to this camera when it takes over (0: a cut)");
+        Field(nameof(Camera.Area));
+        gui.Tooltip("An object with a Zone: this camera takes over only while the player is in it (give it a higher priority than the usual camera)");
+        if (camera.AreaId is not null && camera.Area?.Get<Zone>() is null) gui.Text("The area's object has no Zone.", TextTone.Warning);
 
         if (gui.Section("Resolution##cameraResolution", defaultOpen: camera.PixelHeight > 0))
         {
@@ -128,7 +145,63 @@ public static class CameraInspector
                 Field(nameof(Camera.OverlayGlow), 0, 4);
                 gui.Tooltip("How strongly dirt, drops and frost light up when bright light (the sun, lamps, their flares) falls on the lens");
             }
+            DrawOwnOverlays(gui, editor, camera, members);
         }
+    }
+
+    /// <summary>The camera's own pictures on its lens: each a section with its image, how visible it is and how it takes the light, and a slot to add another.</summary>
+    static void DrawOwnOverlays(Gui gui, IEditorContext editor, Camera camera, MemberEditor members)
+    {
+        var list = camera.LensOverlays;
+        var all = ReflectionInspector.Members(typeof(CameraOverlay)).ToDictionary(m => m.Name);
+        gui.Text("Your own pictures", TextTone.Muted);
+        for (var i = 0; i < list.Count; i++)
+        {
+            var overlay = list[i];
+            using var id = gui.Id($"overlay{i}");
+            var enabled = overlay.Enabled;
+            var open = gui.Section($"{i + 1}. {(overlay.Image is { } named ? Path.GetFileNameWithoutExtension(named) : "No image")}##own", ref enabled, out var removed);
+            if (enabled != overlay.Enabled) Change(enabled ? "Turn On Lens Picture" : "Turn Off Lens Picture", () => overlay.Enabled = enabled, () => overlay.Enabled = !enabled);
+            if (removed)
+            {
+                var at = i;
+                Change("Remove Lens Picture", () => list.Remove(overlay), () => list.Insert(Math.Min(at, list.Count), overlay));
+                break;
+            }
+            if (!open) continue;
+            void Field(string name) => members.Draw(gui, editor, overlay, all[name]);
+            var slot = gui.Slot("Image", overlay.Image is { } image ? Path.GetFileName(image) : null, AssetSlots.Image(editor, overlay.Image));
+            if (slot.Chosen is not null || slot.Cleared)
+            {
+                var (before, after) = (overlay.Image, slot.Chosen);
+                Change("Set Lens Picture", () => overlay.Image = after, () => overlay.Image = before);
+            }
+            if (slot.Reveal) AssetSlots.Reveal(editor, overlay.Image);
+            Field(nameof(CameraOverlay.Opacity));
+            gui.Tooltip("How visible it is");
+            Field(nameof(CameraOverlay.Tint));
+            Field(nameof(CameraOverlay.Blend));
+            gui.Tooltip("Over: covers the picture by the image's transparency. Add: only brightens, for images on black. Darken: only darkens, for images on white");
+            Field(nameof(CameraOverlay.Fit));
+            Field(nameof(CameraOverlay.Size));
+            Field(nameof(CameraOverlay.Offset));
+            gui.Text("How it takes the light", TextTone.Muted);
+            Field(nameof(CameraOverlay.LitByScene));
+            gui.Tooltip("0 keeps the image's own colours in any light. 1 lights it as the scene is lit: dark at night, warm at sunset");
+            Field(nameof(CameraOverlay.ShowsInLight));
+            gui.Tooltip("0 always shows. 1 is like dust: invisible until the sun or a lamp shines into the lens");
+            Field(nameof(CameraOverlay.Glow));
+            gui.Tooltip("How strongly it lights up when bright light shines into the lens");
+        }
+        if (list.Count(o => o.Enabled) > CameraOverlay.Most) gui.Callout($"Only the first {CameraOverlay.Most} that are on are shown.", TextTone.Warning);
+        var added = gui.Slot("Add Picture", null, AssetSlots.ImageToUse(editor, "Choose or drop an image", "Drop the image to put it on the lens"));
+        if (added.Chosen is { } path)
+        {
+            var made = new CameraOverlay { Image = path };
+            Change("Add Lens Picture", () => list.Add(made), () => list.Remove(made));
+        }
+
+        void Change(string name, Action redo, Action undo) => editor.Undo.Execute(name, () => { redo(); editor.Scenes.MarkDirty(); }, () => { undo(); editor.Scenes.MarkDirty(); });
     }
 
     /// <summary>

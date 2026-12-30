@@ -16,6 +16,17 @@ public static class SceneCommands
             setup?.Invoke(entity);
         });
 
+    /// <summary>
+    /// Creates something that belongs to the land: under <paramref name="terrain"/> (or the terrain the Scene view looks at), in its group for such things (see <see cref="TerrainLayout"/>);
+    /// at the top level when there is no terrain there. <paramref name="setup"/> places it in the world either way.
+    /// </summary>
+    public static Entity CreateOnLand(IEditorContext editor, string group, string name, Action<Entity>? setup = null, Entity? terrain = null) =>
+        TerrainLayout.Create(editor, terrain ?? TerrainLayout.TerrainAt(editor.Scenes.Active, SceneViewPanel.Pivot), group, name, entity =>
+        {
+            entity.Transform.Position = SceneViewPanel.Pivot;
+            setup?.Invoke(entity);
+        });
+
     /// <summary>A primitive with a collider to match (static scenery until it gets a Rigidbody).</summary>
     public static Entity CreatePrimitive(IEditorContext editor, PrimitiveShape shape) =>
         Create(editor, shape.ToString(), e =>
@@ -63,6 +74,8 @@ public static class SceneCommands
         new("Basics", "Camera", e => CreateCamera(e)),
         .. Enum.GetValues<PrimitiveShape>().Select(shape => new Creator("3D", shape.ToString(), e => CreatePrimitive(e, shape))),
         new("3D", "Character", e => CreateCharacter(e)),
+        new("3D", "Player", e => CreatePlayer(e)),
+        new("3D", "Ladder", e => CreateLadder(e)),
         new("3D", "Terrain", e => CreateTerrain(e)),
         new("3D", "Nature Painter", e => CreateNaturePainter(e)),
         new("3D", "Tree", e => CreateTree(e)),
@@ -75,11 +88,17 @@ public static class SceneCommands
         new("3D", "Road Junction", e => CreateJunction(e)),
         new("3D", "Roundabout", e => CreateRoundabout(e)),
         new("3D", "Floating Box", e => CreateFloater(e)),
+        .. Enum.GetValues<BlockShape>().Select(shape => new Creator("Level Building", ReflectionInspector.Pretty(shape == BlockShape.Plan ? "FloorPlan" : shape.ToString()), e => LevelCommands.Create(e, shape))),
+        new("Cards", "Card", e => CardInspectors.CreateCard(e)),
+        new("Cards", "Card Pile", e => CardInspectors.CreatePile(e)),
+        new("Cards", "Card Hand", e => CardInspectors.CreateHand(e)),
+        new("Cards", "Card Table", e => CardInspectors.CreateTable(e)),
         new("Lighting", "Directional Light", e => CreateDirectionalLight(e)),
         new("Lighting", "Point Light", e => CreatePointLight(e)),
         new("Lighting", "Spot Light", e => CreateSpotLight(e)),
         new("Lighting", "Area Light", e => CreateAreaLight(e)),
         new("Lighting", "Glowing Sphere", e => CreateMeshLight(e)),
+        new("Lighting", "Laser", e => CreateLaser(e)),
         new("Lighting", "Reflection Probe", e => CreateReflectionProbe(e)),
         new("Lighting", "Light Probe Grid", e => CreateLightProbeGrid(e)),
         new("Lighting", "Fog Volume", e => CreateFogVolume(e)),
@@ -87,8 +106,35 @@ public static class SceneCommands
         new("3D", "Ragdoll Humanoid", e => CreateRagdollHumanoid(e)),
         new("Volumes", "Global Volume", e => CreateVolume(e, global: true)),
         new("Volumes", "Box Volume", e => CreateVolume(e, global: false)),
+        new("Volumes", "Zone", e => CreateZone(e)),
+        new("Volumes", "Spawner", e => CreateSpawner(e)),
         new("Audio", "Audio Source", e => CreateAudioSource(e)),
+        new("Cloth", "Rope", e => CreateRope(e)),
+        new("Cloth", "Sheet of Cloth", e => CreateCloth(e, "Cloth")),
+        new("Cloth", "Flag", e => CreateCloth(e, "Flag")),
+        new("Cloth", "Cape", e => CreateCloth(e, "Cape")),
+        new("Cloth", "Curtain", e => CreateCloth(e, "Curtain")),
+        new("Cloth", "Tablecloth", e => CreateCloth(e, "Tablecloth")),
+        new("Effects", "Feedback", e => CreateFeedback(e)),
+        new("Effects", "Decal", e => CreateDecal(e, DecalPicture.Square)),
+        new("Effects", "Bullet Hole Decal", e => CreateDecal(e, DecalPicture.BulletHole)),
+        new("Effects", "Scorch Decal", e => CreateDecal(e, DecalPicture.Scorch)),
+        new("Effects", "Splat Decal", e => CreateDecal(e, DecalPicture.Splat)),
+        new("Effects", "Cracks Decal", e => CreateDecal(e, DecalPicture.Cracks)),
+        new("Effects", "Puddle Decal", e => CreateDecal(e, DecalPicture.Puddle)),
+        new("Effects", "Line", e => CreateLine(e)),
+        new("Effects", "Trail", e => CreateTrail(e)),
         .. Enum.GetValues<ParticlePreset>().Select(p => new Creator("Effects", $"{p} Particles", e => CreateParticles(e, p))),
+        new("Breakable", "Brick Wall", e => BreakableInspector.Wall(e)),
+        new("Breakable", "Window", e => BreakableInspector.Window(e)),
+        new("Breakable", "Pillar", e => BreakableInspector.Pillar(e)),
+        new("Breakable", "Wooden Crate", e => BreakableInspector.Crate(e)),
+        new("Breakable", "Pot", e => BreakableInspector.Pot(e)),
+        new("Breakable", "Explosive Barrel", e => BreakableInspector.Barrel(e)),
+        new("Saving", "Save Point", e => SaveTicks.CreateSavePoint(e)),
+        new("Saving", "Continue Button", e => SaveTicks.CreateButton(e, "Continue", new SaveAction { Does = SaveActionKind.Load, When = SaveActionTrigger.OnClick, Slot = "" })),
+        new("Saving", "New Game Button", e => SaveTicks.CreateButton(e, "New Game", new SaveAction { Does = SaveActionKind.NewGame, When = SaveActionTrigger.OnClick })),
+        new("Saving", "Save Button", e => SaveTicks.CreateButton(e, "Save Game", new SaveAction { When = SaveActionTrigger.OnClick })),
         new("UI", "Canvas", e => CreateCanvas(e)),
         new("UI", "Layout Group", e => CreateUI<UILayoutGroup>(e, "Layout Group", new Vector2(480, 320))),
         new("UI", "Panel", e => CreateUI<UIPanel>(e, "Panel", new Vector2(600, 400))),
@@ -96,7 +142,22 @@ public static class SceneCommands
         new("UI", "Button", e => CreateUI<UIButton>(e, "Button", new Vector2(320, 80))),
         new("UI", "Slider", e => CreateUI<UISlider>(e, "Slider", new Vector2(400, 24))),
         new("UI", "Toggle", e => CreateUI<UIToggle>(e, "Toggle", new Vector2(320, 48))),
+        new("UI", "Text Box", e => CreateUI<UITextBox>(e, "Text Box", new Vector2(420, 60))),
+        new("UI", "Dropdown", e => CreateUI<UIDropdown>(e, "Dropdown", new Vector2(320, 56))),
+        new("UI", "Picture", e => CreateUI<UIImage>(e, "Picture", new Vector2(160, 160))),
+        new("UI", "Map", e => CreateUI<UIMap>(e, "Map", new Vector2(280, 280), m => (m.Anchor, m.Offset) = (UIAnchor.TopRight, new(-32, 32)))),
+        new("UI", "Compass", e => CreateUI<UICompass>(e, "Compass", new Vector2(760, 56))),
+        new("UI", "Markers", e => CreateUI<UIMarkers>(e, "Markers", new Vector2(200, 60))),
+        new("UI", "Health Bar", e => CreateUI<UIHealth>(e, "Health Bar", new Vector2(360, 26), h => (h.Anchor, h.Offset) = (UIAnchor.BottomLeft, new(32, -32)))),
+        new("UI", "Use Prompt", e => CreateUI<UIPrompt>(e, "Use Prompt", new Vector2(420, 56), p => (p.Anchor, p.Offset) = (UIAnchor.Bottom, new(0, -180)))),
+        new("UI", "Subtitles", e => CreateSubtitles(e)),
+        new("UI", "Trade List", e => CreateUI<UITrade>(e, "Trade List", new Vector2(620, 480))),
+        new("UI", "Inventory", e => CreateUI<UIInventory>(e, "Inventory", new Vector2(560, 460))),
+        new("UI", "Quest List", e => CreateUI<UIQuests>(e, "Quest List", new Vector2(420, 500), q => (q.Anchor, q.Offset) = (UIAnchor.Left, new(32, 0)))),
+        new("UI", "Key Binding", e => CreateUI<UIKeyBinding>(e, "Key Binding", new Vector2(240, 52))),
+        new("UI", "Scroll List", e => CreateScrollList(e)),
         new("UI", "Settings Menus", e => SettingsMenuTemplate.Create(e)),
+        new("UI", "Controls Menu", e => ControlsMenuTemplate.Create(e)),
     ];
 
     [MenuItem("File/New Scene", Shortcut = "Cmd+N", Order = 20)]
@@ -125,7 +186,28 @@ public static class SceneCommands
     [MenuItem("GameObject/UI/Button", Order = 303)] static void UIButton(IEditorContext e) => CreateUI<UIButton>(e, "Button", new Vector2(320, 80));
     [MenuItem("GameObject/UI/Slider", Order = 304)] static void UISlider(IEditorContext e) => CreateUI<UISlider>(e, "Slider", new Vector2(400, 24));
     [MenuItem("GameObject/UI/Toggle", Order = 305)] static void UIToggle(IEditorContext e) => CreateUI<UIToggle>(e, "Toggle", new Vector2(320, 48));
-    [MenuItem("GameObject/UI/Settings Menus", Order = 306)] static void UISettingsMenus(IEditorContext e) => SettingsMenuTemplate.Create(e);
+    [MenuItem("GameObject/UI/Text Box", Order = 306)] static void UITextBox(IEditorContext e) => CreateUI<UITextBox>(e, "Text Box", new Vector2(420, 60));
+    [MenuItem("GameObject/UI/Dropdown", Order = 307)] static void UIDropdown(IEditorContext e) => CreateUI<UIDropdown>(e, "Dropdown", new Vector2(320, 56));
+    [MenuItem("GameObject/UI/Scroll List", Order = 308)] static void UIScrollList(IEditorContext e) => CreateScrollList(e);
+    [MenuItem("GameObject/UI/Settings Menus", Order = 310)] static void UISettingsMenus(IEditorContext e) => SettingsMenuTemplate.Create(e);
+
+    [MenuItem("GameObject/UI/Controls Menu", Order = 311)] static void UIControlsMenu(IEditorContext e) => ControlsMenuTemplate.Create(e);
+    [MenuItem("GameObject/UI/Key Binding", Order = 312)] static void UIKeyBinding(IEditorContext e) => CreateUI<UIKeyBinding>(e, "Key Binding", new Vector2(240, 52));
+
+    [MenuItem("GameObject/UI/Picture", Order = 313)] static void UIPicture(IEditorContext e) => CreateUI<UIImage>(e, "Picture", new Vector2(160, 160));
+    [MenuItem("GameObject/UI/Map", Order = 314)] static void UIMapItem(IEditorContext e) => CreateUI<UIMap>(e, "Map", new Vector2(280, 280), m => (m.Anchor, m.Offset) = (UIAnchor.TopRight, new(-32, 32)));
+    [MenuItem("GameObject/UI/Compass", Order = 315)] static void UICompassItem(IEditorContext e) => CreateUI<UICompass>(e, "Compass", new Vector2(760, 56));
+    [MenuItem("GameObject/UI/Markers", Order = 316)] static void UIMarkersItem(IEditorContext e) => CreateUI<UIMarkers>(e, "Markers", new Vector2(200, 60));
+
+    [MenuItem("GameObject/UI/Quest List", Order = 317)] static void UIQuestsItem(IEditorContext e) => CreateUI<UIQuests>(e, "Quest List", new Vector2(420, 500), q => (q.Anchor, q.Offset) = (UIAnchor.Left, new(32, 0)));
+
+    [MenuItem("GameObject/UI/Subtitles", Order = 319)] static void UISubtitlesItem(IEditorContext e) => CreateSubtitles(e);
+    static Entity CreateSubtitles(IEditorContext e) => CreateUI<UISubtitles>(e, "Subtitles", new Vector2(1100, 260), s => (s.Anchor, s.Offset) = (UIAnchor.Bottom, new(0, -110)));
+    [MenuItem("GameObject/UI/Trade List", Order = 318)] static void UITradeItem(IEditorContext e) => CreateUI<UITrade>(e, "Trade List", new Vector2(620, 480));
+    [MenuItem("GameObject/UI/Inventory", Order = 318)] static void UIInventoryItem(IEditorContext e) => CreateUI<UIInventory>(e, "Inventory", new Vector2(560, 460));
+
+    [MenuItem("GameObject/UI/Health Bar", Order = 320)] static void UIHealthItem(IEditorContext e) => CreateUI<UIHealth>(e, "Health Bar", new Vector2(360, 26), h => (h.Anchor, h.Offset) = (UIAnchor.BottomLeft, new(32, -32)));
+    [MenuItem("GameObject/UI/Use Prompt", Order = 319)] static void UIPromptItem(IEditorContext e) => CreateUI<UIPrompt>(e, "Use Prompt", new Vector2(420, 56), p => (p.Anchor, p.Offset) = (UIAnchor.Bottom, new(0, -180)));
 
     /// <summary>A Canvas: the root of a game UI (its UI elements go on children).</summary>
     public static Entity CreateCanvas(IEditorContext editor) =>
@@ -135,7 +217,7 @@ public static class SceneCommands
     /// A UI element, under the selected UI object (or the scene's canvas; one is made if there isn't any),
     /// centred, <paramref name="size"/> big. One undo step.
     /// </summary>
-    public static Entity CreateUI<T>(IEditorContext editor, string name, Vector2 size) where T : UIElement, new()
+    public static Entity CreateUI<T>(IEditorContext editor, string name, Vector2 size, Action<T>? also = null) where T : UIElement, new()
     {
         using var group = editor.Undo.BeginGroup($"Create {name}");
         var scene = editor.Scenes.Active;
@@ -144,7 +226,27 @@ public static class SceneCommands
         for (var e = selected; e is not null && parent is null; e = e.Parent)
             if (e.Get<Canvas>() is not null || e.Components.OfType<UIElement>().Any()) parent = selected;
         parent ??= scene.All().FirstOrDefault(e => e.Get<Canvas>() is not null) ?? CreateCanvas(editor);
-        return editor.Scenes.CreateEntity(name, parent, e => e.Add(new T { Size = size }));
+        return editor.Scenes.CreateEntity(name, parent, e =>
+        {
+            var element = new T { Size = size };
+            also?.Invoke(element);
+            e.Add(element);
+        });
+    }
+
+    /// <summary>A panel with a list in it that scrolls, and some buttons to replace with your own. One undo step.</summary>
+    public static Entity CreateScrollList(IEditorContext editor)
+    {
+        using var group = editor.Undo.BeginGroup("Create Scroll List");
+        var panel = CreateUI<UIPanel>(editor, "Scroll List", new Vector2(420, 420));
+        var list = editor.Scenes.CreateEntity("Rows", panel, e => e.Add(new UILayoutGroup { Anchor = UIAnchor.Stretch, Margin = 6, Scrollable = true, DragToScroll = true, Spacing = 6 }));
+        for (var i = 1; i <= 10; i++)
+        {
+            var name = $"Item {i}";
+            editor.Scenes.CreateEntity(name, list, e => e.Add(new UIButton { Text = name, Size = new Vector2(380, 60), FontSize = 26, Color = new(0.16f, 0.19f, 0.26f, 1) }));
+        }
+        editor.Selection.Select(panel);
+        return panel;
     }
 
     [MenuItem("GameObject/Light/Point Light", Order = 202)]
@@ -165,7 +267,10 @@ public static class SceneCommands
     [MenuItem("GameObject/Volume/Box Volume", Order = 231)]
     static void BoxVolume(IEditorContext editor) => CreateVolume(editor, global: false);
 
-    [MenuItem("GameObject/Light/Reflection Probe", Order = 206)]
+    [MenuItem("GameObject/Light/Laser", Order = 206)]
+    static void LaserLight(IEditorContext editor) => CreateLaser(editor);
+
+    [MenuItem("GameObject/Light/Reflection Probe", Order = 207)]
     static void ReflectionProbeItem(IEditorContext editor) => CreateReflectionProbe(editor);
 
     [MenuItem("GameObject/3D Object/Humanoid (with IK)", Order = 112)]
@@ -174,11 +279,23 @@ public static class SceneCommands
     [MenuItem("GameObject/3D Object/Humanoid (Ragdoll)", Order = 113)]
     static void RagdollHumanoidItem(IEditorContext editor) => CreateRagdollHumanoid(editor);
 
-    [MenuItem("GameObject/Light/Light Probe Grid", Order = 207)]
+    [MenuItem("GameObject/Light/Light Probe Grid", Order = 208)]
     static void LightProbeGridItem(IEditorContext editor) => CreateLightProbeGrid(editor);
 
-    [MenuItem("GameObject/Light/Fog Volume", Order = 208)]
+    [MenuItem("GameObject/Light/Fog Volume", Order = 209)]
     static void FogVolumeItem(IEditorContext editor) => CreateFogVolume(editor);
+
+    [MenuItem("GameObject/Zone", Order = 230)]
+    static void ZoneItem(IEditorContext editor) => CreateZone(editor);
+
+    /// <summary>A box that knows what is inside it, standing on the ground where the Scene view looks.</summary>
+    public static Entity CreateZone(IEditorContext editor) =>
+        Create(editor, "Zone", e =>
+        {
+            var zone = new Zone();
+            e.Transform.Position += new Vector3(0, zone.Size.Y / 2, 0);
+            e.Add(zone);
+        });
 
     [MenuItem("GameObject/3D Object/Character", Order = 111)]
     static void CharacterItem(IEditorContext editor) => CreateCharacter(editor);
@@ -200,6 +317,35 @@ public static class SceneCommands
         });
         return character;
     }
+
+    [MenuItem("GameObject/3D Object/Player", Order = 111)]
+    static void PlayerItem(IEditorContext editor) => CreatePlayer(editor);
+
+    /// <summary>A character the player's actions move at once, with every move there is, and the scene's camera behind it if nothing else moves that.</summary>
+    public static Entity CreatePlayer(IEditorContext editor)
+    {
+        var player = CreateCharacter(editor);
+        player.Name = "Player";
+        if (!player.HasTag("Player")) player.Tags.Add("Player");
+        editor.Scenes.AddComponent(player, new CharacterMovement { Body = player.Children.FirstOrDefault() });
+        if (Camera.MainIn(player.Scene)?.Entity is { } eyes && eyes.Get<CameraRig>() is null && !eyes.Components.OfType<Script>().Any())
+            editor.Scenes.AddComponent(eyes, new CameraRig { Target = player, Height = .7f, Distance = 5 });
+        return player;
+    }
+
+    [MenuItem("GameObject/3D Object/Ladder", Order = 111)]
+    static void LadderItem(IEditorContext editor) => CreateLadder(editor);
+
+    /// <summary>A ladder, its foot where the Scene view looks. Its front is the side to climb it from.</summary>
+    public static Entity CreateLadder(IEditorContext editor) =>
+        Create(editor, "Ladder", e =>
+        {
+            e.Add(new Ladder());
+            var look = new MeshRenderer { Shader = "PBR" };
+            look.Properties["Color"] = [.42f, .3f, .19f, 1];
+            look.Properties["Smoothness"] = [.25f];
+            e.Add(look);
+        });
 
     [MenuItem("GameObject/3D Object/Spline", Order = 112)]
     static void SplineItem(IEditorContext editor) => CreateSpline(editor, tube: false);
@@ -262,7 +408,7 @@ public static class SceneCommands
     /// </summary>
     public static Entity CreateNaturePainter(IEditorContext editor)
     {
-        var entity = Create(editor, "Nature", e => e.Add(new PaintedInstances
+        var entity = CreateOnLand(editor, "Foliage", "Nature", e => e.Add(new PaintedInstances
         {
             Palette =
             [
@@ -284,7 +430,7 @@ public static class SceneCommands
 
     /// <summary>One tree (an oak to start with: pick another in its Inspector) where the Scene view looks, standing on the ground.</summary>
     public static Entity CreateTree(IEditorContext editor, string preset = "Oak") =>
-        Create(editor, preset, e =>
+        CreateOnLand(editor, TerrainLayout.Trees, preset, e =>
         {
             var tree = new Tree();
             tree.Use(preset);
@@ -299,7 +445,7 @@ public static class SceneCommands
     public static Entity CreateGrass(IEditorContext editor)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        return Create(editor, "Grass", e =>
+        return CreateOnLand(editor, TerrainLayout.Grasses, "Grass", e =>
         {
             var grass = new Grass { FlowerDensity = 1.5f };   // (a new one has flowers: the component alone has none, so older scenes stay as they were)
             if (terrain?.Get<Terrain>() is { } land)
@@ -309,7 +455,7 @@ public static class SceneCommands
             }
             else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
             e.Add(grass);
-        });
+        }, terrain);
     }
 
     [MenuItem("GameObject/3D Object/Ground Cover", Order = 114)]
@@ -319,7 +465,7 @@ public static class SceneCommands
     public static Entity CreateGroundCover(IEditorContext editor)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        return Create(editor, "Ground Cover", e =>
+        return CreateOnLand(editor, TerrainLayout.Undergrowth, "Ground Cover", e =>
         {
             var cover = new GroundCover();
             if (terrain?.Get<Terrain>() is { } land)
@@ -329,7 +475,25 @@ public static class SceneCommands
             }
             else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
             e.Add(cover);
-        });
+        }, terrain);
+    }
+
+    [MenuItem("GameObject/3D Object/Marsh Plants", Order = 114)]
+    static void MarshItem(IEditorContext editor) => CreateMarsh(editor);
+
+    /// <summary>Marsh plants over the scene's whole terrain (or a given one): they keep to the wet ground beside its rivers and lakes by themselves.</summary>
+    public static Entity CreateMarsh(IEditorContext editor, Entity? terrain = null)
+    {
+        terrain ??= editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
+        return CreateOnLand(editor, TerrainLayout.Undergrowth, "Marsh Plants", e =>
+        {
+            if (terrain?.Get<Terrain>() is { } land)
+            {
+                e.Transform.Position = terrain.Transform.WorldPosition();
+                e.Add(TerrainUnderstory.Marsh(land));
+            }
+            else e.Add(new GroundCover { Layers = CoverLayer.Marsh(), NearWater = 1.2f });
+        }, terrain);
     }
 
     [MenuItem("GameObject/3D Object/Lake", Order = 115)]
@@ -342,7 +506,7 @@ public static class SceneCommands
     public static Entity CreateWater(IEditorContext editor, bool ocean)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        return Create(editor, ocean ? "Ocean" : "Lake", e =>
+        return CreateOnLand(editor, ocean ? TerrainLayout.Seas : TerrainLayout.Lakes, ocean ? "Ocean" : "Lake", e =>
         {
             var water = new Water { Infinite = ocean };
             if (terrain?.Get<Terrain>() is { } land)
@@ -353,7 +517,7 @@ public static class SceneCommands
             }
             else e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
             e.Add(water);
-        });
+        }, terrain);
     }
 
     [MenuItem("GameObject/3D Object/Lake in Terrain", Order = 117)]
@@ -366,7 +530,7 @@ public static class SceneCommands
     public static Entity CreateWaterBody(IEditorContext editor)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        var entity = Create(editor, "Lake", e =>
+        var entity = CreateOnLand(editor, TerrainLayout.Lakes, "Lake", e =>
         {
             var body = new WaterBody();
             var at = e.Transform.WorldPosition();
@@ -403,7 +567,7 @@ public static class SceneCommands
     public static Entity CreateRiver(IEditorContext editor)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        var entity = Create(editor, "River", e =>
+        var entity = CreateOnLand(editor, TerrainLayout.Rivers, "River", e =>
         {
             var spline = new Spline { Points = [] };
             var river = new River();
@@ -422,7 +586,7 @@ public static class SceneCommands
             }
             e.Add(spline);
             e.Add(river);
-        });
+        }, terrain);
         // The path is laid on the ground once the object is in the scene (it needs the scene to find the terrain).
         if (terrain is not null) entity.Get<River>()!.SettleOnTerrain(0);
         return entity;
@@ -438,7 +602,7 @@ public static class SceneCommands
     public static Entity CreateRoad(IEditorContext editor)
     {
         var terrain = editor.Scenes.Active.All().FirstOrDefault(e => e.IsActiveInHierarchy() && e.Get<Terrain>() is { Enabled: true });
-        var entity = Create(editor, "Road", e =>
+        var entity = CreateOnLand(editor, TerrainLayout.Roads, "Road", e =>
         {
             var spline = new Spline { Points = [] };
             var road = new Road();
@@ -457,7 +621,7 @@ public static class SceneCommands
             }
             e.Add(spline);
             e.Add(road);
-        });
+        }, terrain);
         // Bedded into the ground, so it doesn't come up through the road.
         if (terrain?.Get<Terrain>() is { } ground) TerrainInspector.Change(editor, ground, "Bed Road", () => entity.Get<Road>()!.Seat(ground, subtle: true));
         return entity;
@@ -467,7 +631,7 @@ public static class SceneCommands
     static void JunctionItem(IEditorContext editor) => CreateJunction(editor);
 
     /// <summary>A junction where the Scene view looks: end three or more roads near it (or press Snap Roads in its Inspector) and it builds itself.</summary>
-    public static Entity CreateJunction(IEditorContext editor) => Create(editor, "Junction", e =>
+    public static Entity CreateJunction(IEditorContext editor) => CreateOnLand(editor, TerrainLayout.Roads, "Junction", e =>
     {
         e.Add(new RoadJunction());
         e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
@@ -477,7 +641,7 @@ public static class SceneCommands
     static void RoundaboutItem(IEditorContext editor) => CreateRoundabout(editor);
 
     /// <summary>A roundabout where the Scene view looks: end two or more roads at its middle (or press Snap Roads in its Inspector) and it builds itself, with a ring round a kerbed island.</summary>
-    public static Entity CreateRoundabout(IEditorContext editor) => Create(editor, "Roundabout", e =>
+    public static Entity CreateRoundabout(IEditorContext editor) => CreateOnLand(editor, TerrainLayout.Roads, "Roundabout", e =>
     {
         e.Add(new RoadJunction { Style = RoadJunctionStyle.Roundabout, Reach = 14 });
         e.Transform.Position = new Vector3(e.Transform.Position.X, 0, e.Transform.Position.Z);
@@ -513,7 +677,7 @@ public static class SceneCommands
     {
         ScatterBrush Brush(string name, string tree, float spacing, float low, float high, float slope) =>
             new() { Name = name, Tree = tree, TreeVariants = 4, Weight = name == "Bush" ? 2 : 1, Spacing = spacing, MinScale = low, MaxScale = high, MaxSlope = slope, Sink = 0.1f, Tilt = 2 };
-        var entity = Create(editor, "Forest", e => e.Add(new PaintedInstances
+        var entity = CreateOnLand(editor, TerrainLayout.Trees, "Forest", e => e.Add(new PaintedInstances
         {
             Palette = [Brush("Pine", "Pine", 4.5f, 0.8f, 1.3f, 35), Brush("Oak", "Oak", 6, 0.8f, 1.2f, 30), Brush("Birch", "Birch", 3.5f, 0.8f, 1.3f, 35), Brush("Bush", "Bush", 1.6f, 0.7f, 1.4f, 40)],
         }));
@@ -601,6 +765,154 @@ public static class SceneCommands
     [MenuItem("GameObject/Effects/Magic", Order = 256)] static void MagicItem(IEditorContext e) => CreateParticles(e, ParticlePreset.Magic);
     [MenuItem("GameObject/Effects/Fountain", Order = 257)] static void FountainItem(IEditorContext e) => CreateParticles(e, ParticlePreset.Fountain);
 
+    [MenuItem("GameObject/Volumes/Spawner", Order = 243)] static void SpawnerItem(IEditorContext e) => CreateSpawner(e);
+
+    /// <summary>A spawner where the Scene view looks, making the prefabs that are selected.</summary>
+    public static Entity CreateSpawner(IEditorContext editor)
+    {
+        var picked = editor.Selection.Objects.OfType<ProjectItem>().Select(p => p.Path).Where(p => p.EndsWith(Prefabs.Extension, StringComparison.OrdinalIgnoreCase) && editor.Project.Root is not null)
+            .Select(p => new SpawnChoice { Prefab = Path.GetRelativePath(editor.Project.Root!, p).Replace('\\', '/') }).ToList();
+        return Create(editor, "Spawner", e => e.Add(new Spawner { Makes = picked.Count > 0 ? picked : [new()] }));
+    }
+
+    [MenuItem("GameObject/Cloth/Rope", Order = 244)] static void RopeItem(IEditorContext e) => CreateRope(e);
+
+    /// <summary>A rope between the two selected objects, or one that hangs loose above what the Scene view looks at.</summary>
+    public static Entity CreateRope(IEditorContext editor)
+    {
+        static void Look(Entity e, Rope rope)
+        {
+            var renderer = new MeshRenderer { Shader = "PBR" };
+            renderer.Properties["Color"] = [.42f, .32f, .2f, 1];
+            renderer.Properties["Smoothness"] = [.15f];
+            e.Add(renderer);
+            e.Add(rope);
+        }
+        if (editor.Selection.Objects.OfType<Entity>().ToList() is [var from, var to])
+            return editor.Scenes.CreateEntity("Rope", from, e => Look(e, new Rope { End = to, EndId = to.Id }));
+        return Create(editor, "Rope", e =>
+        {
+            e.Transform.Position += new Vector3(0, 2.5f, 0);
+            Look(e, new Rope { Length = 2 });
+        });
+    }
+
+    [MenuItem("GameObject/Cloth/Sheet of Cloth", Order = 245)] static void ClothItem(IEditorContext e) => CreateCloth(e, "Cloth");
+    [MenuItem("GameObject/Cloth/Flag", Order = 246)] static void FlagItem(IEditorContext e) => CreateCloth(e, "Flag");
+    [MenuItem("GameObject/Cloth/Cape", Order = 247)] static void CapeItem(IEditorContext e) => CreateCloth(e, "Cape");
+    [MenuItem("GameObject/Cloth/Curtain", Order = 248)] static void CurtainItem(IEditorContext e) => CreateCloth(e, "Curtain");
+    [MenuItem("GameObject/Cloth/Tablecloth", Order = 249)] static void TableclothItem(IEditorContext e) => CreateCloth(e, "Tablecloth");
+
+    /// <summary>
+    /// A cloth set up for a use: a plain sheet, a flag on its pole, a curtain, a tablecloth above what the Scene view looks at, or a cape, which is put on the selected character when there is one.
+    /// </summary>
+    public static Entity CreateCloth(IEditorContext editor, string kind)
+    {
+        static MeshRenderer Drawn(Vector4 color)
+        {
+            var renderer = new MeshRenderer { Shader = "PBR" };
+            renderer.Properties["Color"] = [color.X, color.Y, color.Z, 1];
+            renderer.Properties["Smoothness"] = [0.15f];
+            return renderer;
+        }
+        if (kind == "Cape" && editor.Selection.Active is Entity picked && picked.Get<Animator>() is not null)
+        {
+            var worn = editor.Scenes.CreateEntity("Cape", picked, e =>
+            {
+                e.Add(Drawn(new(0.5f, 0.06f, 0.08f, 1)));
+                e.Add(new Cloth());
+            });
+            if (worn.Get<Cloth>()!.FitAsCape(picked)) return worn;
+            Log.Warning($"The body of \"{picked.Name}\" wasn't recognised from its bones, so place the cape at its shoulders by hand and choose the Bone it hangs from.");
+            return worn;
+        }
+        using var group = editor.Undo.BeginGroup($"Create {kind}");
+        var made = Create(editor, kind, e =>
+        {
+            var (color, cloth, up) = kind switch
+            {
+                "Flag" => (new Vector4(0.75f, 0.12f, 0.1f, 1), new Cloth { Width = 1.8f, Height = 1.1f, Hold = ClothHold.LeftEdge, Weight = 0.12f, Detail = 0.07f }, 3f),
+                "Cape" => (new Vector4(0.5f, 0.06f, 0.08f, 1), new Cloth { Width = 0.45f, Height = 1.2f, BottomWidth = 1.9f, Wrap = 70, Detail = 0.05f }, 1.45f),
+                "Curtain" => (new Vector4(0.75f, 0.7f, 0.58f, 1), new Cloth { Width = 1.6f, Height = 2.2f, Weight = 0.3f }, 2.3f),
+                "Tablecloth" => (new Vector4(0.85f, 0.85f, 0.82f, 1), new Cloth { Width = 2, Height = 2, Hold = ClothHold.Points, Weight = 0.3f, Friction = 0.7f }, 1.2f),
+                _ => (new Vector4(0.8f, 0.8f, 0.78f, 1), new Cloth(), 2.2f),
+            };
+            e.Transform.Position += new Vector3(0, up, 0);
+            if (kind == "Tablecloth")
+            {
+                e.Transform.Rotation = new(-90, 0, 0);          // (lying flat, its middle where you look)
+                e.Transform.Position += new Vector3(0, 0, -1);
+            }
+            e.Add(Drawn(color));
+            e.Add(cloth);
+        });
+        if (kind != "Flag") return made;
+        editor.Scenes.CreateEntity("Pole", made, pole =>
+        {
+            pole.Add(new MeshRenderer { Shape = PrimitiveShape.Cylinder, Shader = "PBR" });
+            pole.Transform.Scale = new(0.05f, 3.2f, 0.05f);
+            pole.Transform.Position = new(-0.93f, -1.45f, 0);
+        });
+        editor.Selection.Select(made);
+        return made;
+    }
+
+    [MenuItem("GameObject/Effects/Heat Haze", Order = 259)] static void HeatItem(IEditorContext e) => Create(e, "Heat Haze", o => o.Add(new Distortion()));
+
+    [MenuItem("GameObject/Effects/Feedback", Order = 258)] static void FeedbackItem(IEditorContext e) => CreateFeedback(e);
+
+    /// <summary>A Feedback with a hit's effects, under the selected object if there is one: play it on whatever was hit.</summary>
+    public static Entity CreateFeedback(IEditorContext editor)
+    {
+        var feedback = new Feedback();
+        feedback.Use(FeedbackPreset.Hit);
+        return editor.Selection.Active is Entity parent && parent.Scene == editor.Scenes.Active
+            ? editor.Scenes.CreateEntity("Hit Feedback", parent, e => e.Add(feedback)) : Create(editor, "Hit Feedback", e => e.Add(feedback));
+    }
+
+    [MenuItem("GameObject/Effects/Decal", Order = 260)] static void DecalItem(IEditorContext e) => CreateDecal(e, DecalPicture.Square);
+    [MenuItem("GameObject/Effects/Bullet Hole Decal", Order = 261)] static void BulletHoleItem(IEditorContext e) => CreateDecal(e, DecalPicture.BulletHole);
+    [MenuItem("GameObject/Effects/Scorch Decal", Order = 262)] static void ScorchItem(IEditorContext e) => CreateDecal(e, DecalPicture.Scorch);
+    [MenuItem("GameObject/Effects/Splat Decal", Order = 263)] static void SplatItem(IEditorContext e) => CreateDecal(e, DecalPicture.Splat);
+    [MenuItem("GameObject/Effects/Cracks Decal", Order = 264)] static void CracksItem(IEditorContext e) => CreateDecal(e, DecalPicture.Cracks);
+    [MenuItem("GameObject/Effects/Puddle Decal", Order = 265)] static void PuddleItem(IEditorContext e) => CreateDecal(e, DecalPicture.Puddle);
+    [MenuItem("GameObject/Effects/Line", Order = 270)] static void LineItem(IEditorContext e) => CreateLine(e);
+    [MenuItem("GameObject/Effects/Trail", Order = 271)] static void TrailItem(IEditorContext e) => CreateTrail(e);
+
+    /// <summary>A decal lying on the surface under where the Scene view looks, sized and coloured to suit its picture.</summary>
+    public static Entity CreateDecal(IEditorContext editor, DecalPicture picture) =>
+        Create(editor, picture switch { DecalPicture.Square => "Decal", DecalPicture.BulletHole => "Bullet Hole", _ => picture.ToString() }, e =>
+        {
+            e.Add(picture switch
+            {
+                DecalPicture.BulletHole => new Decal { Picture = picture, Size = new(0.3f, 0.2f, 0.3f) },
+                DecalPicture.Scorch => new Decal { Picture = picture, Size = new(2.5f, 0.6f, 2.5f) },
+                DecalPicture.Splat => new Decal { Picture = picture, Color = new(0.65f, 0.08f, 0.06f, 1), ShineAmount = 0.8f, Smoothness = 0.75f },
+                DecalPicture.Cracks => new Decal { Picture = picture, Size = new(1.5f, 0.3f, 1.5f) },
+                DecalPicture.Puddle => new Decal { Picture = picture, Size = new(3, 0.3f, 3), Color = new(0.1f, 0.09f, 0.08f, 1), ColorAmount = 0.55f, ShineAmount = 1, Smoothness = 0.96f },
+                _ => new Decal { Picture = picture, Size = new(1, 0.5f, 1) },
+            });
+            if (EffectInspectors.SurfaceFrom(editor.Scenes.Active, e.Transform.Position + new Vector3(0, 0.5f, 0), -Vector3.UnitY, e) is not { } on) return;
+            e.Transform.Position = on.Point;
+            e.Transform.SetWorldRotation(Decal.Facing(on.Normal, -Vector3.UnitZ));
+        });
+
+    /// <summary>A short line of three points at waist height.</summary>
+    public static Entity CreateLine(IEditorContext editor) =>
+        Create(editor, "Line", e =>
+        {
+            e.Transform.Position += new Vector3(0, 1, 0);
+            e.Add(new LineRenderer { Points = [new(-1, 0, 0), new(0, 0.5f, 0), new(1, 0, 0)], Smooth = true });
+        });
+
+    /// <summary>An object that leaves a trail: put it under something that moves (a sword's tip, a wheel).</summary>
+    public static Entity CreateTrail(IEditorContext editor) =>
+        Create(editor, "Trail", e =>
+        {
+            e.Transform.Position += new Vector3(0, 1, 0);
+            e.Add(new TrailRenderer { Width = 0.2f });
+        });
+
     /// <summary>A particle system set up as a preset, a little above the ground (rain and snow high up, over the scene).</summary>
     public static Entity CreateParticles(IEditorContext editor, ParticlePreset preset) =>
         Create(editor, $"{preset} Particles", e =>
@@ -677,6 +989,14 @@ public static class SceneCommands
             e.Transform.Position += new Vector3(0, 3, 0);
             e.Transform.Rotation = new Vector3(-90, 0, 0); // facing down
             e.Add(new Light { Kind = LightType.Area, Intensity = 2.5f, Range = 10, AreaSize = new Vector2(2, 1) });
+        });
+
+    /// <summary>A red laser pointer, chest high, shining level.</summary>
+    public static Entity CreateLaser(IEditorContext editor) =>
+        Create(editor, "Laser", e =>
+        {
+            e.Transform.Position += new Vector3(0, 1.4f, 0);
+            e.Add(new Light { Kind = LightType.Laser, Color = new Vector4(1f, 0.02f, 0.02f, 1f), Intensity = 1, Range = 200, Shadows = ShadowMode.None });
         });
 
     /// <summary>A sphere that glows: a mesh light, drawn glowing as bright as the light it gives.</summary>
@@ -777,22 +1097,46 @@ public sealed class HierarchyPanel : EditorPanel
 {
     static readonly FlyoutItem[] CreateItems = [.. SceneCommands.Creators.Select(o => new FlyoutItem(o.Category, o.Label))];
 
+    protected override void OnOpen() => (_showMarks, _showLines) = (Editor.Preferences.Get("hierarchy.icons", true), Editor.Preferences.Get("hierarchy.lines", true));
+
+    /// <summary>What rows show besides their names, remembered on this computer.</summary>
+    void ShowMenu(Gui gui)
+    {
+        if (gui.MenuItem(_showMarks ? "Hide Icons" : "Show Icons")) Editor.Preferences.Set("hierarchy.icons", _showMarks = !_showMarks);
+        if (gui.MenuItem(_showLines ? "Hide Tree Lines" : "Show Tree Lines")) Editor.Preferences.Set("hierarchy.lines", _showLines = !_showLines);
+    }
+
     protected override void OnGui(Gui gui)
     {
         var scenes = Editor.Scenes;
         var scene = scenes.Active;
 
+        if (scenes.EditingPrefab is { } editing)
+        {
+            if (gui.Button("‹ Back to Scene##leavePrefab")) { scenes.ClosePrefab(); return; }
+            gui.Tooltip("Go back to the scene as you left it. Its copies follow what you saved here");
+            gui.SameLine();
+            using (gui.Disabled(!scenes.HasUnsavedChanges))
+                if (gui.Button("Save Prefab")) scenes.Save();
+            gui.Tooltip("Save to the prefab's file (Cmd+S): every copy follows");
+            gui.Text($"Prefab: {Path.GetFileNameWithoutExtension(editing)}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : TextTone.Accent);
+            gui.Tooltip(editing);
+        }
+
         var choice = -1;
         gui.NextItemWidth(120);
         if (gui.FlyoutDropdown("##create", "Create…", ref choice, CreateItems) && choice >= 0) SceneCommands.Creators[choice].Create(Editor);
-        gui.SameLine();
-        var role = $"{ScenePresentation.Symbol(scene.Kind)} {ScenePresentation.Label(scene.Kind)}";
-        gui.Text($"{role}  ·  {scene.Name}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : ScenePresentation.Tone(scene.Kind));
-        gui.Tooltip("Window > Scene Settings: the scene's kind, and loading screen options");
-        gui.Tooltip(scenes.Path is { } path ? $"{path}{(scenes.HasUnsavedChanges ? " (not saved: Cmd+S)" : "")}" : "Not saved yet (Cmd+S saves it in Assets/Scenes)");
+        if (scenes.EditingPrefab is null)
+        {
+            gui.SameLine();
+            var role = $"{ScenePresentation.Symbol(scene.Kind)} {ScenePresentation.Label(scene.Kind)}";
+            gui.Text($"{role}  ·  {scene.Name}{(scenes.HasUnsavedChanges ? " •" : "")}", scenes.HasUnsavedChanges ? TextTone.Warning : ScenePresentation.Tone(scene.Kind));
+            gui.Tooltip("Window > Scene Settings: the scene's kind, and loading screen options");
+            gui.Tooltip(scenes.Path is { } path ? $"{path}{(scenes.HasUnsavedChanges ? " (not saved: Cmd+S)" : "")}" : "Not saved yet (Cmd+S saves it in Assets/Scenes)");
+        }
 
         gui.NextItemWidth(-1);
-        gui.SearchField("##search", ref _search, "Search  (t:Light finds a component)", 128);
+        gui.SearchField("##search", ref _search, "Search  (t:Light finds a component, #enemy a tag)", 128);
         gui.Tooltip("Shows every object whose name has these words in it, wherever it is, with where it sits. \"t:\" finds objects with a component: \"t:Light\", \"t:Rigidbody\". Escape clears it.");
         if (_search.Length > 0 && gui.KeyPressed("Escape")) _search = "";
         NoticeSelection();
@@ -806,6 +1150,7 @@ public sealed class HierarchyPanel : EditorPanel
             else DrawRows(gui, scene.Roots);
             if (gui.IsDragging(PrefabCommands.EntityDragKind)) gui.ScrollAtDragEdge();
             if (_gap > 0) gui.Gap(_gap);
+            if (gui.ContextMenu("##listMenu", background: true)) { ShowMenu(gui); gui.EndContextMenu(); }
         }
         (_rows, _) = ([.. _drawing], 0);          // the rows as they were just shown: what a Shift-click stretches across
         _drawing.Clear();
@@ -847,12 +1192,24 @@ public sealed class HierarchyPanel : EditorPanel
         if (!gui.ContextMenu("##rowMenu")) return;
         if (!Editor.Selection.Contains(entity)) Editor.Selection.Select(entity);
         var selected = Editor.Selection.Objects.OfType<Entity>().ToList();
+        RowLooks.Menu(gui, Editor, entity, selected);
         if (gui.MenuItem("Rename", shortcut: "F2")) StartRename(entity);
         if (gui.MenuItem("Create Empty Child")) Editor.Scenes.CreateEntity("Entity", entity);
         if (gui.MenuItem("Duplicate", shortcut: "Cmd+D")) Editor.Scenes.Duplicate(selected);
         if (gui.MenuItem("Delete", shortcut: "Cmd+Backspace")) Editor.Scenes.Delete(selected);
         if (gui.MenuItem("Unparent", enabled: selected.Any(e => e.Parent is not null))) Editor.Scenes.SetParent(selected, parent: null);
         if (gui.MenuItem("Frame", shortcut: "F")) Frame(entity);
+        if (Prefabs.InstanceRootOf(entity)?.Get<PrefabInstance>()?.Prefab is { } prefab)
+        {
+            if (gui.MenuItem("Open Prefab", enabled: !Editor.PlayMode.IsPlaying)) PrefabCommands.Open(Editor, prefab);
+            // Inside a copy that came with it, the other prefab can be opened too.
+            var inner = entity;
+            while (inner is not null && inner.Get<PrefabInstance>() is null) inner = inner.Parent;
+            if (inner?.Get<PrefabInstance>()?.Prefab is { } within && within != prefab &&
+                gui.MenuItem($"Open {Path.GetFileNameWithoutExtension(within)}", enabled: !Editor.PlayMode.IsPlaying)) PrefabCommands.Open(Editor, within);
+        }
+        if (gui.Menu("Rows")) { ShowMenu(gui); gui.EndMenu(); }
+        if (entity.Get<Terrain>() is not null && gui.MenuItem("Organise Under Terrain", enabled: TerrainLayout.Loose(Editor.Scenes.Active, entity).Count > 0)) TerrainLayout.Organise(Editor, entity);
         gui.EndContextMenu();
     }
 
@@ -860,8 +1217,10 @@ public sealed class HierarchyPanel : EditorPanel
     /// One row and, if it's open, its children. Rows off screen are only counted, not drawn: runs of them become
     /// one gap of the same height, so a scene of thousands of objects costs what the rows on screen cost.
     /// </summary>
-    void DrawEntity(Gui gui, Entity entity)
+    /// <param name="above">The colour of the nearest object above it that has one: its own is over a paler touch of that.</param>
+    void DrawEntity(Gui gui, Entity entity, Vector4? above)
     {
+        var own = Palette.Of(entity.Row?.Color);
         var leaf = entity.Children.Count == 0;
         var open = !leaf && !_closed.Contains(entity.Id);
         _drawing.Add(entity);
@@ -875,7 +1234,7 @@ public sealed class HierarchyPanel : EditorPanel
         {
             _gap += _rowHeight;
             if (!open) return;
-            using (gui.Indent()) DrawRows(gui, entity.Children);
+            using (gui.Indent()) DrawRows(gui, entity.Children, own ?? above);
             return;
         }
         if (_gap > 0) { gui.Gap(_gap); _gap = 0; }
@@ -888,7 +1247,11 @@ public sealed class HierarchyPanel : EditorPanel
             var tone = entity.PrefabId is not null || entity.Get<PrefabInstance>() is not null ? TextTone.Accent : TextTone.Normal;
             if (!leaf) gui.SetNextOpen(open);
             var renaming = entity == _renaming;
-            var nowOpen = gui.TreeNode(renaming ? "##renaming" : label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
+            Tint(gui, entity, own, above);
+            if (_showLines && _depth > 1) gui.RowGuides(_depth - 1, _rowHeight);
+            bool nowOpen;
+            using (entity.Row?.Heading == true ? gui.Bold() : null)
+                nowOpen = gui.TreeNode(renaming ? "##renaming" : label, defaultOpen: true, selected: Editor.Selection.Contains(entity), leaf: leaf, tone);
             if (renaming) DrawRename(gui, entity);
             if (!leaf && nowOpen != open) { if (nowOpen) _closed.Remove(entity.Id); else _closed.Add(entity.Id); }
             open = nowOpen;
@@ -901,11 +1264,12 @@ public sealed class HierarchyPanel : EditorPanel
 
             if (gui.ItemDoubleClicked) Frame(entity);
             else if (gui.ItemClicked) Click(entity, gui.Modifiers);
+            DrawMarks(gui, entity, label);
             DrawActiveToggle(gui, entity);
             if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
 
             if (!open) return;
-            DrawRows(gui, entity.Children);
+            DrawRows(gui, entity.Children, own ?? above);
             gui.TreePop();
         }
     }
@@ -914,10 +1278,29 @@ public sealed class HierarchyPanel : EditorPanel
     /// The rows of a list of objects, by index rather than over a copy (no allocation), stopping at the count it
     /// started with: a row's menu or a drop can add or remove objects mid-draw, and they show properly next frame.
     /// </summary>
-    void DrawRows(Gui gui, List<Entity> list)
+    void DrawRows(Gui gui, List<Entity> list, Vector4? above = null)
     {
         var count = list.Count;
-        for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i]);
+        _depth++;
+        for (var i = 0; i < count && i < list.Count; i++) DrawEntity(gui, list[i], above);
+        _depth--;
+    }
+
+    /// <summary>What the object is, in small pictures before its tickbox.</summary>
+    void DrawMarks(Gui gui, Entity entity, string label)
+    {
+        if (!_showMarks || entity == _renaming) return;
+        RowMarks.Of(entity, _marks);
+        if (gui.RowMarks(label, _marks) is { } mark) gui.Tooltip($"Has {(mark is RowMark.Camera or RowMark.Light or RowMark.Script or RowMark.Zone ? "a " : "")}{RowMarks.Name(mark)}");
+    }
+    readonly List<RowMark> _marks = [];
+    bool _showMarks = true, _showLines = true;
+    int _depth;
+
+    void Tint(Gui gui, Entity entity, Vector4? own, Vector4? above)
+    {
+        if ((own ?? ProjectColours.Of(Editor.Project.Root).OfObject(entity)) is { } color) gui.RowTint(color, entity.Row?.Heading == true ? 1 : 0.55f, _rowHeight);
+        else if (above is { } inherited) gui.RowTint(inherited, 0.16f, _rowHeight);
     }
 
     /// <summary>
@@ -1025,17 +1408,19 @@ public sealed class HierarchyPanel : EditorPanel
             var top = gui.CursorY;
             var path = entity.Parent is null ? "" : $"   ·  {PathOf(entity.Parent)}";
             var tone = entity.IsActiveInHierarchy() ? TextTone.Normal : TextTone.Muted;
+            Tint(gui, entity, Palette.Of(entity.Row?.Color), null);
             gui.TreeNode($"{entity.Name}{path}", selected: Editor.Selection.Contains(entity), leaf: true, tone: tone);
             if (gui.ItemDoubleClicked) Frame(entity);
             else if (gui.ItemClicked) Click(entity, gui.Modifiers);
             RowMenu(gui, entity);
+            DrawMarks(gui, entity, $"{entity.Name}{path}");
             gui.TreePop();
             if (gui.CursorY - top is > 0 and var height) _rowHeight = height;
         }
         if (found == 0) gui.Text($"Nothing called \"{_search.Trim()}\".", TextTone.Muted);
     }
 
-    /// <summary>Whether every word is in the object's name, or for "t:Word", in the name of one of its components.</summary>
+    /// <summary>Whether every word is in the object's name, or for "t:Word", in the name of one of its components, or for "#word", at the start of one of its tags.</summary>
     public static bool Matches(Entity entity, string[] words)
     {
         foreach (var word in words)
@@ -1044,6 +1429,10 @@ public sealed class HierarchyPanel : EditorPanel
             {
                 var type = word[2..];
                 if (!entity.Components.Any(c => c.GetType().Name.Contains(type, StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            else if (word.StartsWith('#') && word.Length > 1)
+            {
+                if (!entity.Tags.Any(t => t.Value.StartsWith(word[1..], StringComparison.OrdinalIgnoreCase))) return false;
             }
             else if (!entity.Name.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
         }

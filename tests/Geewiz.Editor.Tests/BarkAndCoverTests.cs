@@ -272,7 +272,7 @@ public class BarkAndCoverTests
         var gui = new FakeGui { SectionsOpen = true };
         (editor.Panels.OpenPanels.FirstOrDefault(p => p.Descriptor.Id == "geewiz.inspector") ?? editor.Panels.Open("geewiz.inspector")).OnGui(gui);
         var ids = gui.ItemIds.Select(i => i.Split('/').Last()).ToList();
-        var missing = new[] { "Area", "Ferns##addcoverFerns", "Fallen Leaves##addcoverLitter", "Paint Layer", "Max Slope", "Grow Again##cover" }.Where(id => !ids.Contains(id)).ToList();
+        var missing = new[] { "Area", "Ferns##addcoverFerns", "Fallen Leaves##addcoverLitter", "Paint Layer", "Slope", "Grow Again##cover" }.Where(id => !ids.Contains(id)).ToList();
         Assert.True(missing.Count == 0, "missing " + string.Join(", ", missing));
     }
 }

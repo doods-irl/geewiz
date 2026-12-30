@@ -21,6 +21,11 @@ public static class PrefabCommands
     public static Entity? Place(IEditorContext editor, string reference, Entity? parent = null, Vector3? position = null)
     {
         if (Models.IsModel(reference)) return PlaceModel(editor, reference, parent, position);
+        if (editor.Scenes.EditingPrefab is { } editing && Prefabs.Contains(reference, editing))
+        {
+            Log.Warning($"{Path.GetFileNameWithoutExtension(reference)} can't go inside {Path.GetFileNameWithoutExtension(editing)}: a prefab can't have itself inside it.");
+            return null;
+        }
         if (Prefabs.Instantiate(reference) is not { } instance)
         {
             Log.Warning($"Couldn't read the prefab {reference}.");
@@ -39,6 +44,11 @@ public static class PrefabCommands
         if (Models.Load(reference) is not { } model)
         {
             Log.Warning($"Couldn't read the model {reference}: {Models.ErrorOf(reference)}");
+            return null;
+        }
+        if (model.Clips.Count > 0 && model.Parts.All(p => p.Mesh is null))
+        {
+            Log.Warning($"{Path.GetFileName(reference)} has only animations in it, so there is nothing to place. Select a character and drop it on its Animator's Animation File.");
             return null;
         }
         var scratch = new Scene(); // builds the tree before it goes into the real scene in one undoable step
@@ -90,6 +100,63 @@ public static class PrefabCommands
         entity.Transform.Scale = scale;
     }
 
+    // ---------------------------------------------------------------- changing a copy or its prefab, undoably
+
+    /// <summary>Saves a copy's changes into its prefab (all, or just <paramref name="only"/>); every copy in the scene follows at once.</summary>
+    public static void Apply(IEditorContext editor, Entity root, IReadOnlyCollection<string>? only = null) =>
+        Change(editor, root, $"Apply {root.Name} to Its Prefab", () =>
+        {
+            if (only is null) Prefabs.Apply(root);
+            else Prefabs.ApplyOnly(root, only);
+        });
+
+    /// <summary>Takes a copy back to its prefab, keeping where it is placed.</summary>
+    public static void Revert(IEditorContext editor, Entity root) =>
+        Change(editor, root, $"Revert {root.Name}", () => Prefabs.Revert(editor.Scenes.Active, root));
+
+    /// <summary>Takes one field (and what is under it) back to the prefab's value.</summary>
+    public static void RevertField(IEditorContext editor, Entity root, string key) =>
+        Change(editor, root, $"Revert {key[(key.LastIndexOf('/') + 1)..]} on {root.Name}", () => Prefabs.Revert(editor.Scenes.Active, root, key));
+
+    public static void RevertSelected(IEditorContext editor, Entity root, IReadOnlyCollection<string> keys) =>
+        Change(editor, root, $"Revert Changes on {root.Name}", () => Prefabs.RevertSelected(editor.Scenes.Active, root, keys));
+
+    /// <summary>Turns a copy into plain objects.</summary>
+    public static void Unpack(IEditorContext editor, Entity root) => Change(editor, root, $"Unpack {root.Name}", () => Prefabs.Unpack(root));
+
+    /// <summary>One undo step for the copy and, when it changed, the prefab's file with every other copy in the scene.</summary>
+    static void Change(IEditorContext editor, Entity root, string name, Action change)
+    {
+        if (editor.PlayMode.IsPlaying || root.Get<PrefabInstance>() is not { } link) return;
+        var (scene, reference) = (editor.Scenes.Active, link.Prefab);
+        Prefabs.UpdateCopies(scene); // from here on every copy is known to follow the prefab as it is now
+        var (before, fileBefore) = (Prefabs.Remember(root), Prefabs.ReadText(reference));
+        try { change(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Error($"Couldn't change {Path.GetFileNameWithoutExtension(reference)}: {e.Message}");
+            Prefabs.Restore(scene, root, before);
+            return;
+        }
+        var (after, fileAfter) = (Prefabs.Remember(root), Prefabs.ReadText(reference));
+        Prefabs.UpdateCopies(scene, except: root);
+        editor.Undo.Record(new UndoableAction(name, () => Go(after, fileBefore, fileAfter), () => Go(before, fileAfter, fileBefore)));
+
+        void Go(Prefabs.Snapshot state, string? expected, string? wanted)
+        {
+            if (expected != wanted && wanted is not null)
+            {
+                if (Prefabs.ReadText(reference) == expected) Prefabs.WriteText(reference, wanted);
+                else Log.Warning($"{reference} was changed since, so its file is left as it is. Only {root.Name} went back.");
+            }
+            Prefabs.Restore(scene, root, state);
+            Prefabs.UpdateCopies(scene, except: root);
+        }
+    }
+
+    /// <summary>Opens a prefab by itself in the Hierarchy and Scene view; <see cref="IScenes.ClosePrefab"/> goes back to the scene.</summary>
+    public static bool Open(IEditorContext editor, string reference) => editor.Scenes.OpenPrefab(reference);
+
     /// <summary>Saves an object as "Name.prefab" in <paramref name="folder"/> and links it to the new prefab.</summary>
     public static string? Create(IEditorContext editor, Entity entity, string folder)
     {
@@ -97,6 +164,11 @@ public static class PrefabCommands
         if (editor.PlayMode.IsPlaying)
         {
             Log.Warning("Stop Play mode before making prefabs: changes made while playing are thrown away.");
+            return null;
+        }
+        if (editor.Scenes.EditingPrefab is not null && entity.Parent is null)
+        {
+            Log.Warning($"{entity.Name} is the prefab being edited. Make a prefab from something inside it, or duplicate its file.");
             return null;
         }
         var safe = string.Concat(entity.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();

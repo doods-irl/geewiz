@@ -6,7 +6,7 @@ namespace Geewiz.Editor.Builtins;
 public sealed class SelectionTools
 {
     string _filter = "", _kind = "";
-    int _slot;
+    int _slot, _lineAxis;
 
     public static void Change(IEditorContext editor, IReadOnlyList<Entity> objects, Type type, int slot, bool add)
     {
@@ -67,6 +67,20 @@ public sealed class SelectionTools
             if (axis > 0) gui.SameLine();
             if (gui.Button($"Align {"XYZ"[axis]}")) Align(editor, objects, axis);
         }
+        gui.Paragraph("Line up the edges of what is drawn", TextTone.Muted);
+        gui.NextItemWidth(120);
+        gui.Dropdown("##lineAxis", ref _lineAxis, ["Along X", "Along Y (up)", "Along Z"]);
+        foreach (var (by, label) in new[] { (LineUpBy.Least, "Low Side"), (LineUpBy.Middle, "Middles"), (LineUpBy.Most, "High Side") })
+        {
+            gui.SameLine();
+            if (gui.Button(label)) Arrange.LineUp(editor, objects, _lineAxis, by);
+        }
+        using (gui.Disabled(objects.Count < 3))
+            if (gui.Button("Space Evenly")) Arrange.SpaceEvenly(editor, objects);
+        gui.Tooltip("The same gap between each and the next, the two at the ends staying put (three objects or more)");
+        gui.SameLine();
+        if (gui.Button("Drop to Ground")) Arrange.Drop(editor, objects, tilt: false);
+        gui.Tooltip("Rests each on whatever is under it");
         gui.SearchField("##batchFilter", ref _filter, "Filter components");
         var types = EntityInspector.ComponentTypes.Concat(ScriptTypes.All)
             .Concat(objects.SelectMany(e => e.Components).Where(c => c is not (PrefabInstance or MissingScript)).Select(c => c.GetType()))

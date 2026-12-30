@@ -314,8 +314,7 @@ public class CurveGradientTests
         AudioSourceInspector.Draw(custom, editor, source, new MemberEditor());
         Assert.Equal(AudioRolloff.Custom, source.Rolloff);
         AudioSourceInspector.Draw(custom, editor, source, new MemberEditor());
-        Assert.Single(custom.CurveRanges);
-        Assert.Equal((0f, 1f), custom.CurveRanges.Values.Single());
+        Assert.Equal((0f, source.MaxDistance, "m"), custom.Falloffs.Values.Single());
     }
 
     [Fact]

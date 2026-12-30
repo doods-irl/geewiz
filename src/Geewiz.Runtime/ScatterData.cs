@@ -68,7 +68,7 @@ public sealed class ScatterData
     public void Add(ScatterInstance item)
     {
         _items.Add(item);
-        if (_grid is not null) Index(_items.Count - 1, item.Position);
+        if (_grid is { } grid) Index(grid, _items.Count - 1, item.Position);
         Touch(item.Brush);
         Revision++;
     }
@@ -78,7 +78,7 @@ public sealed class ScatterData
         foreach (var item in items)
         {
             _items.Add(item);
-            if (_grid is not null) Index(_items.Count - 1, item.Position);
+            if (_grid is { } grid) Index(grid, _items.Count - 1, item.Position);
             Touch(item.Brush);
         }
         Revision++;
@@ -136,21 +136,24 @@ public sealed class ScatterData
 
     // ---------------------------------------------------------------- finding things by place
 
-    void Index(int i, Vector3 p)
+    static void Index(Dictionary<(int X, int Z), List<int>> grid, int i, Vector3 p)
     {
         var key = ((int)MathF.Floor(p.X / GridCell), (int)MathF.Floor(p.Z / GridCell));
-        if (!_grid!.TryGetValue(key, out var list)) _grid[key] = list = [];
+        if (!grid.TryGetValue(key, out var list)) grid[key] = list = [];
         list.Add(i);
     }
 
     /// <summary>The indices of things in the grid cells that touch a circle (a superset: test distances yourself).</summary>
     public IEnumerable<int> Near(Vector3 centre, float radius)
     {
-        if (_grid is null)
-        {
-            _grid = [];
-            for (var i = 0; i < _items.Count; i++) Index(i, _items[i].Position);
-        }
+        if (Volatile.Read(ref _grid) is null)
+            lock (_items)                                   // (several chunks of grass may ask at once)
+                if (_grid is null)
+                {
+                    var grid = new Dictionary<(int X, int Z), List<int>>();
+                    for (var i = 0; i < _items.Count; i++) Index(grid, i, _items[i].Position);
+                    Volatile.Write(ref _grid, grid);
+                }
         var (x0, z0) = ((int)MathF.Floor((centre.X - radius) / GridCell), (int)MathF.Floor((centre.Z - radius) / GridCell));
         var (x1, z1) = ((int)MathF.Floor((centre.X + radius) / GridCell), (int)MathF.Floor((centre.Z + radius) / GridCell));
         for (var x = x0; x <= x1; x++)

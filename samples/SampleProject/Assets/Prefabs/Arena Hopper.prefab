@@ -1,0 +1,455 @@
+{
+  "format": 1,
+  "root": {
+    "id": "6ae69cf8-2f97-464e-be97-b5520a62201a",
+    "name": "Arena Hopper",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 0.8,
+        "y": 0.8,
+        "z": 0.8
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Sphere",
+        "castShadows": true,
+        "receiveShadows": true,
+        "receiveDecals": true,
+        "levelsOfDetail": false,
+        "lods": [
+          {
+            "distance": 30,
+            "detail": 0.5
+          },
+          {
+            "distance": 80,
+            "detail": 0.2
+          },
+          {
+            "distance": 200,
+            "detail": 0.07
+          }
+        ],
+        "cullDistance": 0,
+        "shader": "Dissolve",
+        "properties": {
+          "Color": [
+            0.35,
+            0.75,
+            0.3,
+            1
+          ],
+          "Smoothness": [
+            0.5
+          ],
+          "Amount": [
+            0
+          ]
+        }
+      },
+      {
+        "type": "CharacterController",
+        "height": 0.8,
+        "radius": 0.35999998,
+        "center": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "slopeLimit": 45,
+        "stepHeight": 0.2,
+        "skinWidth": 0.02,
+        "snapToGround": true,
+        "coyoteTime": 0.1,
+        "pushStrength": 400,
+        "worldCenter": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "feet": {
+          "x": 0,
+          "y": -0.4,
+          "z": 0
+        }
+      },
+      {
+        "type": "Collider",
+        "shape": "Sphere",
+        "center": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "radius": 0.45,
+        "height": 2,
+        "direction": "Y",
+        "hullVertexLimit": 32,
+        "isTrigger": false,
+        "friction": 0.5,
+        "bounciness": 0,
+        "orientation": {
+          "isIdentity": true,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "w": 1
+        }
+      },
+      {
+        "type": "Health",
+        "most": 50,
+        "current": 100,
+        "side": "Creatures",
+        "safeFor": 0,
+        "mends": 0,
+        "mendsAfter": 5,
+        "fallsFrom": 0,
+        "fallDamage": 10,
+        "lowestPlace": -1000,
+        "whenGone": "Destroy",
+        "goneDelay": 1.2
+      },
+      {
+        "type": "Footsteps",
+        "volume": 0.35,
+        "stride": 50,
+        "fromAnimation": false,
+        "otherwise": "Mud",
+        "sounds": [],
+        "bus": "Effects"
+      },
+      {
+        "type": "Script",
+        "script": "ArenaCreature",
+        "fields": {
+          "speed": 3.2,
+          "hop": 3.2
+        }
+      }
+    ],
+    "children": [
+      {
+        "id": "f17870a5-6679-4554-95b5-0310dfc752e9",
+        "name": "Eye",
+        "active": true,
+        "transform": {
+          "position": {
+            "x": -0.17,
+            "y": 0.16,
+            "z": -0.41
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 0.2,
+            "z": 0.2
+          }
+        },
+        "components": [
+          {
+            "type": "MeshRenderer",
+            "shape": "Sphere",
+            "castShadows": true,
+            "receiveShadows": true,
+            "receiveDecals": true,
+            "levelsOfDetail": false,
+            "lods": [
+              {
+                "distance": 30,
+                "detail": 0.5
+              },
+              {
+                "distance": 80,
+                "detail": 0.2
+              },
+              {
+                "distance": 200,
+                "detail": 0.07
+              }
+            ],
+            "cullDistance": 0,
+            "shader": "PBR",
+            "properties": {
+              "Color": [
+                0.95,
+                0.95,
+                0.95,
+                1
+              ],
+              "Smoothness": [
+                0.8
+              ]
+            }
+          }
+        ],
+        "children": [
+          {
+            "id": "12e47242-e432-4560-b93b-79d960f7f0f3",
+            "name": "Pupil",
+            "active": true,
+            "transform": {
+              "position": {
+                "x": 0,
+                "y": 0,
+                "z": -0.36
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 0.45,
+                "y": 0.45,
+                "z": 0.45
+              }
+            },
+            "components": [
+              {
+                "type": "MeshRenderer",
+                "shape": "Sphere",
+                "castShadows": true,
+                "receiveShadows": true,
+                "receiveDecals": true,
+                "levelsOfDetail": false,
+                "lods": [
+                  {
+                    "distance": 30,
+                    "detail": 0.5
+                  },
+                  {
+                    "distance": 80,
+                    "detail": 0.2
+                  },
+                  {
+                    "distance": 200,
+                    "detail": 0.07
+                  }
+                ],
+                "cullDistance": 0,
+                "shader": "PBR",
+                "properties": {
+                  "Color": [
+                    0.02,
+                    0.02,
+                    0.02,
+                    1
+                  ],
+                  "Smoothness": [
+                    0.9
+                  ]
+                }
+              }
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "8290eed8-8833-496c-a769-9e6c7073d968",
+        "name": "Eye",
+        "active": true,
+        "transform": {
+          "position": {
+            "x": 0.17,
+            "y": 0.16,
+            "z": -0.41
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 0.2,
+            "z": 0.2
+          }
+        },
+        "components": [
+          {
+            "type": "MeshRenderer",
+            "shape": "Sphere",
+            "castShadows": true,
+            "receiveShadows": true,
+            "receiveDecals": true,
+            "levelsOfDetail": false,
+            "lods": [
+              {
+                "distance": 30,
+                "detail": 0.5
+              },
+              {
+                "distance": 80,
+                "detail": 0.2
+              },
+              {
+                "distance": 200,
+                "detail": 0.07
+              }
+            ],
+            "cullDistance": 0,
+            "shader": "PBR",
+            "properties": {
+              "Color": [
+                0.95,
+                0.95,
+                0.95,
+                1
+              ],
+              "Smoothness": [
+                0.8
+              ]
+            }
+          }
+        ],
+        "children": [
+          {
+            "id": "16c51063-14cc-45e2-bfcd-0189e0124949",
+            "name": "Pupil",
+            "active": true,
+            "transform": {
+              "position": {
+                "x": 0,
+                "y": 0,
+                "z": -0.36
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "scale": {
+                "x": 0.45,
+                "y": 0.45,
+                "z": 0.45
+              }
+            },
+            "components": [
+              {
+                "type": "MeshRenderer",
+                "shape": "Sphere",
+                "castShadows": true,
+                "receiveShadows": true,
+                "receiveDecals": true,
+                "levelsOfDetail": false,
+                "lods": [
+                  {
+                    "distance": 30,
+                    "detail": 0.5
+                  },
+                  {
+                    "distance": 80,
+                    "detail": 0.2
+                  },
+                  {
+                    "distance": 200,
+                    "detail": 0.07
+                  }
+                ],
+                "cullDistance": 0,
+                "shader": "PBR",
+                "properties": {
+                  "Color": [
+                    0.02,
+                    0.02,
+                    0.02,
+                    1
+                  ],
+                  "Smoothness": [
+                    0.9
+                  ]
+                }
+              }
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "599342af-3685-484c-bb42-ce14c5c8e624",
+        "name": "Touch",
+        "active": true,
+        "transform": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "components": [
+          {
+            "type": "Collider",
+            "shape": "Sphere",
+            "center": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "size": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "radius": 0.62,
+            "height": 2,
+            "direction": "Y",
+            "hullVertexLimit": 32,
+            "isTrigger": true,
+            "friction": 0.5,
+            "bounciness": 0,
+            "orientation": {
+              "isIdentity": true,
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            }
+          },
+          {
+            "type": "Hurts",
+            "amount": 8,
+            "every": 0.9,
+            "side": "Creatures",
+            "push": 2.5,
+            "vanishes": false
+          }
+        ],
+        "children": []
+      }
+    ]
+  }
+}

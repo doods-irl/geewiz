@@ -389,6 +389,29 @@ public partial class PhysicsTests
         Assert.Contains(Builtins.EntityInspector.AddableComponents(entity), t => t == typeof(Rigidbody));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChildsCollider_GoesWhereItsParentGoes(bool kinematic)
+    {
+        var scene = new Scene();
+        var platform = scene.Create("Platform");
+        var arm = scene.Create("Arm", platform);
+        var rail = scene.Create("Rail", arm);
+        rail.Transform.Position = new(2, 0, 0);
+        rail.Add(Collider.Box());
+        if (kinematic) rail.Add(new Rigidbody { IsKinematic = true });
+        using var session = new GameSession(scene);
+        session.Tick(1 / 60f);
+        Assert.True(Physics.Raycast(new(2, 5, 0), -Vector3.UnitY, out var hit, 10) && hit.Entity == rail);
+        for (var i = 0; i < 30; i++) { platform.Transform.Position += new Vector3(0, 0, .5f); platform.Transform.Rotation = new(0, i * 6 + 6, 0); session.Tick(1 / 60f); }
+        session.Tick(1 / 60f);
+        Assert.False(Physics.Raycast(new(2, 5, 0), -Vector3.UnitY, out _, 10));
+        var now = rail.Transform.WorldPosition();
+        Assert.True(Vector3.Distance(now, new(-2, 0, 15)) < .01f);
+        Assert.True(Physics.Raycast(now + new Vector3(0, 5, 0), -Vector3.UnitY, out hit, 10) && hit.Entity == rail);
+    }
+
     [Fact]
     public void ProjectSettingsPanel_SavesPhysicsSettingsAsTheyChange()
     {

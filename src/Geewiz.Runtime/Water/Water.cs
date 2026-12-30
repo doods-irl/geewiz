@@ -19,13 +19,13 @@ public class Water : Component, IInstanceLayers, IWaterSurface
 {
     // ---------------------------------------------------------------- what it covers
 
-    /// <summary>An ocean: it follows the camera out to <see cref="Radius"/>, so it has no edge. Off: a lake or pool of <see cref="Size"/>.</summary>
+    /// <summary>An ocean: it follows the camera and goes on to the horizon, whatever the camera's far clip. Off: a lake or pool of <see cref="Size"/>.</summary>
     public bool Infinite { get; set; }
 
     /// <summary>A lake or pool's width and depth, in metres, centred on the object (it turns with the object).</summary>
     public Vector2 Size { get; set; } = new(60, 60);
 
-    /// <summary>How far an ocean reaches from the camera, in metres.</summary>
+    /// <summary>How far from the camera an ocean's waves have their full shape, in metres. Beyond it the sea goes on to the horizon as a flat sheet that keeps its colour, glitter and reflections.</summary>
     public float Radius { get; set; } = 900;
 
     public WaterQuality Quality { get; set; } = WaterQuality.Medium;
@@ -218,7 +218,26 @@ public class Water : Component, IInstanceLayers, IWaterSurface
     static readonly long StartTicks = Environment.TickCount64;
 
     /// <summary>The time the waves are at, in seconds: the same for every water and for the shader, so what is drawn and what a boat feels agree. Tests may set it.</summary>
-    public static float Clock { get => ClockOverride ?? (Environment.TickCount64 - StartTicks) / 1000f; }
+    public static float Clock { get => ClockOverride ?? _held ?? (Environment.TickCount64 - StartTicks) / 1000f; }
+
+    [ThreadStatic] static float? _held;
+
+    /// <summary>
+    /// Stops the clock, for this thread, until the result is disposed. A picture is drawn with it held, so everything in the picture sees the waves at one moment and they are worked out
+    /// once, not again each time the clock ticks over while drawing.
+    /// </summary>
+    public static HeldClock HoldClock()
+    {
+        var before = _held;
+        _held ??= Clock;
+        return new HeldClock(before);
+    }
+
+    /// <summary>What <see cref="HoldClock"/> gives: disposing it lets the clock go on.</summary>
+    public readonly ref struct HeldClock(float? before)
+    {
+        public void Dispose() => _held = before;
+    }
 
     /// <summary>When set, the waves are frozen at this time (null: real time).</summary>
     public static float? ClockOverride { get; set; }
@@ -456,6 +475,10 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         var level = Entity?.Transform.WorldPosition().Y ?? 0;
         var bottom = new byte[resolution * resolution * 4];
         var murk = new byte[resolution * resolution * 4];
+        // Where a river has the water: it fills its bed to about this water's level near the mouth, and only one of the two is to be seen.
+        var rivers = FlowingWater.In(scene).Waters;
+        var river = new byte[resolution * resolution * 4];
+        var bank = MathF.Max(6, rect.Z / resolution * 1.6f);
         // Rows side by side on several threads: each reads the terrain and the zones and writes only its own pixels.
         Parallel.For(0, resolution, j =>
         {
@@ -465,6 +488,13 @@ public class Water : Component, IInstanceLayers, IWaterSurface
                 var x = rect.X + (i + 0.5f) / resolution * rect.Z;
                 var z = rect.Y + (j + 0.5f) / resolution * rect.W;
                 var p = (j * resolution + i) * 4;
+                foreach (var water in rivers)
+                {
+                    var fresh = water.FreshAt(new Vector3(x, level, z));
+                    // The river's banks are its own too, or the sea would break in a line of surf all the way up them.
+                    if (fresh <= 0) for (var k = 0; k < 24 && fresh <= 0; k++) fresh = water.FreshAt(new Vector3(x + MathF.Cos(k * MathF.PI / 6) * bank * (k < 12 ? .5f : 1), level, z + MathF.Sin(k * MathF.PI / 6) * bank * (k < 12 ? .5f : 1))) >= .99f ? 1 : 0;
+                    river[p] = Math.Max(river[p], (byte)MathF.Round(Maths.SmoothStep(.5f, 1, fresh) * 255));
+                }
                 // The ground: the highest terrain there (the one the water would be over), and its paint's colour.
                 (Terrain Terrain, float Height, Vector3 Local)? top = null;
                 for (var t = 0; t < terrains.Length; t++)
@@ -515,7 +545,7 @@ public class Water : Component, IInstanceLayers, IWaterSurface
                     for (var c = 0; c < 3; c++) bottom[p + c] = (byte)((was[p + c] * 4 + was[p - 4 + c] + was[p + 4 + c] + was[p - resolution * 4 + c] + was[p + resolution * 4 + c] + 4) / 8);
                 }
         }
-        // The shader has too few texture slots to spare for three pictures, so they share one: depth top left, the ground's colour top right, the zones bottom left.
+        // The shader has too few texture slots to spare for four pictures, so they share one: depth top left, the ground's colour top right, the zones bottom left, the rivers' places bottom right.
         var width = resolution * 2;
         var atlas = new byte[width * width * 4];
         void Copy(byte[] source, int panelX, int panelY)
@@ -526,6 +556,7 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         Copy(depthPixels, 0, 0);
         Copy(bottom, 1, 0);
         Copy(murk, 0, 1);
+        Copy(river, 1, 1);
         if (_maps is null || _maps.Width != width)
         {
             if (_mapsKey is not null) Textures.RemoveEmbedded(_mapsKey);
@@ -554,6 +585,7 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         _depthCheckedAt = now;
         var h = new HashCode();
         AddToDepthSignature(ref h);
+        h.Add(FlowingWater.In(Entity?.Scene).Version);
         if (Entity?.Scene is { } scene)
             foreach (var entity in scene.All())
             {
@@ -601,14 +633,17 @@ public class Water : Component, IInstanceLayers, IWaterSurface
         return (scaled, corners.Aggregate(Vector3.Min) - new Vector3(reach), corners.Aggregate(Vector3.Max) + new Vector3(reach));
     }
 
+    /// <summary>How far an ocean's surface goes on: past the horizon as it looks from <paramref name="camera"/> (its edge is within a fifth of a degree of level).</summary>
+    internal float Horizon(Vector3 camera) => MathF.Max(MathF.Max(Radius, 100_000), MathF.Abs(camera.Y - Level) * 300);
+
     /// <summary>
-    /// The surface as a flat sheet at the still level (a lake's rectangle, or for an ocean a square round the camera as far as it reaches): what ambient occlusion, fog and depth of
+    /// The surface as a flat sheet at the still level (a lake's rectangle, or for an ocean a square round the camera out to the horizon): what ambient occlusion, fog and depth of
     /// field see of the water. The surface is see-through, so without this they would take the sea floor, tens of metres further down, for what you are looking at.
     /// </summary>
     public (Mesh Mesh, Matrix4x4 World) Sheet(Vector3 camera)
     {
         var (matrix, _, _) = Placement(camera);
-        if (Infinite) matrix = Matrix4x4.CreateScale(MathF.Max(Radius, 10) * 2, 1, MathF.Max(Radius, 10) * 2) * matrix;
+        if (Infinite) matrix = Matrix4x4.CreateScale(Horizon(camera) * 2, 1, Horizon(camera) * 2) * matrix;
         return (Grid(1), matrix);
     }
 
@@ -636,6 +671,8 @@ public class Water : Component, IInstanceLayers, IWaterSurface
             var sea = Sea;
             p["Spectral"] = [1];
             p["Cells"] = [Cells]; p["Tile0"] = [sea.TileSize(0)]; p["Tile1"] = [sea.TileSize(1)]; p["Texels"] = [sea.Resolution];
+            // Ripples: at the usual 0.6 this is about 0.18, how steep a breeze makes the small waves; a dead calm hardly any.
+            p["FineGain"] = [0.3f * Math.Clamp(Ripples, 0, 2) * (0.35f + 0.65f * Maths.SmoothStep(0, 0.35f, waves.Amplitude)) / MathF.Max(sea.FineSteepness, 1e-4f)];
             textures["Push0"] = sea.DisplacementKey(0); textures["Slope0"] = sea.SlopeKey(0);
             textures["Push1"] = sea.DisplacementKey(1);                  // the short waves' slopes ride in the long waves' picture
         }

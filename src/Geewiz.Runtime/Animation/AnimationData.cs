@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Geewiz;
 
@@ -98,16 +99,32 @@ public sealed class AnimationClip(string name, float duration, IReadOnlyList<Bon
     /// <summary>Moments the clip marks for scripts (not stored in files; set from a controller).</summary>
     public BoneTrack? Track(string bone) => Tracks.FirstOrDefault(t => t.Bone == bone);
 
-    readonly Dictionary<ModelRig, BoneTrack?[]> _bound = [];
+    /// <summary>The model the clip came with, whose skeleton its tracks were made for.</summary>
+    public Model? Source { get; internal set; }
 
-    /// <summary>The track for each of the rig's bones (null where the clip leaves a bone alone), found once per rig.</summary>
-    internal BoneTrack?[] BoundTo(ModelRig rig)
+    sealed record Bound(BoneTrack?[] Tracks, object? From, object To, bool Fitted);
+    readonly ConditionalWeakTable<ModelRig, Bound> _bound = new();
+
+    /// <summary>
+    /// The track for each of the rig's bones (null where the clip leaves a bone alone), found once per rig. For another character's skeleton they are tracks fitted to it
+    /// (see <see cref="Retargeting"/>), so playing one costs no more than playing the character's own.
+    /// </summary>
+    internal BoneTrack?[] BoundTo(ModelRig rig) => BindTo(rig).Tracks;
+
+    /// <summary>Whether the clip was made for a different skeleton and is fitted to this one.</summary>
+    public bool IsFittedTo(ModelRig rig) => BindTo(rig).Fitted;
+
+    Bound BindTo(ModelRig rig)
     {
         lock (_bound)
         {
-            if (_bound.TryGetValue(rig, out var found)) return found;
-            var byName = Tracks.GroupBy(t => t.Bone).ToDictionary(g => g.Key, g => g.First());
-            return _bound[rig] = [.. rig.Names.Select(n => byName.GetValueOrDefault(n))];
+            // (Fitted again when someone corrects which bone is which.)
+            if (_bound.TryGetValue(rig, out var found) && ReferenceEquals(found.From, Source?.BoneNames) && ReferenceEquals(found.To, rig.Model.BoneNames)) return found;
+            var fitted = Retargeting.Fit(this, rig);
+            var byName = (fitted ?? Tracks).GroupBy(t => t.Bone).ToDictionary(g => g.Key, g => g.First());
+            found = new Bound([.. rig.Names.Select(n => byName.GetValueOrDefault(n))], Source?.BoneNames, rig.Model.BoneNames, fitted is not null);
+            _bound.AddOrUpdate(rig, found);
+            return found;
         }
     }
 

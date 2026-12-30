@@ -22,6 +22,7 @@ public class InputTests : IDisposable
         Input.Settings = _previous;
         Input.Reset();
         InputDevices.Update(null, false);
+        InputDevices.Frame = new InputFrame();
         InputDevices.Listening = false;
     }
 
@@ -99,7 +100,7 @@ public class InputTests : IDisposable
     public void Settings_SaveAndLoad_WithDefaultsForNewProjects()
     {
         using var dir = new TempDir();
-        Assert.Equal(["Move", "Look", "Jump", "Fire", "Interact", "Pause"], InputSettings.Load(dir.Path).Actions.Select(a => a.Name));
+        Assert.Equal(["Move", "Look", "Jump", "Sprint", "Crouch", "Fire", "Interact", "Pause"], InputSettings.Load(dir.Path).Actions.Select(a => a.Name));
 
         var settings = new InputSettings();
         settings.Actions.Add(new InputAction { Name = "Dash", Bindings = ["Shift", "Gamepad B"] });
@@ -131,7 +132,9 @@ public class InputTests : IDisposable
         // "Jump: Space" clicked: listening; then Q is pressed.
         Draw(g => g.Click.Add("Space"));
         Assert.True(InputDevices.Listening);
-        InputDevices.Update("Q", false);
+        InputDevices.Frame = new InputFrame();
+        Draw();
+        InputDevices.Frame = new InputFrame { Values = { ["Q"] = 1 } };
         Draw();
         Assert.Equal(["Q", "Gamepad A"], Input.Settings.Find("Jump")!.Bindings);
         Assert.False(InputDevices.Listening);

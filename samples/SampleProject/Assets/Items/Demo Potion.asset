@@ -1,0 +1,18 @@
+{
+  "type": "GameItem",
+  "fields": {
+    "Title": "Red Potion",
+    "About": "Right-click to drink it.",
+    "Picture": "Assets/Textures/Icons/Potion.png",
+    "Color": {
+      "x": 1,
+      "y": 1,
+      "z": 1,
+      "w": 1
+    },
+    "Kind": "Potion",
+    "Stack": 5,
+    "Worth": 15,
+    "UsedUp": true
+  }
+}

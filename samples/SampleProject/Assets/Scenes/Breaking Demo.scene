@@ -1,0 +1,3419 @@
+{
+  "format": 1,
+  "name": "Breaking Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 9.2,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "873d7167-ff7d-442e-a549-7180ea80d9a6",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0.35,
+          "y": 2.1,
+          "z": 7.9
+        },
+        "rotation": {
+          "x": -1.5,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "063c4909-f15e-4661-9280-e480c663ca77",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3a1a9d96-5170-4e01-a1a2-723cd37a8331",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a4c8df86-d74b-4db7-a567-a81feb7c86c4",
+      "name": "Ground",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 60,
+          "y": 1,
+          "z": 60
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.41,
+              0.38,
+              1
+            ],
+            "Smoothness": [
+              0.12
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "4e0d540f-8e10-4dc5-bfe5-89f4908316b1",
+      "name": "Brick Wall",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6.2,
+          "y": 1.4,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4.4,
+          "y": 2.8,
+          "z": 0.24
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.58,
+              0.27,
+              0.19,
+              1
+            ],
+            "Smoothness": [
+              0.15
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Bricks",
+          "pieces": 160,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.24
+          },
+          "seed": 1,
+          "style": "WhereItIsHit",
+          "holeSize": 0.45,
+          "heldBy": "WhatItTouches",
+          "strength": 60,
+          "breaksOnImpact": true,
+          "breakingMomentum": 250,
+          "density": 1900,
+          "piecesBreakAgain": 0,
+          "flyApart": 0.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.5,
+            "y": 0.2,
+            "z": 0.13,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.66,
+            "y": 0.5,
+            "z": 0.43,
+            "w": 0.45
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "be4db295-55b5-4c34-94c2-3f3d4ad8eb3f",
+      "name": "Window Frame",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.7,
+          "y": 0,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "5d8e6626-61b6-45b7-8c34-392ecb136a85",
+          "name": "Sill",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.3,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 2.7,
+              "y": 0.6,
+              "z": 0.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.86,
+                  0.85,
+                  0.82,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "69c638d7-e89c-411e-b43d-c262f6cdee83",
+          "name": "Top",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 2.65,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 2.7,
+              "y": 0.2,
+              "z": 0.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.86,
+                  0.85,
+                  0.82,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4302519b-4c1c-4407-bbb7-b04113f67f36",
+          "name": "Left Side",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.25,
+              "y": 1.575,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.2,
+              "y": 1.95,
+              "z": 0.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.86,
+                  0.85,
+                  0.82,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b47be6df-19e6-48de-a2bf-edbab29f6eb2",
+          "name": "Right Side",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.25,
+              "y": 1.575,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.2,
+              "y": 1.95,
+              "z": 0.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.86,
+                  0.85,
+                  0.82,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "71df6a8d-9525-4319-931c-48afe6b36908",
+      "name": "Window",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.7,
+          "y": 1.575,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.3,
+          "y": 1.95,
+          "z": 0.025
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": false,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "Transparent",
+          "properties": {
+            "Color": [
+              0.62,
+              0.82,
+              0.88,
+              0.42
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Shards",
+          "pieces": 60,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "WhereItIsHit",
+          "holeSize": 0.42,
+          "heldBy": "WhatItTouches",
+          "strength": 5,
+          "breaksOnImpact": true,
+          "breakingMomentum": 6,
+          "density": 2500,
+          "piecesBreakAgain": 0,
+          "flyApart": 0.6,
+          "piecesStay": 0,
+          "ownInside": false,
+          "insideColor": {
+            "x": 0.55,
+            "y": 0.52,
+            "z": 0.48,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": false,
+          "dustColor": {
+            "x": 0.62,
+            "y": 0.59,
+            "z": 0.55,
+            "w": 0.5
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f1ab0813-bdb9-465f-9fd3-ab8e60d35847",
+      "name": "Shelf Leg",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.1,
+          "y": 0.55,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.12,
+          "y": 1.1,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.5,
+              0.33,
+              0.18,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Splinters",
+          "pieces": 9,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 30,
+          "breaksOnImpact": true,
+          "breakingMomentum": 60,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.78,
+            "y": 0.6,
+            "z": 0.38,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c33577f6-ffbc-42e8-a7f0-e7b7d23e1658",
+      "name": "Shelf Leg",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.9,
+          "y": 0.55,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.12,
+          "y": 1.1,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.5,
+              0.33,
+              0.18,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Splinters",
+          "pieces": 9,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 30,
+          "breaksOnImpact": true,
+          "breakingMomentum": 60,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.78,
+            "y": 0.6,
+            "z": 0.38,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8f2c6dc2-a35f-4215-86b6-07cb8876c1f1",
+      "name": "Shelf",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 1.14,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.2,
+          "y": 0.08,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.575,
+              0.3795,
+              0.207,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Splinters",
+          "pieces": 18,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 30,
+          "breaksOnImpact": true,
+          "breakingMomentum": 60,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.78,
+            "y": 0.6,
+            "z": 0.38,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "86a41c4f-4733-4962-87e1-ccab8b3b91e7",
+      "name": "Pot 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.25,
+          "y": 1.4,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.42,
+          "y": 0.42,
+          "z": 0.42
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.72,
+              0.36,
+              0.2,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 4,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.6,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 18,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.3,
+          "heldBy": "WhatItTouches",
+          "strength": 15,
+          "breaksOnImpact": true,
+          "breakingMomentum": 5,
+          "density": 1800,
+          "piecesBreakAgain": 1,
+          "flyApart": 1,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.72,
+            "y": 0.45,
+            "z": 0.32,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.55,
+            "z": 0.45,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "54913565-caac-4350-8ea9-0b7ddd10d5f5",
+      "name": "Pot 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.75,
+          "y": 1.4,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.42,
+          "y": 0.42,
+          "z": 0.42
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.16,
+              0.4,
+              0.44,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 4,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.6,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 18,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 2,
+          "style": "AllAtOnce",
+          "holeSize": 0.3,
+          "heldBy": "WhatItTouches",
+          "strength": 15,
+          "breaksOnImpact": true,
+          "breakingMomentum": 5,
+          "density": 1800,
+          "piecesBreakAgain": 1,
+          "flyApart": 1,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.72,
+            "y": 0.45,
+            "z": 0.32,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.55,
+            "z": 0.45,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "d933ee3d-26d2-44fd-a4f6-277a287fc001",
+      "name": "Pot 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.25,
+          "y": 1.4,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.42,
+          "y": 0.42,
+          "z": 0.42
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.72,
+              0.36,
+              0.2,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 4,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.6,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 18,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 3,
+          "style": "AllAtOnce",
+          "holeSize": 0.3,
+          "heldBy": "WhatItTouches",
+          "strength": 15,
+          "breaksOnImpact": true,
+          "breakingMomentum": 5,
+          "density": 1800,
+          "piecesBreakAgain": 1,
+          "flyApart": 1,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.72,
+            "y": 0.45,
+            "z": 0.32,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.55,
+            "z": 0.45,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "a00e63a9-a305-4641-bd70-3b37f42ede2a",
+      "name": "Pot 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.75,
+          "y": 1.4,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.42,
+          "y": 0.42,
+          "z": 0.42
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Sphere",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.16,
+              0.4,
+              0.44,
+              1
+            ],
+            "Smoothness": [
+              0.55
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 4,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.6,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 18,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 4,
+          "style": "AllAtOnce",
+          "holeSize": 0.3,
+          "heldBy": "WhatItTouches",
+          "strength": 15,
+          "breaksOnImpact": true,
+          "breakingMomentum": 5,
+          "density": 1800,
+          "piecesBreakAgain": 1,
+          "flyApart": 1,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.72,
+            "y": 0.45,
+            "z": 0.32,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.55,
+            "z": 0.45,
+            "w": 0.25
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "62cc31f4-3d3d-45a4-abfd-98cd1ebf3cea",
+      "name": "Left Pillar",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.1,
+          "y": 1.25,
+          "z": -1.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 1.25,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.66,
+              0.64,
+              0.6,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 50,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "WhereItIsHit",
+          "holeSize": 1,
+          "heldBy": "WhatItTouches",
+          "strength": 60,
+          "breaksOnImpact": true,
+          "breakingMomentum": 600,
+          "density": 2300,
+          "piecesBreakAgain": 0,
+          "flyApart": 0.5,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.58,
+            "y": 0.57,
+            "z": 0.55,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.69,
+            "z": 0.67,
+            "w": 0.5
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "12de330f-1eb7-46be-97f4-038a1f50f9d4",
+      "name": "Right Pillar",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 7.9,
+          "y": 1.25,
+          "z": -1.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 1.25,
+          "z": 0.5
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.66,
+              0.64,
+              0.6,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 50,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "WhereItIsHit",
+          "holeSize": 1,
+          "heldBy": "WhatItTouches",
+          "strength": 60,
+          "breaksOnImpact": true,
+          "breakingMomentum": 600,
+          "density": 2300,
+          "piecesBreakAgain": 0,
+          "flyApart": 0.5,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.58,
+            "y": 0.57,
+            "z": 0.55,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.69,
+            "z": 0.67,
+            "w": 0.5
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "607d9379-91d2-4f3b-957d-69758ef13b11",
+      "name": "Roof",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6.5,
+          "y": 2.65,
+          "z": -1.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 0.3,
+          "z": 2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.6072,
+              0.5888,
+              0.55200005,
+              1
+            ],
+            "Smoothness": [
+              0.2
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 36,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "WhereItIsHit",
+          "holeSize": 0.6,
+          "heldBy": "WhatItTouches",
+          "strength": 150,
+          "breaksOnImpact": true,
+          "breakingMomentum": 1500,
+          "density": 2300,
+          "piecesBreakAgain": 1,
+          "flyApart": 0.5,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.58,
+            "y": 0.57,
+            "z": 0.55,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.69,
+            "z": 0.67,
+            "w": 0.5
+          },
+          "sound": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1bf705e1-104a-43fa-a11f-77d4962f1974",
+      "name": "Barrel 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 5.3,
+          "y": 0.48,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.55,
+          "y": 0.475,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.72,
+              0.1,
+              0.06,
+              1
+            ],
+            "Smoothness": [
+              0.45
+            ],
+            "Metallic": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 40,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 26,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 20,
+          "breaksOnImpact": true,
+          "breakingMomentum": 400,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.1,
+            "y": 0.09,
+            "z": 0.09,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        },
+        {
+          "type": "Explosive",
+          "when": "Broken",
+          "fuse": 0.25,
+          "radius": 3.2,
+          "damage": 220,
+          "push": 9,
+          "showFire": true,
+          "sound": ""
+        }
+      ],
+      "children": [
+        {
+          "id": "d96ded72-4014-430e-a819-68f8b6978e93",
+          "name": "Band",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.35,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.04,
+              "y": 0.06,
+              "z": 1.04
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.4
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "3a71c5e9-99be-4595-bbb5-3de390d34c69",
+      "name": "Barrel 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6.55,
+          "y": 0.48,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.55,
+          "y": 0.475,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.72,
+              0.1,
+              0.06,
+              1
+            ],
+            "Smoothness": [
+              0.45
+            ],
+            "Metallic": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 40,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 26,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 20,
+          "breaksOnImpact": true,
+          "breakingMomentum": 400,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.1,
+            "y": 0.09,
+            "z": 0.09,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        },
+        {
+          "type": "Explosive",
+          "when": "Broken",
+          "fuse": 0.25,
+          "radius": 3.2,
+          "damage": 220,
+          "push": 9,
+          "showFire": true,
+          "sound": ""
+        }
+      ],
+      "children": [
+        {
+          "id": "e7a991e5-2502-4b59-bbe1-84e301b719a4",
+          "name": "Band",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.35,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.04,
+              "y": 0.06,
+              "z": 1.04
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.4
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "fc9c83e3-b8ac-4def-90c6-5dfc3d506537",
+      "name": "Barrel 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 7.8,
+          "y": 0.48,
+          "z": -0.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.55,
+          "y": 0.475,
+          "z": 0.55
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cylinder",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.72,
+              0.1,
+              0.06,
+              1
+            ],
+            "Smoothness": [
+              0.45
+            ],
+            "Metallic": [
+              0.2
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Cylinder",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 40,
+          "useGravity": true,
+          "isKinematic": false,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        },
+        {
+          "type": "Breakable",
+          "pattern": "Chunks",
+          "pieces": 26,
+          "brickSize": {
+            "x": 0.44,
+            "y": 0.2,
+            "z": 0.22
+          },
+          "seed": 1,
+          "style": "AllAtOnce",
+          "holeSize": 0.4,
+          "heldBy": "WhatItTouches",
+          "strength": 20,
+          "breaksOnImpact": true,
+          "breakingMomentum": 400,
+          "density": 550,
+          "piecesBreakAgain": 0,
+          "flyApart": 1.4,
+          "piecesStay": 0,
+          "ownInside": true,
+          "insideColor": {
+            "x": 0.1,
+            "y": 0.09,
+            "z": 0.09,
+            "w": 1
+          },
+          "insideTexture": "",
+          "dust": true,
+          "dustColor": {
+            "x": 0.7,
+            "y": 0.6,
+            "z": 0.48,
+            "w": 0.25
+          },
+          "sound": ""
+        },
+        {
+          "type": "Explosive",
+          "when": "Broken",
+          "fuse": 0.25,
+          "radius": 3.2,
+          "damage": 220,
+          "push": 9,
+          "showFire": true,
+          "sound": ""
+        }
+      ],
+      "children": [
+        {
+          "id": "91c60d1b-f0ec-4965-8a81-954da820a4d9",
+          "name": "Band",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.35,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.04,
+              "y": 0.06,
+              "z": 1.04
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.85,
+                  0.7,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.4
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "a676d7aa-d2d4-45a1-bdc3-65202e2e0b2f",
+      "name": "Yard",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Script",
+          "script": "BreakingYard",
+          "fields": {
+            "throwSpeed": 17,
+            "startAt": 0,
+            "_tour": true,
+            "_next": 0,
+            "_time": 0,
+            "_words": null
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "26a440c0-eb2d-40c7-81e9-c4b5d783eae2",
+      "name": "Screen",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "0f83877c-08f1-4e05-8736-f5bbb7d03e13",
+          "name": "Words",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 38,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.6
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 40
+              },
+              "size": {
+                "x": 1500,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "b6bab13b-5064-461e-a992-bdc293624ae3",
+          "name": "Help",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "Click to shoot, right-click to throw a heavy ball, Space for a bomb, R to start again",
+              "fontSize": 24,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.6
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -24
+              },
+              "size": {
+                "x": 1500,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

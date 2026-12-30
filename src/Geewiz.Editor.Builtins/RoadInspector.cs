@@ -192,7 +192,7 @@ public static class RoadInspector
         Split(editor, road, distance, 0);
         var centre = path.WorldPoint(path.Points.Count - 1);
         var length = MathF.Max(30, road.Width + 16);
-        var branch = editor.Scenes.CreateEntity("Side Road", setup: e =>
+        var branch = Beside("Side Road", e =>
         {
             e.Transform.Position = centre;
             e.Add(new Spline { Points = [Vector3.Zero, direction * (length / 2), direction * length] });
@@ -200,13 +200,20 @@ public static class RoadInspector
             (arm.Height, arm.Lift, arm.SurfaceFade) = (road.Height, road.Lift, road.SurfaceFade);
             e.Add(arm);
         });
-        editor.Scenes.CreateEntity("T Junction", setup: e =>
+        Beside("T Junction", e =>
         {
             e.Transform.Position = centre;
             e.Add(new RoadJunction { Reach = 2, Radius = 4, ThroughTraffic = true });
         });
         road.Rebuild();
         editor.Selection.Select((object)branch);
+
+        // Next to the road it leaves, wherever that is kept.
+        Entity Beside(string name, Action<Entity> setup) => editor.Scenes.CreateEntity(name, road.Entity!.Parent, e =>
+        {
+            setup(e);
+            if (road.Entity!.Parent is { } parent) TerrainLayout.ToLocal(e, parent);
+        });
     }
 
     static void Split(IEditorContext editor, Road road, float distance, int surface)

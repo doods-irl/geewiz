@@ -6,7 +6,9 @@ namespace Geewiz.Editor.Builtins;
 public static class WaterInspector
 {
     [ComponentInspector(typeof(Water))]
-    public static void Draw(Gui gui, IEditorContext editor, Water water, MemberEditor members)
+    public static void Draw(Gui gui, IEditorContext editor, Water water, MemberEditor members) => Draw(gui, editor, water, members, default);
+
+    public static void Draw(Gui gui, IEditorContext editor, Water water, MemberEditor members, InspectorPage page)
     {
         var all = ReflectionInspector.Members(typeof(Water)).ToDictionary(m => m.Name);
         void Field(string name, string tip, float? min = null, float? max = null)
@@ -15,13 +17,15 @@ public static class WaterInspector
             gui.Tooltip(tip);
         }
 
-        Field(nameof(Water.Infinite), "An ocean that follows the camera and never ends. Off: a lake or pool of the size below");
-        if (water.Infinite) Field(nameof(Water.Radius), "How far from the camera the ocean reaches, in metres", 50, 5000);
-        else Field(nameof(Water.Size), "The lake's width and depth in metres, centred on this object (it turns with the object)", 0.5f, 10_000);
-        Field(nameof(Water.Quality), "How finely the surface is cut up: more triangles show smaller waves and cost more");
-
-        DrawLook(gui, editor, water, members);
-        if (gui.Section("Depth", defaultOpen: false))
+        if (page.ShowsTop)
+        {
+            Field(nameof(Water.Infinite), "An ocean that follows the camera and never ends. Off: a lake or pool of the size below");
+            if (water.Infinite) Field(nameof(Water.Radius), "How far from the camera the waves have their full shape, in metres. The sea itself goes on to the horizon", 50, 5000);
+            else Field(nameof(Water.Size), "The lake's width and depth in metres, centred on this object (it turns with the object)", 0.5f, 10_000);
+            Field(nameof(Water.Quality), "How finely the surface is cut up: more triangles show smaller waves and cost more");
+        }
+        DrawLook(gui, editor, water, members, page);
+        if (page.Section(gui, "Depth", defaultOpen: false))
         {
             using var indent = gui.Indent();
             Field(nameof(Water.DepthArea), "Width and depth, in metres, of the area round this object a depth picture is made of (beyond it the water is deep)", 1, 20_000);
@@ -30,13 +34,14 @@ public static class WaterInspector
             gui.Tooltip("Makes the depth picture again (it does this by itself when the terrain changes)");
         }
 
+        if (!page.ShowsTop) return;
         var level = water.Level;
         gui.Text($"Still level {level:0.##} m · {water.Triangles:N0} triangles", TextTone.Muted);
         gui.Paragraph("The depth under the water comes from the scene's terrains, so shallows are clear and the shore gets foam. Add Buoyant to a Rigidbody to make it float. Water is see-through and casts no shadows. When the camera goes under it the sky is gone, everything is tinted and dimmed by depth (Clarity and the colours), and the surface is seen from below.", TextTone.Muted);
     }
 
     /// <summary>The Waves and Look sections, the same for a lake or ocean and for a lake held by a box.</summary>
-    static void DrawLook(Gui gui, IEditorContext editor, Water water, MemberEditor members)
+    static void DrawLook(Gui gui, IEditorContext editor, Water water, MemberEditor members, InspectorPage page)
     {
         var all = ReflectionInspector.Members(typeof(Water)).ToDictionary(m => m.Name);
         void Field(string name, string tip, float? min = null, float? max = null)
@@ -45,7 +50,7 @@ public static class WaterInspector
             gui.Tooltip(tip);
         }
 
-        if (gui.Section("Waves"))
+        if (page.Section(gui, "Waves"))
         {
             using var indent = gui.Indent();
             Field(nameof(Water.Model), "Spectral: thousands of waves of every length, each at the speed its length gives, with crests that sharpen and break into foam (an FFT ocean). Gerstner: five waves added together, a regular swell");
@@ -58,7 +63,7 @@ public static class WaterInspector
             Field(nameof(Water.Shoaling), "How much the waves die away as the water gets shallow (0 not at all)", 0, 1);
             if (!water.UseWind) Field(nameof(Water.Direction), "Which way the waves run, in degrees (0 towards −Z, 90 towards +X)", -360, 360);
         }
-        if (gui.Section("Look"))
+        if (page.Section(gui, "Look"))
         {
             using var indent = gui.Indent();
             Field(nameof(Water.ShallowColor), "Thin water over a bright bottom");
@@ -85,7 +90,7 @@ public static class WaterInspector
             Field(nameof(Water.Smoothness), "How tight the highlights are", 0, 1);
             Field(nameof(Water.Caustics), "Under water: how strongly the sun's wandering lines of light show on what lies below the surface (0 none)", 0, 3);
         }
-        if (gui.Section("Wakes"))
+        if (page.Section(gui, "Wakes"))
         {
             using var indent = gui.Indent();
             Field(nameof(Water.Wakes), "Floating things (Buoyant) leave rings and foam behind them when they move, and other floating things feel the rings");
@@ -96,7 +101,9 @@ public static class WaterInspector
     static float _digDepth = 4, _bankWidth = 10;
 
     [ComponentInspector(typeof(WaterBody))]
-    public static void DrawBody(Gui gui, IEditorContext editor, WaterBody body, MemberEditor members)
+    public static void DrawBody(Gui gui, IEditorContext editor, WaterBody body, MemberEditor members) => DrawBody(gui, editor, body, members, default);
+
+    public static void DrawBody(Gui gui, IEditorContext editor, WaterBody body, MemberEditor members, InspectorPage page)
     {
         var all = ReflectionInspector.Members(typeof(WaterBody)).ToDictionary(m => m.Name);
         void Field(string name, string tip, float? min = null, float? max = null)
@@ -105,12 +112,14 @@ public static class WaterInspector
             gui.Tooltip(tip);
         }
 
-        Field(nameof(WaterBody.Box), "The box that holds the lake: width, height and depth in metres, centred on this object. The water's surface is the box's top, and the water reaches no further than its sides or deeper than its bottom (it stays square to the world)", 0.5f, 10_000);
-        Field(nameof(WaterBody.Fill), "How full the box is: 1 puts the surface at its top. Change it to raise or lower the lake without moving it", 0, 1);
-        Field(nameof(WaterBody.Spread), "Basin: the water spreads from the point under this object over the ground that is below the surface, and stops where the ground rises (a hollow that isn't joined to it stays dry). Everywhere: every low place in the box has water");
-        Field(nameof(WaterBody.Quality), "How finely the surface is cut up and how sharp the shore is: more costs more");
-
-        if (gui.Section("Terrain"))
+        if (page.ShowsTop)
+        {
+            Field(nameof(WaterBody.Box), "The box that holds the lake: width, height and depth in metres, centred on this object. The water's surface is the box's top, and the water reaches no further than its sides or deeper than its bottom (it stays square to the world)", 0.5f, 10_000);
+            Field(nameof(WaterBody.Fill), "How full the box is: 1 puts the surface at its top. Change it to raise or lower the lake without moving it", 0, 1);
+            Field(nameof(WaterBody.Spread), "Basin: the water spreads from the point under this object over the ground that is below the surface, and stops where the ground rises (a hollow that isn't joined to it stays dry). Everywhere: every low place in the box has water");
+            Field(nameof(WaterBody.Quality), "How finely the surface is cut up and how sharp the shore is: more costs more");
+        }
+        if (page.Section(gui, "Terrain"))
         {
             using var indent = gui.Indent();
             if (gui.Button("Fit Box to Basin##lake")) Fit(editor, body);
@@ -123,8 +132,9 @@ public static class WaterInspector
             gui.Tooltip("Cuts a smooth bowl into the terrain under the box: deepest in the middle, reaching the surface at the box's sides, with banks beyond. It only lowers ground (one undo step)");
         }
 
-        DrawLook(gui, editor, body, members);
+        DrawLook(gui, editor, body, members, page);
 
+        if (!page.ShowsTop) return;
         var area = body.Area;
         gui.Text(area > 0
             ? $"Surface {body.Level:0.##} m · {area:N0} m² of water · {body.DeepestPoint:0.#} m at its deepest · {body.Triangles:N0} triangles"

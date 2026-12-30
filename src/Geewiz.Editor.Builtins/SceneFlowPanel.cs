@@ -61,6 +61,9 @@ public sealed class SceneFlowPanel : EditorPanel
         var model = SceneFlowCache.Get(Editor);
         EnsurePositions(root, model);
 
+        // Opened with nothing selected, the Inspector starts on the flow as a whole rather than empty.
+        if (!_opened) { _opened = true; if (Editor.Selection.Objects.Count == 0) Editor.Selection.Select(new FlowItem(null, null)); }
+        using var content = DrawNav(gui, model);
         DrawToolbar(gui, root, model);
 
         var nodes = BuildNodes(model);
@@ -82,6 +85,36 @@ public sealed class SceneFlowPanel : EditorPanel
             Editor.Selection.Select(new FlowItem(null, wanted));
             _selectLink = null;
         }
+    }
+
+    // ---------------------------------------------------------------- the bar of scenes
+
+    bool _opened;
+
+    /// <summary>The flow as a whole, then every scene by its kind: picking one shows it in the graph and in the Inspector.</summary>
+    IDisposable DrawNav(Gui gui, SceneFlowModel model)
+    {
+        List<NavItem> items = [new("Overview", "Game", model.Issues.Count > 0 ? TextTone.Warning : TextTone.Normal, "Where the game starts, and what is wrong with the flow")];
+        List<string?> ids = [null];
+        foreach (var (kind, group) in new[] { (SceneKind.World, "Scenes"), (SceneKind.Menu, "Menus"), (SceneKind.Loading, "Loading screens") })
+            foreach (var scene in model.Scenes.Where(s => s.Kind == kind).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var problem = model.Issues.FirstOrDefault(i => i.NodeId == scene.Path);
+                items.Add(new(scene.Name, group, problem is null ? TextTone.Normal : TextTone.Warning, problem?.Message ?? scene.Path));
+                ids.Add(scene.Path);
+            }
+
+        var chosen = Editor.Selection.Active as FlowItem;
+        var at = chosen is null || chosen.LinkId is not null ? -1 : ids.IndexOf(chosen.NodeId);
+        var was = at;
+        var content = gui.SideNav("scenes", ref at, items, samePage: true);
+        if (at != was && at >= 0)
+        {
+            if (ids[at] is { } id) _graph.Show(id);
+            else { _graph.ClearSelection(); _graph.RequestFrame(); }
+            Editor.Selection.Select(new FlowItem(ids[at], null));
+        }
+        return content;
     }
 
     // ---------------------------------------------------------------- toolbar
@@ -260,7 +293,7 @@ public sealed class SceneFlowPanel : EditorPanel
         {
             if (_graph.SelectedLink is { } link) Editor.Selection.Select(new FlowItem(null, link));
             else if (_graph.SelectedNodes.Count == 1) Editor.Selection.Select(new FlowItem(_graph.SelectedNodes.First(), null));
-            else if (_graph.SelectedNodes.Count == 0) Editor.Selection.Select((object?)null);
+            else if (_graph.SelectedNodes.Count == 0) Editor.Selection.Select(new FlowItem(null, null));
         }
     }
 

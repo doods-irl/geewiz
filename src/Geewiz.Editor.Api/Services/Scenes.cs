@@ -37,6 +37,18 @@ public interface IScenes
     /// <summary>Writes the scene to its file (new scenes go to Assets/Scenes/). Needs an open project.</summary>
     bool Save();
 
+    /// <summary>
+    /// The prefab open by itself (project-relative), or null while a scene is being edited. Meanwhile <see cref="Active"/> holds just the prefab's objects, <see cref="Path"/> is
+    /// null, <see cref="Save"/> writes the prefab, and the scene waits with its unsaved changes and undo history.
+    /// </summary>
+    string? EditingPrefab => null;
+
+    /// <summary>Opens a prefab by itself in place of the scene. False when it couldn't, or is waiting for an answer about unsaved changes.</summary>
+    bool OpenPrefab(string projectRelativePath) => false;
+
+    /// <summary>Goes back from the prefab to the scene as it was left; its copies follow what was saved. Unsaved prefab changes are saved or asked about, as with scenes.</summary>
+    bool ClosePrefab() => false;
+
     /// <summary>Flags the scene as changed, for edits made without the undo stack.</summary>
     void MarkDirty();
 

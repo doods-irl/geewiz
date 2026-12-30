@@ -11,6 +11,7 @@ public static class Vehicles
         var bullets = new List<Bullet>();
         var floaters = new List<Buoyant>();
         var seas = new List<Water>();
+        var (breakable, remains, charges) = (new List<Breakable>(), new List<BrokenRemains>(), new List<Explosive>());
         foreach (var entity in scene.All())
         {
             if (!entity.IsActiveInHierarchy()) continue;
@@ -22,6 +23,9 @@ public static class Vehicles
                     case Bullet { Enabled: true } bullet: bullets.Add(bullet); break;
                     case Buoyant { Enabled: true } floater: floaters.Add(floater); break;
                     case Water { Enabled: true } water: seas.Add(water); break;
+                    case Breakable { Enabled: true } thing: breakable.Add(thing); break;
+                    case BrokenRemains rest: remains.Add(rest); break;
+                    case Explosive { Enabled: true } charge: charges.Add(charge); break;
                 }
         }
         foreach (var car in cars) car.Step(dt);
@@ -36,5 +40,7 @@ public static class Vehicles
         using (Profiler.Scope("Wakes"))
             foreach (var water in seas) water.StepWake(floaters, dt);
         Bullet.Tidy();
+        FellableTrees.Step(scene, dt);
+        BreakState.Step(scene, breakable, remains, charges, dt);
     }
 }

@@ -41,6 +41,9 @@ public sealed class GraphNode(string id, string title, Vector2 position)
     /// <summary>Text under the ports, muted.</summary>
     public List<string> Lines { get; } = [];
 
+    /// <summary>How strongly it is lit up, 0 to 1 (a block that just ran).</summary>
+    public float Glow { get; set; }
+
     /// <summary>False pins it: dragging it moves nothing.</summary>
     public bool Movable { get; set; } = true;
 
@@ -67,6 +70,9 @@ public sealed record GraphLink(string Id, string FromNode, string FromPort, stri
     public Vector4? Color { get; init; }
     public bool Dashed { get; init; }
     public bool RouteBelow { get; init; }
+
+    /// <summary>How strongly it is lit up, 0 to 1.</summary>
+    public float Glow { get; init; }
 
     /// <summary>False: shown, but selecting it and pressing Delete does nothing (a link the view works out itself).</summary>
     public bool Deletable { get; init; } = true;
@@ -102,6 +108,9 @@ public sealed class NodeGraphResult
     public string? Activated { get; set; }
 
     public GraphContext? Context { get; set; }
+
+    /// <summary>The mouse is over the graph (for a view's own keys).</summary>
+    public bool Hovered { get; set; }
     public bool SelectionChanged { get; set; }
 
     public bool Any => Moved.Count > 0 || Connect is not null || DroppedOnEmpty is not null || DeleteNodes.Count > 0 || DeleteLinks.Count > 0
@@ -154,6 +163,16 @@ public sealed class NodeGraphState
         SelectedNodes.Clear();
         SelectedLink = null;
     }
+
+    /// <summary>Selects one node and brings it to the middle on the next draw, at the zoom the view has.</summary>
+    public void Show(string nodeId)
+    {
+        ClearSelection();
+        SelectedNodes.Add(nodeId);
+        Wanted = nodeId;
+    }
+
+    internal string? Wanted { get; set; }
 
     public Vector2 WorldToScreen(Vector2 world) => world * Zoom + Pan;
     public Vector2 ScreenToWorld(Vector2 screen) => (screen - Pan) / Zoom;
@@ -221,6 +240,7 @@ public static class NodeGraph
     static readonly Vector4 Background = new(.075f, .08f, .09f, 1f);
     static readonly Vector4 BodyColor = new(.135f, .145f, .165f, 1f);
     static readonly Vector4 Accent = new(.4f, .66f, 1f, 1f);
+    static readonly Vector4 GlowColor = new(1f, .85f, .35f, 1f);
     static readonly Vector4 LinkColor = new(.58f, .63f, .72f, .9f);
     static readonly Vector4 Text = new(.9f, .92f, .95f, 1f);
     static readonly Vector4 Muted = new(.62f, .66f, .74f, 1f);
@@ -236,8 +256,14 @@ public static class NodeGraph
         var result = new NodeGraphResult();
         var size = gui.Canvas(id, height);
         var input = gui.CanvasInteraction;
+        result.Hovered = input.Hovered;
         var byId = nodes.ToDictionary(n => n.Id);
         if (state.FramePending && nodes.Count > 0) state.Frame(nodes, size);
+        if (state.Wanted is { } wanted)
+        {
+            state.Wanted = null;
+            if (byId.TryGetValue(wanted, out var show)) state.Pan = size / 2 - (state.PositionOf(show) + new Vector2(show.Width, show.Height) / 2) * state.Zoom;
+        }
 
         // Selection only holds what exists.
         state.SelectedNodes.RemoveWhere(n => !byId.ContainsKey(n));
@@ -625,6 +651,7 @@ public static class NodeGraph
             else if (hovered || touching) color = color with { W = 1 };
             else color = color with { W = color.W * .8f };
             var thickness = (selected ? 3.2f : hovered ? 2.8f : 2f) * MathF.Min(1.4f, MathF.Max(.7f, state.Zoom));
+            if (link.Glow > 0) DrawCurve(gui, points, GlowColor with { W = link.Glow * .5f }, thickness * 3, dashed: false, arrow: false);
             DrawCurve(gui, points, color, thickness, link.Dashed, arrow: true);
 
             if (!string.IsNullOrWhiteSpace(link.Label) && state.Zoom > .5f)
@@ -655,6 +682,7 @@ public static class NodeGraph
             var round = 7 * z;
 
             gui.OverlayRect(min + new Vector2(2, 4) * z, max + new Vector2(2, 4) * z, new Vector4(0, 0, 0, .35f), round);
+            if (node.Glow > 0) gui.OverlayRect(min - new Vector2(5) * z, max + new Vector2(5) * z, GlowColor with { W = node.Glow * .6f }, round + 4 * z);
             if (selected) gui.OverlayRect(min - new Vector2(3) * z, max + new Vector2(3) * z, Accent with { W = .28f }, round + 2 * z);
             gui.OverlayRect(min, max, hovered && !selected ? BodyColor + new Vector4(.03f, .03f, .035f, 0) : BodyColor, round);
 

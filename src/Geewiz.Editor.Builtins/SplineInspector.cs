@@ -54,7 +54,7 @@ public static class SplineInspector
         {
             using var id = gui.Id(i);
             var point = spline.Points[i];
-            var marker = SplineTools.IsEditing(spline) && SplineTools.SelectedPoint == i ? "▸ " : "";
+            var marker = SplineTools.IsEditing(spline) && SplineTools.SelectedPoint == i ? "› " : "";
             if (gui.Vector3Field($"{marker}Point {i}", ref point))
             {
                 var before = new List<Vector3>(spline.Points);

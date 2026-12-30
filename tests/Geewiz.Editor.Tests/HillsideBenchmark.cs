@@ -599,7 +599,6 @@ public class HillsideBenchmark
                     tree.BillboardDistance=34;
                     tree.BillboardFade=10;
                 }
-                tree.Leaf.Properties["BillboardBrightness"]=[.67f];
                 tree.Leaf.Properties["Translucency"]=[.51f];
                 tree.Leaf.Properties["CanopyShade"]=[.68f];
                 if (brush.Tree!="Bush")

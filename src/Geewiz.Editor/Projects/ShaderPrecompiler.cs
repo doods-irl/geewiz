@@ -180,6 +180,12 @@ public static class ShaderPrecompiler
                     particles.Play();
                     particles.Simulate(0.5f);
                 }
+                foreach (var trail in scene.Active<TrailRenderer>().Where(t => t.Enabled).ToList())
+                {
+                    trail.Step(0);
+                    trail.Entity!.Transform.Position += new System.Numerics.Vector3(0, 0.3f, 0);
+                    trail.Step(0);
+                }
                 // Twice, the camera moved a little between: some effects only start on a scene's second frame, or when things move.
                 for (var frame = 0; frame < 2; frame++)
                     target.Render(Width, Height, context =>

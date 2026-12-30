@@ -3,48 +3,7 @@ namespace Geewiz;
 /// <summary>Shared volume integration and distant haze. Alpha holds transmission.</summary>
 public static class FogShaderCode
 {
-    public static readonly string FogFragment = $$"""
-        #version 330 core
-        {{CloudShaderCode.Uniforms}}
-        {{CloudShaderCode.Functions}}
-        uniform float uCloudShadow;
-        in vec2 vNdc;
-        uniform sampler2D uNormalDepth;
-        uniform sampler2D uSceneDepth;      // the frame's own depth buffer (with water's sheets): used when uSceneDepthOn is 1
-        uniform float uSceneDepthOn;
-        uniform sampler2DArrayShadow uShadowMap;
-        uniform mat4 uInverseViewProjection;
-        uniform mat4 uShadowMatrix[4];
-        uniform vec3 uCameraPosition, uCameraForward;
-        uniform vec3 uRenderOrigin; // the shadow cascades are fitted relative to it
-        uniform int uCascadeCount;
-        uniform vec4 uCascadeEnd, uCascadeBias;
-        uniform vec2 uShadowFade;
-        uniform float uShadowOn, uShadowStrength;
-        uniform vec3 uSunDirection;   // towards the sun
-        uniform vec3 uSunColor, uAmbient, uTint;
-        uniform float uDensity, uAnisotropy, uIntensity, uMaxDistance, uBaseHeight, uHeightFalloff, uAmbientAmount;
-        uniform int uSteps;
-        uniform int uLightCount;
-        uniform vec3 uLightPosition[8], uLocalColor[8], uSpotDirection[8];
-        uniform float uLightRange[8];
-        uniform vec2 uSpotCone[8];
-        // Fog volumes: world to each one's frame (metres), its half size (w: 1 for a ball), its colour and thickness, its soft edge and fall-off with height.
-        // The light probes (their combined texture), for the sky's light inside a probe grid: a room or a forest's fog is lit by what reaches in, not the open sky.
-        uniform sampler3D uProbes;
-        uniform vec4 uProbeMin, uProbeSize;
-        uniform float uProbesOn;
-        vec3 AmbientAt(vec3 p)
-        {
-            if (uProbesOn < 0.5) return uAmbient;
-            vec3 g = (p - uProbeMin.xyz) / uProbeMin.w;
-            vec3 count = vec3(uProbeSize.x, uProbeSize.y, uProbeSize.w) - 1.0;
-            if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, count + 0.5))) return uAmbient;
-            g = clamp(g, vec3(0.0), count);
-            // The first coefficient: the light averaged over every direction (what a speck of fog takes in).
-            vec3 average = textureLod(uProbes, vec3((g.x + 0.5) / uProbeSize.x, (g.y + 0.5) / uProbeSize.y, (g.z + 0.5) / (7.0 * uProbeSize.z)), 0.0).xyz;
-            return max(average, vec3(0.0));
-        }
+    const string VolumeCode = """
         uniform int uVolumeCount;
         uniform mat4 uVolumeToLocal[8];
         uniform vec4 uVolumeHalf[8], uVolumeLook[8];
@@ -70,6 +29,53 @@ public static class FogShaderCode
             if (sigma > 0.0) tint /= sigma;
             return sigma;
         }
+        """;
+
+    public static readonly string FogFragment = $$"""
+        #version 330 core
+        {{CloudShaderCode.Uniforms}}
+        {{CloudShaderCode.Functions}}
+        {{LightPictures.ShaderCode}}
+        uniform float uCloudShadow;
+        in vec2 vNdc;
+        uniform sampler2D uNormalDepth;
+        uniform sampler2D uSceneDepth;      // the frame's own depth buffer (with water's sheets): used when uSceneDepthOn is 1
+        uniform float uSceneDepthOn;
+        uniform sampler2DArrayShadow uShadowMap;
+        uniform mat4 uInverseViewProjection;
+        uniform mat4 uShadowMatrix[4];
+        uniform vec3 uCameraPosition, uCameraForward;
+        uniform vec3 uRenderOrigin; // the shadow cascades are fitted relative to it
+        uniform int uCascadeCount;
+        uniform vec4 uCascadeEnd, uCascadeBias;
+        uniform vec2 uShadowFade;
+        uniform float uShadowOn, uShadowStrength;
+        uniform vec3 uSunDirection;   // towards the sun
+        uniform vec3 uSunColor, uAmbient, uTint;
+        uniform float uDensity, uAnisotropy, uIntensity, uMaxDistance, uBaseHeight, uHeightFalloff, uAmbientAmount;
+        uniform int uSteps;
+        uniform int uLightCount;
+        uniform vec3 uLightPosition[8], uLocalColor[8], uSpotDirection[8];
+        uniform float uLightRange[8];
+        uniform vec2 uSpotCone[8];
+        uniform vec4 uLocalPicture[8], uLocalRight[8], uLocalUp[8];    // the picture it throws: where in the sheet, and its axes (w: the cone's reach; how blurred)
+        // Fog volumes: world to each one's frame (metres), its half size (w: 1 for a ball), its colour and thickness, its soft edge and fall-off with height.
+        // The light probes (their combined texture), for the sky's light inside a probe grid: a room or a forest's fog is lit by what reaches in, not the open sky.
+        uniform sampler3D uProbes;
+        uniform vec4 uProbeMin, uProbeSize;
+        uniform float uProbesOn;
+        vec3 AmbientAt(vec3 p)
+        {
+            if (uProbesOn < 0.5) return uAmbient;
+            vec3 g = (p - uProbeMin.xyz) / uProbeMin.w;
+            vec3 count = vec3(uProbeSize.x, uProbeSize.y, uProbeSize.w) - 1.0;
+            if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, count + 0.5))) return uAmbient;
+            g = clamp(g, vec3(0.0), count);
+            // The first coefficient: the light averaged over every direction (what a speck of fog takes in).
+            vec3 average = textureLod(uProbes, vec3((g.x + 0.5) / uProbeSize.x, (g.y + 0.5) / uProbeSize.y, (g.z + 0.5) / (7.0 * uProbeSize.z)), 0.0).xyz;
+            return max(average, vec3(0.0));
+        }
+        {{VolumeCode}}
 
         // Where a ray (from the camera, along dir) is inside a fog volume's box (the ball's box, for a ball): (enter, leave), enter > leave when it misses.
         vec2 VolumeSpan(int j, vec3 origin, vec3 dir)
@@ -198,7 +204,10 @@ public static class FogShaderCode
                         fade *= smoothstep(uSpotCone[j].x, uSpotCone[j].y, dot(-l, uSpotDirection[j])) * 3.5 / sqrt(max(1.0 - uSpotCone[j].x, 0.02));
                     }
                     else fade *= fade / (1.0 + d * d * 0.25);
-                    if (fade > 0.0) light += uLocalColor[j] * fade * Phase(dot(dir, l), uAnisotropy);
+                    if (fade <= 0.0) continue;
+                    vec3 shone = uLocalColor[j] * fade;
+                    if (uLocalPicture[j].z > 0.0) shone *= GwThroughPicture(uLocalPicture[j], -toLight, uLocalRight[j].xyz, uLocalUp[j].xyz, cross(uLocalRight[j].xyz, uLocalUp[j].xyz), uLocalRight[j].w, uLocalUp[j].w, d * 0.004);
+                    light += shone * Phase(dot(dir, l), uAnisotropy);
                 }
                 float stepThrough = exp(-sigma * dt);
                 scattered += through * (1.0 - stepThrough) * light * tint;
@@ -324,13 +333,15 @@ public static class FogShaderCode
 
     // GL blends with the current framebuffer. Vulkan reads the scene into a separate HDR target.
     public const string FogCombineFragment = Combine + "\nvoid main() { fragColor = FogAtPixel(); }";
-    public const string CompositeScene = Combine + "\n" + """
+    public const string CompositeScene = Combine + "\n" + VolumeCode + "\n" + LaserShaderCode.Functions + "\n" + """
         uniform sampler2D picture;
         void main()
         {
             vec4 fog = FogAtPixel();
             vec3 scene = texture(picture, vNdc * 0.5 + 0.5).rgb;
-            fragColor = vec4(fog.rgb + scene * fog.a, 1.0);
+            vec3 beams = vec3(0.0);
+            if (uBeamCount + uDotCount > 0) scene += Lasers(fog.a, beams);
+            fragColor = vec4(fog.rgb + scene * fog.a + beams, 1.0);
         }
         """;
 }

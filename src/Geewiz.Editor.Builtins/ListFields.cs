@@ -10,7 +10,7 @@ namespace Geewiz.Editor.Builtins;
 /// the project's own classes (a <c>List&lt;GunAction&gt;</c>, a <c>GunAction[]</c>, a single <c>Tuning</c>) gets this automatically. If the type can
 /// stand for several classes (an abstract class the project extends, say), + offers a menu of them and each item says which it is; the items
 /// can be dragged (or moved with the arrows) to reorder them, copied, and removed, and every change is one undo step. Lists of numbers, text,
-/// enums and objects in the scene show one field per item.
+/// enums, objects in the scene and their components show one field per item.
 /// </summary>
 public sealed partial class MemberEditor
 {
@@ -113,11 +113,12 @@ public sealed partial class MemberEditor
         if (open)
         {
             if (items.Count == 0)
-                gui.Text(canAdd ? "Empty. Use + to add one." : $"Empty, and nothing can be added: no class extends {element.Name} yet.", canAdd ? TextTone.Muted : TextTone.Warning);
+                gui.Text(target is Component script && ComponentReferences.FoundFor(script, member.Member) is { Count: > 0 } found ? $"Fills itself when the game starts: {string.Join(", ", found.Select(AssetSlots.NameOf))}."
+                    : canAdd ? "Empty. Use + to add one." : $"Empty, and nothing can be added: no class extends {element.Name} yet.", canAdd ? TextTone.Muted : TextTone.Warning);
 
             for (var i = 0; i < items.Count; i++)
             {
-                var found = simple ? DrawSimpleRow(gui, editor, list!, element, i, items.Count) : DrawItemRow(gui, editor, items[i], element, i, items.Count, key);
+                var found = simple ? DrawSimpleRow(gui, editor, member, list!, element, i, items.Count) : DrawItemRow(gui, editor, items[i], element, i, items.Count, key);
                 if (found.Op != Op.None) pending = found;
             }
             gui.TreePop();
@@ -127,7 +128,7 @@ public sealed partial class MemberEditor
     }
 
     /// <summary>One item of a list of simple values: a field for the value, and a button to take it out; right-click for the rest.</summary>
-    Pending DrawSimpleRow(Gui gui, IEditorContext editor, IList list, Type element, int index, int count)
+    Pending DrawSimpleRow(Gui gui, IEditorContext editor, InspectorMember of, IList list, Type element, int index, int count)
     {
         var pending = new Pending(Op.None);
         using var id = gui.Id(index);
@@ -136,6 +137,7 @@ public sealed partial class MemberEditor
             Label = $"Element {index + 1}",
             Getter = _ => list[index],
             Setter = (_, value) => list[index] = value,
+            IsPicture = of.IsPicture, IsPrefab = of.IsPrefab, IsSound = of.IsSound,
         };
         gui.NextItemWidth(-28);
         Draw(gui, editor, list, holder, $"Element {index + 1}");

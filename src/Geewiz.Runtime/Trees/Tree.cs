@@ -95,20 +95,21 @@ public sealed class Tree : Component, IInstanceLayers
         if (billboard is not null) barkLevels.Add((TreeBillboard.Nothing, meshesTo));
         _bark.SetMeshes(barkLevels);
         _bark.Build([world], lods[0].Bark);
-        var layers = new List<InstanceLayer> { new(Faded(_grown.BarkMaterial, detail), CastShadows, ReceiveShadows, _bark, DrawDistance) };
+        var near = billboard is null ? SunShadow.ByDistance : SunShadow.NearCascades;
+        var layers = new List<InstanceLayer> { new(Faded(_grown.BarkMaterial, detail), CastShadows, ReceiveShadows, _bark, DrawDistance, Sun: near) };
         if (lods[0].Leaves is { } leaves)
         {
             var leafLevels = new List<(Mesh, float)> { (leaves, 0), (lods[1].Leaves ?? leaves, from.Item1), (lods[2].Leaves ?? leaves, from.Item2) };
             if (billboard is not null) leafLevels.Add((TreeBillboard.Nothing, meshesTo));
             _leaves.SetMeshes(leafLevels);
             _leaves.Build([world], leaves);
-            layers.Add(new InstanceLayer(Faded(_grown.LeafMaterial, detail), CastShadows, ReceiveShadows, _leaves, DrawDistance));
+            layers.Add(new InstanceLayer(Faded(_grown.LeafMaterial, detail), CastShadows, ReceiveShadows, _leaves, DrawDistance, Sun: near));
         }
         if (billboard is not null)
         {
             _billboard.SetMeshes([(TreeBillboard.Nothing, 0), (billboard.Mesh, cardsFrom)]);
             _billboard.Build([world], billboard.Mesh);
-            layers.Add(new InstanceLayer(Faded(billboard.Material, detail), CastShadows, ReceiveShadows, _billboard, DrawDistance));
+            layers.Add(new InstanceLayer(Faded(billboard.Material, detail), CastShadows, ReceiveShadows, _billboard, DrawDistance, Sun: SunShadow.FarCascades));
         }
         _layers = [.. layers];
     }

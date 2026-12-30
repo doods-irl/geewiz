@@ -80,7 +80,7 @@ A negative `NextItemWidth` now leaves that much room on the right for fields wit
 |---|---|
 | `gui.CanvasButton`, `gui.OverlayTexture` | New primitives (both in `ImGuiGui` and the test `FakeGui`): a whole-row button that carries its own drawing, and a CPU image inside a canvas. |
 | Map of the ground (Both / Paint / Height) | `TerrainMap.Pixels` (pure; tested) cached in one texture per terrain, redrawn only when `Terrain.Version`, the size, or a layer's colour/image changes |
-| Previews of **Generate Hills** and **Auto Paint** before applying | The same map drawn from a scratch `Terrain` (hills from `Generate`; a copy of the real ground and paint run through `AutoPaint`), so the picture is exactly the result |
+| A preview of **Auto Paint** before applying | The same map drawn from a scratch `Terrain` (a copy of the real ground and paint run through `AutoPaint`), so the picture is exactly the result |
 | Brush profile | `TerrainInspector.BrushProfile`, built on `Terrain.BrushFalloff`, which `Terrain.Brush` itself now uses, so the drawing cannot drift from the tool |
 | Layer cards with coverage; the chosen card is the paint layer | `gui.CanvasButton` + `Terrain.Coverage()`; one place to choose, replacing the separate "Paint layer" radio buttons and four collapsing sections |
 | Edit as one row (Off / Raise / Lower / Smooth / Flatten / Paint); Resolution as Coarse / Medium / Fine with metres between points | `gui.Segmented` |

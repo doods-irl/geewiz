@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Ember Rain",
+    "Cost": 2,
+    "Kind": "Attack",
+    "Text": "Deal \u003Cb\u003E{Damage}\u003C/b\u003E damage to \u003Ccolor=#a03010\u003Eevery\u003C/color\u003E foe.",
+    "Picture": "",
+    "Color": {
+      "x": 0.44,
+      "y": 0.22,
+      "z": 0.62,
+      "w": 1
+    },
+    "Rarity": "Rare",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 8,
+    "Guard": 0,
+    "Draws": 0,
+    "All": true
+  }
+}

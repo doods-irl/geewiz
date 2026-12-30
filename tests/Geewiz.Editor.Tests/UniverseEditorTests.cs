@@ -139,6 +139,32 @@ public class UniverseEditorTests : IDisposable
     }
 
     [Fact]
+    public void WithRoom_TheFormsArePages_AndOnlyThoseThatApply()
+    {
+        var (editor, panel) = OpenAurelia();
+        FakeGui Page(string page) => Frame(panel, g => { g.Width = UniverseEditorPanel.WideFrom; g.Pages["universe"] = page; });
+        var gui = Page("Size and mass");
+        Assert.Equal(["What it is", "Size and mass", "How it moves", "How it spins", "How it looks", "Rings", "A scene here"], gui.Navs["universe"].Select(p => p.Label).ToArray());
+        Assert.Contains("Radius (km)", gui.Drawn);
+        Assert.DoesNotContain("Distance (AU)", gui.Drawn);
+        Assert.Contains("Distance (AU)", Page("How it moves").Drawn);
+        Assert.Contains("ringStrip.valtor", Page("Rings").CanvasButtons.Select(b => b.Id));
+
+        // The page stays from one body to the next, or falls back to the first: a star has no orbit.
+        Page("How it moves");
+        gui = Frame(panel, g => { g.Width = UniverseEditorPanel.WideFrom; g.CanvasClicks.Add("body.aurelia"); g.Pointer = new Vector2(150, 12); });
+        gui = Frame(panel, g => g.Width = UniverseEditorPanel.WideFrom);
+        Assert.DoesNotContain("How it moves", gui.Navs["universe"].Select(p => p.Label));
+        Assert.Contains("Kind", gui.Drawn);
+
+        Frame(panel, g => { g.Width = UniverseEditorPanel.WideFrom; g.Pages["universe"] = "Size and mass"; g.NumberEdits["Radius (km)"] = 9000; });
+        Assert.Equal(9000, panel.Document.Find("aurelia")!.RadiusKm);
+        editor.Undo.Undo();
+        Assert.NotEqual(9000, panel.Document.Find("aurelia")!.RadiusKm);
+        Assert.DoesNotContain("universe", Frame(panel).Navs.Keys);          // narrow: foldouts, as before
+    }
+
+    [Fact]
     public void EditingAField_ChangesTheDocument_MarksItUnsaved_AndUndoes()
     {
         var (editor, panel) = OpenAurelia();

@@ -341,6 +341,25 @@ public class LandscapeEvolutionTests
     }
 
     [Fact]
+    public void ARiseInTheBed_DoesNotLeaveARiverDry()
+    {
+        var (dry, all) = (0, 0);
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var s = Settings(15_000, seed);
+            s.MaxRivers = 6;
+            foreach (var river in Run(s).Rivers.Where(r => !r.Oxbow))
+            {
+                all += river.Widths.Count;
+                dry += river.Widths.Count(w => w < .5f);
+                for (int i = 1; i < river.Points.Count; i++) Assert.True(river.Points[i].Y <= river.Points[i - 1].Y + 1e-3f, "water runs uphill");
+            }
+        }
+        // (40 of 1216 before the bed was worn through; a few springs remain narrow)
+        Assert.True(dry <= all / 100, $"{dry} of {all} places dry");
+    }
+
+    [Fact]
     public void RiverMetricsRecoverKnownGeometry()
     {
         // A straight river whose width is exactly 3 √Q: b = 0.5 and sinuosity 1.

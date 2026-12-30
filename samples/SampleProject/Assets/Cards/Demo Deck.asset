@@ -1,0 +1,35 @@
+{
+  "type": "CardDeck",
+  "fields": {
+    "Title": "Demo Deck",
+    "Cards": [
+      {
+        "Card": "Assets/Cards/Quick Cut.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Raised Shield.asset",
+        "Count": 3
+      },
+      {
+        "Card": "Assets/Cards/Heavy Swing.asset",
+        "Count": 2
+      },
+      {
+        "Card": "Assets/Cards/Second Thought.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Ember Rain.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Falling Star.asset",
+        "Count": 1
+      }
+    ],
+    "Fewest": 10,
+    "Most": 40,
+    "MostOfEach": 5
+  }
+}

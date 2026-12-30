@@ -63,6 +63,7 @@ public static partial class Shaders
                     color Color = #5c4533  tooltip "The bark's colour"
                     texture BarkMap = white
                     texture BarkNormal = #8080ff
+                    color BarkTint = #ffffff  tooltip "Colours the bark picture: one scan can stand for several kinds of tree"
                     float BarkStrength = 0 range 0..1
                     float Furrow = 0.8  range 0..1  tooltip "How deep the cracks are (0 smooth bark)"
                     float Ridges = 8  range 1..30  tooltip "About how many ridges run round the trunk (a whole number, so there is no seam)"
@@ -89,6 +90,7 @@ public static partial class Shaders
                     else Position += Wind(WorldPosition, clamp((LocalPosition.y - Pivot) / Height, 0.0, 1.0)) * Sway * Scale;
                 }
                 surface {
+                    ShadeAfterCutout();                                                                  // (its depth is drawn first, with the leaves': see Shaders.CutoutPrepass)
                     float period = max(floor(Ridges + 0.5), 1.0);
                     float u = UV.x * period, v = UV.y;                                                   // round the branch (whole ridges) and along it
                     float tone = fract(Phase * 7.13 + 0.3);
@@ -96,9 +98,10 @@ public static partial class Shaders
                     float wander = Noise2P(vec2(UV.x * slow, v * 0.35), slow) * 2.5;
                     float fine = max(floor(period * 2.0), 1.0);
                     // Contours of this noise are the cracks: long and wandering up the trunk (low along it, high round it), with a finer set branching off them.
-                    float lines = Noise2P(vec2(u, v * 0.8 + wander), period) * 0.62 + Noise2P(vec2(UV.x * fine + 9.1, v * 1.7 + wander * 1.5), fine) * 0.38;
+                    // (V runs six radii, U once round: so many cells along make plates about four times as long as they are wide, however many ridges there are.)
+                    float lines = Noise2P(vec2(u, v * max(period * 0.24, 0.8) + wander), period) * 0.62 + Noise2P(vec2(UV.x * fine + 9.1, v * max(period * 0.62, 1.7) + wander * 1.5), fine) * 0.38;
                     float crack = 1.0 - smoothstep(0.0, 0.08, abs(lines - 0.5));
-                    float plates = Noise2P(vec2(UV.x * fine + 3.7, v * 2.1), fine);
+                    float plates = Noise2P(vec2(UV.x * fine + 3.7, v * max(period * 0.7, 2.1)), fine);
                     float h = (1.0 - crack * Furrow) * 0.8 + plates * 0.2 * Furrow;
                     float close = 1.0 - smoothstep(8.0, 45.0, distance(vRelativePosition, uCameraRelative));  // far away the relief is only noise
                     BumpNormal(h * 0.03, Bump * close * 90.0);
@@ -106,7 +109,7 @@ public static partial class Shaders
                     vec3 rgb = Color.rgb * mix(0.25, 1.3, h * h) * (1.0 + (tone - 0.5) * Variation + (Noise2(WorldPosition.xz * 1.7 + WorldPosition.y) - 0.5) * Variation);
                     if (BarkStrength > 0.0) {
                         vec2 barkUV = vec2(UV.x*2.0,UV.y*.5);
-                        rgb = mix(rgb, Sample_BarkMap(barkUV).rgb * (1.0+(tone-.5)*Variation), BarkStrength);
+                        rgb = mix(rgb, Sample_BarkMap(barkUV).rgb * BarkTint.rgb * (1.0+(tone-.5)*Variation), BarkStrength);
                         ApplyNormalMap(Sample_BarkNormal(barkUV), BarkStrength*close);
                     }
                     rgb *= 1.0 - Shade * (1.0 - smoothstep(0.0, 0.4, up));
@@ -116,8 +119,16 @@ public static partial class Shaders
                     float moss = clamp((damp - 0.78) * 4.0, 0.0, 1.0) * Moss * (0.5 + 0.5 * (1.0 - crack * 0.6));
                     rgb = mix(rgb, MossColor.rgb * (0.7 + 0.5 * patches), moss);
                     // A birch's dark marks: short, wide and low, scattered; a palm's rings.
-                    float marks = Marks * step(0.74, Noise2P(vec2(UV.x * 4.0, v * 16.0), 4.0)) * step(0.35, Noise2P(vec2(UV.x * 11.0 + 5.0, v * 3.0), 11.0));
-                    rgb = mix(rgb, Color.rgb * 0.18, marks * (1.0 - moss));
+                    if (Marks > 0.0)
+                    {
+                        // Broad strokes with frayed ends, fine pores between them, and the old bark breaking up black towards the foot.
+                        float fray = Noise2P(vec2(UV.x * 29.0, v * 61.0), 29.0) * 0.16;
+                        float strokes = smoothstep(0.74, 0.8, Noise2P(vec2(UV.x * 6.0, v * 34.0), 6.0) + fray - 0.08) * smoothstep(0.42, 0.56, Noise2P(vec2(UV.x * 5.0 + 3.0, v * 6.0), 5.0) + fray);
+                        float pores = smoothstep(0.76, 0.84, Noise2P(vec2(UV.x * 15.0 + 7.0, v * 95.0), 15.0)) * 0.55;
+                        float old = smoothstep(0.62, 0.78, Noise2P(vec2(UV.x * 7.0 + 1.0, v * 4.5), 7.0) * 0.8 + fray * 1.4 + 0.2 * (1.0 - smoothstep(0.0, 0.14, up)));
+                        rgb *= mix(vec3(0.9, 0.84, 0.76), vec3(1.05), Noise2P(vec2(UV.x * 3.0 + 2.0, v * 2.2), 3.0));
+                        rgb = mix(rgb, Color.rgb * vec3(0.17, 0.15, 0.14), Marks * max(max(strokes, pores), old) * (1.0 - moss));
+                    }
                     rgb *= 1.0 - Rings * 0.45 * pow(abs(sin(v * 6.2831)), 6.0);
                     // (after the relief: it needs the screen's derivatives, which a discarded pixel can spoil) handing over to the billboard
                     if (FadeTo > FadeFrom && Dither() < smoothstep((FadeFrom + FadeTo) * 0.5, FadeTo, distance(vRelativePosition, uCameraRelative))) discard;
@@ -134,7 +145,6 @@ public static partial class Shaders
                     color AutumnColor = #d2761f  tooltip "What leaves turn in autumn"
                     float Autumn = 0  range 0..1  tooltip "How much of the foliage has turned (leaf by leaf, a little differently on each tree)"
                     float Variation = 0.4  range 0..1  tooltip "How much leaves and trees differ from each other in brightness and tone"
-                    float BillboardBrightness = 1.15 range 0..3  tooltip "Brightness of distant tree cards"
                     float CanopyShade = 0.55  range 0..1  tooltip "How dark the inside of the crown is (the light hardly gets in)"
                     float Softness = 0.4  range 0..1  tooltip "How far light wraps round a leaf: 0 only what faces the sun is lit, 1 almost everything is"
                     float Translucency = 0.8  range 0..2  tooltip "How much the sun glows through the leaves when it is behind them"
@@ -217,34 +227,6 @@ public static partial class Shaders
                     dbgTransmission = transmitted;
                     vec3 linear = (ToLinear(rgb) * light + dbgTransmission) * (1.0 - 0.4 * Wetness()) + gloss;
                     return vec4(ToSrgb(linear * WaterLight(WorldPosition.y)), 1.0);
-                }
-                """),
-
-            ("Billboard", """
-                shader "Billboard"
-                description "A tree far away as crossed cards (the Tree component makes the picture: it is the tree itself drawn from three sides). What is see-through is not drawn. Lit softly from above and by the sun, swaying a little in the wind."
-                properties {
-                    color Color = #ffffff  tooltip "Multiplies the picture's colours"
-                    texture Cutout = white  tooltip "The picture of the tree (the tree sets it)"
-                    float Brightness = 1.15  range 0..3  tooltip "How bright it is lit (the picture has its own shading baked in)"
-                    float Sway = 0.4  range 0..3  tooltip "How much it moves in the wind"
-                    float Height = 3  range 0.1..200  tooltip "How tall the tree is (the tree sets this)"
-                    float FadeFrom = 0  range 0..5000  tooltip "From this far the cards fade in pixel by pixel as the tree's meshes fade out (the tree sets this; 0 and FadeTo 0: no fade)"
-                    float FadeTo = 0  range 0..5000  tooltip "Where the fade is complete (the tree sets this)"
-                }
-                options { cull off }
-                vertex {
-                    float bend = clamp(LocalPosition.y / Height, 0.0, 1.0);
-                    Position += Wind(WorldPosition, bend) * Sway * Scale * 0.6;
-                }
-                surface {
-                    vec4 cut = Sample_Cutout(UV);
-                    if (cut.a < 0.5) discard;
-                    ShadeAfterCutout();
-                    if (FadeTo > FadeFrom && Dither() >= smoothstep(FadeFrom, (FadeFrom + FadeTo) * 0.5, distance(vRelativePosition, uCameraRelative))) discard;   // all there by the middle of the band, and only then do the meshes go: sharing the pixels out left thin crowns full of holes
-                    vec3 rgb = cut.rgb * Color.rgb * Brightness;
-                    vec3 light = Ambient + LightColor * (0.4 + 0.3 * Shadow) + OtherSuns() + OtherLights();
-                    return vec4(ToSrgb(ToLinear(rgb) * (1.0 - 0.4 * Wetness()) * light * WaterLight(WorldPosition.y)), 1.0);
                 }
                 """),
 
@@ -476,12 +458,23 @@ public static partial class Shaders
                     float FadeStart = 18  range 0..1000  tooltip "From this far from the camera it starts to sink (the GroundCover sets this)"
                     float FadeEnd = 25  range 0..1000  tooltip "At this far it is gone (the GroundCover sets this)"
                     float Smoothness = 0.15  range 0..1  tooltip "How tight and bright the highlight is"
+                    float Sway = 0  range 0..2  tooltip "How far it bends in the wind and aside from walkers: reeds and rushes"
+                    color TipColor = #8c7840  tooltip "What the stems turn to at their tips"
+                    float Tips = 0  range 0..1  tooltip "How much their tips have turned"
                 }
                 options { cull off }
                 vertex {
                     float away = distance(Position, uCameraRelative);
                     float fade = 1.0 - smoothstep(FadeStart, FadeEnd, away);
                     Position.y -= (1.0 - fade) * (LocalPosition.y + 0.03) * Scale;
+                    if (Sway > 0.001)
+                    {
+                        float height = max(Height * Scale, 0.05), lift = clamp(LocalPosition.y / max(Height, 0.05), 0.0, 1.0);
+                        vec3 push = Wind(WorldPosition, lift) * Sway * Scale;
+                        push.xz /= 1.0 + length(push.xz) / (0.6 * height);
+                        Position += push;
+                        Position += Trample(Position, Position.y - LocalPosition.y * Scale, height, lift);
+                    }
                     if (InstanceData.x > 0.5)
                     {
                         vec3 up = vec3(InstanceData.y, 0.0, InstanceData.z);
@@ -499,6 +492,7 @@ public static partial class Shaders
                     float has = step(0.5, InstanceData.x);
                     float far = FarBlend * smoothstep(FadeStart * 0.4, FadeEnd, distance(vRelativePosition, uCameraRelative)) * has;
                     vec3 rgb = part < 0.5 ? (Stem > 0.5 ? Color2.rgb : Color.rgb) : part < 1.5 ? Color.rgb : Color2.rgb * 0.9;
+                    if (part < 0.5) rgb = mix(rgb, TipColor.rgb, Tips * smoothstep(0.35, 1.0, t + (r - 0.5) * 0.5));
                     rgb *= 1.0 + (r - 0.5) * Variation;
                     float h = Noise2((LocalPosition.xz * 55.0 + LocalPosition.y * 40.0) * Grain) * 0.6 + Noise2((LocalPosition.xz * 130.0 + 7.0) * Grain) * 0.4;
                     // Slopes of about 20 degrees at full roughness, gone where a bump is under a pixel (each pixel would take a slope of its own).
@@ -644,6 +638,7 @@ public static partial class Shaders
                     texture Slope0 = black  tooltip "The slopes of the long waves (red, green) and the short (blue, alpha)"
                     texture Push1 = black  tooltip "The short waves: sideways push, height, sideways push, foam"
                     texture WakeMap = black  tooltip "Wakes of floating things: height, slope east, slope south, foam (the Water sets this)"
+                    float FineGain = 0  tooltip "How strongly the smallest waves (copies of the short waves' tile, scaled down) stand up (the Water works it out from Ripples)"
                     vector WakeRect = (0, 0, 0, 0)  tooltip "Where the wake picture is: x, z and width, depth in the world; no width when there is no wake (the Water sets this)"
                 }
                 options { blend transparent  cull off }
@@ -655,6 +650,9 @@ public static partial class Shaders
                         vec2 u = LocalPosition.xz * 2.0;
                         float reach = log(1.0 + Radius / 4.0);
                         vec2 spread = sign(u) * 4.0 * (exp(abs(u) * reach) - 1.0);
+                        // The outermost ring is out at the horizon, so the sea has no edge: neither where the waves' detail ends nor at the camera's far plane.
+                        if (max(abs(u.x), abs(u.y)) > 0.9999) spread *= max(max(100000.0, abs(uCameraRelative.y - centre.y) * 300.0) / Radius, 1.0);      // as Water.Horizon
+                        NeverClipped = true;
                         Position = vec3(centre.x + spread.x, centre.y, centre.z + spread.y);
                     }
                     vec2 wp = Position.xz + uRenderOrigin.xz;
@@ -666,6 +664,13 @@ public static partial class Shaders
                         float spacing = Infinite > 0.5 ? (distance(Position.xz, uCameraRelative.xz) + 4.0) * log(1.0 + Radius / 4.0) * 2.0 / max(Cells, 8.0) : Scale / max(Cells, 8.0);
                         float lod0 = max(log2(spacing * Texels / Tile0), 0.0), lod1 = max(log2(spacing * Texels / Tile1), 0.0);
                         pushed = SampleLod_Push0(wp / Tile0 + 0.5 / Texels, lod0).xyz + SampleLod_Push1(wp / Tile1 + 0.5 / Texels, lod1).xyz;
+                        // The smallest waves really stand up out of the water too, wherever the grid is fine enough to hold them (near the camera).
+                        if (FineGain > 0.0)
+                        {
+                            vec2 t2 = vec2(wp.x * 0.7986 - wp.y * 0.6018, wp.x * 0.6018 + wp.y * 0.7986) / (Tile1 / 5.3) + vec2(Time * 0.061, Time * 0.043);
+                            float lod2 = max(log2(spacing * Texels / (Tile1 / 5.3)), 0.0);
+                            pushed.y += SampleLod_Push1(t2, lod2).y / 5.3 * FineGain * (1.0 - smoothstep(3.0, 5.0, lod2));
+                        }
                         UV = wp;                                      // the fragment code reads the slopes and foam where the point started, not where the sea pushed it
                     }
                     else
@@ -695,7 +700,6 @@ public static partial class Shaders
                     Normal = faces;
                 }
                 surface {
-                    {{WaterFromBelow}}
                     vec2 muv = (WorldPosition.xz - MapRect.xy) / max(MapRect.zw, vec2(0.001));
                     float inset = 0.5 / max(MapTexels, 1.0);
                     vec2 cmuv = mix(vec2(inset), vec2(1.0 - inset), clamp(muv, 0.0, 1.0)) * 0.5;      // inside one panel of the pictures, not on its seam
@@ -742,9 +746,28 @@ public static partial class Shaders
                         }
                     }
 
+                    // The smallest waves: the short waves' tile again, five and thirty times smaller and turned so that the copies never line up. A sea looks alike at every scale (its steepness is
+                    // spread evenly over the lengths), so they are as true as the big ones. The pictures' own mip levels smooth them away with distance.
+                    vec2 fineTilt = vec2(0.0);
+                    float roughened = 0.0;
+                    if (Spectral > 0.5 && FineGain > 0.0)
+                    {
+                        float s2 = Tile1 / 5.3, s3 = Tile1 / 29.0;
+                        vec2 a2 = vec2(UV.x * 0.7986 - UV.y * 0.6018, UV.x * 0.6018 + UV.y * 0.7986) / s2 + vec2(Time * 0.061, Time * 0.043);
+                        vec2 a3 = vec2(UV.x * 0.2675 + UV.y * 0.9636, -UV.x * 0.9636 + UV.y * 0.2675) / s3 + vec2(-Time * 0.12, Time * 0.17);
+                        vec2 b2 = Sample_Slope0(a2).zw, b3 = Sample_Slope0(a3).zw;
+                        fineTilt = vec2(b2.x * 0.7986 + b2.y * 0.6018, -b2.x * 0.6018 + b2.y * 0.7986) + vec2(b3.x * 0.2675 - b3.y * 0.9636, b3.x * 0.9636 + b3.y * 0.2675);
+                        fineTilt *= FineGain * mix(0.35, 1.0, shallow);
+                        // Gusts ruffle the sea in patches, with smoother water between.
+                        fineTilt *= 0.65 + 0.7 * smoothstep(-0.35, 0.35, GradientNoise(UV * 0.021 + vec2(Time * 0.02, 0.0)).x);
+                        Normal = normalize(vec3(Normal.x / max(Normal.y, 0.2) - fineTilt.x, 1.0, Normal.z / max(Normal.y, 0.2) - fineTilt.y));
+                        // Waves too small to see one by one still scatter the light: the far sea is less of a mirror.
+                        roughened = clamp(FineGain * 2.0, 0.0, 1.0) * smoothstep(0.15, 2.5, length(fwidth(UV)) * Texels / s2) * 0.34;
+                    }
+
                     // Fine ripples: two layers of small bumps drifting at different speeds bend the surface's normal.
                     float rippleFade = Ripples * (1.0 - smoothstep(RippleDistance * 0.15, RippleDistance, distance(vRelativePosition, uCameraRelative)));
-                    if (rippleFade > 0.001)
+                    if (rippleFade > 0.001 && Spectral < 0.5)
                     {
                         vec2 p1 = WorldPosition.xz * 1.9 + vec2(Time * 0.31, Time * 0.17);
                         vec2 p2 = WorldPosition.xz * 4.3 - vec2(Time * 0.23, -Time * 0.36);
@@ -753,18 +776,22 @@ public static partial class Shaders
                         Normal = normalize(Normal + vec3(slope.x, 0.0, slope.y) * 0.4 * rippleFade);
                     }
 
+                    {{WaterFromBelow}}
+
+                    // Light from the bottom is bent on its way out, so the ground seen through the water shimmers with the ripples.
+                    if (inMap && seen)
+                    {
+                        vec2 bent = clamp(muv - Normal.xz / max(Normal.y, 0.3) * min(depth, 6.0) * 0.3 / max(MapRect.zw, vec2(0.001)), 0.0, 1.0);
+                        vec4 moved = Sample_DepthMap(mix(vec2(inset), vec2(1.0 - inset), bent) * 0.5 + vec2(0.5, 0.0));
+                        if (moved.a > 0.5) bottom = moved;
+                    }
+
                     // Foam: a wash that runs up and down the shore, and flecks on the crests.
                     vec2 qq = WorldPosition.xz * 0.9 + vec2(Time * 0.15, -Time * 0.1);
                     float noise = 0.0, amp = 0.55;
                     for (int o = 0; o < 3; o++)
                     {
-                        vec2 cell = floor(qq), f = fract(qq);
-                        f = f * f * (3.0 - 2.0 * f);
-                        float h00 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-                        float h10 = fract(sin(dot(cell + vec2(1.0, 0.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        float h01 = fract(sin(dot(cell + vec2(0.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        float h11 = fract(sin(dot(cell + vec2(1.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        noise += amp * mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+                        noise += amp * Noise2(qq);
                         qq = qq * 2.1 + vec2(17.0, 31.0);
                         amp *= 0.5;
                     }
@@ -828,7 +855,17 @@ public static partial class Shaders
                         alpha = smoothstep(0.0, max(ShoreFade, 0.001), depth) * (0.9 + 0.1 * smoothstep(0.2, 2.0, depth));
                     }
                     else body += ToLinear(ShallowColor.rgb) * LightColor * Shadow * clamp(LightDirection.y, 0.0, 1.0) * 0.55 * (1.0 - deepness) * (1.0 - deepness);
-                    vec3 rgb = PBR(vec3(0.0), 0.0, Smoothness, body);
+                    // Light enters the faces turned to the sun and the sky and comes back out of them, and less of it gets out where the surface mirrors: this is what shows the ripples in water
+                    // looked straight down into, where there is hardly any reflection.
+                    if (Spectral > 0.5)
+                    {
+                        vec2 lean = Normal.xz / max(Normal.y, 0.3);
+                        vec2 sunward = LightDirection.xz / max(length(LightDirection.xz), 0.05);
+                        float facing = clamp(dot(Normal, ViewDirection), 0.0, 1.0);
+                        body *= clamp(1.0 + dot(lean, sunward) * 0.7 + dot(lean, ViewDirection.xz) * 0.35, 0.5, 1.5) * (1.0 - 0.9 * pow(1.0 - facing, 4.0));
+                    }
+                    float gloss = max(Smoothness - roughened, 0.0);
+                    vec3 rgb = PBR(vec3(0.0), 0.0, gloss, body);
                     dbgAlbedo = water;                          // (its colour is light it gives back, not a base colour: the debug views show the water's own)
                     float sparkle = pow(noise, 4.0) * 5.0 + 0.2;
                     rgb += SunSpecular(0.97) * Glitter * 0.25 * sparkle;
@@ -840,17 +877,29 @@ public static partial class Shaders
                     float glance = 0.04 + 0.96 * pow(1.0 - clamp(dot(Normal, ViewDirection), 0.0, 1.0), 4.0);
                     // What PBR added from the sky (its own sums), so turning the setting down takes away exactly that much and no more.
                     float seenAt = max(dot(Normal, ViewDirection), 1e-4);
-                    float rough = clamp(1.0 - Smoothness, 0.045, 1.0);
+                    float rough = clamp(1.0 - gloss, 0.045, 1.0);
                     vec4 fit = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
                     float fit004 = min(fit.x * fit.x, exp2(-9.28 * seenAt)) * fit.x + fit.y;
                     vec2 share = vec2(-1.04, 1.04) * fit004 + fit.zw;
                     vec3 added = SkyReflection(reflect(-ViewDirection, Normal), rough) * (0.04 * share.x + share.y) * mix(0.6, 1.0, Shadow);
                     vec3 lit = ToLinear(rgb) - added * (1.0 - clamp(Reflection, 0.0, 1.0));
+                    if (roughened > 0.0)
+                    {
+                        // The faces one sees of a far, rough sea lean towards the eye, and so mirror the sky some way up: never the ground below the horizon, which blurring would mix in.
+                        vec3 lifted = normalize(vec3(toward.x, toward.y + 0.12 + roughened * 0.9, toward.z));
+                        vec3 facets = SkyReflection(lifted, rough * 0.6) * (0.04 * share.x + share.y) * mix(0.6, 1.0, Shadow);
+                        float far = smoothstep(0.0, 0.1, roughened);
+                        lit += (facets - added) * clamp(Reflection, 0.0, 1.0) * far;
+                        added = mix(added, facets, far);
+                    }
                     if (Reflection > 0.0)
                     {
+                        // Glancing light catches the ripples facing away from it too: each ripple mirrors its own bit of sky (dark overhead, pale low down).
                         float strength = clamp(glance * 2.2 + 0.12, 0.0, 1.0) * Reflection;
                         // The mirror image drawn for this water (the whole scene, sky and all, so nothing fades at the picture's edges); without one, what can be found on screen.
-                        vec4 image = PlanarReflection(Normal.xz * 0.06 / (1.0 + distance(vRelativePosition, uCameraRelative) * 0.01));
+                        vec4 image = PlanarReflection(Normal.xz * 0.16 / (1.0 + distance(vRelativePosition, uCameraRelative) * 0.012), roughened * 0.3);
+                        // A rough sea seen low is mostly the faces turned towards you, which mirror less: it never becomes the sky's looking glass.
+                        strength *= 1.0 - roughened * 1.3;
                         if (image.a > 0.5) lit = mix(lit - added * clamp(Reflection, 0.0, 1.0), image.rgb, strength);
                         else
                         {
@@ -862,6 +911,13 @@ public static partial class Shaders
                     rgb = mix(rgb, FoamColor.rgb, foam);
                     alpha = clamp(max(alpha, mirror * Reflection * 0.9), 0.0, 1.0);
                     alpha = max(alpha, foam * 0.85 * smoothstep(0.0, 0.05, depth));
+                    // A river's own water is drawn by the river, and must not be hidden behind this surface (which is in the depth buffer) where the two are level.
+                    if (inMap)
+                    {
+                        float river = Sample_DepthMap(cmuv + vec2(0.5, 0.5)).r;
+                        if (river > 0.4) discard;
+                        alpha *= 1.0 - river;
+                    }
                     return vec4(rgb, alpha);
                 }
                 """),
@@ -918,7 +974,6 @@ public static partial class Shaders
                     vec3 plane = cross(dFdx(vRelativePosition), dFdy(vRelativePosition));
                     plane = dot(plane, plane) > 1e-14 ? normalize(plane) : vec3(0.0, 1.0, 0.0);
                     if (plane.y < 0.0) plane = -plane;
-                    {{WaterFromBelow.Replace("ViewDirection.y < 0.0", "dot(plane, ViewDirection) < 0.0")}}
                     Normal = normalize(mix(Normal, plane, smoothstep(0.02, 0.15, 1.0 - plane.y)));
                     float a = UV.x * 2.0 - 1.0;
                     float depth = max(vChannel.z, 0.0);
@@ -955,13 +1010,7 @@ public static partial class Shaders
                     float noise = 0.0, amp = 0.55;
                     for (int o = 0; o < 3; o++)
                     {
-                        vec2 cell = floor(qq), f = fract(qq);
-                        f = f * f * (3.0 - 2.0 * f);
-                        float h00 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-                        float h10 = fract(sin(dot(cell + vec2(1.0, 0.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        float h01 = fract(sin(dot(cell + vec2(0.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        float h11 = fract(sin(dot(cell + vec2(1.0, 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-                        noise += amp * mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+                        noise += amp * Noise2(qq);
                         qq = qq * 2.1 + vec2(17.0, 31.0 - Clock * Flow * 0.3);
                         amp *= 0.5;
                     }
@@ -997,6 +1046,7 @@ public static partial class Shaders
                     along = dot(along, along) > 1e-6 ? normalize(along) : vec2(0.0, 1.0);
                     vec2 lean = along * tilt.y + vec2(-along.y, along.x) * tilt.x;
                     Normal = normalize(Normal + vec3(-lean.x, 0.0, -lean.y) * lively);
+                    {{WaterFromBelow.Replace("ViewDirection.y < 0.0", "dot(plane, ViewDirection) < 0.0")}}
 
                     // As for the ocean, scatter daylight in the water column. The specular
                     // lobe and reflections respond to the moving normal separately.
@@ -1051,6 +1101,96 @@ public static partial class Shaders
                     else
                         alpha *= (1.0 - gridBlend) / max(0.01, 1.0 - gridBlend * alpha) * vChannel.w * smoothstep(0.0, 0.035, 1.0 - abs(a));
                     return vec4(rgb, alpha);
+                }
+                """),
+
+            ("FlowingWater", $$"""
+                shader "FlowingWater"
+                description "The rivers and lakes of a FlowingWater component. Its mesh carries, at each point, the current, the depth, how broken the water is, how much of it is still the river's own (out in the sea it thins away) and how open the water is."
+                properties {
+                    float Clock = 0
+                    color ShallowColor = #5c663d
+                    color DeepColor = #1f3321
+                    float Clarity = 0.7  range 0.02..50
+                    float Ripples = 0.6  range 0..2
+                    float Foam = 0.35  range 0..2
+                    float Reflection = 1  range 0..1
+                    float Glitter = 0.6  range 0..2
+                    float Shelter = 0.8  range 0..1
+                }
+                options { blend transparent  cull off }
+                vertex {
+                    vChannel = Dynamics;
+                }
+                surface {
+                    float fresh = UV.x, broken = vChannel.w;
+                    float depth = max(vChannel.z, 0.0);              // (below zero on the bank just outside the water: its edge is where that crosses zero, or where the ground comes up through it)
+                    vec2 current = vChannel.xy;
+                    float speed = length(current);
+                    vec2 along = speed > 0.02 ? current / speed : vec2(0.8, 0.6);
+                    vec3 still = normalize(Normal);
+                    // Ripples ride the current. Each of two copies is carried along for a moment and then starts again while the other covers for it, so the pattern goes wherever the water
+                    // goes, round bends and rocks, and never stretches (a flow map). Crests lie across a quick current; a slack pool has only the breeze's small waves.
+                    vec2 slope = vec2(0.0);
+                    float web = 0.0;
+                    float footprint = max(length(dFdx(WorldPosition.xz)), length(dFdy(WorldPosition.xz)));
+                    float fine = 1.0 - smoothstep(0.05, 0.35, footprint);
+                    float quick = smoothstep(0.05, 0.9, speed);
+                    float cycle = 2.4;
+                    float begun = Clock / cycle + GradientNoise(WorldPosition.xz * 0.11).x * 0.6;
+                    for (int c = 0; c < 2; c++)
+                    {
+                        float phase = fract(begun + float(c) * 0.5);
+                        float weight = 1.0 - abs(1.0 - 2.0 * phase);
+                        vec2 p = WorldPosition.xz - current * (phase - 0.5) * cycle + vec2(17.3, 9.1) * (floor(begun + float(c) * 0.5) * 0.37 + float(c));
+                        // (Never turned to face the current: a frame that turns from point to point, so far from the middle of the world, would draw every bend as rings and herringbone.)
+                        vec2 q = p;
+                        vec3 big = GradientNoise(q * vec2(0.9, 0.62) + vec2(Clock * 0.08, 0.0));
+                        vec3 mid = GradientNoise(q * vec2(2.9, 1.7) + big.x * 0.5 + vec2(-Clock * 0.16, Clock * 0.11));
+                        vec3 tiny = GradientNoise(q * vec2(7.7, 5.2) - vec2(Clock * 0.3, Clock * 0.21));
+                        vec2 lean = big.yz * vec2(0.30, 0.20) + (mid.yz * vec2(0.55, 0.30) + tiny.yz * vec2(0.34, 0.26)) * fine;
+                        lean += along * dot(lean, along) * 0.45 * quick;
+                        slope += lean * weight;
+                        web += (0.5 + 0.5 * mid.x + 0.45 * tiny.x) * weight;
+                    }
+                    float patches = GradientNoise((WorldPosition.xz - along * Clock * speed * 0.3) * 0.12).x;
+                    float lively = Ripples * (0.16 + 0.34 * quick + 0.5 * broken) * mix(0.55, 1.15, smoothstep(-0.25, 0.3, patches)) * smoothstep(0.0, 0.18, depth);
+                    Normal = normalize(vec3(still.x / still.y - slope.x * lively, 1.0, still.z / still.y - slope.y * lively));
+
+                    // White water only where it is quick and shallow enough to break, and it is lace, not paint.
+                    float froth = clamp(broken * 1.3 * Foam * 2.0, 0.0, 1.0) * mix(0.35, 1.0, fine);
+                    float foam = froth > 0.01 ? smoothstep(1.0 - froth * 0.75, 1.25 - froth * 0.6, web) * smoothstep(0.02, 0.1, depth) : 0.0;
+                    {{WaterFromBelow}}
+
+                    // How much of the bed's light gets out: the way back up is longer at a glancing angle (bent by the surface, so never very long).
+                    float facing = clamp(dot(Normal, ViewDirection), 0.0, 1.0);
+                    float slant = sqrt(1.0 - (1.0 - facing * facing) / 1.777);
+                    float deepness = 1.0 - exp(-depth * (0.5 + 0.5 / slant) / Clarity);
+                    vec3 water = mix(ShallowColor.rgb, DeepColor.rgb, 1.0 - exp(-depth / (Clarity * 1.6)));
+                    float sunUp = max(LightDirection.y, 0.0);
+                    vec3 sky = mix(Ambient, vec3(dot(Ambient, vec3(0.3, 0.59, 0.11))), 0.65);
+                    vec2 sunward = LightDirection.xz / max(length(LightDirection.xz), 0.05);
+                    vec3 body = ToLinear(water) * (sky + LightColor * Shadow * sunUp * 0.45) * clamp(1.0 + dot(slope, sunward) * lively * 0.8, 0.6, 1.5);
+                    float gloss = clamp(0.88 + 0.06 * fine - 0.3 * foam, 0.0, 0.95);
+                    float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+                    PBR(vec3(0.0), 0.0, gloss, vec3(0.0));
+                    vec3 surface = dbgDirect * 0.5 + ToLinear(SunSpecular(gloss)) * Glitter * 0.2;
+                    // The sky, or what the screen shows of the banks. Where it doesn't show them, a low reflection over a narrow stream is of its banks and trees and not of open sky.
+                    vec3 ray = reflect(-ViewDirection, Normal);
+                    ray.y = max(abs(ray.y), 0.06);
+                    float shelter = Shelter * (1.0 - smoothstep(0.35, 0.9, UV.y));
+                    float open = smoothstep(0.4 * Shelter, 0.5 + 0.45 * Shelter, ray.y);
+                    vec3 mirrored = mix(vec3(0.05, 0.07, 0.035) * (Ambient + LightColor * 0.25), SkyReflection(ray, 1.0 - gloss), mix(1.0, open, shelter));
+                    vec4 banks = ScreenReflectionTo(ray, 1.0 - gloss, 80.0);
+                    surface += mix(mirrored, banks.rgb, banks.a) * mirror * Reflection;
+                    float alpha = clamp(1.0 - (1.0 - mirror * Reflection) * (1.0 - deepness), 0.004, 1.0);
+                    vec3 rgb = (surface + body * deepness * (1.0 - mirror)) / alpha;
+                    dbgAlbedo = water;
+                    rgb = mix(rgb, vec3(0.88, 0.92, 0.95) * (Ambient + LightColor * Shadow * sunUp) * 0.75, foam);
+                    alpha = max(alpha, foam * 0.85);
+                    // Gone in the last film of water at its edge, and little by little where it runs out into the sea.
+                    alpha *= smoothstep(0.0, 0.035, depth) * smoothstep(0.0, 0.9, fresh);
+                    return vec4(ToSrgb(rgb), alpha);
                 }
                 """),
 
@@ -1805,6 +1945,354 @@ public static partial class Shaders
                 }
                 """),
 
+            ("Layered", """
+                shader "Layered"
+                description "PBR with what lies over and under a surface: a clear coat (car paint, lacquer, varnish), metal flakes, light that goes through (skin, wax, jade) and the soft edge of cloth (velvet, felt)."
+                properties {
+                    color Color = #b01818
+                    texture Texture = white  tooltip "The surface's colours (multiplied by Color)"
+                    float Metallic = 0  range 0..1
+                    float Smoothness = 0.5  range 0..1
+                    texture NormalMap = #8080ff  tooltip "A normal map (the bluish kind) for bumps and grooves"
+                    float NormalStrength = 1  range 0..3
+                    float Coat = 1  range 0..1  tooltip "A clear, glossy layer over everything else"
+                    float CoatSmoothness = 0.95  range 0..1
+                    toggle CoatFollowsBumps = off  tooltip "Off: the coat lies smooth over the normal map's bumps, like varnish. On: it goes in and out with them, like a wet film"
+                    float Flakes = 0  range 0..1  tooltip "Tiny bits of metal under the coat that catch the light: metallic car paint"
+                    float FlakeSize = 1.5  range 0.2..10  tooltip "Millimetres"
+                    float Through = 0  range 0..1  tooltip "How much light goes in and comes out elsewhere"
+                    color ThroughColor = #ff5030  tooltip "The colour it comes out as: red for skin, green for leaves and jade"
+                    float Thickness = 0.1  range 0..2  tooltip "How far through the light can go, in metres: about as thick as the thing is"
+                    float Sheen = 0  range 0..1  tooltip "The soft glow of short fibres towards the edges"
+                    color SheenColor = #ffffff
+                    float SheenRoughness = 0.4  range 0.1..1
+                    texture Mask = white  tooltip "Where each shows: red the coat, green the light through, blue the sheen"
+                }
+                surface {
+                    vec4 albedo = Color * Texture;
+                    if (CoatFollowsBumps < 0.5) CoatOver(Coat * Mask.r, CoatSmoothness);
+                    ApplyNormalMap(NormalMap, NormalStrength);
+                    if (CoatFollowsBumps > 0.5) CoatOver(Coat * Mask.r, CoatSmoothness);
+                    LightThrough(ThroughColor.rgb, Through * Mask.g, Thickness);
+                    ClothSheen(SheenColor.rgb, Sheen * Mask.b, SheenRoughness);
+                    float metal = Metallic, smoothness_ = Smoothness;
+                    if (Flakes > 0.0)
+                    {
+                        // Each cell of a fine grid over the thing holds one flake, lying at its own slant. Where they are smaller than a pixel only their average is left.
+                        vec3 cells = LocalPosition * 1000.0 / FlakeSize;
+                        float fine = 1.0 - smoothstep(0.35, 1.2, max(length(dFdx(cells)), length(dFdy(cells))));
+                        vec3 cell = floor(cells);
+                        vec3 slant = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 43758.5453) * 2.0 - 1.0;
+                        Normal = normalize(Normal + slant * 0.35 * Flakes * fine);
+                        metal = mix(metal, 1.0, Flakes * 0.7);
+                        smoothness_ = mix(smoothness_, 0.62, Flakes * (1.0 - 0.4 * (1.0 - fine)));
+                    }
+                    return vec4(PBR(albedo.rgb, metal, smoothness_, vec3(0.0)), albedo.a);
+                }
+                """),
+
+            ("Deep Surface", """
+                shader "Deep Surface"
+                description "PBR for bricks, cobbles, planks and bark: a height map gives the flat surface real depth, with parts that hide and shade one another."
+                properties {
+                    color Color = #ffffff
+                    texture Texture = white  tooltip "The surface's colours (multiplied by Color)"
+                    texture HeightMap = white  tooltip "How high each place is: white the top, black the bottom"
+                    float Depth = 0.05  range 0..0.3  tooltip "From the top to the bottom, in widths of the image"
+                    float Shade = 1  range 0..1  tooltip "How much the high parts shade the low ones from the sun"
+                    texture NormalMap = #8080ff  tooltip "A normal map (the bluish kind) for bumps and grooves"
+                    float NormalStrength = 1  range 0..3
+                    texture ShadeRoughMetal = #ff8000  tooltip "Red how open each place is to the sky, green how rough, blue metal (the ARM image that comes with scanned materials)"
+                    float Smoothness = 1  range 0..2  tooltip "Multiplies the image's smoothness"
+                    float Repeat = 1  range 0.1..50  tooltip "How many times the images repeat across the mesh"
+                }
+                surface {
+                    vec2 own = UV;
+                    UV *= Repeat;
+                    float level;
+                    vec2 shift = HeightShift(t_HeightMap, p_HeightMap, Depth, level);
+                    float lit = mix(1.0, HeightShade(t_HeightMap, p_HeightMap, shift, level, Depth), Shade);
+                    vec2 at = UV + shift;
+                    vec4 albedo = Color * Sample_Texture(at);
+                    vec4 kind = Sample_ShadeRoughMetal(at);
+                    ApplyNormalMap(Sample_NormalMap(at), NormalStrength);
+                    UV = own;
+                    Shadow *= lit;
+                    Ambient *= kind.r * mix(1.0, 0.55 + 0.45 * level, clamp(Depth * 10.0, 0.0, 1.0));
+                    return vec4(PBR(albedo.rgb, kind.b, clamp((1.0 - kind.g) * Smoothness, 0.0, 1.0), vec3(0.0)), albedo.a);
+                }
+                """),
+
+            ("Triplanar", """
+                shader "Triplanar"
+                description "PBR that needs no texture coordinates: the images are laid on from three sides and measured in metres, so rocks, cliffs and stretched walls never smear. With fine detail for close up, and moss, snow or dust on whatever faces up."
+                properties {
+                    color Color = #ffffff
+                    texture Texture = white  tooltip "The surface's colours (multiplied by Color)"
+                    float Size = 2  range 0.05..50  tooltip "How many metres one image covers"
+                    texture NormalMap = #8080ff  tooltip "A normal map (the bluish kind) for bumps and grooves"
+                    float NormalStrength = 1  range 0..3
+                    texture ShadeRoughMetal = #ff8000  tooltip "Red how open each place is to the sky, green how rough, blue metal (the ARM image that comes with scanned materials)"
+                    float Smoothness = 0.5  range 0..2  tooltip "Multiplies the image's smoothness"
+                    float Sharpness = 6  range 1..16  tooltip "How quickly one side's image gives way to the next: low blends widely, high is a crisp seam"
+                    toggle WithObject = on  tooltip "On: the images stay on the object when it moves. Off: they are fixed in the world, so several objects standing together look like one piece"
+                    float Variation = 0.25  range 0..1  tooltip "Broad patches a little lighter and darker, so the image's repeats don't show from afar"
+                    texture DetailNormal = #8080ff  tooltip "Finer bumps, for close up"
+                    float DetailSize = 0.3  range 0.01..5  tooltip "How many metres one detail image covers"
+                    float DetailStrength = 0  range 0..3
+                    float Top = 0  range 0..1  tooltip "How much of what faces up is covered: moss, snow, dust, sand"
+                    color TopColor = #46562a
+                    texture TopTexture = white
+                    float TopSize = 1  range 0.05..50  tooltip "How many metres one of its images covers"
+                    float TopSoftness = 0.15  range 0.01..1  tooltip "How gradually it ends"
+                    float TopSmoothness = 0.1  range 0..1
+                }
+                surface {
+                    // The object's own axes, in metres: its size is left in, so a stretched wall has more bricks and not longer ones.
+                    vec3 sizes = vec3(length(ObjectToWorld[0]), length(ObjectToWorld[1]), length(ObjectToWorld[2]));
+                    mat3 turn = WithObject > 0.5 ? mat3(ObjectToWorld[0] / max(sizes.x, 1e-6), ObjectToWorld[1] / max(sizes.y, 1e-6), ObjectToWorld[2] / max(sizes.z, 1e-6)) : mat3(1.0);
+                    vec3 at = WithObject > 0.5 ? LocalPosition * sizes : WorldPosition;
+                    vec3 facing = Normal * turn;
+                    FromSides(at / Size, facing, Sharpness);
+                    vec4 albedo = Color * SidesColour(t_Texture, p_Texture);
+                    vec4 kind = SidesColour(t_ShadeRoughMetal, p_ShadeRoughMetal);
+                    vec3 bent = SidesNormal(t_NormalMap, p_NormalMap, NormalStrength);
+                    if (DetailStrength > 0.0)
+                    {
+                        FromSides(at / DetailSize, facing, Sharpness);
+                        bent = normalize(bent + SidesNormal(t_DetailNormal, p_DetailNormal, DetailStrength) - facing);
+                    }
+                    TurnNormal(turn * bent);
+                    float patches = GroundNoise((at.xz + at.y * 0.7) / Size * 0.31) * 0.6 + GroundNoise((at.zy - at.x * 0.6) / Size * 0.13 + 7.0) * 0.4;
+                    albedo.rgb *= 1.0 + (patches - 0.5) * Variation;
+                    float metal = kind.b, smooth_ = clamp((1.0 - kind.g) * Smoothness * 2.0, 0.0, 1.0);
+                    if (Top > 0.0)
+                    {
+                        // It lies where the bumps face up too, thicker in some patches than in others.
+                        float up = Normal.y + (patches - 0.5) * 0.5;
+                        float line = mix(1.15, -0.35, Top);
+                        float over = smoothstep(line - TopSoftness, line + TopSoftness, up);
+                        albedo.rgb = mix(albedo.rgb, TopColor.rgb * Sample_TopTexture(WorldPosition.xz / TopSize).rgb, over);
+                        smooth_ = mix(smooth_, TopSmoothness, over);
+                        metal *= 1.0 - over;
+                    }
+                    Ambient *= kind.r;
+                    return vec4(PBR(albedo.rgb, metal, smooth_, vec3(0.0)), albedo.a);
+                }
+                """),
+
+            ("Dissolve", """
+                shader "Dissolve"
+                description "PBR that burns, crumbles or beams away: raise Amount from 0 to 1 and it goes in ragged patches with a glowing edge. Turn it down again to make something appear."
+                properties {
+                    float Amount = 0.4  range 0..1  tooltip "0: all there. 1: all gone"
+                    color Color = #d1d1d6
+                    texture Texture = white  tooltip "The surface's colours (multiplied by Color)"
+                    float Metallic = 0  range 0..1
+                    float Smoothness = 0.5  range 0..1
+                    texture NormalMap = #8080ff
+                    float NormalStrength = 1  range 0..3
+                    color Edge = #ff7a1e  tooltip "The colour at the rim of the holes"
+                    float EdgeGlow = 6  range 0..50  tooltip "Above 1 it glows with Bloom"
+                    float EdgeWidth = 0.08  range 0..0.5
+                    float Patches = 0.25  range 0.01..5  tooltip "How big the patches are, in metres"
+                    float Rising = 0  range -1..1  tooltip "1: it goes from the bottom up. -1: from the top down. 0: all over at once"
+                    float Height = 2  range 0.1..50  tooltip "How tall the thing is, in metres (for Rising)"
+                }
+                options { cull off }
+                surface {
+                    vec3 size = vec3(length(ObjectToWorld[0].xyz), length(ObjectToWorld[1].xyz), length(ObjectToWorld[2].xyz));
+                    vec3 at = LocalPosition * size;
+                    float ragged = Lumps(at / Patches) * 0.65 + Lumps(at / Patches * 2.7 + 11.0) * 0.25 + Lumps(at / Patches * 7.0 + 5.0) * 0.1;
+                    float up = clamp(at.y / Height + 0.5, 0.0, 1.0);
+                    float order = mix(ragged, (Rising < 0.0 ? 1.0 - up : up) * 0.8 + ragged * 0.2, abs(Rising));
+                    float left = order - (Amount * (1.0 + EdgeWidth + 0.002) - EdgeWidth - 0.001);      // below 0 it has gone; up to EdgeWidth it burns
+                    if (Amount > 0.0 && left < EdgeWidth * 0.02 || Amount >= 1.0) discard;
+                    ApplyNormalMap(NormalMap, NormalStrength);
+                    vec4 albedo = Color * Texture;
+                    float burning = Amount > 0.0 ? 1.0 - smoothstep(0.0, max(EdgeWidth, 0.0001), left - EdgeWidth * 0.02) : 0.0;
+                    vec3 glow = ToLinear(Edge.rgb) * EdgeGlow * burning * burning;
+                    return vec4(PBR(albedo.rgb * (1.0 - burning * 0.9), Metallic, Smoothness, glow), 1.0);
+                }
+                """),
+
+            ("Card", """
+                shader "Card"
+                description "Both sides of a playing card: a front with the card's picture set behind it like a window, a back, a coloured edge, rainbow foil, a glow round the rim, fading to grey, and burning away."
+                properties {
+                    texture Front = white  tooltip "The front. Where it is clear, the picture shows through"
+                    texture Picture = #3a3f52  tooltip "What is behind the front's clear part"
+                    vector Window = (0, 0, 0, 0)  tooltip "Where the picture shows, as shares of the front: left, top, width, height. No width: there is no picture"
+                    float PictureDepth = 0.06  range 0..0.3  tooltip "How far behind the front the picture lies: it shifts as the card turns"
+                    texture Back = #22294f  tooltip "The back"
+                    color FrontColor = #ffffff  tooltip "Tints the front"
+                    color BackColor = #ffffff  tooltip "Tints the back"
+                    color EdgeColor = #ebe3d4  tooltip "The cut edge of the card"
+                    float Smoothness = 0.55  range 0..1
+                    float Foil = 0  range 0..1  tooltip "How strongly the front shines in rainbow colours as the card turns"
+                    float FoilSize = 1  range 0.2..5  tooltip "How wide the bands of colour are"
+                    float Sparkle = 0.5  range 0..1  tooltip "Glints in the foil"
+                    color Glow = #59d0ff  tooltip "The colour of the rim when it glows"
+                    float GlowStrength = 0  range 0..10  tooltip "Lights the rim: a card that can be played. Above 1 it glows with Bloom"
+                    float GlowWidth = 0.05  range 0.005..0.3  tooltip "How far in the rim's glow reaches"
+                    float Grey = 0  range 0..1  tooltip "Takes the colour out: a card that can't be played"
+                    float Flash = 0  range 0..1  tooltip "Turns it white, for a hit or an upgrade"
+                    float Amount = 0  range 0..1  tooltip "Burns it away: 0 all there, 1 all gone"
+                    color Burn = #ff7a1e  tooltip "The colour of the burning edge"
+                    float Aspect = 1.397  range 0.2..5  tooltip "The card's height divided by its width"
+                }
+                surface {
+                    // The mesh says which side this is: the front's coordinates run 0..1, the back's 2..3, the edge's 4..5.
+                    float side = floor(UV.x * 0.5 + 0.0005);
+                    vec2 at = vec2(clamp(UV.x - side * 2.0, 0.0, 1.0), clamp(UV.y, 0.0, 1.0));
+                    vec2 inches = vec2(at.x, at.y * Aspect);                                           // the same scale both ways
+                    float burning = 0.0;
+                    if (Amount > 0.0)
+                    {
+                        float ragged = Lumps(vec3(inches * 5.0, 1.0)) * 0.6 + Lumps(vec3(inches * 13.0, 4.0)) * 0.28 + Lumps(vec3(inches * 34.0, 9.0)) * 0.12;
+                        float left = ragged - (Amount * 1.12 - 0.1);
+                        if (left < 0.0 || Amount >= 1.0) discard;
+                        burning = 1.0 - smoothstep(0.0, 0.1, left);
+                    }
+                    vec2 wide = dFdx(at), tall = dFdy(at);
+                    vec4 front = textureGrad(t_Front, at, wide, tall) * vec4(FrontColor.rgb, 1.0), back = textureGrad(t_Back, at, wide, tall) * vec4(BackColor.rgb, 1.0);
+                    vec3 emission = vec3(0.0);
+                    vec3 albedo;
+                    float smooth1 = Smoothness, metal = 0.0;
+                    if (side < 0.5)
+                    {
+                        // The way across the card, from its own coordinates, to see how the eye leans over it.
+                        vec3 dp1 = dFdx(vRelativePosition), dp2 = dFdy(vRelativePosition);
+                        vec3 across = cross(dp2, Normal) * wide.x + cross(Normal, dp1) * tall.x, down = cross(dp2, Normal) * wide.y + cross(Normal, dp1) * tall.y;
+                        float hand = dot(cross(dp1, dp2), Normal) < 0.0 ? -1.0 : 1.0;                 // which way round the screen's own directions run
+                        across *= hand; down *= hand;
+                        across /= max(length(across), 1e-9); down /= max(length(down), 1e-9);
+                        float into = max(dot(ViewDirection, Normal), 0.25);
+                        vec2 lean = vec2(dot(ViewDirection, across), dot(ViewDirection, down)) / into;
+                        vec3 under = front.rgb;
+                        if (Window.z > 0.0)
+                        {
+                            vec2 room = Window.zw * vec2(1.0, Aspect);
+                            vec2 inner = (at - Window.xy) / Window.zw - 0.5 - lean * PictureDepth / room;
+                            float zoom = 1.0 + 2.0 * PictureDepth;                                     // a little bigger than its window, so leaning doesn't show its edge
+                            vec2 size = vec2(textureSize(t_Picture, 0));
+                            float shape = (size.x / size.y) / (room.x / room.y);
+                            vec2 fit = shape > 1.0 ? vec2(1.0 / shape, 1.0) : vec2(1.0, shape);        // covers the window whatever its shape
+                            vec2 seen = clamp(inner / zoom * fit + 0.5, 0.0, 1.0), by = fit / Window.zw / zoom;
+                            under = textureGrad(t_Picture, seen, wide * by, tall * by).rgb;
+                            vec2 rim = min((at - Window.xy) * vec2(1.0, Aspect), (Window.xy + Window.zw - at) * vec2(1.0, Aspect));
+                            under *= mix(1.0, smoothstep(-0.005, 0.03, min(rim.x, rim.y)) * 0.5 + 0.5, step(0.001, PictureDepth) * (1.0 - front.a));    // the window's own shade
+                        }
+                        albedo = mix(under, front.rgb, front.a);
+                        if (Foil > 0.0)
+                        {
+                            float wave = dot(inches, vec2(0.8, 0.6)) * 2.2 / FoilSize + dot(lean, vec2(1.9, 1.3)) + Noise2(inches * 3.0) * 0.35;
+                            vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (wave + vec3(0.0, 0.33, 0.67)));
+                            float band = smoothstep(0.1, 0.95, 0.5 + 0.5 * sin(wave * 4.3 + 1.0));
+                            vec2 cell = floor(inches * 90.0);
+                            float glint = pow(max(Noise2(cell * 7.13) * 1.02 - 0.02 + 0.12 * sin(dot(lean, vec2(31.0, 23.0)) + Noise2(cell * 3.7) * 40.0), 0.0), 14.0) * 10.0 * Sparkle;
+                            float strength = Foil * (1.0 - 0.82 * front.a);          // the words stay easy to read
+                            float light = dot(LightColor, vec3(0.333)) * Shadow * max(dot(Normal, LightDirection), 0.0) * 0.5 + dot(Ambient, vec3(0.333));
+                            albedo = mix(albedo, albedo * (0.55 + rainbow * 0.95), strength * 0.7);
+                            emission += rainbow * (band * 0.30 + glint) * strength * light;
+                            smooth1 = mix(smooth1, 0.86, strength); metal = strength * 0.35;
+                        }
+                    }
+                    else albedo = side < 1.5 ? back.rgb : EdgeColor.rgb;
+                    float grey = dot(albedo, vec3(0.3, 0.6, 0.1));
+                    albedo = mix(albedo, vec3(grey * 0.62), Grey);
+                    emission *= 1.0 - Grey;
+                    if (GlowStrength > 0.0)
+                    {
+                        vec2 far = min(inches, vec2(1.0, Aspect) - inches);
+                        float rim = side > 1.5 ? 1.0 : exp(-max(min(far.x, far.y), 0.0) / GlowWidth * 2.2);
+                        emission += ToLinear(Glow.rgb) * GlowStrength * rim * (0.88 + 0.12 * sin(Time * 3.0));
+                    }
+                    albedo *= 1.0 - 0.9 * burning;
+                    emission += ToLinear(Burn.rgb) * 7.0 * burning * burning + vec3(Flash * Flash * 1.6);
+                    return vec4(PBR(mix(albedo, vec3(1.0), Flash), metal, smooth1, emission), 1.0);
+                }
+                """),
+
+            ("Hologram", """
+                shader "Hologram"
+                description "A projection: glowing edges, lines that run up it, flicker, and slices that slip now and then."
+                properties {
+                    color Color = #38c8ff
+                    texture Texture = white  tooltip "Its brightness shows in the projection"
+                    float Strength = 1.2  range 0..8  tooltip "Above 1 it glows with Bloom"
+                    float Body = 0.18  range 0..1  tooltip "How much shows between the edges"
+                    float EdgePower = 2  range 0.5..8  tooltip "Higher is a thinner edge"
+                    float Lines = 60  range 0..400  tooltip "Lines a metre"
+                    float LineSpeed = 0.15  range -3..3  tooltip "Metres a second, upwards"
+                    float Flicker = 0.25  range 0..1
+                    float Slip = 0.04  range 0..0.5  tooltip "How far slices of it slip sideways now and then, in metres"
+                }
+                options { blend premultiplied  cull off }
+                vertex {
+                    float beat = floor(Time * 11.0 + Phase * 37.0);
+                    float slice = floor(WorldPosition.y * 9.0 + beat * 3.7);
+                    float slips = step(0.86, fract(sin(beat * 12.9898) * 437.585)) * step(0.55, fract(sin(slice * 78.233 + beat) * 437.585));
+                    Position.x += slips * Slip * (fract(sin(slice * 39.3 + beat * 1.7) * 437.585) * 2.0 - 1.0);
+                }
+                surface {
+                    float rim = Fresnel(EdgePower);
+                    float run = (WorldPosition.y - Time * LineSpeed) * Lines;
+                    float blur = clamp(fwidth(run), 0.0, 1.0);
+                    float lines = Lines > 0.0 ? mix(0.35 + 0.65 * smoothstep(0.25, 0.5, abs(fract(run) - 0.5)), 0.67, smoothstep(0.4, 1.0, blur)) : 1.0;      // too fine to see: their average
+                    float sweep = smoothstep(0.94, 1.0, fract(WorldPosition.y * 0.35 - Time * 0.22));
+                    float steady = 1.0 - Flicker * Noise2(vec2(Time * 17.0, Phase * 91.0));
+                    float bright = dot(Texture.rgb, vec3(0.3, 0.6, 0.1)) * Texture.a;
+                    float shown = (rim + Body * bright) * lines + sweep * 0.35 * (0.3 + rim);
+                    return vec4(Color.rgb * shown * Strength * steady * Color.a, clamp(shown * 0.35 * Color.a, 0.0, 1.0));
+                }
+                """),
+
+            ("Force Field", """
+                shader "Force Field"
+                description "A shield of light: a glowing edge, cells that shimmer, and a bright line where it meets the ground, walls or whoever walks through. Raise Flash for a moment when it is hit."
+                properties {
+                    color Color = #4aa8ff
+                    float Strength = 1.4  range 0..8  tooltip "Above 1 it glows with Bloom"
+                    float Body = 0.05  range 0..1  tooltip "How much shows where it faces you"
+                    float EdgePower = 3  range 0.5..8  tooltip "Higher is a thinner edge"
+                    float Cells = 0.35  range 0..5  tooltip "How big the cells are, in metres (0: none)"
+                    float CellGlow = 0.5  range 0..2
+                    float Touch = 0.35  range 0..5  tooltip "How wide the line is where it meets something, in metres (the scene needs a Volume)"
+                    float Flash = 0  range 0..1  tooltip "Lights all of it up: raise it from a script or a feedback when it is hit"
+                }
+                options { blend premultiplied  cull off }
+                surface {
+                    float rim = Fresnel(EdgePower);
+                    float met = Touch > 0.0 ? 1.0 - smoothstep(0.0, Touch, MetresBehind()) : 0.0;
+                    float cells = 0.0;
+                    if (Cells > 0.0)
+                    {
+                        // Six-sided cells laid on from three sides, faded where they turn away and where they are too small to see.
+                        vec3 at = LocalPosition * vec3(length(ObjectToWorld[0].xyz), length(ObjectToWorld[1].xyz), length(ObjectToWorld[2].xyz)) / Cells;
+                        vec3 side = pow(abs(normalize(cross(dFdx(at), dFdy(at)) + 1e-9)), vec3(6.0));
+                        side /= side.x + side.y + side.z;
+                        for (int i = 0; i < 3; i++)
+                        {
+                            vec2 p = i == 0 ? at.zy : i == 1 ? at.xz : at.xy;
+                            const vec2 step_ = vec2(1.0, 1.7320508);
+                            vec2 a = mod(p, step_) - step_ * 0.5, b = mod(p - step_ * 0.5, step_) - step_ * 0.5;
+                            bool nearer = dot(a, a) < dot(b, b);
+                            vec2 inCell = nearer ? a : b;
+                            vec2 which = p - inCell;
+                            float toEdge = 0.5 - max(abs(inCell.x), dot(abs(inCell), vec2(0.5, 0.8660254)));
+                            float wide = max(length(dFdx(p)), length(dFdy(p)));
+                            float line = (1.0 - smoothstep(0.0, 0.05 + wide, toEdge)) * (1.0 - smoothstep(0.2, 0.7, wide));
+                            float own = Noise2(floor(which * 4.0 + 0.5) * 3.7 + Time * 0.6);
+                            cells += side[i] * (line * 0.7 + smoothstep(0.62, 0.95, own) * 0.4);
+                        }
+                    }
+                    float wave = 0.6 + 0.4 * sin(LocalPosition.y * 9.0 - Time * 2.0);
+                    float shown = rim + Body + cells * CellGlow * (0.25 + 0.75 * rim + 0.5 * wave * Body + Flash) + met * 1.6 + Flash * 0.6;
+                    return vec4(Color.rgb * shown * Strength * Color.a, clamp(shown * 0.25 * Color.a, 0.0, 1.0));
+                }
+                """),
+
             ("Unlit", """
                 shader "Unlit"
                 description "A flat colour, ignoring lights. For UI-like objects, skies and markers."
@@ -1855,13 +2343,14 @@ public static partial class Shaders
                 options { outline on }
                 surface {
                     // Banded light: the main light (with its shadows) stepped into Bands levels, edges softened.
+                    vec3 paint = Decals(Color.rgb * Texture.rgb);   // (first: it may turn Normal)
                     float light = Diffuse();
                     float scaled = light * Bands;
                     float level = floor(scaled);
                     float edge = smoothstep(0.5 - Softness * 0.5, 0.5 + Softness * 0.5 + 1e-4, fract(scaled));
                     float banded = clamp((level + edge) / Bands, 0.0, 1.0);
-                    vec3 base = Color.rgb * Texture.rgb;
-                    vec3 rgb = mix(Shade.rgb * Texture.rgb, base, banded) * mix(vec3(1.0), LightColor, banded * 0.5);
+                    vec3 base = paint;
+                    vec3 rgb = mix(Shade.rgb * mix(Texture.rgb, paint, clamp(distance(paint, Color.rgb * Texture.rgb) * 3.0, 0.0, 1.0)), base, banded) * mix(vec3(1.0), LightColor, banded * 0.5);
                     rgb += base * OtherLights() * 0.6;
                     rgb += step(1.0 - HighlightSize * 0.5, Specular(0.8) * 0.5 + 0.5 * light * light) * Highlight * LightColor * Shadow;
                     float rim = Fresnel(4.0 - RimWidth * 3.0) * step(0.15, light) * step(0.3, 1.0 - abs(dot(Normal, vec3(0.0, 1.0, 0.0))));
@@ -1885,8 +2374,9 @@ public static partial class Shaders
                 }
                 options { outline on }
                 surface {
+                    vec3 paint = Decals(Color.rgb);
                     float light = floor(Diffuse() * Bands + 0.5) / Bands;
-                    vec3 rgb = mix(Shade.rgb, Color.rgb, light);
+                    vec3 rgb = mix(Shade.rgb * mix(vec3(1.0), paint, clamp(distance(paint, Color.rgb) * 3.0, 0.0, 1.0)), paint, light);
                     rgb += step(0.5, Specular(0.75)) * Highlight * LightColor;
                     return vec4(rgb, Color.a);
                 }

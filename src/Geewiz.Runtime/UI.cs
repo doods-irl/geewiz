@@ -33,6 +33,9 @@ public sealed class Canvas : Component
 
     /// <summary>Higher draws on top.</summary>
     public int Order { get; set; }
+
+    /// <summary>The font of everything on this canvas that doesn't choose its own: a .ttf or .otf in the project, or none for Geewiz's own.</summary>
+    public string? Font { get; set; }
 }
 
 /// <summary>A named screen of controls inside a scene. Showing one menu hides the other menus under the same canvas.</summary>
@@ -101,6 +104,10 @@ public abstract class UIElement : Component
     [JsonIgnore, Hide] public bool Hovered { get; internal set; }
 
     internal (Vector2 Min,Vector2 Max)? Clip;
+    /// <summary>As of the last layout: screen pixels for each of its units, and its canvas's font.</summary>
+    internal float ScreenScale = 1;
+    internal Vector2 WholeScreen;
+    internal string? CanvasFont;
     public bool Contains(Vector2 point) =>
         (Clip is not { } c || (point.X>=c.Min.X && point.Y>=c.Min.Y && point.X<c.Max.X && point.Y<c.Max.Y)) &&
         point.X >= ScreenPosition.X && point.Y >= ScreenPosition.Y && point.X <= ScreenPosition.X + ScreenSize.X && point.Y <= ScreenPosition.Y + ScreenSize.Y;
@@ -128,7 +135,7 @@ public sealed class UIText : UIElement
     string _text = "Text";
     double _revealStart = double.NegativeInfinity;
 
-    /// <summary>What it says, with any rich text tags. Changing it starts the reveal again (if it reveals).</summary>
+    /// <summary>What it says, with any rich text tags; <c>&lt;key=Jump&gt;</c> is the key or button that does "Jump" for this player. Changing it starts the reveal again (if it reveals).</summary>
     [Multiline(3)]
     public string Text
     {
@@ -149,6 +156,36 @@ public sealed class UIText : UIElement
     /// <summary>Break long lines to fit the width.</summary>
     public bool Wrap { get; set; } = true;
 
+    /// <summary>Draw it smaller when it doesn't fit its box (a long translation, a big number), down to a third of its size.</summary>
+    public bool ShrinkToFit { get; set; }
+
+    /// <summary>A .ttf or .otf in the project; none for the canvas's font.</summary>
+    public string? Font { get; set; }
+
+    /// <summary>Added between letters (negative: tighter).</summary>
+    public float LetterSpacing { get; set; }
+
+    /// <summary>1 is the usual distance between lines.</summary>
+    public float LineSpacing { get; set; } = 1;
+
+    /// <summary>A line round each letter, this wide (0: none), so it reads on any background.</summary>
+    public float OutlineWidth { get; set; }
+    public Vector4 OutlineColor { get; set; } = new(0, 0, 0, 1);
+
+    /// <summary>A shadow behind the letters, or a glow (a bright colour, soft, not moved). See-through: none.</summary>
+    public Vector4 ShadowColor { get; set; }
+    public Vector2 ShadowOffset { get; set; } = new(2, 3);
+    public float ShadowSoftness { get; set; } = 3;
+
+    /// <summary>The words as they are drawn: "Press &lt;key=Jump&gt;" with the player's own key in it.</summary>
+    internal string Shown => _text.Contains("<key=", StringComparison.OrdinalIgnoreCase) ? Input.Fill(_text) : _text;
+
+    internal TextLook Look => new TextLook
+    {
+        Font = string.IsNullOrWhiteSpace(Font) ? CanvasFont : Font, Spacing = LetterSpacing, Outline = MathF.Max(0, OutlineWidth), OutlineColor = OutlineColor,
+        ShadowColor = ShadowColor, ShadowOffset = ShadowOffset, ShadowSoftness = MathF.Max(0, ShadowSoftness),
+    }.Scaled(ScreenScale);
+
     /// <summary>Letters a second when it types itself out (a typewriter, for dialogue); 0 shows it all at once.</summary>
     public float RevealSpeed { get; set; }
 
@@ -160,7 +197,7 @@ public sealed class UIText : UIElement
 
     /// <summary>Whether it is still typing itself out.</summary>
     [JsonIgnore, Hide]
-    public bool IsRevealing => RevealSpeed > 0 && RichText.Now - _revealStart < RichText.Parse(_text).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
+    public bool IsRevealing => RevealSpeed > 0 && RichText.Now - _revealStart < RichText.Parse(Shown).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
 
     /// <summary>How far through typing itself out it is, 0 to 1 (1 when it doesn't reveal).</summary>
     [JsonIgnore, Hide]
@@ -169,14 +206,14 @@ public sealed class UIText : UIElement
         get
         {
             if (RevealSpeed <= 0) return 1;
-            var duration = RichText.Parse(_text).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
+            var duration = RichText.Parse(Shown).RevealDuration(RevealSpeed, PauseAtPunctuation) + RichText.ArriveSeconds;
             return Math.Clamp((float)((RichText.Now - _revealStart) / duration), 0, 1);
         }
     }
 
     /// <summary>The text without its tags (what a player reads).</summary>
     [JsonIgnore, Hide]
-    public string PlainText => RichText.Strip(_text);
+    public string PlainText => RichText.Strip(Shown);
 
     /// <summary>Types it out again from the start.</summary>
     public void RestartReveal() => _revealStart = RichText.Now;
@@ -196,6 +233,9 @@ public sealed class UIButton : UIElement
 {
     public string Text { get; set; } = "Button";
     public float FontSize { get; set; } = 32;
+
+    /// <summary>A .ttf or .otf in the project; none for the canvas's font.</summary>
+    public string? Font { get; set; }
     public Vector4 Color { get; set; } = new(0.22f, 0.45f, 0.85f, 1);
     public Vector4 HoverColor { get; set; } = new(0.3f, 0.55f, 0.95f, 1);
     public Vector4 PressedColor { get; set; } = new(0.15f, 0.35f, 0.7f, 1);
@@ -265,6 +305,9 @@ public sealed class UIToggle : UIElement
     public bool IsOn { get; set; }
     public string Label { get; set; } = "Toggle";
     public float FontSize { get; set; } = 30;
+
+    /// <summary>A .ttf or .otf in the project; none for the canvas's font.</summary>
+    public string? Font { get; set; }
     public Vector4 BoxColor { get; set; } = new(0.1f, 0.12f, 0.16f, 0.9f);
     public Vector4 CheckColor { get; set; } = new(0.3f, 0.75f, 0.45f, 1);
     public Vector4 TextColor { get; set; } = new(1, 1, 1, 1);
@@ -277,7 +320,7 @@ public sealed class UIToggle : UIElement
 }
 
 /// <summary>A project setting controlled by a slider or toggle in a prebuilt settings menu.</summary>
-public enum GameSetting { MasterVolume, MusicVolume, EffectsVolume, RenderScale, AdaptiveResolution, ShadowCascades }
+public enum GameSetting { MasterVolume, MusicVolume, EffectsVolume, RenderScale, AdaptiveResolution, ShadowCascades, CameraShake, Flashing, MouseSensitivity, StickSensitivity, InvertLook, Vibration, Subtitles, SoundCaptions, SubtitleSize, SubtitleBackground }
 
 /// <summary>Connects a UI slider or toggle to a live audio, video, or graphics setting.</summary>
 public sealed class UISettingBinding : Component
@@ -297,7 +340,7 @@ public sealed class UISettingBinding : Component
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
         if (!Enabled) return;
-        if (Setting != GameSetting.AdaptiveResolution && slider is { Enabled: true })
+        if (!IsToggle(Setting) && slider is { Enabled: true })
         {
             var setting = ReadValue();
             if (!_initialized) slider.Value = setting;
@@ -305,7 +348,7 @@ public sealed class UISettingBinding : Component
             else if (setting != _lastValue) slider.Value = setting;
             (_initialized, _lastValue) = (true, slider.Value);
         }
-        else if (Setting == GameSetting.AdaptiveResolution && toggle is { Enabled: true })
+        else if (IsToggle(Setting) && toggle is { Enabled: true })
         {
             var setting = ReadToggle();
             if (!_initialized) toggle.IsOn = setting;
@@ -325,38 +368,71 @@ public sealed class UISettingBinding : Component
         if (!Enabled) return;
         var slider = Entity?.Get<UISlider>();
         var toggle = Entity?.Get<UIToggle>();
-        if (Setting == GameSetting.AdaptiveResolution ? toggle is not { Enabled: true } : slider is not { Enabled: true }) return;
-        switch (Setting)
+        if (IsToggle(Setting) ? toggle is not { Enabled: true } : slider is not { Enabled: true }) return;
+        PlayerSettings.Keep(Setting, toggle is not null && IsToggle(Setting) ? toggle.IsOn ? 1 : 0 : slider!.Value);
+    }
+
+    /// <summary>Puts one of the engine's settings at a value for this game (a toggle: 1 is on). The project's own settings stay as they are.</summary>
+    internal static void Write(GameSetting setting, float value)
+    {
+        switch (setting)
         {
-            case GameSetting.MasterVolume when slider is not null:
-                AudioSettings.Current.MasterVolume = slider.Value;
-                Audio.Master = slider.Value;
-                break;
-            case GameSetting.MusicVolume when slider is not null:
-                if (AudioSettings.Current.Bus("Music") is { } music) music.Volume = slider.Value;
-                Audio.SetBusVolume("Music", slider.Value);
-                break;
-            case GameSetting.EffectsVolume when slider is not null:
-                if (AudioSettings.Current.Bus("Effects") is { } effects) effects.Volume = slider.Value;
-                Audio.SetBusVolume("Effects", slider.Value);
-                break;
-            case GameSetting.RenderScale when slider is not null: GraphicsSettings.Current.RenderScale = Math.Clamp(slider.Value, .25f, 1); break;
-            case GameSetting.AdaptiveResolution when toggle is not null: GraphicsSettings.Current.AdaptiveResolution = toggle.IsOn; break;
-            case GameSetting.ShadowCascades when slider is not null: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(slider.Value), 1, 4); break;
+            case GameSetting.MasterVolume: Audio.Master = value; break;
+            case GameSetting.MusicVolume: Audio.SetBusVolume("Music", value); break;
+            case GameSetting.EffectsVolume: Audio.SetBusVolume("Effects", value); break;
+            case GameSetting.CameraShake: Feedback.Shaking = value; break;
+            case GameSetting.Flashing: Feedback.Flashing = value; break;
+            case GameSetting.MouseSensitivity: Controls.MouseSensitivity = value; break;
+            case GameSetting.StickSensitivity: Controls.StickSensitivity = value; break;
+            case GameSetting.Vibration: Controls.Vibration = value; break;
+            case GameSetting.InvertLook: Controls.InvertLook = value > .5f; break;
+            case GameSetting.Subtitles: Subtitles.On = value > .5f; break;
+            case GameSetting.SoundCaptions: Subtitles.Sounds = value > .5f; break;
+            case GameSetting.SubtitleSize: Subtitles.Size = value; break;
+            case GameSetting.SubtitleBackground: Subtitles.Background = value; break;
+            case GameSetting.RenderScale: GraphicsSettings.Current.RenderScale = Math.Clamp(value, .25f, 1); break;
+            case GameSetting.AdaptiveResolution: GraphicsSettings.Current.AdaptiveResolution = value > .5f; break;
+            case GameSetting.ShadowCascades: GraphicsSettings.Current.ShadowCascades = Math.Clamp((int)MathF.Round(value), 1, 4); break;
         }
     }
 
-    float ReadValue() => Setting switch
+    /// <summary>One of the engine's settings as it is now (a toggle: 1 is on).</summary>
+    internal static float Read(GameSetting setting) => setting switch
     {
         GameSetting.MasterVolume => Audio.Master,
         GameSetting.MusicVolume => Audio.GetBusVolume("Music"),
         GameSetting.EffectsVolume => Audio.GetBusVolume("Effects"),
+        GameSetting.CameraShake => Feedback.Shaking,
+        GameSetting.Flashing => Feedback.Flashing,
+        GameSetting.MouseSensitivity => Controls.MouseSensitivity,
+        GameSetting.StickSensitivity => Controls.StickSensitivity,
+        GameSetting.Vibration => Controls.Vibration,
+        GameSetting.InvertLook => Controls.InvertLook ? 1 : 0,
+        GameSetting.Subtitles => Subtitles.On ? 1 : 0,
+        GameSetting.SoundCaptions => Subtitles.Sounds ? 1 : 0,
+        GameSetting.SubtitleSize => Subtitles.Size,
+        GameSetting.SubtitleBackground => Subtitles.Background,
         GameSetting.RenderScale => GraphicsSettings.Current.RenderScale,
+        GameSetting.AdaptiveResolution => GraphicsSettings.Current.AdaptiveResolution ? 1 : 0,
         GameSetting.ShadowCascades => GraphicsSettings.Current.ShadowCascades,
         _ => 0,
     };
 
-    bool ReadToggle() => Setting == GameSetting.AdaptiveResolution && GraphicsSettings.Current.AdaptiveResolution;
+    float ReadValue() => Read(Setting);
+    bool ReadToggle() => Read(Setting) > .5f;
+
+    /// <summary>Whether a setting is on or off (a toggle) rather than an amount (a slider).</summary>
+    public static bool IsToggle(GameSetting setting) => setting is GameSetting.AdaptiveResolution or GameSetting.InvertLook or GameSetting.Subtitles or GameSetting.SoundCaptions;
+
+    /// <summary>The least and most a slider for a setting should go to.</summary>
+    public static (float Min, float Max) Range(GameSetting setting) => setting switch
+    {
+        GameSetting.ShadowCascades => (1, 4),
+        GameSetting.RenderScale => (0.25f, 1),
+        GameSetting.SubtitleSize => (0.75f, 2),
+        GameSetting.MouseSensitivity or GameSetting.StickSensitivity => (0.1f, 3),
+        _ => (0, 1),
+    };
 }
 
 /// <summary>What the engine draws UI with (the editor draws it over the Game view). Positions are screen pixels.</summary>
@@ -368,6 +444,56 @@ public interface IUIPainter
     void RectOutline(Vector2 min, Vector2 max, Vector4 color, float cornerRadius, float thickness);
     void Text(Vector2 position, string text, float size, Vector4 color);
     Vector2 Measure(string text, float size);
+
+    /// <summary>Text in a font of its own, with an outline or shadow. A painter that only knows the plain kind draws bold by drawing twice.</summary>
+    void Text(Vector2 position, string text, float size, Vector4 color, in TextLook look)
+    {
+        Text(position, text, size, color);
+        if (look.Bold) Text(position + new Vector2(RichText.Embolden(size), 0), text, size, color);
+    }
+
+    Vector2 Measure(string text, float size, in TextLook look) => Measure(text, size);
+
+    /// <summary>Triangles, three corners each, filled with a picture (or, with no source, only their colours).</summary>
+    void Shape(in UISource source, List<UIVertex> triangles) { }
+
+    /// <summary>A filled triangle (a dropdown's arrow).</summary>
+    void Triangle(Vector2 a, Vector2 b, Vector2 c, Vector4 color) { }
+
+    /// <summary>Some pairs of letters are drawn closer together, so a word isn't as wide as its letters one by one.</summary>
+    bool Kerns => false;
+}
+
+/// <summary>Where a line may break other than at a space.</summary>
+static class TextBreaks
+{
+    /// <summary>Chinese and Japanese have no spaces: a line may break between any two of their characters, but not before a closing mark or after an opening one.</summary>
+    public static bool Between(string left, string right) => (Wide(left) || Wide(right)) && !"、。，．・：；？！）］｝」』】〉》ーぁぃぅぇぉっゃゅょァィゥェォッャュョ,.!?)".Contains(right, StringComparison.Ordinal)
+        && !"（［｛「『【〈《(".Contains(left, StringComparison.Ordinal);
+
+    static bool Wide(string unit) => unit.Length > 0 && char.ConvertToUtf32(unit.Length > 1 && char.IsHighSurrogate(unit[0]) ? unit : char.IsSurrogate(unit[0]) ? " " : unit[..1], 0) is >= 0x3000 and <= 0x30FF or >= 0x3400 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0xFF00 and <= 0xFFEF or >= 0x20000 and <= 0x3FFFF;
+
+    /// <summary>A paragraph's pieces that stay whole, and whether a space comes before each.</summary>
+    public static IEnumerable<(string Piece, bool Space)> Pieces(string paragraph)
+    {
+        var first = true;
+        foreach (var word in paragraph.Split(' '))
+        {
+            var space = !first;
+            first = false;
+            var from = 0;
+            for (var i = 1; i < word.Length; i++)
+            {
+                if (char.IsLowSurrogate(word[i])) continue;
+                var before = char.IsLowSurrogate(word[i - 1]) && i > 1 ? word.Substring(i - 2, 2) : word[i - 1].ToString();
+                var after = char.IsHighSurrogate(word[i]) && i + 1 < word.Length ? word.Substring(i, 2) : word[i].ToString();
+                if (!Between(before, after)) continue;
+                yield return (word[from..i], space);
+                (from, space) = (i, false);
+            }
+            yield return (word[from..], space);
+        }
+    }
 }
 
 /// <summary>Lays out, draws and runs a scene's UI: canvases, their elements' rectangles, and the mouse.</summary>
@@ -382,6 +508,7 @@ public static class UISystem
             var scale = canvas.Scale == UIScaleMode.ScaleWithScreen ? screen.Y / MathF.Max(1, canvas.ReferenceHeight) : 1f;
             var elements = new List<UIElement>();
             foreach (var child in canvas.Entity!.Children) LayoutEntity(child, Vector2.Zero, screen, scale, elements);
+            foreach (var element in elements) (element.ScreenScale, element.CanvasFont, element.WholeScreen) = (scale, canvas.Font, screen);
             result.Add((canvas, elements));
         }
         return result;
@@ -445,6 +572,9 @@ public static class UISystem
     public static void Draw(Scene scene, Vector2 screen, IUIPainter painter)
     {
         DrawCanvases(scene, screen, painter);
+        UIInventory.DrawOver(painter, scene, screen);
+        DropdownList.Draw(painter, screen);
+        ScreenKeyboard.Draw(painter, screen);
         Toasts.Draw(painter, screen);
     }
 
@@ -496,17 +626,40 @@ public static class UISystem
                 painter.Rect(min, max, panel.Color, panel.CornerRadius * scale);
                 if (panel.BorderWidth > 0) painter.RectOutline(min, max, panel.BorderColor, panel.CornerRadius * scale, panel.BorderWidth * scale);
                 break;
+            case UIImage image: image.Draw(painter, scale, min, max); break;
+            case UIMap map: map.Draw(painter, scale, min, max); break;
+            case UIHealth health: health.Draw(painter, scale, min, max); break;
+            case UIPrompt prompt: prompt.Draw(painter, scale, min, max); break;
+            case UIInventory inventory: inventory.Draw(painter, scale, min, max); break;
+            case UITrade trade: trade.Draw(painter, scale, min, max); break;
+            case UISubtitles subtitles: subtitles.Draw(painter, scale, min, max); break;
+            case UIQuests quests: quests.Draw(painter, scale, min, max); break;
+            case UICompass compass: compass.Draw(painter, scale, min, max); break;
+            case UIMarkers markers: markers.Draw(painter, scale, min, max); break;
             case UIText text:
+            {
+                var fit = text.ShrinkToFit ? Shrink(text, painter, scale, size) : 1;
+                var look = fit < 1 ? text.Look.Scaled(fit) : text.Look;
                 if (text.Revealed is { } revealed)
-                    RichText.Parse(text.Text).Draw(painter, text.FontSize * scale, scale, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap,
-                        RichText.Now, revealed, text.RevealSpeed, text.RevealEffect, text.PauseAtPunctuation);
-                else DrawText(painter, text.Text, text.FontSize * scale, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap, scale);
+                    RichText.Parse(text.Shown).Draw(painter, text.FontSize * scale * fit, scale * fit, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap,
+                        RichText.Now, revealed, text.RevealSpeed, text.RevealEffect, text.PauseAtPunctuation, look, text.LineSpacing);
+                else DrawText(painter, text.Shown, text.FontSize * scale * fit, text.Color, min, max, text.Align, text.VerticalAlign, text.Wrap, scale * fit, look, text.LineSpacing);
+                break;
+            }
+            case UITextBox box:
+                TextTyping.Draw(box, painter, scale, min, max, hovered);
+                break;
+            case UIKeyBinding binding:
+                binding.Draw(painter, scale, min, max, hovered);
+                break;
+            case UIDropdown dropdown:
+                DropdownList.DrawBox(dropdown, painter, scale, min, max, hovered);
                 break;
             case UIButton button:
                 var color = !button.Interactable ? button.Color * new Vector4(0.6f, 0.6f, 0.6f, 1)
                     : pressed ? button.PressedColor : hovered ? button.HoverColor : button.Color;
                 painter.Rect(min, max, color, button.CornerRadius * scale);
-                DrawText(painter, button.Text, button.FontSize * scale, button.TextColor, min, max, TextAlign.Center, VerticalAlign.Middle, wrap: false, scale);
+                DrawText(painter, button.Text.Contains("<key=", StringComparison.OrdinalIgnoreCase) ? Input.Fill(button.Text) : button.Text, button.FontSize * scale, button.TextColor, min, max, TextAlign.Center, VerticalAlign.Middle, wrap: false, scale, LookOf(button, button.Font));
                 break;
             case UISlider slider:
             {
@@ -527,9 +680,23 @@ public static class UISystem
                 var box = size.Y;
                 painter.Rect(min, min + new Vector2(box), toggle.BoxColor, box * 0.2f);
                 if (toggle.IsOn) painter.Rect(min + new Vector2(box * 0.22f), min + new Vector2(box * 0.78f), toggle.CheckColor, box * 0.12f);
-                DrawText(painter, toggle.Label, toggle.FontSize * scale, toggle.TextColor, min + new Vector2(box * 1.3f, 0), max, TextAlign.Left, VerticalAlign.Middle, wrap: false, scale);
+                DrawText(painter, toggle.Label, toggle.FontSize * scale, toggle.TextColor, min + new Vector2(box * 1.3f, 0), max, TextAlign.Left, VerticalAlign.Middle, wrap: false, scale, LookOf(toggle, toggle.Font));
                 break;
             }
+        }
+    }
+
+    internal static TextLook LookOf(UIElement element, string? font) => new() { Font = string.IsNullOrWhiteSpace(font) ? element.CanvasFont : font };
+
+    /// <summary>How much smaller a text must be to fit its box (1: it fits).</summary>
+    static float Shrink(UIText text, IUIPainter painter, float scale, Vector2 room)
+    {
+        if (room.X <= 0 || room.Y <= 0 || string.IsNullOrEmpty(text.Text)) return 1;
+        var rich = RichText.Parse(text.Shown);
+        for (var fit = 1f; ; fit *= 0.94f)
+        {
+            var taken = rich.Measure(painter, text.FontSize * scale * fit, scale * fit, text.Wrap ? room.X : float.MaxValue, text.Look.Scaled(fit), text.LineSpacing);
+            if (fit < 0.34f || taken.X <= room.X + 0.5f && taken.Y <= room.Y + 0.5f) return fit;
         }
     }
 
@@ -537,16 +704,17 @@ public static class UISystem
     /// Text in a box: aligned, and (if <paramref name="wrap"/>) broken into lines that fit its width. Rich text tags are drawn as they say (see <see cref="RichText"/>);
     /// <paramref name="scale"/> is the canvas's, for tags that give a size of their own.
     /// </summary>
-    public static void DrawText(IUIPainter painter, string text, float size, Vector4 color, Vector2 min, Vector2 max, TextAlign align, VerticalAlign vertical, bool wrap, float scale = 1)
+    public static void DrawText(IUIPainter painter, string text, float size, Vector4 color, Vector2 min, Vector2 max, TextAlign align, VerticalAlign vertical, bool wrap, float scale = 1,
+        TextLook look = default, float lineSpacing = 1)
     {
         if (string.IsNullOrEmpty(text) || size <= 0) return;
         if (text.Contains('<') && RichText.Parse(text) is { HasTags: true } rich)
         {
-            rich.Draw(painter, size, scale, color, min, max, align, vertical, wrap, RichText.Now);
+            rich.Draw(painter, size, scale, color, min, max, align, vertical, wrap, RichText.Now, look: look, lineSpacing: lineSpacing);
             return;
         }
-        var lines = Lines(painter, text, size, wrap ? max.X - min.X : float.MaxValue);
-        var lineHeight = size * 1.2f;
+        var lines = Lines(painter, text, size, wrap ? max.X - min.X : float.MaxValue, look);
+        var lineHeight = size * 1.2f * lineSpacing;
         var total = lines.Count * lineHeight;
         var y = vertical switch
         {
@@ -556,28 +724,36 @@ public static class UISystem
         };
         foreach (var line in lines)
         {
-            var width = painter.Measure(line, size).X;
+            var width = painter.Measure(line, size, look).X;
             var x = align switch
             {
                 TextAlign.Left => min.X,
                 TextAlign.Right => max.X - width,
                 _ => (min.X + max.X - width) / 2,
             };
-            painter.Text(new Vector2(x, y + (lineHeight - size) / 2), line, size, color);
+            painter.Text(new Vector2(x, y + (lineHeight - size) / 2), line, size, color, look);
             y += lineHeight;
         }
     }
 
-    static List<string> Lines(IUIPainter painter, string text, float size, float width)
+    internal static string Fit(IUIPainter painter, string text, float size, float width, in TextLook look)
+    {
+        if (painter.Measure(text, size, look).X <= width) return text;
+        for (var n = text.Length - 1; n > 0; n--)
+            if (!char.IsHighSurrogate(text[n - 1]) && text[..n].TrimEnd() + "…" is var shorter && painter.Measure(shorter, size, look).X <= width) return shorter;
+        return "";
+    }
+
+    internal static List<string> Lines(IUIPainter painter, string text, float size, float width, in TextLook look)
     {
         var lines = new List<string>();
         foreach (var paragraph in text.Replace("\r", "").Split('\n'))
         {
             var line = "";
-            foreach (var word in paragraph.Split(' '))
+            foreach (var (word, space) in TextBreaks.Pieces(paragraph))
             {
-                var candidate = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && painter.Measure(candidate, size).X > width)
+                var candidate = line.Length == 0 ? word : space ? line + " " + word : line + word;
+                if (line.Length > 0 && painter.Measure(candidate, size, look).X > width)
                 {
                     lines.Add(line);
                     line = word;
@@ -601,6 +777,13 @@ public static class UISystem
     public static bool HandlePointer(Scene scene, Vector2 screen, Vector2? pointer, bool down, float scroll=0, float horizontal=0)
     {
         var elements = Layout(scene, screen).SelectMany(c => c.Elements).ToList();
+        // An open list or the on-screen keyboard is over everything: the mouse is theirs.
+        if (Controls.HasTheMouse || ScreenKeyboard.HandlePointer(scene, screen, pointer, down, _previousDown) || DropdownList.HandlePointer(elements, screen, pointer, down, _previousDown, scroll))
+        {
+            foreach (var element in elements) element.Hovered = false;
+            (_pressed, _drag, _pan, _previousDown, PointerOverUI) = (null, null, null, down, true);
+            return true;
+        }
         bool consumed=false;
         if (!down || (_drag!=null && !elements.Contains(_drag))) _drag=null;
         if (pointer is { } cursor)
@@ -636,8 +819,10 @@ public static class UISystem
                 if(travel>0) g.ScrollOffset=Math.Clamp((g.Axis(cursor-origin)-_grab)/travel,0,1)*g.MaxScroll;
                 consumed=true;
             }
+            if (!consumed && Pan(elements, cursor, down)) consumed=true;
             if(consumed) elements=Layout(scene,screen).SelectMany(c=>c.Elements).ToList();
         }
+        else _pan=null;
         if (_pressed!=null && !elements.Contains(_pressed)) _pressed=null;
         foreach (var element in elements) element.Hovered = false;
 
@@ -646,8 +831,13 @@ public static class UISystem
             for (var i = elements.Count - 1; i >= 0; i--)
                 if (elements[i].Interactive && elements[i].Contains(p)) { hit = elements[i]; break; }
         if (hit is not null) hit.Hovered = true;
+        UIInventory.Pointer(elements, hit, consumed ? null : pointer, down);
+        UITrade.Pointer(hit, consumed ? null : pointer);
+        if (hit is UIKeyBinding emptied && Input.MousePressed(1)) emptied.Clear();
 
         if (down && _pressed is null && hit is not null && _previousDown == false) _pressed = hit; // pressed this frame
+        if (down && !_previousDown && !consumed && TextTyping.Box is { } typing && hit != typing) TextTyping.End(); // clicked elsewhere
+        if (_pressed is UITextBox { Interactable: true } typed && pointer is { } where) TextTyping.Pointer(typed, where, down, started: !_previousDown);
         if (_pressed is UISlider { Interactable: true } slider && down && pointer is { } at && slider.ScreenSize.X > 0)
         {
             var value = slider.Min + (slider.Max - slider.Min) * Math.Clamp((at.X - slider.ScreenPosition.X) / slider.ScreenSize.X, 0, 1);
@@ -679,13 +869,83 @@ public static class UISystem
                 else if (!string.IsNullOrWhiteSpace(button.TransitionId) && !string.IsNullOrWhiteSpace(button.LoadingScene))
                     Game.LoadRoute(button.TransitionId, button.LoadingScene);
                 Call(button);
+                if (button.Entity is { } clicked) GameSession.ButtonClicked(clicked);
                 break;
             case UIToggle { Interactable: true } toggle:
                 toggle.IsOn = !toggle.IsOn;
                 toggle.Changed = true;
                 toggle.Entity?.Get<UISettingBinding>()?.Apply();
                 break;
+            case UITextBox { Interactable: true } box:
+                TextTyping.Begin(box);
+                if (box.ScreenKeyboard == ScreenKeyboardUse.Always || box.ScreenKeyboard == ScreenKeyboardUse.WithGamepad && Input.LastDevice == InputDevice.Gamepad)
+                    ScreenKeyboard.Open(box);
+                break;
+            case UIKeyBinding { Interactable: true } binding:
+                binding.Listen();
+                break;
+            case UITrade trade:
+                trade.Go(Input.Raw("Shift") >= .5f ? 5 : 1);
+                break;
+            case UIInventory inventory when UINavigation.Focused == inventory:
+                inventory.Button(half: false, use: false);
+                break;
+            case UIDropdown { Interactable: true } dropdown:
+                DropdownList.Open(dropdown);
+                break;
         }
+    }
+
+    /// <summary>Dragging a list by its rows (<see cref="UILayoutGroup.DragToScroll"/>), as with a finger; let go while moving, it glides on.</summary>
+    static bool Pan(List<UIElement> elements, Vector2 cursor, bool down)
+    {
+        var dt = MathF.Max(Time.UnscaledDelta, 1e-3f);
+        if (down && !_previousDown)
+        {
+            (_pan, _panning, _panSpeed) = (null, false, 0);
+            for (var i = elements.Count - 1; i >= 0 && _pan == null; i--)
+                if (elements[i] is UILayoutGroup { DragToScroll: true, MaxScroll: > 0 } group && group.Contains(cursor)) _pan = group;
+            if (elements.LastOrDefault(e => e.Interactive && e.Contains(cursor)) is UISlider or UITextBox or UIInventory) _pan = null; // those are dragged themselves
+            (_panFrom, _panOffset) = (cursor, _pan?.ScrollOffset ?? 0);
+            return false;
+        }
+        if (_pan is not { } list || !elements.Contains(list)) { _pan = null; return false; }
+        if (down)
+        {
+            var moved = list.Axis(cursor - _panFrom) / list.Scale;
+            if (!_panning && MathF.Abs(moved) < 10) return false;
+            (_panning, _pressed) = (true, null); // a drag, not a click
+            var before = list.ScrollOffset;
+            list.ScrollOffset = Math.Clamp(_panOffset - moved, 0, list.MaxScroll);
+            _panSpeed += ((list.ScrollOffset - before) / dt - _panSpeed) * MathF.Min(1, dt * 20);
+            return true;
+        }
+        if (!_panning || MathF.Abs(_panSpeed) < 20 || !list.Move(_panSpeed * dt)) { _pan = null; return false; }
+        _panSpeed *= MathF.Exp(-dt * 4);
+        return true;
+    }
+
+    [ThreadStatic] static UILayoutGroup? _pan;
+    [ThreadStatic] static bool _panning;
+    [ThreadStatic] static float _panOffset, _panSpeed;
+    [ThreadStatic] static Vector2 _panFrom;
+
+    /// <summary>
+    /// Keys and gamepad for what has the player's attention: the text box being typed in, an open dropdown, the on-screen keyboard. True if one of them does (so menus don't also move).
+    /// </summary>
+    internal static bool HandleKeys(Scene scene, Vector2 screen, float dt)
+    {
+        if (Controls.IsListening) return true;
+        if (ScreenKeyboard.IsOpen || DropdownList.Owner is not null || TextTyping.Box is not null)
+        {
+            var elements = Layout(scene, screen).SelectMany(c => c.Elements).ToList();
+            if (TextTyping.Box is { } box && (!elements.Contains(box) || !box.Interactable)) TextTyping.End();
+            if (DropdownList.Owner is { } owner && (!elements.Contains(owner) || !owner.Interactable)) DropdownList.Close();
+            if (ScreenKeyboard.HandleKeys(scene, dt)) return true;
+            if (DropdownList.HandleKeys(dt)) return true;
+            if (TextTyping.HandleKeys(scene, elements, dt)) return true;
+        }
+        return false;
     }
 
     /// <summary>Sets a slider's value (from a drag or a gamepad nudge), telling scripts and any setting it controls.</summary>
@@ -716,7 +976,10 @@ public static class UISystem
         }
         if (Inside(_pressed)) _pressed=null;
         if (Inside(_drag)) _drag=null;
+        if (Inside(_pan)) _pan=null;
         if (Inside(UINavigation.Focused)) UINavigation.Focus(null);
+        if (Inside(TextTyping.Box)) TextTyping.End();
+        if (Inside(DropdownList.Owner)) DropdownList.Close();
         row.Hovered=false;
         if (row is UIButton button) button.Pressed=false;
     }
@@ -735,28 +998,43 @@ public static class UISystem
         }
     }
 
+    /// <summary>Calls a method, by name, on the scripts of this object or the nearest one above it that has it. It may take the element.</summary>
+    internal static void CallUp(UIElement element, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return;
+        for (var entity = element.Entity; entity is not null; entity = entity.Parent)
+            if (Call(entity, element, name)) return;
+        Core.Log.Warning($"\"{element.Entity?.Name}\" calls {name}(), but no script on it or the objects above it has it.");
+    }
+
     static void Call(UIButton button)
     {
         if (string.IsNullOrWhiteSpace(button.Method)) return;
         var target = button.Target ?? button.Entity;
         if (target is null) return;
+        if (!Call(target, button, button.Method.Trim())) Core.Log.Warning($"The button \"{button.Entity?.Name}\" calls {button.Method}(), but no script on \"{target.Name}\" has it.");
+    }
+
+    static bool Call(Entity target, UIElement from, string name)
+    {
         var found = false;
         foreach (var script in target.Components.OfType<Script>().Where(s => s.Enabled).ToList())
         {
-            var method = script.GetType().GetMethod(button.Method.Trim(), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, [typeof(UIButton)])
-                ?? script.GetType().GetMethod(button.Method.Trim(), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes);
+            var method = script.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, [from.GetType()])
+                ?? script.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes);
             if (method is null) continue;
             found = true;
             var previous = ScriptRunner.CurrentScript;
             ScriptRunner.CurrentScript = script;
-            try { method.Invoke(script, method.GetParameters().Length == 1 ? [button] : null); }
+            try { method.Invoke(script, method.GetParameters().Length == 1 ? [from] : null); }
             catch (TargetInvocationException e) when (e.InnerException is { } error)
             {
-                Core.Log.Error($"{script.GetType().Name}.{button.Method} (from the button \"{button.Entity?.Name}\") threw: {error}");
+                Core.Log.Error($"{script.GetType().Name}.{name} (from \"{from.Entity?.Name}\") threw: {error}");
             }
             finally { ScriptRunner.CurrentScript = previous; }
         }
-        if (!found) Core.Log.Warning($"The button \"{button.Entity?.Name}\" calls {button.Method}(), but no script on \"{target.Name}\" has it.");
+        return found;
     }
 
     /// <summary>After scripts have seen this frame's clicks and changes: clears them.</summary>
@@ -768,6 +1046,9 @@ public static class UISystem
                 case UIButton b: b.Clicked = false; break;
                 case UISlider s: s.Changed = false; break;
                 case UIToggle t: t.Changed = false; break;
+                case UITextBox t: (t.Changed, t.Submitted) = (false, false); break;
+                case UIDropdown d: d.Changed = false; break;
+                case UIKeyBinding k: k.Changed = false; break;
             }
     }
 
@@ -776,6 +1057,10 @@ public static class UISystem
     {
         (_pressed, _previousDown, _pointerOverUI) = (null, false, false);
         _drag=null;
+        _pan=null;
+        TextTyping.Reset();
+        DropdownList.Close();
+        ScreenKeyboard.Close();
         UINavigation.Reset();
     }
 }

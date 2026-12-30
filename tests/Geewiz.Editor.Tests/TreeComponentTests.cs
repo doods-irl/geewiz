@@ -132,7 +132,14 @@ public class TreeComponentTests
         Add(scene, "Oak", new Vector3(0, 0, -12), tree);
         Add(scene, "Sun", Vector3.Zero, new Light { Shadows = ShadowMode.Hard }).Transform.Rotation = new Vector3(-50, 30, 0);
         var casting = Render(scene, new Vector3(0, 4, 2), new Vector3(0, 3, -12));
-        Assert.Equal(2, casting.ShadowCasters.Count(c => c.Instances is not null));
+        // Each cascade gets one bark and one crown: whole where its texels can show leaves, simpler in the next, a card turned to the sun beyond.
+        var casters = casting.ShadowCasters.Where(c => c.Instances is not null).ToList();
+        for (var cascade = 0; cascade < 4; cascade++)
+        {
+            var here = casters.Where(c => (c.Faces & (1 << cascade)) != 0).ToList();
+            Assert.True(here.Count == 2 && here.All(c => c.Card is null) || here is [{ Card: not null }], $"cascade {cascade}: {here.Count}");
+        }
+        Assert.Contains(casters, c => (c.Faces & 1) != 0 && c.Mesh == tree.Grown.Lods[0].Leaves!.ShadowMesh);
 
         tree.CastShadows = false;
         Assert.DoesNotContain(Render(scene, new Vector3(0, 4, 2), new Vector3(0, 3, -12)).ShadowCasters, c => c.Instances is not null);

@@ -56,6 +56,7 @@ The last opened project is reopened at startup.
 | `--exec id[,id...]` | Run commands by id; repeat the flag for later steps (dev/test) |
 | `--capture out.bmp` | After the steps, save a screenshot and exit; never overwrites your own workspace (dev/test) |
 | `--exec select:Name` | A step that selects the first object called Name in the open scene, so a capture can show its Inspector (dev/test) |
+| `--exec open-prefab:Assets/A.prefab`, `--exec close-prefab` | Steps that open a prefab by itself, and go back to the scene (dev/test) |
 | `--exec edit-terrain:Tool` | A step that turns Edit Terrain on with that brush (Raise, Lower, Smooth, Flatten or Paint) (dev/test) |
 | `--exec key:Ctrl+F` | A step that taps a key, holding the modifiers named before it (Ctrl, Shift, Alt, Cmd) (dev/test) |
 | `--exec wait:300` | A step that pauses that many milliseconds, for work finishing on another thread such as a search (dev/test) |
@@ -162,12 +163,18 @@ The primitives use Unity's sizes: 1-unit cube and sphere, 2-unit-tall cylinder a
 - **Dragging doesn't select:** a row in the Hierarchy or Project panel is selected when you click and let go, not when you start dragging it, so you can drag things into the Inspector without losing what it shows.
 - **Turning objects on and off:** the tickbox at the end of each Hierarchy row (undoable; with several selected, it sets them all).
 - **Searching the Hierarchy:** type in the search box under **Create…** to list every object whose name has all the words in it, wherever it sits, with its parents beside it; `t:Light` (or any part of a component's name) finds objects with that component, and the two mix (`lamp t:light`). Click, Shift-click and the right-click menu work on the results as on the tree; Escape clears the search.
+- **Names in any alphabet:** accented Latin letters, arrows and signs are in the editor's own font; Greek, Cyrillic and other shapes come from the system's (DejaVu Sans or Noto Sans on Linux, Segoe UI on Windows, Arial Unicode on macOS).
 - **Renaming in the Hierarchy:** F2 (or right-click > Rename) turns the selected row into a name field; Enter or clicking away keeps the new name (one undo step), Escape doesn't.
 - **Arrow keys in the Hierarchy:** with the Hierarchy focused, Up and Down move the selection a row (hold to keep going, through search results too), Right unfolds the selected object or steps into its first child, Left folds it or steps out to its parent. The selected row stays in view.
 - **The Hierarchy follows the selection:** pick an object in the Scene view (or anywhere but the Hierarchy) and the Hierarchy unfolds the rows above it and scrolls it into view.
 - **No freeze on a scene's first draw:** a shader the editor hasn't compiled before (a new scene's materials, or every shader after the engine's shaders change) is compiled in the background, all of them side by side, and the objects that use it appear when it's ready (the status bar says "Compiling n shaders..."). Opening the Physics Playground with nothing compiled used to stop the editor for about 6 seconds; now the frame takes about 0.4 s and the objects fill in within a second. Captures, benchmarks, scripted runs and games still wait, so every frame they draw is complete (`GEEWIZ_BACKGROUND_SHADERS=1` turns the background compiling on for them, to check it).
 - **Big scenes stay quick:** the Hierarchy and Console only draw the rows on screen, so a scene of thousands of objects (or a full log) costs what a screenful does.
-- **Transform tools:** **W** move (drag an arrow or a plane square), **E** rotate (drag a ring), **R** scale (drag an axis, or the centre box for all three). **X** switches between global and local axes. Hold **Cmd/Ctrl** to snap (1 unit, 15°, 0.1). Each drag is one undo step, and with several objects selected, rotation turns them around their shared centre. The handles keep a constant on-screen size and draw on top of the scene.
+- **Transform tools:** with the pointer over the Scene view, **1** move (drag an arrow or a plane square), **2** rotate (drag a ring), **3** scale (drag an axis, or the centre box for all three). **X** switches between global and local axes. Hold **Cmd/Ctrl** to snap (1 unit, 15°, 0.1). Each drag is one undo step, and with several objects selected, rotation turns them around their shared centre. The handles keep a constant on-screen size and draw on top of the scene.
+- **Resting things on surfaces:** drag the **white dot** in the middle of the move handles and what's selected sits on whatever is under the pointer: ground, a table, a stair. Against a wall it touches the wall. **Alt** tilts it to the slope, Cmd/Ctrl snaps it to the grid. Prefabs dropped into the view land on what's under the pointer too.
+- **Corner to corner:** hold **V** over what's selected and a corner of its mesh lights up; drag it, and near a corner of another object it jumps to it exactly. For walls, floors and other pieces that must meet.
+- **GameObject > Arrange:** **Drop to Ground** rests each selected object on what's under it (one below the ground comes up), **Drop and Tilt to Slope** also leans it, **Space Evenly** makes the gaps between three or more the same. With several selected, **Selection tools** in the Inspector also lines up their low sides, middles or high sides with the last one's. These go by what is drawn, not by pivots.
+- **Saved views:** **View > Saved Views** in the Scene view keeps places to look from, for each scene, on your computer.
+- **Icons in the Hierarchy** say what an object has (camera, light, script, sound, physics and so on; red for a missing script), and thin lines show what is inside what. Right-click empty space, or **Rows** in an object's menu, to hide either.
 - **Editing:** the Inspector edits the name, active state, transform and component fields, adds components, and removes them with the × on a component's header. The checkbox on a header turns a component off without removing it: a renderer isn't drawn, a light doesn't light, a camera isn't used, and a script doesn't run (scripts can set `Enabled` too). Labels sit in a column on the left, with the fields lined up to their right. **Cmd+D** duplicates, **Cmd+Backspace** deletes, **F** frames the selection, and double-clicking in the Hierarchy frames too. Everything is undoable.
 - **Find a component or script** filters the Add Component list. Type part of a name, such as `network trans`. A single match gets an Add button. The same Inspector offers missing physics components for a joint and can set up a slider or toggle for a UI setting binding.
 - **Duplicating connected objects** keeps joint connections and direct script entity fields within the duplicated selection. References to unselected objects stay external.
@@ -176,6 +183,29 @@ The primitives use Unity's sizes: 1-unit cube and sphere, 2-unit-tall cylinder a
 - **Unsaved work survives a crash:** while the scene or a code file has unsaved changes, a copy is kept (at most every 20 seconds, only after something changed) in the project's `Library/Recovery`, never over your files. Saving or quitting normally clears it. If the editor crashes or the power goes, the next time the project opens **Recover Unsaved Work** (also **File > Recover Unsaved Work**) lists what was left: **Restore** brings a scene back as the open scene, unsaved, and a code file's text back into its document as an edit you can undo; **Discard** throws a copy away. Copies that match the file on disk aren't offered, and two editors on one project never see each other's live copies.
 - **Saving:** scenes are `.scene` files: indented JSON with entities nested as in the Hierarchy, so they read, diff and merge reasonably in git. **Cmd+S** saves the scene (new scenes go in `Assets/Scenes/`) and, for a `.geewiz` project, packs the project. Switching scenes or projects, or quitting, saves first.
 - **Opening:** a project opens `Assets/Scenes/Main.scene`, or else its first scene. **File > New Scene** (Cmd+N) starts another, and double-clicking a `.scene` in the Project panel opens it.
+### Colours and headings
+
+- **Colour a row:** right-click an object in the Hierarchy, or a folder in the Project panel, and click a colour. The crossed-out square takes it away. An object's colour is saved in the scene (`"row"`), only when it has one.
+- **Headings:** **GameObject > Heading** adds a row that is a title, for splitting a long Hierarchy into parts.
+- **Rules** colour things by themselves, in **Edit > Project Settings > Colours**: `t:Light` (a component), `#enemy` (a tag) or part of a name for objects, and a name for folders wherever they are. They are kept in `ProjectSettings/Colors.json`, so a team shares them.
+
+### Tags and zones
+
+Every object can have any number of **tags**: type them under its name in the Inspector. Scripts ask with `entity.HasTag("Player")` and `Scene.WithTag("Player")`.
+
+A **`Zone`** (**GameObject > Zone**) is a box or ball that knows what is in it. **Finds** and **Only Tagged** choose what counts; its Inspector lists what it finds. A script reads it like a dictionary by tag:
+
+```csharp
+var room = Zone.Find("Boss Room");
+foreach (var player in room["Player"]) { }      // everything tagged Player that is inside
+if (room.Contains(door) && room.Count("Enemy") == 0) { }
+room.Entered += who => Debug.Log($"{who.Name} came in");
+```
+
+### What belongs to a terrain
+
+What the terrain tools make goes under the terrain, in groups: **Water** (Rivers, Lakes, Seas), **Foliage** (Trees, Bushes, Grass, Undergrowth, Deadwood), **Rocks**, **Roads** and **Buildings**. For a scene made before, right-click the terrain in the Hierarchy and choose **Organise Under Terrain**.
+
 ### Keeping what you changed in Play mode
 
 Play runs on a copy of the scene and Stop throws it away, so tuning a value while the game runs normally means writing it down and typing it in again. Instead, while playing:
@@ -243,6 +273,12 @@ writes what it finds to the Console first, so an empty required field is named b
   - **Loading:** shown while another scene loads in the background. Its scripts and UI keep running (`Game.LoadProgress` is how far along it is) and it can show a progress bar. It stays at least **Show at least** seconds, carries on **Automatically** or **When a key is pressed**, and fades to black and back.
 - **Going to another scene:** a **Scene Link** component, with the target scene (and an optional loading screen) picked from the project's scenes. It goes **when the scene starts** (after a delay: splash screens), **when a button on the same object is clicked** (menus), **when something enters a trigger on it** (level exits), or **when a script calls `Go()`**.
 - **From scripts:** `Game.LoadScene("Level 2")`, or `Game.LoadScene("Level 2", via: "Loading")`. Also `Game.CurrentScene`, `Game.IsLoading`, `Game.LoadProgress`, `Game.Continue()` (for "press a key" screens) and `Game.Quit()` (stops Play mode in the editor).
+- **Scenes inside scenes:** a **Scene Part** component puts another scene's objects under its own while the game plays: **From the start** (a level split into files, one HUD shared by every level), **When the camera is near** (rooms and districts that come and go; **Distance**, **Stay Loaded**), or when a script asks (`Load()`, `Unload()`, `IsLoaded`). `Game.AddScene("Room", position)` makes one from a script.
+  - The file is read in the background; its objects then arrive together in one frame.
+  - The other scene's cameras, listeners, sun and whole-scene Volumes stay off (**Keep Cameras And Sun** leaves them on), and it doesn't bring its Environment.
+  - The same room can be used many times: each copy's scripts, timelines and object fields mean its own objects, and `Find("Door")` looks in its own room first.
+  - **Save This** works inside them, and what it keeps **across scenes** is there when a room comes back. Something carried out of a room stays with whoever carried it.
+  - It isn't shown in the editor's scene until you press Play. Select the object to see the box it will fill, and **Open Scene** to edit it.
 - **Preloading:** while a scene plays, the scenes it links to (and their loading screens) are read in the background, with their models, so changing scene is quick; a loading scene loads its target the same way.
 - **In the editor,** the Hierarchy and Scene view follow the game from scene to scene; Stop goes back to the scene you were editing.
 - The samples' **Title** menu goes to the Physics Playground or Golden Hour through the **Loading** scene.
@@ -283,13 +319,48 @@ var zoom = Input.Axis("Zoom");              // −1..1, for an action you add
   - **A key or gamepad button:** click it, then press the new key or button.
   - **Two keys** for an axis (− and +), or **four** for a vector (up, down, left, right).
   - **An analog control:** a gamepad stick or trigger, mouse movement or the scroll wheel.
-  - When several bindings are active, the strongest wins.
+  - **Two at once:** hold Shift, Control, Alt or a bumper and press another ("Shift+F"). While it's held, an action on F alone isn't pressed.
+  - When several bindings are active, the strongest wins. A key that already does something else is pointed out.
+- **Groups:** give actions a **Group** such as On Foot or Driving, then `Input.OnlyGroup("Driving")` or `Input.EnableGroup("Driving", on)`. Different groups can use the same key. Actions with no group are always on.
+- **Stays On** makes a button a switch: one press on, the next off.
+- **Taps and holds:** `Input.Tapped("Use")`, `Input.LongPressed("Use", 0.5f)`, `Input.DoubleTapped("Dodge")` and `Input.HeldFor("Fire")`. `Input.PressedWithin("Jump", 0.1f)` is true if it was pressed a moment ago, so a jump pressed just before landing still counts.
 - **Gamepads:** every connected gamepad is read (buttons, d-pad, triggers and sticks). Project Settings lists the ones plugged in and has a **Stick dead zone** (how far a stick must move before it counts; saved in `Input.json`). More in [Gamepads](#gamepads).
 - **Raw input still works:**
   - `Input.Down(Key.Space)`, `Input.MouseDown(0)`, `Input.MousePosition`, `Input.MouseDelta` and `Input.Scroll`.
   - `Input.Raw("Gamepad Left Trigger")` for any control by name.
   - `Input.Horizontal` / `Input.Vertical` follow the Move action.
 - **Mistakes:** asking for an action that doesn't exist logs a warning once, listing the actions the project has.
+
+### Settings the player keeps
+
+What a player changes in a settings menu (anything with a **UI Setting Binding**: volumes, subtitles, shaking and flashing, graphics) is kept from one run to the next by itself, in `Settings.json` beside the saved games. Starting a new game or deleting a save doesn't lose it. The project's own settings stay as they are, also after changing sliders during Play in the editor. Project Settings > Input can forget them on your computer. A game keeps its own options there too:
+
+```csharp
+PlayerSettings.Set("difficulty", 2);                    // a number, a text, yes or no, a vector, a class of your own
+var difficulty = PlayerSettings.Get("difficulty", 1);   // 1 when it was never set
+PlayerSettings.ForgetAll();                             // everything back to how the game comes
+```
+
+### Letting players change their controls
+
+**GameObject > UI > Controls Menu** makes the whole menu: a line for every action, each with a box for its key and one for its gamepad button, how fast looking is, vibration, and Reset Keys. **Settings Menus** has one too. The player clicks a box (or chooses it with a gamepad) and presses the new key. Escape leaves it as it was; right-click, Delete or the gamepad's Y empties it.
+
+- **When the key is already used**, the two swap. **When Taken** on the `ControlsMenu` can instead take it away from the other action, refuse, or allow both.
+- **New actions get a line by themselves** when the game starts. Turn off **Players Can Change It** on an action (Project Settings > Input) to leave it out. Lines are ordinary UI: restyle them, or make your own from **UI > Key Binding** (`UIKeyBinding`).
+- **What the player picked is saved** with the game's saves, in `Controls.json`, never in the project. Project Settings > Input can forget it on your computer.
+- **Prompts that are always right:** `Press <key=Interact> to open` in a UI Text or button shows the player's own key, or the gamepad's button when they use one. A `UIKeyBinding` that can't be changed does the same as a box.
+- The arrow keys, Enter, Escape and the gamepad's A and B always work in menus, so nobody can lock themselves out.
+- **From code:**
+
+```csharp
+Controls.Listen(new BindingSlot("Jump", InputDevice.KeyboardMouse), done: r => Log(r.Bound ? $"Jump is {Input.Label(r.Control)}" : "Left as it was"));
+Controls.Bind(new BindingSlot("Jump", InputDevice.Gamepad), "Gamepad Y", ClashRule.Swap);
+Controls.MouseSensitivity = 1.5f;               // also StickSensitivity, InvertLook and Vibration: for actions the mouse's movement drives, such as Look
+Controls.SetToggle("Fire", true);               // one press on, one press off, for this player
+Controls.ResetAll();
+```
+
+Try it: the sample project's **Controls Demo** scene. Press Escape for the menu.
 
 ### Gamepads
 
@@ -302,9 +373,11 @@ Gamepad.Rumble(low: 0.6f, high: 0.2f, seconds: 0.3f);
 ```
 
 - **Several gamepads:** `Gamepad.Count`, `Gamepad.IsConnected(slot)`, `Gamepad.Name(slot)` and `Gamepad.Kind(slot)` (Xbox, PlayStation, Nintendo or Generic, guessed from the name). A gamepad keeps its slot while it's plugged in, so a player keeps their pad when another is pulled out. `Gamepad.ConnectedThisFrame` and `DisconnectedThisFrame` list the slots that changed.
-- **Local multiplayer:** give any action query a `player` (a slot) to read only that gamepad; with none, the keyboard, mouse and every gamepad all count. Players never read the keyboard.
+- **Local multiplayer:** give any action query a `player` (a slot) to read only that gamepad; with none, the keyboard, mouse and every gamepad all count. `Input.KeyboardPlayer` is whoever is at the keyboard and mouse, and `Input.WhoPressed("Join")` says who just pressed something.
 - **Button prompts:** `Input.LastDevice` says whether the player last touched the keyboard and mouse or a gamepad. `Input.Prompt("Jump")` gives the name of the control to press on that device, labelled for the kind of gamepad (`Gamepad.Label` does one control). Empty if the action has nothing bound there.
-- **Rumble:** `Gamepad.Rumble(low, high, seconds, player)` (the heavy and light motors, 0..1) and `Gamepad.StopRumble()`. Scripts can use it now, but the editor's input backend (GLFW) can't shake a gamepad, so nothing moves yet; it will once the backend can.
+- **Rumble:** `Gamepad.Rumble(low, high, seconds, player)` (the heavy and light motors, 0..1) and `Gamepad.StopRumble()`. The player's own `Controls.Vibration` makes it weaker or turns it off. `Gamepad.CanRumble(player)` says whether it has motors.
+- **More, on gamepads that have it:** `Gamepad.SetLight(color, player)`, `Gamepad.Battery(player)` and `Gamepad.Turning(player)` (how fast it is being turned in the hands, for fine aiming). The touchpad's press, back paddles and the extra button are controls like any other.
+- **How they're read:** through SDL, whatever makes the window. `GEEWIZ_GAMEPADS=window` reads them through the window's library instead, without rumble.
 
 #### Using menus with a gamepad
 
@@ -390,6 +463,27 @@ UI is drawn over the game in the Game view. Build it from objects:
   | **Button** | Hover and pressed colours. |
   | **Slider** | Drag it; switch off **Interactable** to use it as a health or progress bar. |
   | **Toggle** | An on/off box with a label. |
+  | **Text Box** | The player types in it: a name, a chat message, a password (below). |
+  | **Picture** | An image, a bar or clock that fills, or live what a camera sees (below). |
+  | **Map**, **Compass**, **Markers** | Where the player is, and where everything with a **Marker** is (below). |
+  | **Dropdown** | One choice of several, from a list that opens over everything (below). |
+  | **Scroll List** | A panel with a scrolling Layout Group and some rows to replace. |
+- **Text Box:** click it and type. It has a cursor, selection (drag, Shift+arrows, double and triple click), copy, cut, paste, undo, word jumps with Ctrl, and accented letters from any keyboard layout.
+  - **Takes:** anything, whole numbers, numbers, names, or a password shown as dots. **Most Characters** limits the length, and **Multi Line** wraps.
+  - **Keys:** Enter submits, Escape puts back what was there, and Tab goes to the next control. While it's being typed in, the game doesn't see the keyboard, so typing "w" doesn't walk. `Input.IsTyping` says so, and `Input.Typed` gives typed characters to scripts when no box has them.
+  - **Gamepad:** pressing A on it opens a keyboard on the screen. **Screen Keyboard** can also be Always (a touchscreen) or Never.
+  - **Scripts:** read `Text`, `Number`, `Changed` and `Submitted`, call `Focus()`, or name a method in **On Enter Call**.
+
+  ```csharp
+  public void Send(UITextBox box) { Say(box.Text); box.Text = ""; }   // On Enter Call: Send
+  ```
+- **Dropdown:** fill **Options**, then read `Selected`, `Value` and `Changed`, or name a method in **On Change Call**. Long lists scroll, the list opens upwards when there's no room below, and typing a letter jumps to an option that starts with it.
+- **Dragging lists:** **Drag To Scroll** on a Layout Group scrolls it by its rows, as with a finger, and it glides on when let go. The right stick scrolls the list the highlight is in.
+- **Fonts:** put a `.ttf`, `.otf` or `.ttc` in the project and choose it in the **Font** slot of a Canvas (everything on it) or of one element. Each letter is drawn at exactly the size it's seen at, with the font's kerning, so small print and huge titles are both sharp.
+  - A letter the font doesn't have comes from `Fonts.Fallbacks`, then Figtree, then the computer's own fonts (with a warning, since other players may not have them). For Chinese, Japanese, Korean, Greek or Russian, ship a font that has them.
+  - Scripts whose letters join or reorder (Arabic, Hindi) and right-to-left text aren't supported yet.
+- **Text looks:** a Text can have an **Outline**, a **Shadow** (or a glow: a bright colour with no offset), **Letter Spacing** and **Line Spacing**. **Shrink To Fit** draws it smaller when it doesn't fit its box, which helps with translations.
+- **UI Demo** in the sample project shows all of these.
 - **GameObject > UI > Layout Group** creates an invisible container. Set its anchor and rectangle, then put buttons, text or nested groups underneath it. Padding and spacing follow canvas scaling. Horizontal and vertical groups use each child's authored size along the flow or divide the space equally. Alignment controls the other axis. Grids use fixed columns and row height. Inactive children and disabled elements leave no gaps. Each slot controls the child's rectangle while the group is active. Enable **Clip Children** for a fixed viewport or **Scrollable** for automatic clipping, mouse wheel and trackpad input, and a draggable scroll bar. Horizontal lists scroll sideways. Columns and grids scroll vertically. Turn off Equal Size when authored rows should overflow. The Wheel Step and runtime ScrollOffset are in canvas units. Nested scroll regions pass wheel input to the outer region at their limits. Keyboard and gamepad navigation reveal the focused control. For long lists, enable **Virtualize** to arrange only visible slots and an extra row on either side. Each child keeps its slot even if disabled. Row Height controls the fixed length along the scroll axis, including horizontal lists. This mode stretches across the other axis.
 - For a large data source, put a small pool of reusable controls under the layout group and call `group.SetVirtualItems(items.Count, (row, i) => ((UIButton)row).Text = items[i].Name)`. Provide at least `ceil(viewportLength / (RowHeight + Spacing)) + 3` active rows at the largest viewport, times the grid column count. An undersized pool raises a layout error. The callback runs when a control takes a new index. Reset every data-dependent field in it, including actions. Call SetVirtualItems again to refresh changed data. Scrolling cancels clicks on recycled controls. The pool and binding are runtime behaviour, so install the binding in your startup script.
 - **Rich text:** Text, Button and Toggle labels understand TextMesh Pro-style tags.
@@ -401,7 +495,7 @@ UI is drawn over the game in the Game view. Build it from objects:
 
   | Tags | What they do |
   |---|---|
-  | `<b>`, `<u>`, `<s>` | Bold, underline, strikethrough. Bold is drawn twice a little apart, since the UI has one font. |
+  | `<b>`, `<i>`, `<u>`, `<s>` | Bold, italic, underline, strikethrough. Bold thickens the font's letters and italic slants them. |
   | `<color=#rgb[a]>`, `<color=#rrggbb[aa]>`, `<color=red>` | A colour by hex or name. The element's own fade still applies. |
   | `<alpha=50%>` | Transparency. |
   | `<size=150%>`, `<size=48>`, `<size=+8>` | A relative, absolute (in canvas units) or added size. Mixed sizes share a baseline. |
@@ -409,7 +503,7 @@ UI is drawn over the game in the Game view. Build it from objects:
   | `<wave>`, `<shake>`, `<rainbow>`, `<pulse>` | Letters that move by themselves, in the editor too. Each takes a strength, as in `<wave=2>`. |
   | `<noparse>` | Shows the tags inside it as text. |
 
-  Each tag is closed with `</name>`. Unknown tags and a lone `<` show as written, so `a < b` is safe. Italics and inline sprites aren't supported yet.
+  Each tag is closed with `</name>`. Unknown tags and a lone `<` show as written, so `a < b` is safe. Inline sprites aren't supported yet.
 - **Typewriter reveal:** give a Text a **Reveal** speed (letters a second) and it types itself out each time its text changes:
   - **Reveal Effect:** letters can Appear, Fade, Rise or Pop in.
   - **Pause At Punctuation:** adds a breath after commas and full stops.
@@ -437,9 +531,22 @@ UI is drawn over the game in the Game view. Build it from objects:
 - **The mouse** works the UI while playing. Selected UI elements get an orange outline in the Game view.
 - The sample's **Physics Playground** has a HUD: help text, a bonk counter, a **Reset Player** button, a **Gravity** slider and a **Slow motion** toggle, all run by the `Hud` script.
 
+### Pictures, maps and markers
+
+**Pictures.** **Picture** (`UIImage`) shows an image of the project: stretched, fitted, covering, tiled, or in **Slices** (corners kept, edges and middle stretched: frames and speech bubbles). It has a colour, round corners and a turn. **Fill** shows only a share of it, from a side (a health bar) or round like a clock (a cooldown): scripts set `Amount`. An image with several pictures in equal cells can show one or play through them. With no image it is a plain shape, which fills as well.
+
+**Live camera views.** Give a Picture's **View** a camera and it shows what that camera sees: a security screen, a mirror, a character in a menu. Tick **Only In Pictures** on the camera so that it never becomes the game's own view. Each one is another view of the scene to draw (about 1.7 ms of processor time a frame each in the Village Map Demo), so it is drawn **Views Per Second** times a second (30 unless changed), and at most four are drawn in one frame.
+
+**Map, compass and markers.** Put a **Marker** on anything players should find: a goal, a shop, an enemy. It has a name, an icon or a shape, a colour, and a range beyond which it is hidden. Then add any of these from GameObject > UI:
+- **Map**: what is around the player (or a **Target** of your choice), seen from above. By itself it takes a picture of the scene from above, and another only when the player leaves it; **Look** is flat colours or as lit, and **From Height** goes low inside buildings so that ceilings aren't in the way. Or use an image of your own and say what part of the world it **Covers**. It turns with the view or keeps north up. Scripts zoom with `Range`, and `MapToWorld` turns a click into a place.
+- **Compass**: a strip with the bearings and every marker where it is around the player.
+- **Markers**: every marker over the picture where it stands, with its name and distance; those out of sight wait at the edge with an arrow.
+
+The **Village Map Demo** scene has all of them.
+
 ## Sky, ambient light and fog
 
-Each scene has its own environment, edited in **Window > Environment** and saved with the scene:
+Each scene has its own environment, edited in the **Environment** tab (or **Window > Environment**) and saved with the scene. The bar down the left chooses the page: **Presets**; the scene's **Camera**, **Sun**, **Global Volume**, **Weather** and **Director**, edited there as in the Inspector (or added, if the scene has none); then **Sky**, **Clouds**, **Wind**, **Ambient Light** and **Fog**:
 
 - **Sky:**
   - A **gradient** (top, horizon and ground colours, plus how sharp the horizon is), or a flat colour.
@@ -459,6 +566,7 @@ Each scene has its own environment, edited in **Window > Environment** and saved
 - **Ambient light** fills shadows. It can come from the sky or be one colour, with an intensity. From the sky it depends on which way a surface faces: **Directional Ambient** (0 to 1, default 0.6) blends from the flat model (one colour up, one down) to the sky's own light from every direction, kept as nine spherical-harmonic coefficients (`SkyIrradiance`: the sky sampled over the whole sphere, the lit ground below the horizon included, convolved with the cosine lobe a surface sees). Walls take the warmth of a sunset on one side and the cool of the sky on the other, and what faces down gets the ground's bounce; by day, vertical faces get more than the flat model gave them because the sky is brighter at the horizon than overhead. Surfaces facing straight up are the same at any setting, so the amount stays the Intensity's. It is the sky's light only: no occlusion (that is ambient occlusion's job) and no light bounced off the scene (that needs baked probes or lightmaps, which are not built). The coefficients are worked out once per sky and sun (about a hundred samples of the atmosphere) and sent to every shader; `Lighting.AmbientFor(normal)` gives the same colour in code.
 - **Fog:**
   - Linear (between a start and end distance), Exponential or Exponential Squared, by density.
+  - **Falloff** fog: a **Start** and **End** distance, and between them a bar with as many stops as you like, as in a gradient editor. Drag a stop along to move it and up or down for how much fog there is there, double-click to add or remove one, right-click for ready-made shapes. Past the end the fog stays as thick as at the last stop. `EnvironmentSettings.FogFalloff` is the `Curve`.
   - **Atmosphere** fog (with the physical sky) is aerial perspective: the air dims blue first, so distant things turn hazy blue, and the haze is warmer looking towards the sun. **Atmosphere Fog Scale** makes the air thicker than real (real air only shows over kilometres). The air thins with height (haze and air scale heights, about 2.8 km together on Earth), so a camera on a mountain looks through less of it and distant land seen from above is hazed less than the same distance along the ground; `FogView.HeightFactor` is the sum the shaders do.
   - By default its colour matches the sky's horizon, so distant things fade into the sky.
   - Every shader gets fog automatically: solid and see-through surfaces fade into it, glows fade out, and multiply tints fade away.
@@ -480,6 +588,7 @@ Frames can be drawn the way HDRP draws them: as **light** (HDR, brighter than wh
   | **Exposure** | Brighter or darker in stops, fixed, **Automatic** (adapting to the view over time like an eye, between a minimum and maximum) or **Histogram** (meters a region of the view between two luminance percentiles, with separate speeds for brightening and darkening). |
   | **Tonemapping** | How bright light is squeezed into the screen: **None** (clips), **Neutral**, **ACES** (filmic: rich contrast, highlights fade to white), **AgX** (a gentler filmic curve with a long highlight roll-off) or **PBR Neutral** (Khronos: keeps material colours true). |
   | **Bloom** | A soft glow around bright things: lights, the sun, emissive surfaces, sharp highlights. Intensity, threshold, scatter, tint. |
+  | **Streaks** | Long blue streaks across the picture from anything bright, as wide-screen (anamorphic) film lenses make: headlights, neon, sparks, the sun. Intensity, **Threshold** (1 is white, as the picture comes out), **Length**, tint. A light's own **Lens Flare** (rings, ghosts, starburst) is on the light instead. About 0.06 ms at 1080p on an RTX 5060 Ti. |
   | **Color Adjustments** | Post exposure, contrast, saturation and a colour filter. |
   | **Lift Gamma Gain** | The colourist's three wheels: shadows, midtones and highlights, each a colour and an amount. |
   | **Color Lookup** | A lookup strip image or a `.cube` 3D LUT, and how much of it. |
@@ -487,6 +596,7 @@ Frames can be drawn the way HDRP draws them: as **light** (HDR, brighter than wh
   | **Vignette** | Darker corners: intensity, smoothness, colour. |
   | **Film Grain** | Animated noise. |
   | **Ambient Occlusion** | Darkens creases, corners and where things meet (screen-space, from the solid surfaces the camera sees). **Indirect Only** leaves sunlight alone; **Horizon Sampling** finds how much sky each point sees and the bent normal it sees it along. |
+  | **Edges And Creases** | Lightens edges and darkens creases, like the cavity shading in Blender's viewport: untextured shapes read clearly, and corners look worn and grimy. **Ridge**, **Valley**, **Width** (pixels at 1080p) and how far it reaches (**Distance**). It works from depth, so see-through things are left out, and leaves up close get busy. |
   | **Screen Lighting** | Light bounced between nearby surfaces on screen, and contact shadows. |
   | **Screen Space Reflections** | Polished surfaces (PBR smoothness above 0.7) reflect what's on screen: a glossy floor shows the car standing on it. Intensity and maximum distance. See Reflections below. |
 - **Anti-aliasing** is on the Camera: **FXAA** smooths jagged edges in one frame; **TAA** combines frames (jittered, reprojected with motion vectors, clamped to what is on screen now) for steadier distant detail. While the view moves, a depth change keeps the history but trusts it less, so moving grass doesn't sparkle.
@@ -586,7 +696,7 @@ A scene can be anchored in the real Solar System, above its Environment settings
 
 ## Code libraries
 
-Scripts also get a second wave of libraries (see `docs/code-libraries.md`): seeded **noise** (Perlin, simplex, cellular, tiling, ridged, curl), **sampling** (Poisson-disc scattering), **jobs** (background work that hands results back on the game thread), **FFT**, **mesh building** and twist-free **path frames**, **octrees**, generic **A\***, **steering and perception**, **stats with modifiers**, **input buffering and coyote time**, **camera shake**, **colour maths**, **IK**, **Verlet ropes** and **2D fields** with erosion and flow. Components use them: the Terrain inspector has an **Erode** button, cameras have `AddShake(trauma)`, and a `CharacterController` has `CoyoteTime` (a jump just after walking off an edge still works).
+Scripts also get a second wave of libraries (see `docs/code-libraries.md`): seeded **noise** (Perlin, simplex, cellular, tiling, ridged, curl), **sampling** (Poisson-disc scattering), **jobs** (background work that hands results back on the game thread), **FFT**, **mesh building** and twist-free **path frames**, **octrees**, generic **A\***, **steering and perception**, **stats with modifiers**, **input buffering and coyote time**, **camera shake**, **colour maths**, **IK**, **Verlet ropes** and **2D fields** with erosion and flow. Components use them: cameras have `AddShake(trauma)`, and a `CharacterController` has `CoyoteTime` (a jump just after walking off an edge still works).
 
 ## Your own star system (.universe files)
 
@@ -640,8 +750,10 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - **Directional** lights shine everywhere from one direction, like the sun. **A scene can have several** (a sun and a moon, a coloured fill): the first active one in the scene is the **main** light, which casts the shadows, gets the physical sky's tint and lights the fog; the next **three** add their light and colour from their own directions, without shadows and without the sky's tint (any more are left out). Each light's Inspector says which it is. Their highlights show on shiny surfaces too, and they light everything the main light does (built-in shaders, PBR, terrain).
   - **Point** lights shine all around and fade out by their **Range**.
   - **Spot** lights shine in a cone, **Spot Angle** wide.
+  - **Picture** makes a spot or point light throw a picture on what it falls on, as if a cut-out stood in front of it (a "light cookie" or "gobo"): **Window**, **Blinds**, **Leaves**, **Grille**, **Torch** (the uneven rings of a real torch), **Stars**, **Ripples** (what water throws on a ceiling), or **Custom**, an image of your own whose colours tint the light. A spot light's fills its cone; a point light's goes all the way round it, like a paper lantern's. **Picture Blur** puts it out of focus. Turn the object to turn the picture. In volumetric fog the beams show it too, for the eight lights nearest the camera. Up to 64 different pictures show at once; light probes take only the overall colour, and the path tracer doesn't show them yet. The **Light Pictures Demo** scene has all of them.
   - **Area** lights shine from a rectangle (**Area Size**), from its front (−Z) side only: windows, panels, light boxes.
   - **Mesh** lights shine from their object's shape (and scale): put one on a glowing sphere, tube or box. **GameObject > Light > Glowing Sphere** makes one.
+  - **Laser** lights shine a thin beam along forward (−Z) to the first thing within **Range**, and draw a dot there: see **Lasers** below. **GameObject > Light > Laser** makes one.
   - **Up to 256 point, spot, area and mesh lights** light the scene at once (the nearest to the camera, when there are more), and each pixel only pays
     for the ones that reach it, so a street of lamps or a room full of candles costs about what its few nearest lights do. Create them from
     **GameObject > Light** or the Hierarchy's Create… list.
@@ -657,18 +769,27 @@ A float holds about seven digits, so a camera a million metres from the world's 
   - **Shadows:** None, Hard or Soft. Soft shadows from point, spot, area and mesh lights soften with the light's size (**Radius**, **Area Size** or its shape), sharp near the object and blurrier farther away. **Shadow Blur** scales how soft they are (1 is as large as the light; 0 is crisp; up to 6). The blur uses samples spread evenly over a disc and turned differently at each pixel, so a big area light gives one smooth soft shadow, not a row of copies; **Soft shadow quality** in Project Settings > Graphics sets how many (16, 28 or 48), and a higher **Shadow Resolution** on the light sharpens the shadow's start.
   - **Strength**
   - **Resolution:** 512 to 4096.
-  - **Distance** (directional): how far from the camera shadows are drawn.
+  - **Distance** (directional, 120 m to begin with): how far from the camera shadows are at their finest. It is not where they end: they go on past it, coarser in steps, to the far side of everything in the scene (2 km at most, where a tree's shadow is a pixel or two; the ground's own shadow and the shade under woods go on from there). With a single cascade they do stop at this distance.
   - **Bias:** raise it if surfaces get stripes, lower it if shadows float away from objects.
   - Up to 4 point, spot, area and mesh lights cast shadows at once; the Inspector says when one doesn't.
 - **Shadow detail by distance** (**Edit > Project Settings > Graphics**, saved in `ProjectSettings/Graphics.json`):
-  - The main light's shadow is split into 1 to 4 **cascades**. Each has the same pixels, so near ones cover a little ground in sharp detail and far ones cover more. The **splits** set where each ends, as a percentage of the shadow distance (Unity's defaults: 6.7%, 20%, 46.7%).
+  - The main light's shadow is split into 1 to 4 **cascades**. Each has the same pixels, so near ones cover a little ground in sharp detail and far ones cover more. The **splits** set where each ends, as a percentage of the shadow distance, drawn out to reach the far side of the scene (Unity's defaults: 6.7%, 20%, 46.7%).
   - **Blend between cascades** fades each one into the next so there's no line where detail changes, and **Fade out at the end** fades shadows away instead of stopping at the shadow distance.
   - Cascades are fitted to what the camera sees and keep their size as it turns, so edges don't shimmer. Objects outside a cascade aren't drawn into it.
-  - **Soft shadow quality:** 2×2, 4×4 or 6×6 samples. Far cascades always use 2×2, where the difference can't be seen. The same setting picks how many samples point, spot, area and mesh lights' soft shadows take.
+  - **Soft shadow quality:** 2×2, 4×4 or 6×6 samples. The softness is kept about the same width on the ground in every cascade, as near as its pixels allow, so a shadow doesn't change as you walk up to it; cascades much coarser than the first use at most 3×3. The same setting picks how many samples point, spot, area and mesh lights' soft shadows take.
   - **Point, spot, area and mesh lights** farther than **Lower detail beyond** get half-size shadow maps, and a quarter beyond twice that.
+  - **Tree shadows keep one shape at every distance.** What casts them is picked by cascade, not by how far the tree is: the full tree's leaves in the finest one, the next level (some of the same leaves, each larger) where a pixel is wider than a leaf, and beyond that the tree's far picture turned to face the sun, with the tree's own depth. No swap happens as the camera moves.
   - Each cascade draws only the instances inside it (a batch of one tree kind can spread over the whole shadow distance). With soft shadows, **High** (2048) usually looks the same as **Very High** at a quarter of the cost: measure before raising it.
 - **The ground's own shadow** reaches past the cascades: the terrain is swept from the sun into three height grids (fine, regional, far), so mountains shade valleys kilometres away at a low sun.
 - **Per object:** each MeshRenderer has **Cast Shadows** and **Receive Shadows**. See-through shaders (transparent, additive, multiply) don't cast shadows.
+- **Lasers:** a pointer, a gun sight, a trip wire, a light show. The beam hardly shows in clean air; **fog, mist, smoke in a Fog Volume and murky water bring it out**, more the thicker they are.
+  - **Dot:** its **shape** (Round, Ring, Cross, Crosshair, Line, Star, Grid or a **Picture** of your own), size, brightness, line thickness, softness, a white-hot **core**, a **glow** around it, laser light's shimmering **speckle**, an angle and a **spin**, and how much light it **spills** on what is around it. It is laid on what the picture shows at that place, so it bends over edges and leaves.
+  - **Beam:** its width, how fast it and the dot widen (**Divergence**, in millimetres for each metre), how much shows **in fog** and **in clear air** (raise that for a science-fiction beam), and glinting **dust**.
+  - **Shining:** a **pulse** (flashes a second, and the share of each it is on for), and how many **mirrors** turn it: materials with Metallic and Smoothness of at least 0.9.
+  - It stops at meshes and the ground, and in Play mode also at painted trees and rocks that are solid. It goes through see-through materials and water, and never lands on its own object or what carries it. In the editor, painted trees don't stop it.
+  - **In scripts:** `Laser.HitOf(light)` is what it lands on: the object, the point, the surface's normal and the distance. `Laser.Follow(light)` has every stretch of the beam.
+  - Up to 8 dots and 16 stretches of beam are drawn at once, those nearest the camera first.
+- **A natural sun:** a new light's shadows keep out all of its light (**Strength** 1), as in the world: shade is lit by the sky and by what bounces. The Environment panel's **Sun** page says when a sun is unlike daylight, and **Make It Natural** gives it daylight's strength and colour and full, fine shadows (one undo step). The sky's light in the shade was matched to path-traced pictures of the same scenes, under clear and cloudy skies.
 - **In shaders:** `Lit()` includes every light and the shadows, so all the built-in shaders get them. Custom shaders can also use:
   - `Shadow`: 1 lit, 0 shadowed.
   - `OtherLights()`: the light falling from point and spot lights.
@@ -687,7 +808,7 @@ A prefab is a saved object (with its children and components) that you can place
   - Drag a `.prefab` onto the Hierarchy: onto an object to make it a child, or onto empty space for the top level.
   - Drag it into the Scene view to place it where you point on the ground.
   - Select the `.prefab` and use **Place in Scene**.
-  - From a script, `Spawn("Crate", position)` places a copy of `Crate.prefab` from anywhere in Assets.
+  - From a script, `Spawn("Crate", position)` places a copy of `Crate.prefab` from anywhere in Assets. After the first, a few more copies are kept ready, made in the background, so bullets and sparks cost little however often they are fired; each is new, so there is nothing to reset. `Prefabs.Prepare("Bullet", 20)` gets them ready ahead of time (in a loading screen, or a script's `Start`).
 - **Copies are blue** in the Hierarchy. The Inspector shows which prefab one comes from and how many changes it has, with these buttons:
   - **Select Prefab**
   - **Apply**: saves this copy's changes into the prefab, and every copy follows.
@@ -700,9 +821,16 @@ A prefab is a saved object (with its children and components) that you can place
 - **Overrides are automatic.** Any field a copy changes is overridden: it's drawn bold, and right-click reverts just that field. Everything else keeps following the prefab, including changes made while a scene was closed (each copy's overrides are saved with the scene).
 - **A copy's own additions stay.** Components or child objects a copy adds, which the prefab doesn't have, are kept.
 - **References inside a prefab work.** A script field pointing at another object in the same prefab points at that copy's own object.
-- **Nested prefabs:** a prefab instance can be a child of another prefab. Its own link is preserved, so it can be applied, reverted and refreshed independently.
+- **Nested prefabs:** a copy of one prefab can be part of another, several times over. Inside the outer prefab each keeps its own place and changes, and follows its own prefab: change Crate, and the crates in every House change too. In a scene, a crate that came with a House belongs to the House (Apply saves into House); a crate you put under a House yourself is its own copy until you Apply the House.
 - **Prefab variants:** make a variant from an instance with `Prefabs.CreateVariant(instance, path)`. The variant file stores its base prefab plus only its overrides; base changes flow through unless the variant overrides that field.
-- **Not yet:** editing a prefab on its own (edit a copy and Apply). Apply, Revert and Unpack aren't undoable.
+- **Editing a prefab by itself:** double-click a `.prefab` in the Project panel, or use **Open Prefab** in the Inspector or a copy's right-click menu in the Hierarchy.
+  - The Hierarchy and Scene view then show just the prefab, framed and in daylight (unless it has a sun of its own). **Save Prefab** (Cmd+S) writes it, and **‹ Back to Scene** returns.
+  - The scene comes back as you left it, with its view, selection, unsaved changes and undo history, and its copies follow what you saved.
+  - Unsaved prefab changes are asked about like a scene's, and kept after a crash. Play goes back to the scene first.
+  - A prefab has one object at the top, so new objects go under it. A prefab can't have itself inside it.
+  - Scripts for the editor use `Editor.Scenes.OpenPrefab(path)`, `ClosePrefab()` and `EditingPrefab`.
+- **Undo:** Apply, Apply Selected, Revert, Revert Selected and Unpack are each one undo step. Undoing Apply puts the prefab's file and every copy in the open scene back. If the file was changed some other way since, it is left alone and the Console says so.
+- **Not yet:** undoing the making of a prefab, and undo steps across saving a prefab that is open by itself (its history ends when you go back to the scene).
 - The sample's Physics Playground has five `Crate` copies and a "Heavy Crate" that overrides its name, size, colour and mass.
 
 ## Light probes
@@ -716,13 +844,37 @@ A **Light Probe Grid** (GameObject > Light > Light Probe Grid) makes the ambient
 - **Strength** (0 to 1) is how much the probes replace the sky's ambient inside the box. Only the first enabled grid with baked light in a scene is used.
 - **How it is drawn:** the grid is a 3D texture (x by y by 9 coefficients of depth, with one repeated slice between coefficients so the hardware's blending never mixes two), uploaded when the data changes, and the shaders read nine texels a pixel with the hardware doing the blending in all three directions. `ProbeData.Sample(world, ...)` and `LightProbeGrid.AmbientAt(world, normal, lighting)` give the same colour in code.
 - **Cost:** a 100 x 30 x 100 m box at 4 m is about 6,800 places (0.7 MB) and bakes in a few seconds; the sample's Island (66 x 12 x 66 places at 12 m, over 800 m) takes about 80 seconds and 5 MB.
-- **Not here yet:** light that moves (probes follow the sun), light bounced between surfaces more than once, dynamic objects lighting the probes, per-object (rather than per-pixel) sampling for the cheapest shaders, a probe preview in the Scene view, and the lightmap baker for the `LightmapAsset` format below.
+- **Not here yet:** light that moves (probes follow the sun), light bounced between surfaces more than once, dynamic objects lighting the probes, per-object (rather than per-pixel) sampling for the cheapest shaders, and a probe preview in the Scene view.
 
-## Decals and baked lighting
+## Decals
 
-- A `Decal` is a projected box with a texture, colour, opacity, size, angle fade and draw order. Use it for bullet marks, signs, leaks and surface detail without changing the receiving mesh.
-- `LightmapAsset` stores baked-lighting textures and each renderer's UV scale/offset. A scene-level `BakedLighting` component selects the set and whether realtime lighting remains mixed on top.
-- Lightmaps and decals are ordinary file/component data, so they survive scene copies, prefabs, builds and source control. Realtime sky, lights and shadows remain the default when no baked set is assigned.
+A `Decal` lays a picture over whatever is in its box, without changing the mesh: bullet holes, blood, posters, cracks, puddles, road markings. Make one from **GameObject > Effects** (Decal, Bullet Hole, Scorch, Splat, Cracks, Puddle); it lands on the surface below where the Scene view looks. The sample's **Marks and Trails Demo** scene has a wall to shoot at.
+
+- **It points down its own Y**, and the top of its picture is towards the object's forward. The box is **Size** (width, depth, length), shown when it is selected with an arrow the way it points. **Snap to Surface** moves it onto the nearest surface that way and turns it to lie flat.
+- **Picture:** an image from the project (**Texture**), or one of eight made by the engine (Square, Round, Bullet Hole, Scorch, Splat, Cracks, Puddle, Ring), times **Color** and **Opacity**. An image can be a sheet of **Columns** by **Rows**, with **Frame** choosing one.
+- **It becomes part of the surface**, so it has the same light, shadows and fog as what it is on. **Color Amount** is how much it recolours; **Shine Amount** how much it brings its own **Smoothness** and **Metallic** (a wet puddle, a metal plate); **Normal Map** adds bumps; **Glow** gives it light of its own. A puddle needs something to reflect: turn on Screen-Space Reflections in a Volume to see nearby things in it.
+- **Angle Fade** hides it where the surface turns away from it (0: never, so it wraps round corners). **Order** puts one over another. **Draw Distance** fades it out far away.
+- **From a script,** one line leaves a mark where a ray landed. It lies along the surface, turned at random, and moves with what it hit:
+
+```csharp
+if (Physics.Raycast(ray, out var hit)) Decal.Spawn(hit, DecalPicture.BulletHole, 0.2f, lifetime: 30);
+```
+
+- **Lifetime** removes it after that many seconds, fading over the last **Fade Out**. Spawned decals are also limited to `Decal.MostSpawned` (200): the oldest goes first.
+- **Receive Decals** on a Mesh Renderer, when off, keeps decals off that object (a character walking over a stain).
+- **Your own shaders** show decals if they light with `Lit` or `PBR`. One that does its own lighting can call `Decals(albedo)`.
+- **How it is drawn:** decals are sorted into a grid round the camera, as lights are, and each pixel reads only the ones in its cell. There is no extra pass, and a scene with no decals costs nothing extra. All their pictures share one sheet of 512-pixel squares, so an image larger than that is drawn smaller.
+- **Not here yet:** decals on water, glass, grass and other see-through things, and in the path tracer. At most 512 are drawn at once (the nearest), with at most 64 different pictures.
+
+## Lines and trails
+
+Flat ribbons that turn to face the camera (**Facing**: Camera) or lie flat along the object's up (Up: a path on the ground, skid marks). Make them from **GameObject > Effects > Line** and **Trail**.
+
+- **`LineRenderer`** draws through its **Points** (**Loop** closes it, **Smooth** rounds it). With an **End** object it runs from its own object to that one wherever they go, and **Sag** hangs it like a cable. With a `Spline` on the same object it follows that; **Edit in the Scene View** makes one from the points. In code, `line.SetPoints(a, b, c)`.
+- **`TrailRenderer`** leaves a ribbon behind the object as it moves: sword swings, tracers, tyre marks. **Time** is how long each part lasts. Turning **Emitting** off lets it run out, `Clear()` removes it at once (after a teleport), and **Destroy When Finished** removes the object when the last of it has gone. Select one and drag it in the Scene view to see its trail.
+- **Look:** **Width** and **Width Along It**, **Color** and **Color Along It**, **Softness** at the edges, an image that is stretched or tiled along it and can scroll, and **Blend** and **Intensity** as particles have (Additive and above 1 glows). **Lit** darkens it with the scene's light.
+- They are drawn in order with the particles, so smoke and trails overlap correctly.
+- **Not here yet:** they are flat, not tubes, and they cast no shadows.
 
 ## Dialogue
 
@@ -914,7 +1066,7 @@ Physics runs in Play mode with [Jolt Physics](https://github.com/jrouwe/JoltPhys
   - Setting `Position` or `Rotation` on a body teleports it.
 - **Events:**
   - `OnHit(Collision hit)` runs when two objects start touching. It gives you `Other`, `Point`, `Normal` and `Speed`; `OnHitEnd` runs when they part.
-  - Triggers don't block anything. They call `OnTriggerEnter` and `OnTriggerExit` on both objects' scripts.
+  - Triggers don't block anything. They call `OnTriggerEnter` and `OnTriggerExit` on both objects' scripts. Something that comes to rest inside one is still inside. A `CharacterController` sets them off by itself, with or without a Collider.
 - **Bounciness** is restitution: 0.5 bounces back at half the speed it hit. Two surfaces use the larger of their bounciness values, and the average of their friction.
 - **Settings:** **Edit > Project Settings…** changes gravity, steps per second, catch-up steps per frame and solver iterations. They're saved to `ProjectSettings/Physics.json`.
 - **Stopping restores everything.** Physics runs on Play mode's copy of the scene, so Stop puts every object back.
@@ -969,6 +1121,7 @@ Sounds are WAV, OGG or MP3 files anywhere in `Assets/` (the Project panel shows 
 - **Positional sounds are played as mono**, because their direction comes from where they are; Spatial-off sounds keep stereo.
 - **Pausing** the game pauses every sound; Stop silences them. Objects that are switched off or destroyed stop their sounds, and play again from the start if they play on awake.
 - **The mixer:** **Edit > Project Settings > Audio** sets a master volume and the buses (Effects, Music, Ambient and Voice to begin with: rename, add, remove, mute). Every sound plays on a bus, and its volume is the sound's, times the bus's, times the master's. Saved in `ProjectSettings/Audio.json`.
+- **Subtitles:** write what a sound says under **Caption** on its Audio Source, and who says it under **Speaker**; without a speaker it is a sound, shown as [A door creaks] to players who ask for those. A line may begin with its time in the sound (`2.5 And then…`), text pasted from an `.srt` file works, and plain lines share the sound between them. **GameObject > UI > Subtitles** puts them on the screen: about 42 letters to a line, each speaker in a colour of their own, and an arrow when it comes from out of view. Scripts call `Subtitles.Say("Over here!", "Anna", from: anna)` and `Subtitles.Sound("Glass breaks")`. **For players:** on or off, sounds too, size and background, as `Subtitles.On`, `Sounds`, `Size` and `Background`, or from a settings menu through `UISettingBinding`.
 - **Scripts:**
   - `Get<AudioSource>()` gives you `Play()`, `Stop()`, `Pause()`, `UnPause()`, `PlayOneShot("Assets/Sounds/Hit.wav", volumeScale)`, `IsPlaying` and `Time` (settable, to seek).
   - `Audio.PlayOneShot(clip, position, volume, bus, pitch)` plays a sound once without an object: from a place in the world, or with no position, evenly in your ears.
@@ -1018,7 +1171,7 @@ The benchmark renders 16, 64 and 256 built-in humanoids, each with its own walk 
 
 ### Animated models
 
-Rigged models move with an **`Animator`** component. A model's skeleton and animations are read from glTF/GLB files (skins, joint weights, translation/rotation/scale animations, linear, step and cubic-spline) and FBX files (skin clusters and their bind matrices, animation stacks and curves). Bones are the model's parts, and a clip finds its bones **by name**, so an animation from one file plays on another character with the same bone names (a clip from another file is written `File.glb#ClipName`). Vulkan skins up to four weighted joints per vertex in a compute pass. The vertex stream is shared by shadows, outlines and the main view. New poses upload their joint matrices and reuse the bind mesh. Picking and scripts can request exact CPU positions on demand. Bounds conservatively enclose the joint influences. Position and normal morph deltas are accumulated before the joints move each vertex. The bind stream stores only nonzero deltas and each instance uploads its current weights alongside its joint matrices. Unnormalised weights, oversized meshes and devices without compute retain CPU skinning. Set `GEEWIZ_DISABLE_GPU_SKINNING=1` to compare the CPU path. A rigged model with no Animator shows in its bind pose.
+Rigged models move with an **`Animator`** component. A model's skeleton and animations are read from glTF/GLB files (skins, joint weights, translation/rotation/scale animations, linear, step and cubic-spline) and FBX files (skin clusters and their bind matrices, animation stacks and curves). Bones are the model's parts, and a clip finds its bones **by name**. One made for another character is fitted to this one's skeleton (see [Sharing animations between characters](#sharing-animations-between-characters); a clip from another file is written `File.glb#ClipName`). Vulkan skins up to four weighted joints per vertex in a compute pass. The vertex stream is shared by shadows, outlines and the main view. New poses upload their joint matrices and reuse the bind mesh. Picking and scripts can request exact CPU positions on demand. Bounds conservatively enclose the joint influences. Position and normal morph deltas are accumulated before the joints move each vertex. The bind stream stores only nonzero deltas and each instance uploads its current weights alongside its joint matrices. Unnormalised weights, oversized meshes and devices without compute retain CPU skinning. Set `GEEWIZ_DISABLE_GPU_SKINNING=1` to compare the CPU path. A rigged model with no Animator shows in its bind pose.
 
 - **Simple:** add an Animator beside a MeshRenderer showing the model, pick a **Clip**, and it loops (**Loop** off plays it once). **Speed** multiplies everything; **Play On Awake** off keeps the bind pose until a script calls `Play`.
 - **A state machine:** give it a **Controller**, a `.animator` text file (**New Animator Controller** in the Project panel, or **New Controller** in the Inspector). Parameters are set by scripts; transitions between states look at them:
@@ -1053,7 +1206,65 @@ Rigged models move with an **`Animator`** component. A model's skeleton and anim
 - **Root motion:** with **Apply Root Motion** the object moves by the skeleton's root bone (a walk cycle that travels) and the bone stays put under it.
 - **In the Inspector:** while editing, a **Preview** section poses the model at any moment of any clip (it isn't saved; **Stop Preview** puts it back), and the Scene view draws a selected object's bones. While playing, the current state with its progress, and every parameter to set by hand (a button for each trigger).
 - **The sample** has an Animation Demo scene: a generated tentacle (`Assets/Models/Tentacle.glb`, four bones, three animations) driven by `Assets/Animation/Tentacle.animator` and `Assets/Scripts/Tentacle.cs` (hold Space to excite it, press C to curl it), beside one that loops a single clip.
-- **Not yet:** layers and masks (an upper-body animation over a lower-body one), morph targets (blend shapes), retargeting between different bone names, and importing animation-only files as clips automatically.
+- **Blend shapes:** a model's morph targets are played by its clips. A script sets one with `SetMorph("Smile", 0.8f)`, and `ClearMorph` gives it back to the animation.
+- **Blends of two parameters** (walking and strafing) name both, and give each clip a place on the plane. Clips can be anywhere, several in one direction, with one at `0 0` for standing still:
+
+  ```
+  state Move
+    blend side ahead
+      0 0 Idle
+      0 1 Walk
+      0 4 Run
+      1 0 StrafeRight
+      -1 0 StrafeLeft
+  ```
+
+  While playing, the Inspector draws the plane, with each clip's dot as big as its share. Drag on it to try other values.
+- **Not yet:** editing clips in Geewiz.
+
+#### Layers: reloading while running
+
+A controller can have **layers**, each a state machine of its own that plays over the ones before it, on some of the bones. The states above any `layer` line are the base layer; everything after one belongs to that layer.
+
+```
+animator Soldier
+param reload trigger
+param tired float
+
+state Run
+  clip Run
+
+layer Arms
+  mask upper body, -head      # the bones it moves
+  state Nothing
+    none                      # plays nothing, so the run's own arms show
+  state Reload
+    clip Reload
+    once
+  transition any -> Reload when reload fade 0.2
+  transition Reload -> Nothing exit 0.95
+
+layer Breath
+  additive                    # added to whatever is playing, instead of replacing it
+  weight tired                # a number from 0 to 1, or a parameter
+  state Breathe
+    clip Breathe
+```
+
+- **Masks** name parts of a body (`all`, `upper body`, `lower body`, `head`, `arms`, `left arm`, `right arm`, `legs`, `left leg`, `right leg`) or bones, each with everything below it (`mask Tail1`; in quotes if the name has a comma or ends in a number). A minus takes something out, a number makes it and what is below it count for less, and the later one decides (`Spine 0.5, Chest`: half for the lower back, all of it from the chest up). A bone can also be called what it is in a body (`Spine`, `Left Hand`), so one controller suits skeletons with different names. With no mask a layer moves whatever its clips do. Bones a clip has no tracks for are left to the layers beneath.
+- **Additive** layers add how far a clip has moved from its first moment: breathing, recoil. For a clip that is one held pose (a lean), write `additive bind` to add how far it is from the model's bind pose.
+- **Scripts:** `SetTrigger` and the rest are shared by every layer, and a trigger can start something in several at once. `Play("Reload")` and `CrossFade` find the layer that has the state (or say which: `Play("Wave", layer: "Arms")`, which also plays a clip there). `SetLayerWeight("Arms", 0, seconds: 0.3f)` fades a layer out, and `GetLayerWeight`, `StateOf("Arms")` and `TimeOf("Arms")` say what it is doing. Events in a layer's states reach `OnAnimationEvent` too. Root motion comes from the base layer.
+- **Tuning:** while playing, the Inspector shows each layer's state and a slider for its weight. Saving the controller file while the game runs takes the change up without starting over.
+
+#### Sharing animations between characters
+
+A clip made for one character plays on another even when the bones have different names, axes, bind poses (arms out or down) and sizes, as long as both are humanoid. It is worked out once, when first used, and then costs no more than the character's own clips.
+
+- **Animation files:** drop an FBX or glTF that has only animations in it on the Animator's **Animation File**. In a controller, name it with its folder: `clip Assets/Animation/Run.fbx` for a file with one clip, or `clip Assets/Animation/Moves.glb#Wave`.
+- **How it fits:** each limb points the way it did on the original, the hips travel in proportion to the legs so that feet meet the ground, and nothing stretches. Hands may end up a little nearer or farther than they were from something they held; an IKRig's hand targets correct that. Fingers are matched when both have them.
+- **Body Bones** in the Inspector lists which bone is which part of the body, found by name. Where a skeleton's names don't say, choose the bones there: hips, both arms and both legs are what sharing needs. Corrections are kept in the model's `.meta` file, for everything that uses it, and IK, ragdolls and masks go by them too.
+- Clips between skeletons that aren't both humanoid match bones by name, as before.
+- The sample's **Layers Demo** scene has a person who runs, aims and reloads at once, and two using a wave made for another skeleton (`Assets/Animation/Other Moves.glb`).
 
 ### Inverse kinematics (the IKRig component)
 
@@ -1079,6 +1290,282 @@ A **`Ragdoll`** beside an Animator (and, usually, an IKRig) gives the character 
 - **The sample** has a Ragdoll Demo scene: three walkers and two bystanders on a floor beside a stack of crates, and a `Shover` script that hits a random one every few seconds (click a character to hit it yourself, K to knock it down). *GameObject > 3D Object > Humanoid (Ragdoll)* makes one.
 - **Not yet:** a real recovery from big shoves by stepping (a hard push goes to the ground), balance while walking on loose footing, get-up and fall animations, characters holding and carrying each other, and ragdolls for rigs that are not humanoid.
 
+## Spring bones: hair, tails and straps
+
+`SpringBones`, beside an **Animator**, makes chosen bones swing by themselves as the character moves. The animation doesn't need to cover them. The sample's **Cloth and Hair Demo** has a fox whose tail and ears are done this way.
+
+- **Choose the bones:** **Find Hair and Tails** adds the ones whose names say what they are (hair, tail, ear, strap, braid and so on), or use **Add Bone** and pick from the list. Everything below a chosen bone swings with it.
+- **Springiness** is swings a second: 1 is a heavy rope, 3 hair, 8 a stiff ear. **Damping** is how soon a swing dies away. **Max Bend** limits each bone, in degrees.
+- **Keep Shape** (on) is for bones modelled as they already hang: gravity only pulls once the character tips over. Turn it off and they droop.
+- **Wind** is how much of the scene's wind they feel. **Inertia** is how much of the object's own movement they feel: lower it for a rider in a fast vehicle.
+- **Touch Body** keeps them outside the character's own body, and **Touch Scene** outside colliders near by. **Radius** is how thick they are there.
+- They run after inverse kinematics and the ragdoll, and swing the same at any frame rate. A jump of more than three metres (a teleport) takes them along instead of flinging them. They move only while the game plays.
+
+## Cloth
+
+`Cloth`, beside a **Mesh Renderer**, hangs, folds, blows in the wind and rests on things. **GameObject > Cloth** makes a sheet, a flag on its pole, a cape, a curtain or a tablecloth. Select one while you edit and it moves in the Scene view.
+
+- **The sheet** has a **Width**, **Height** and **Bottom Width**, and can **Wrap** round: 70 degrees is a cape, 360 a skirt. **Detail** is the size of its squares; smaller makes finer folds and takes more time. With **Use Model** the renderer's own model is the cloth.
+- **Hold** is the part that stays put: an edge, the corners, all round, or only the **More Points** you add. With nothing holding it, it falls.
+- **A cape:** select a character and choose **GameObject > Cloth > Cape**. It is sized for the body, put at the shoulders and hung from the chest. To wear anything else, make it a child of the character and choose its **Bone**. **Touch Body** keeps it outside the body.
+- **Weight** is kilograms a square metre: 0.05 silk, 0.25 cotton, 0.8 leather. Wind moves light cloth more. **Stiffness** is how much it resists folding.
+- **Touch Scene** rests it on box, sphere, capsule and cylinder colliders and on terrain, with **Friction**. **Move Distance** stops it when the camera is far away.
+- **From a script,** `Push` blows at it (an explosion, a door slamming) and `Clear` starts it again from how it was made:
+
+```csharp
+flag.Get<Cloth>().Push(blast, radius: 3, velocity: Vector3.UnitY * 6);
+```
+
+- **Not here yet:** cloth passes through itself, and through mesh and convex colliders. A very fast, small thing can pass through it. It takes the shape of things but doesn't push them. It can't be torn. Fast cloth can show faint edges with temporal anti-aliasing. The body is only known for skeletons whose bones are recognised as a person's, and crowds (`AnimatedCrowd`) have neither cloth nor spring bones. A cloth has at most 6,000 points.
+
+## Ropes and cables
+
+`Rope`, beside a **Mesh Renderer**, hangs from its object to its **End**: a rope, a power line, a hose, a chain of lights. Select two objects and choose **GameObject > Cloth > Rope** to tie one between them.
+
+- **Length** 0 is from one end to the other and a little over, so it sags. Set it to choose how much, and change it while the game runs to wind it in: a winch, a grappling hook.
+- **It holds things.** If either end is tied to something with a **Rigidbody**, that hangs from it: a lamp, a crate on a crane. Turn **Holds** off for one that only hangs between two things.
+- **Stiffness** 0 is a string and 1 a hose. It feels the scene's **Wind**, and with **Touch Scene** it lies on box, sphere, capsule and cylinder colliders and on terrain.
+- **On Rope** on an object keeps it at a place along a rope: the lamps of a string of lights.
+- **From a script:** `Cut(0.5f)` cuts it at a place along it and returns the far part, `Untie()` lets the end go, `Push` blows at it, and `Points` are the places along it.
+- **Not here yet:** what it holds hangs in a straight line from end to end, so a loaded rope doesn't wrap round a post. It passes through itself and through mesh colliders, and doesn't push what it touches.
+
+## Game feel: feedbacks
+
+A `Feedback` makes a moment feel like something. It is a list of effects (shake the camera, squash, flash, freeze for an instant, sparks, a sound, a number that floats up) that all go off with one call. **GameObject > Effects > Feedback** makes one, or add it to any object. The sample's **Game Feel Demo** has nine to click on; F turns them off, to compare.
+
+```csharp
+public Feedback hit;
+
+hit.Play();                                                       // as it is set up
+hit.Play(damage / 20f, at: point, on: enemy, text: "12");         // stronger, there, on that object, with this number
+hit.Play(); await hit.Finished();                                 // in a routine: go on when it has ended
+```
+
+- **Start from a ready-made set:** Hit, Heavy Hit, Explosion, Gunshot, Jump, Land, Pickup, Hurt, Button Press or Level Up (`feedback.Use(FeedbackPreset.Hit)` in a script). Then change, add, drag into another order, copy (right-click) or switch off effects.
+- **The object:** Squash and Stretch, Move, Turn, Flash, Blink, Material Number (any number of its material: a Dissolve's Amount, a Force Field's Flash; **Stays** keeps the last value). They act on what the feedback is played `on`, or on its own object, unless the effect names another. The first four work on UI too.
+- **Camera and screen:** Shake Camera (with a **Reach**, it is felt less from far away), Kick Camera, Zoom Camera, Flash Screen, Screen Pulse (coloured edges, drained colours; the scene needs a **Volume**).
+- **Time:** Freeze stops the game for a few hundredths of a second, so a hit lands. Slow Motion eases in and out. Neither touches your own `Time.Scale`. **Wait** holds back everything below it in the list.
+- **The world:** Particles, Light, Floating Text, Spawn Prefab, Sound (one of several, at a slightly different pitch each time), Call Script, Play Another Feedback.
+- **When,** under each effect, has a delay, a chance in percent, and repeats. **All of It** has the strength of the whole, a cooldown, looping, playing on start, and what a second play does before the first has ended: restart, overlap or be ignored.
+- **Play** in the Inspector shows what it does to the object in the Scene view, with its sound, while you edit. The camera, time, light, particle and screen effects show in Play mode.
+- **Nothing is left out of place.** Movement, stretching and colours go on after scripts and physics have run and come off before the next frame, so scripts never see them and playing one a hundred times can't make anything drift.
+- **For players:** `Feedback.Shaking` and `Feedback.Flashing` (0 to 1) turn down every shake and flash in the game. A settings slider can be bound to either (**Camera Shake** and **Flashing** in `UISettingBinding`). Offer both: shaking makes some people sick, and flashing can be dangerous for some.
+- **Not here yet:** Flash changes a material's Color and Emission, so a custom shader without either doesn't flash. Move, Turn and Squash don't move the object's collider.
+
+`Time.Scale` slows and stops physics as well as scripts. In slow motion the physics takes shorter steps, so things still move smoothly.
+
+## Level building
+
+Build levels in the Scene view out of blocks: rooms, stairs, arches, or anything you pull and cut them into. **Window > Level Building** has everything in one panel, and a selected block's Inspector has the same controls. The sample's **Level Building Demo** is a house, a roof terrace and a tower made this way, with a walk through it.
+
+- **Draw**: choose Blocks and drag a footprint out on the ground (stairs and ramps go up the way you drag), or choose Floor plan and click a building's corners. **GameObject > Level Building** also has each shape ready-made: box, ramp, stairs, spiral stairs, cylinder, cone, pipe, arch and room.
+- **Shape**: size, number of steps, wall thickness and so on can be changed until you first work on the block by hand. From then on it keeps its own shape.
+- **Edit**: choose Points, Edges or Faces, click in the Scene view (Shift+click for more), and use the usual move, rotate and scale handles. Hold Shift while dragging to pull new sides out. Buttons do the rest: inset, cut in pieces, cut a corner off, cut all round, connect, bridge, fill a hole, detach, and others.
+- **Doors & Windows**: point at a wall and click. Green shows where it will go.
+- **Surfaces**: paint the selected faces with another material. Each surface is an object under the block with a Mesh Renderer of its own, so any shader works.
+
+Things snap to a grid (25 cm unless you change it; Cmd/Ctrl lets go of it). Textures are measured in metres, so they keep their size when a wall is pulled. Escape lets go of what is selected, then leaves the mode. A block's Mesh collider always has the block's shape, also when a script changes it:
+
+```csharp
+var block = Get<LevelBlock>();
+block.Shape.Extrude([4], 1.5f);                                        // pull face 4 out by 1.5 m
+block.Shape.CutOpening(2, new Vector2(0, 1.05f), new Vector2(1, 2.1f)); // a doorway through the wall behind face 2: its middle, its size
+```
+
+Limits: blocks can't be cut with each other's shapes, only with doors and windows, which need a flat wall with another flat side behind it. A window splits its wall into two faces (**Select Flat Piece** picks both). A scaled object stretches its textures; **Put the Scale into the Shape** fixes that.
+
+## Breaking things
+
+Put a **Breakable** on anything with a mesh and it comes apart into real, solid pieces when it is hit hard enough, shot or blown up. **GameObject > Breakable** makes a brick wall, a window,
+a pillar, a wooden crate, a pot and an explosive barrel; **Make It Like…** in the Inspector sets everything for stone, concrete, brick, wood, glass, pottery or ice. The Scene view draws the cracks
+of the selected object, and **Pull Apart** spreads the pieces to look at them.
+
+- **Patterns:** Chunks (stone), Splinters (wood, along its length), Bricks (courses of a size you choose) and Shards (cracks that start where a window was hit).
+- **All At Once** breaks the whole thing. **Where It Is Hit** knocks a hole: the rest stands, held by what it touched when the game started, and any lump that nothing holds any more falls as one.
+  Breakable things hold each other up, so a roof comes down when its pillars go. What floated from the start stays where it is.
+- **What breaks it:** damage (a Bullet's, an Explosive's, or a script's) wears down its Strength; an impact breaks it at once if weight times speed is enough. What broke it carries on through.
+- **Explosive** goes off when its Breakable breaks, when touched, after a fuse, or when told. It breaks what is near, throws bodies about and sets off others.
+- Pieces share the Rigidbody's weight (or have the Density's), can break again, and shrink away after **Pieces Stay** seconds. There are never more than `Breaking.MostPieces` (600).
+
+```csharp
+Entity.Get<Breakable>().Break();                          // now
+Breaking.Damage(entity, 25, point, direction * 4);        // wear it down; true if it broke
+Breaking.Explode(point, radius: 5, damage: 150);          // a bang with no object
+void OnBroken(BreakHit hit) { }                           // on the object; also OnDamaged, and OnExplosion(ExplosionHit)
+```
+
+Graphs have Break, Damage and Explode blocks and an On Broken event. The **Breaking Demo** scene shows all of it.
+
+The pieces are worked out in the background when the game starts, except for Shards, which wait for the hit. Limits: animated characters and cloth don't break; a model with holes in its surface
+breaks, but its cut faces may have gaps; support is about touching, not strain, so a long roof stays up on one pillar; a saved game remembers that something is broken, but not its pieces or the part
+that was left standing; breaking isn't sent over the network.
+
+## Visual scripting
+
+Behaviour made by joining blocks instead of writing code. A graph is a `.graph` file; the **Visual Script** component runs it on an object, and any number of objects can run the same one. The **Visual Scripting Demo** scene (sample project) is a room with no C# in it: walker, door, coins, score, crate machine, pistons and lamps are all graphs.
+
+- **Start:** add a Visual Script to an object and press **New Graph** (or *New Visual Script* in the Project panel, or *Window > Visual Script*). The new graph turns its object round.
+- **Wires:** white ones are the order things happen in, starting from an event (On Start, Every Frame, On Enter, On Key, On Message…). Coloured ones carry values: numbers, yes or no, text, vectors, colours, objects, lists. Values turn into each other where that makes sense (an object into its place, a number into text); a wire that can't work isn't made, and says why.
+- **Editing:** right-click for the menu of blocks, or type to search. Drag a wire onto empty space to be offered only what fits. Ctrl+C, X, V and D copy, cut, paste and duplicate; everything can be undone. The selected block's settings, the variables and any problems are on the right. An object input left empty means the object that runs the graph.
+- **Flow:** If, Switch, Sequence, Random Way, Take Turns, Repeat, For Each, While, Stop Loop, Wait, Wait Until, Only Once, Not Too Often, Gate. A Wait holds up only its own line, also inside a loop. Move To, Move By, Turn To and Size To take their time and go on when they are done.
+- **Variables:** each object has its own. *In Inspector* lets each object start with its own value; *Saved* keeps it in saved games. An Object variable is how a graph is told which door is its.
+- **Components and scripts:** every component's fields can be read and set and its methods called (*Components*), and so can your own scripts' (*My Scripts*). A method that returns a `Routine` is waited for.
+- **While the game plays**, blocks light up as they run and show the values they gave, for the selected object or else the first that runs the graph. A graph edited during play is taken up at once, with the values it had.
+- **Mistakes** are listed beside the graph and by *Project Check*. When a block fails in the game, the Console says which graph, object and block, once; that line stops and the others go on. A loop that never waits is stopped after 100,000 blocks in one frame.
+
+Your own blocks are static methods, in any script:
+
+```csharp
+[Block("Shop", "Price Of", Tip = "What an item costs")]
+public static float PriceOf(string item, float discount = 0) => prices[item] * (1 - discount);   // returns something: a value
+
+[Block("Shop", "Open Shop")]
+public static void OpenShop(BlockContext on, Entity shop) => ...                                  // returns nothing: done in its turn
+```
+
+Scripts and graphs can talk to each other. *Send Message* sets off On Message in a graph, and calls the method of that name on the object's scripts. From a script:
+
+```csharp
+Get<VisualScript>().Trigger("Open", value);
+Get<VisualScript>().Set("speed", 5);
+var speed = Get<VisualScript>().Get("speed", 0f);
+```
+
+Limits: a graph is run block by block rather than compiled, so a script is faster for heavy sums over thousands of things. There are no graphs inside graphs yet, and no breakpoints. An object named in a block is found by its name; use an Object variable when several share one. A script field or method that is renamed has to be chosen again in the graphs that use it (they say so). What was waiting when a game was saved isn't kept: use On Loaded to start it again.
+
+## Quests
+
+**Project panel > New Data Asset > Quest** makes one: a title, what it is about, and its steps. Each step has the text the player reads, a **word it listens for** ("Herb") and a count. Steps go in order or in any order, some can be optional, and a quest can wait for others to be done, start by itself, or be done again.
+
+- **Without a script:** a **Quest Action** on an object says the word, or starts, finishes or fails a quest: when something enters its trigger (herbs, a place to reach), on a click, when the scene starts, or when the object is destroyed (an enemy beaten). **Vanishes** picks the object up.
+- **From a script:** `Quests.Start("Herbs for the Well")`, `Quests.Tell("Herb")`, `Quests.State(...)`, and the events `Started`, `Moved`, `Finished` and `Failed`. Visual scripts have the same under **Quests**.
+- **From a conversation:** `<<start_quest "Herbs">>`, `<<tell_quests Herb 2>>`, `<<finish_quest ...>>` and `<<fail_quest ...>>`; ask with `quest_ready("Herbs")`, `quest_active`, `quest_done`, `quest_failed`, `quest_step("Herbs", 3)` (on the third step) and `quest_count("Herbs", 1)`.
+- **On the screen:** **UI > Quest List** shows the quests under way with their steps and counts, or those done, for a journal. A **Marker** with a quest (and a step) only shows while the player is on it.
+- **Saving:** how far the player is goes into saved games by itself. A saved game knows a quest by its file's name, so renaming the file starts it afresh there; changing the title doesn't.
+- **Project Check** points out actions that say a word no quest listens for.
+
+The **Village Map Demo** has one to walk through.
+
+## Health, damage and checkpoints
+
+A **Health** component is how much something can take. What takes from it: bullets, explosions, **Hurts** zones, long falls, falling below **Lowest Place**, and scripts.
+
+- **Safe For** keeps one touch from counting twenty times. **Mends** gives health back once nothing has hurt it for a while. Those on the same **Side** don't hurt each other.
+- **When Gone**, after **Gone Delay**: tell the scripts only, destroy the object (quests that wait for that count it), turn it off, **respawn** it, or start the scene again.
+- **Hurts** goes on a collider: spikes, fire, a blade. It hurts on touch and again **Every** so many seconds, and can **Push** back. An amount below 0 heals, and **Vanishes** makes it a medicine pack.
+- **Checkpoint** goes on a trigger: whoever walks in comes back there. **Remember** keeps it in saved games and when the scene starts again.
+- **Weak Spot** goes on a part of a body with its own collider: a head at 3, armour at 0.2.
+- **UI > Health Bar** shows the player's, somebody else's, or, with **Over Heads**, a small bar over everyone who has been hurt.
+- A **Feedback** on the object plays when it is hurt; a Floating Text effect shows how much.
+- **From a script:** `Health.Of(hit.Entity)?.Hurt(25, by: Entity)`, `Heal`, `Finish`, `Respawn`; scripts on the object hear `void OnHurt(Harm harm)`, `void OnGone(Harm harm)` and `void OnRespawned()`, and `Health.WasHurt` and `Health.WasGone` tell of everyone. Visual scripts have the same under **Health**.
+- A character controller's `Throw(velocity)` knocks it back. Bullets and explosions reach characters that have only a Character Controller too. `Physics.Raycast` doesn't: give a character a Collider as well if rays should find it, or if others should bump into it.
+
+## Spawners and waves
+
+**GameObject > Volumes > Spawner** makes copies of prefabs while the game runs. Select the prefabs first and it starts with those.
+
+- **A stream:** one **Every** so many seconds, up to **At Once** alive, **Total** altogether or without end. Each prefab has a **Chance**.
+- **Waves:** each has a count, a pace, a rest before it and, if you like, its own prefabs. The next one comes when nothing of the last is left. **Again** goes round, with **More Each Time**.
+- **Gone** means destroyed, turned off, or out of **Health**.
+- **When:** at the start, when the player is **Near**, or from a script with `Begin()`.
+- **Where:** within **Radius** of it, or of its children if it has any, on the ground and where characters can walk if there is a navigation mesh. **Unseen** keeps them out of the camera's sight, and **Keep Away** away from the player.
+- **From a script:** scripts on it hear `void OnSpawned(Entity made)`, `void OnWaveStarted(int wave)`, `void OnWaveCleared(int wave)` and `void OnAllCleared()`. `Wave`, `Left`, `Rest` and `Alive` are for the screen; `Stop()`, `GoOn()` and `Clear()` for the rest.
+- In a multiplayer game only the server's spawners run. Saved games don't remember how far a spawner got.
+
+## Day and night
+
+**Day And Night** on any object runs the scene's clock while the game plays: the sun rises and sets with the season and the latitude set in Environment.
+
+- **Minutes A Day** is how long a day and a night take. **Night Speed** gets the night over with sooner, **Days Of Year A Day** makes the seasons pass, and **Remember** keeps the hour and the day in saved games and from scene to scene.
+- **Night Lights** on a lamp, or on an object with a whole street under it, turns the lights on when the sun is low and off in the morning, or between two hours. What glows (Emission) goes with them, and **Children** adds flames or a sound. **Spread** keeps them from all lighting in the same instant.
+- **DailyRoutine** on a character says where it is from each hour on: at home, in the field, at the inn. It walks there with its **Nav Agent** and turns as the place does. Its scripts hear `void OnRoutine(string what)`; `Get<DailyRoutine>().GoOn()` sends it back after something kept it.
+- **From a script:** `DayAndNight.IsDark`, and `DayAndNight.Now` with `Hour`, `Day`, `Clock` ("07:30") and `SkipTo(7)`, for a bed. Scripts on the object hear `OnSunrise()`, `OnSunset()` and `OnHour(int hour)`. Visual scripts have **Hour**, **Is Dark** and **Skip To Hour**.
+- The **Weather**'s simulation runs the clock too; use one or the other. Project Check says so.
+
+## Footsteps
+
+**Footsteps** on a character is heard as it walks, runs and lands. It has sounds of its own, made from noise, for stone, wood, metal, grass, dirt, gravel, sand, snow, mud, water and carpet; add yours under **Sounds** to replace them.
+
+- **What is underfoot:** water if they stand in it, then a **Ground Is** component on the object (or one above it), then the terrain's strongest layer by its name ("Wet Grass"), then **Otherwise**.
+- **When:** by how far they went, with longer steps the faster they go. For steps that fit the feet exactly, tick **From Animation** and add events with "step" or "foot" in their names to the walk and run states.
+- **From a script:** `void OnFootstep(Footstep step)` says on what, where and how hard: for dust, prints, or guards who listen.
+
+## Doors, levers and "press E"
+
+A **Usable** component makes an object something the player walks up to and uses with a key (the **Interact** action: E, or X on a gamepad). Add **UI > Use Prompt** once and it says what can be used and with which key, over the thing itself.
+
+- **What it sets off** is what else is on the object: a **Door** opens or shuts, an **Item Pickup** is picked up, a `DialogueBox` starts, a **Feedback** plays, a visual script hears the message "Used", and a **Quest Action**, **Save Action** or **Scene Link** set to **Manual** goes. **Also** does the same on another object: a lever's gate, the dialogue box on the screen. Scripts there hear `void OnUsed(Entity by)`.
+- **Which one:** the nearest to where the camera looks, within **Range** of the player (an object tagged Player, or with a Character Controller) and not behind a wall.
+- **Hold** makes the player hold the key; the prompt shows a bar. **Times** limits how often it works. **Needs** asks for an item, such as a key, once; **Takes It** uses it up. Without it the prompt says "Locked", and scripts hear `OnLocked(Entity by)`.
+- **Door** turns its object about a **Hinge** (in the object's own size: -0.5, 0, 0 is the left edge), slides it, or both. It can swing away from whoever opens it, shut by itself, and start open. From a script: `Get<Door>().Toggle()`. Place the object as it is when shut. To save doors, tick **Is Open** in a Save This.
+- **From a script:** `Usable.Current` is what the player is at, and `Get<Usable>().Use()` uses it.
+
+## Items and inventories
+
+**Project panel > New Data Asset > Game Item** makes a kind of item: a title, what it is about, an icon, a kind ("Weapon"), how many go in one slot, and whether using it uses it up. A script can extend it: `public class Sword : GameItem { public int Damage = 5; }`.
+
+- **Inventory** on an object holds them: slots, what it **starts with**, and the kinds it takes (**Only** "Weapon" makes a one-slot inventory a hand). Give it a name under **Kept As** and what is in it goes from scene to scene and into saved games; without one it is as new each time the scene starts.
+- **Item Pickup** with a trigger collider gives its item to whoever walks in with an Inventory. What there is no room for stays. **Tells Quests** says a word to the player's quests as well.
+- **UI > Inventory** shows one as a grid: the player's by default, or any object's (a chest). The player drags items between slots and between grids, or clicks to pick up and put down. Ctrl takes half of a stack, Shift and a click sends it across to the other grid that is open, and the right button uses it. In a menu, a gamepad moves about the slots: A picks up and puts down, X takes half, Y uses.
+- **A belt:** show the first few slots with **Most**, and tick **Number Keys**: the number keys and the wheel choose a slot, and `Chosen` is what is in the player's hand.
+- **From a script:** `Add(item, 3)` returns how many had no room; `Take(item)`, `Has`, `Count`, `Move`, `Send`, `Use`, `Sort`. Using one calls `void OnItemUsed(GameItem item)` on the inventory's object. `Items.Find("Herb")` finds an item by its file's name or title.
+- A text field of a script marked `[PictureFile]` becomes a slot for an image, `[PrefabFile]` one for a prefab (`Spawn(enemy)`), and `[SoundFile]` one for a sound. They work on lists of text as well.
+
+**Recipes and shops.** **New Data Asset > Recipe** says what is needed, what comes of it, which kind of station it takes (none: by hand) and for how many seconds.
+
+- **Craft Station** on a workbench, a forge or a stove makes the recipes for its **Kind**, one after another, and hands them over when done. If the bag is full they go in the station's own Inventory, if it has one, or wait.
+- **Shop** sells a list of items for one that is the **Money**, at a price or at what the item is worth, with a stock that runs out and fills up again. It buys from the player too, for a share of what things are worth.
+- **UI > Trade List** shows what a shop sells, what it buys, or what a station makes. A click on a line does it (Shift: five times), or A on a gamepad. With a **Usable** on the shop or station and the Id of a UI Menu under **Menu**, the player walks up and uses it, and the lists in that menu are about that one.
+- **From a script:** `Crafting.Make(bag, recipe)`, `Crafting.Learn(recipe)` for one that **Must Be Learned**, `shop.Buy(bag, item)`, `shop.Sell(bag, item)`, `station.Make(recipe, bag)`, and `bag.Exchange(take, give)` for a trade of your own. All of them are all or nothing. Scripts hear `OnMade(Recipe recipe)`, `OnBought(GameItem item)` and `OnSold(GameItem item)`.
+
+The **Shop Demo** scene has a shop and a workbench.
+
+A saved game knows items by their files' names, so a renamed file is left out when an older save is loaded. The **Inventory Demo** scene has a bag, a chest, a hand and a belt.
+
+## Several cameras
+
+The game shows the enabled camera with the highest **Priority**. When another takes over, the view glides to it over that camera's **Blend In** seconds, or cuts with 0.
+
+- **By place:** set a camera's **Area** to an object with a **Zone** and give it a higher priority. It shows while the player is in the zone, and glides back when they leave: a high view of a courtyard, a side view of a narrow bridge.
+- **By moment:** turn a camera's object on and off from a Timeline, a script or a visual script.
+- A **Camera Rig** on each camera follows, orbits, chases, rides a spline or watches from where it stands.
+
+## Photo mode and pictures
+
+Put a **Photo Mode** component on any object in a gameplay scene, and players can press **P** (or an action of your own, for a gamepad) to hold the game still and take pictures of it:
+- **The camera** starts where the game's is and flies freely: the right mouse button looks, W A S D and Q E move, Shift is faster; on a gamepad, the sticks and triggers. It goes no further than **Reach** and stops at walls.
+- **The panel** has zoom, tilt, light, blur and focus, contrast, colour, warmth, vignette, grain and the time of day, and a row of looks (Black And White, Warm Film, Cold, Faded, Vivid, Sepia). H hides it.
+- **Take Picture** (Enter) saves a PNG without the panel in a folder named for the game in the player's Pictures.
+- Scripts, physics and the clock stop meanwhile, and everything is put back on leaving. Scripts have `Open()`, `Close()` and `IsOpen`. It doesn't open in a game with other players.
+
+`Pictures.Take()` saves a picture of the game from any script (menus and all), or `Pictures.Take(path)`; the `Picture` it returns says when it `IsDone`. The **Materials Demo** scene has a Photo Mode.
+
+## Saved games: "save this" ticks
+
+Tick what a saved game keeps, on any object, without writing code. Saving writes what is ticked; loading goes to the scene it was saved in and puts everything back.
+
+- **On an object:** add **Save This** (or **GameObject > Saving > Save This Object** for everything selected) and tick where it is, whether it is on, whether it was destroyed, its movement and its tags. Below those is every component with a tick per field. *Objects under it too* makes the ticks count for its children.
+- **On one field:** right-click it in the Inspector and choose **Keep in Saved Games**. A dot after a field's name means it is kept.
+- **In a script:** `[Saved] public int coins;` is always kept, with no component needed. `OnSaving()` is called just before a save and `OnLoaded()` once a loaded game is ready. Saved values are put back after `Start`, so `health = 100;` in a Start doesn't undo them.
+- **Made while playing:** an object with Save This that was spawned is made again on loading, from its prefab, or whole if it has none.
+- **Between scenes too:** the object is remembered when the player leaves the scene and comes back, without saving. Starting the same scene again, or a new game, forgets it.
+- **Save Action** saves, loads, starts a new game or deletes a save with no script: when something enters its trigger (a save point), when its button is clicked, or every so many seconds (an autosave). **GameObject > Saving** has a Save Point and Continue, New Game and Save buttons. A Load with no name takes the newest save.
+- **From code:** `SavedGame.Save("Save 1")`, `Load("Save 1")`, `New("Level 1")`, `Delete`, `Slots` (name, scene, time, time played), `Set("chapter", 3)` and `Get("chapter", 0)` for values of your own, and `Title`. Dialogue variables are saved too.
+- **Window > Saved Games** lists what this scene keeps, and the saved games: load one, look inside it, delete it.
+- **The files** are JSON in the player's data folder (`Geewiz/Saves/Games/<game>`), by the Game ID in Project Settings > Platform or else the project's name. Each save keeps the one before it as a spare, used if the file is damaged. Objects and fields that no longer exist are skipped, so older saves still load.
+- **Limits:** only what is ticked is kept. Running routines, animations, particles and sounds start afresh. Saves have no picture and aren't encrypted, so players can edit them. Renaming a script or a field loses its saved value. Set a Game ID before releasing: without one, renaming the project hides its old saves.
+- The sample's **Saved Games Demo** goes round a yard collecting coins, saves at the blue ring, makes a mess and loads.
+
+### What is in a build, and making it smaller
+
+**Window > Build Report** opens on the last build (each project keeps its last 20, in `Library/BuildReports`):
+
+- **What's in It** has a bar for each kind of file, **Largest Files** lists them by size, and **Since the Last** shows what was added, removed or grew.
+- **To Save Space** lists files nothing refers to and files that are copies of each other. **Leave Out** keeps a file out of builds without touching the project (**Put Back** undoes it; the list is `leaveOut` in `ProjectSettings/Build.json`). A name a script puts together at run time can't be seen, so check a file before leaving it out.
+- **Copy as Text** copies the report.
+
+A build that carries its own .NET leaves out the libraries for other systems, the compiler's translated messages and the .NET documentation. The sample's went from about 200 MB to 138 MB.
+
 ## Profiler
 
 **Window > Profiler** shows where each frame's time and memory went, for the editor and for the game running inside it (a built game measures itself the same way; `Profiler.Enabled = false` turns it off). It costs a few microseconds a frame, so it's always recording.
@@ -1087,6 +1574,7 @@ A **`Ragdoll`** beside an Animator (and, usually, an IKRig) gives the character 
 - **Hierarchy** shows the chosen frame as a tree: each name's **total** time, its **self** time (outside what it calls), how many **calls**, and the memory it **allocated**. **Flat** lists every name once, costliest by self time first. **Timeline** draws the frame left to right as bars, deeper ones inside the ones above, to hover over. **Filter** narrows both lists by name (parents stay so you can find where a match sits). Slow and allocating rows are tinted.
 - **What is measured by itself:** the editor's frame (ImGui, each panel by name, the Scene and Game views), rendering (sun and local shadows, sky, outlines, particles, fog, depth of field, post-processing, reflection probes), and the game tick: scripts' Start, FixedUpdate, Update and LateUpdate (and **each script's methods**, as `Guard.Update`), physics (sync, joints, forces, simulate, write back, events), AI planners and navigation, animation, routines, tweens, particles, UI and audio.
 - **Counters** (in the panel's Counters section): draw calls, triangles, managed memory, physics bodies, scripts running, how many samples the frame made, plus your own.
+- **Hidden behind things** counts the objects left out because something in front covers them. **Edit > Project Settings > Graphics > Leave out what is hidden** (on by default) finds them each frame on another thread, from a small depth picture of the biggest nearby objects and the terrain. It helps in towns and hills and does nothing in open country, where it rests. See-through or cut-out materials, moving vertices and animated meshes never hide anything, and a hidden object still casts its shadow.
 - **Pause on spike** stops recording at the first frame whose work takes longer than the number you set, and shows it: the way to catch a hitch you can't see happen. **Record** turns recording off and on; **Clear** empties the history.
 - **Copy Report** copies the chosen frame as text (its time, the call tree, the counters) for a bug report. **Save** writes the frames to `Profiler/` in the project as a `.json` capture, and **Open capture...** loads one back (recording stops, so it can be looked at).
 - **From a script:**
@@ -1124,16 +1612,69 @@ Debug.DrawText(WorldPosition + Up * 2, $"HP {health}");          // a label abov
 
 A `CharacterController` walks a character through the world: an upright capsule that slides along walls instead of sticking to them, steps up stairs and low ledges, walks up slopes (not ones steeper than its **Slope Limit**), stays on the ground going downhill, falls and jumps. Make one with **GameObject > 3D Object > Character** (a capsule with the controller, a capsule Collider and a kinematic Rigidbody), or add the component.
 
-- **Settings:** Height, Radius, Center, **Slope Limit** (45°), **Step Height** (0.35 m), Skin Width (a small gap kept from surfaces) and Snap To Ground. A selected controller draws its capsule in teal, with a ring at the step height.
+- **Settings:** Height, Radius, Center, **Slope Limit** (45°), **Step Height** (0.35 m), Skin Width (a small gap kept from surfaces), Snap To Ground, **Push Strength** and **Ride Platforms**. A selected controller draws its capsule in teal, with a ring at the step height.
 - **From a script:** `Get<CharacterController>().SimpleMove(velocity)` each frame in Update: sideways speed in metres per second, with gravity added for you; it returns whether it's on the ground. `Jump(speed)` jumps (only from the ground, unless `evenInTheAir: true`). `Move(offset)` moves by an exact amount with no gravity and returns where it was stopped (`ControllerFlags.Sides`, `Above`, `Below`). Afterwards: `IsGrounded`, `GroundNormal`, `GroundEntity`, `WallEntity`, `WallNormal`, `Velocity`, `VerticalSpeed`.
-- **Solid things only:** it's stopped by anything with a collider (static scenery, terrain, crates). Triggers don't stop it. Its own collider is ignored. With the kinematic Rigidbody and capsule Collider that the Create menu adds, physics objects are pushed by it.
+- **Solid things only:** it's stopped by anything with a collider (static scenery, terrain, crates). Triggers don't stop it. Its own collider is ignored. The kinematic Rigidbody and capsule Collider that the Create menu adds are there so that falling and rolling physics objects bump into it.
+- **Pushing:** physics objects it walks into are pushed along, sideways only and no faster than it walks (10 m/s at most). **Push Strength** (400) is in newtons: heavier objects get going more slowly, and ones that grip the ground harder than that stay put, which is about 80 kg at the default friction. 0 turns it off. Kinematic and static objects, and whatever it is standing on, are never pushed. Things low enough to step onto are stepped onto instead.
 - **Also new for scripts:** `Physics.CapsuleCast(center, radius, height, direction, out hit)` (will a character fit through here, is there room to stand) and `Physics.OverlapCapsule(center, radius, height)`.
-- **Limits:** it stays upright, doesn't ride moving platforms yet, and a ledge between about a capsule's radius and the step height is climbed by a small hop forward.
+- **Moving platforms:** it goes along with what it stands on, up, down, sideways and round, and keeps that speed when it jumps off. Loose physics objects under 80 kg don't carry it. `PlatformVelocity` says how fast it is being carried.
+- **Limits:** it stays upright, and a ledge between about a capsule's radius and the step height is climbed by a small hop forward.
 - The sample's **Character Demo** scene has stairs, a gentle and a steep ramp, a doorway, a ledge too tall to climb and crates to push. WASD walks relative to the camera, Shift runs, Space jumps, Q and E swing the camera (the `PlayerMove` and `FollowCamera` scripts).
 
 ## AI: planning with a task network
 
 A `Planner` component decides what an object does by **hierarchical task network (HTN) planning**. You describe the world as a few facts and write down how goals break into smaller tasks in a plain-text domain file (`.htn`); the planner makes a plan from the facts, carries it out one action at a time, and plans again when something goes wrong or something more important comes up. Make a domain with **New AI Domain** in the Project panel (or the Planner's **New Domain** button), and add a **Planner** to an object.
+
+## Character movement: crouching, climbing, ladders and swimming
+
+**Character Movement** beside a Character Controller is a whole player without a script. **GameObject > 3D Object > Player** makes one, with a camera that follows it if the scene's camera does nothing yet. The sample's **Movement Demo** scene runs a course with every move by itself; press a movement key to take over, and T to watch again.
+
+| Move | How |
+| --- | --- |
+| Walk, run, jump | The **Move**, **Sprint** and **Jump** actions. A short press makes a lower jump, and one just before landing still counts. |
+| Crouch | Hold **Crouch**. It stays down while there's no room to stand. |
+| Slide | Crouch while running. It goes further downhill; Jump gets out of it. |
+| Vault | Run at a low wall, or press Jump at one. Too thick, and it climbs on top instead. |
+| Climb a ledge | Jump at it. Low ones it goes straight up; high ones it hangs from. Then forwards or Jump climbs, sideways goes along, back or Crouch lets go, and Jump with back leaps off. |
+| Ladders | Walk into the front of a **Ladder**, or off the edge at its top. Jump or Crouch gets off. |
+| Swim and dive | In any water deep enough: lakes, oceans and rivers, whose current carries it. Crouch goes down, Jump goes up, and under water it goes where the camera looks. Push against a bank to climb out. |
+
+- **Actions:** new projects have **Sprint** (Shift, or the left stick pressed) and **Crouch** (C, or B). In a project from before, Shift and C work until you add actions with those names in Project Settings > Input.
+- **Breath** is how long it can stay under; after that it loses **Drowning** health a second, if it has **Health**.
+- **First person:** turn **Face The Way** off and set the Camera Rig to First Person. The view comes down by itself with a crouch.
+- **Animations:** an Animator on it or under it is told `Speed`, `VerticalSpeed`, `ClimbSpeed`, `Grounded`, `MoveState` (a number) and a tick for each state (`Crouching`, `Sliding`, `Hanging`, `Climbing`, `Vaulting`, `OnLadder`, `Swimming`, `Diving`…): those its controller has. Without animations, **Body** is a plain shape to squash as it crouches.
+- **From a script:** with **Player Controlled** off, `Go(way, run)` each frame, `Jump()`, `Crouch()` and `LetGo()` do for anyone what the keys do for a player. `State`, `Progress`, `Speed` and `BreathLeft` say what it's doing, and scripts beside it can have `void OnMoveState(MoveState state)`.
+- **Ladder:** its height, width and rungs draw themselves through the Mesh Renderer beside it. The object stands at the foot, faces the climber, and its **Height** should reach the floor above. Turn **Can Climb** off for a broken one.
+- **Limits:** going along a ledge stops at its corners, ladders must stand nearly upright, and it doesn't work together with a Nav Agent on the same object. It comes with no animations of its own.
+
+## Cards, decks and hands
+
+**GameObject > Cards > Card Table** makes a draw pile, a discard pile, a fanned hand in front of the camera and the **Card Player** that ties them together. The sample project's **Card Demo** is a small fight played with one.
+
+**What cards say** is in files (Project panel > New Data Asset): **Card Info** is one kind of card, **Card Deck** a list of them with its rules (fewest, most, most of each), and **Card Design** the size, back and layout that cards share. A card's text can name its fields, and what it does goes in a class of its own:
+
+```csharp
+public class Attack : CardInfo              // its Text: "Deal <b>{Damage}</b> damage."
+{
+    public int Damage = 6;
+    public override void Played(CardPlay play) => play.Target?.Get<Health>()?.Hurt(Damage);
+}
+```
+
+| Component | What it does |
+| --- | --- |
+| Playing Card | A card with two sides. `FaceUp`, `Flip()`, `ChangeTo(info)`, `GoTo(place, turn)`, `Burn()`. Four ways of turning over (Turn, Tumble, Twirl, Toss) with their own time, lift, bounce and extra spins. |
+| Card Flip | Turns a card over, or all the cards under it one after another: when clicked, pointed at, on a key, at the start or every so often. It can turn them back. |
+| Card Pile | Holds a deck: `Draw()`, `Put(card)`, `Shuffle()`, `Peek(3)`. It is as thick as it is full. With **Kept As**, `Gain(info)` and `Lose(info)` change the deck for good, across scenes and saved games. |
+| Card Hand | The fan: degrees, spacing, widest, arch, turn, side it starts from, and which card is on top. The card pointed at rises and pushes its neighbours aside. **Fan** 0 is a straight row, for cards on a table. |
+| Card Target | Something cards can be played on, for some kinds of card or all. **Stays Here** keeps the card: a slot, a row of creatures. |
+| Card Player | Turns, energy, dealing and reshuffling: `StartTurn()`, `EndTurn()`, `Draw(2)`, `Play(card, target)`, `Discard(card)`, `Exhaust(card)`. |
+
+- **Playing:** drag a card out of the hand to play it, or along to sort the hand. A click picks a card up and another puts it down; the right button or Escape lets go. Arrow keys, number keys and Enter do the same, and so do a gamepad's D-pad, A and B.
+- **Setting up the fan:** cards put under a Card Hand show it in the Scene view as you change the settings.
+- **Looks:** the **Card** shader draws both sides: front, a picture set behind it like a window, back, edge, foil, a glowing rim, grey and burning away. Without pictures of your own, the fronts and backs are painted from the Card Info and Card Design.
+- **Scripts hear** `OnFlipped()` on a card, `OnPileChanged()` on a pile, `OnCardHovered(PlayingCard)` and `OnHandChanged()` on a hand, `OnCardOver(PlayingCard)`, `OnCardLeft()` and `OnCardPlayed(CardPlay)` on a target, and `OnTurnStarted()`, `OnTurnEnded()`, `OnCardDrawn(PlayingCard)`, `OnCardPlayed(CardPlay)` and `OnReshuffled()` on the player.
+- **For rewards and shops:** `CardLibrary.Offer(3)` picks different cards at random, rarer ones less often.
 
 ```
 # Assets/AI/Guard.htn
@@ -1190,7 +1731,8 @@ action GoTo(place)                # tasks and actions can take arguments
 Objects find their way round walls over a **navigation mesh** baked from the scene (DotRecast, a C# port of Recast and Detour):
 
 - **A `NavMeshSurface`** (on any object; the first enabled one in the scene is used) says what to bake for: **Agent Radius** (the mesh stays this far from walls), **Agent Height** (places too low to stand in are left out), **Max Slope**, **Step Height**, and a **Voxel Size** (0: a third of the radius). The Inspector draws what those mean against the agent, and **Bake** makes a preview that the Scene view shows as green polygon outlines while the surface is selected. The game bakes its own when it starts. **Area Size** (width, height, depth of a box centred on the surface, in metres) bakes just that part of the world, drawn as a faint green box in the Scene view: colliders outside it are left out, and a **Terrain gives only the ground inside it, at its full resolution** (every cell however big the map, reading just those tiles). With no Area Size the whole scene is baked, except that a terrain over 513 points a side is baked 512 m round the surface (a 4 km map can't be voxelised whole; the Console says so). **A big area is baked in tiles**: square tiles (128 voxels wide, or set **Tile Size** in metres) on a grid fixed to the world, baked side by side on every core and joined into one mesh, so the area is rounded out to whole tiles; the Inspector says how many polygons in how many tiles. **Follow** (with an area) keeps the tiles round every `NavAgent` (the first eight) baked in the background, a little ahead of where each is going, and drops the tiles left far behind, so walkable ground goes with agents over a map of any size: agents keep walking on what is there while new tiles are made, so send them to places inside the area. A 512 m box with a 1 m agent bakes in about 3 seconds on the dev Mac in a debug build (144 tiles; a smaller agent makes more, smaller tiles). Scripts: `NavMesh.Rebuild(centre)` bakes round a point right away, `NavMesh.IsFollowing` says tiles are being baked in the background.
-- **What counts as ground.** Colliders on objects that don't move, and terrain. Anything with a Rigidbody (even a kinematic one), a trigger collider, or a `NavAgent` or `CharacterController` is left out, so walkers don't carve holes where they stood when the game began. Surfaces that face up and are gentle enough are walkable; the rest are walls.
+- **What counts as ground.** Colliders on objects that don't move, and terrain. Anything with a Rigidbody (even a kinematic one), a trigger collider, or a `NavAgent` or `CharacterController` is left out, so walkers don't carve holes where they stood when the game began. Surfaces that face up and are gentle enough are walkable; the rest are walls. **Painted things and tree trunks** count exactly when physics makes them solid: a brush with **Collide**, and trees that can be felled. Each is baked as the hull it collides with, simplified to within about half a voxel, and there is no ground inside a big one. Measured in a release build on a 12-thread Linux PC, with a 0.5 m agent and a rock to every 10 m² or so: 4,000 rocks on 196 × 196 m bake in 1.1 seconds (0.6 without them), 25,000 on 490 × 490 m in 6.2 (3.0 without).
+- **Felling a tree while playing** opens the ground where it stood: the tiles round it (all of a small mesh that has no tiles) are baked again in the background, and agents on their way find their path again once it is in, a moment later. A stump higher than **Step Height** still blocks. The fallen trunk doesn't, since it is a body that moves. Nothing else is noticed by itself: call `NavMesh.Rebuild()` after painting, erasing or moving scenery in a running game.
 - **A `NavAgent`** walks an object to a destination: **Speed**, **Turn Speed**, **Stopping Distance**, **Base Offset** (how far the object's origin is above its feet: half the height for a capsule with its origin in the middle), and **Face Movement**. `SetDestination(point)` finds the way and returns whether there is one; afterwards `State` (`Idle`, `Moving`, `Arrived`, `NoPath`), `PathStatus` (`Complete`, or `Partial` when the point is walled off and it can only get near), `Path`, `RemainingDistance`, `Velocity`; `Stop()` and `Warp(point)`. While an agent is selected in Play, its path is drawn in the Scene view. Agents move their object's transform themselves; they don't steer round each other yet.
 - **From a Planner's action:** `return Get<NavAgent>().MoveTo(point, stopWithin);` every frame. It sets off, says `Running` on the way, `Success` once within `stopWithin` of the point, and `Failed` when there's no way. The sample guard's `MoveTo` is one line.
 - **Queries for scripts:** `NavMesh.CalculatePath(from, to)` (corners, length and status), `NavMesh.SamplePosition(point, maxDistance, out hit)` (the nearest walkable point), `NavMesh.Raycast(from, to, out hit)` (true when a wall or an edge stops a straight walk), `NavMesh.RandomPoint(centre, radius, out point)`, and `NavMesh.Rebuild()` to bake again after moving scenery while playing (agents then find their way again).
@@ -1204,7 +1746,7 @@ A `Terrain` is a square of ground made from a grid of heights, painted with up t
 - **Sculpting and painting:** the **Edit Terrain** row is **Off, Raise, Lower, Smooth, Flatten, Paint**: pick a brush and drag on the terrain in the Scene view (a ring shows the brush's reach, with a fainter ring inside it where the brush is at full strength; right-drag still orbits, Shift+drag pans). **Raise** and **Lower** push the ground, **Smooth** evens out bumps, **Flatten** pulls it to the height where the stroke began, and **Paint** puts a layer on it. Size, Strength and Hardness shape the brush. A whole stroke is one undo step.
 - **Layers:** four cards, each with its look (image, or colour), name and a bar with the **share of the ground it covers**. Click a card to choose the layer to paint (and, while editing, to switch to the Paint brush); its name, colour, image slot (drop an image from the Project panel, or click for a searchable list) and **Tiling** (metres per repeat) are under the cards. With no image, the colour is the whole look. The paint is blended smoothly between layers.
 - **Simulate (land made by erosion):** instead of drawing a heightmap, the **Simulate** section grows land by simulating how it forms. Pick a **Style** (**Hills**, **Mountains**, **Canyon desert** with hard-capped rock bands that stand out as cliffs, **Islands** in a sea, or any style file in the project), set **Seed**, **Detail** (129, 257 or 513 points), **Size** and **Height** in metres, **Erosion rounds**, **River cutting**, **Rain**, **Wind direction** (ranges are wet on the windward side and dry behind them) and **Sea level**, then press **Simulate**. It runs on a background job (progress and **Cancel**; the editor stays usable), then shows the result lit like the terrain map, with a **Show** menu for the maps it was worked out from: rivers and lakes, wetness, sediment, slope, soil depth, rainfall and temperature. **Apply** puts it on the terrain as one undo step (ground, size and layers come back on undo). **Styles are files.** A style is a `.terrainstyle` file (JSON: the erosion settings and the paint, as layers and rules); the four above are the editor's own (see them in the Project panel's Built in > Terrain Styles, with **Copy to Assets to Edit**), and a style file anywhere under `Assets/` appears in the Style list, one named like a built-in replacing it. **Save Style** writes the current settings and rules to `Assets/Terrain Styles/<name>.terrainstyle` (the seed isn't part of a style). **Advanced** has every other erosion setting (starting shape, bumps, uplift, drainage power, hill creep, steepest slope, channel head, river size, base elevation, temperature, rock bands). **Materials** is the paint editor: **Layers** (name, colour, metres per repeat; add and remove) and **Rules**. A rule paints a layer **where** all its conditions hold: each condition picks one of the simulation's maps (height, slope, curvature, flow, rivers, water, wetness, sediment, soil depth, temperature, rainfall, rock strata), a **Range** of it that counts in full and a **Fade** past either end; rules for the same layer add up and the layers' strengths at a point become its paint. The picture above shows the paint follow the rules as you change them; **Strength** says how much a rule counts against the others, and rules can be moved, duplicated (right-click) and removed. **Final detail** (1025, 2049 or 4097 points) makes the terrain finer than the simulation: the simulation runs coarse and decides the land and where rivers go, then **Apply** enlarges it smoothly and adds fine detail tile by tile on a background job (small crags and bumps, more on steep ground and none in river beds or on water; **Fine detail** sets how rough, **River bed (m)** how deep the biggest rivers are cut along the simulated river paths), and works the paint out at the finished resolution (steepness read from the fine ground, so a crag on a hillside gets rock). A 4,097-point map built from a 513 simulation took about 25 seconds on the dev Mac, and never holds the whole map in one array. **Rework a region** picks a square of the terrain (the map shows it) and runs the erosion again on just that square, with the land around it as the fixed edge, then fades the change out over a margin of a quarter of its width; the rest is untouched, detail already there is kept, and the paint follows the new land (one undo step; scripts: `TerrainRegion.Prepare/Run/Apply`; big maps use `TerrainDetailer.Build(result, materials, new TerrainDetailSettings { Resolution = 4097 })` then `terrain.ApplyDetailed(built)`). With **Paint from the land** on, the paint follows the maps: rock where it's steep, grass where soil is deep, sand along rivers and shores, mud on wet flat ground, snow where it's cold, and each style has its own layers and rules. The same seed gives the same land. Scripts can run it too: `TerrainSimulator.Run(TerrainSimulationSettings.For(TerrainStyle.Mountains, seed))` gives a `TerrainSimulationResult` (the height field plus every mask as a `Field2D`), `TerrainPresets.Materials(style)` gives the rules, and `terrain.ApplySimulation(result, materials)` applies them. The method (priority-flood flow routing, implicit stream-power erosion with rock hardness, hillslope creep, thermal talus, orographic rain, a flow-routed sediment mask) and what comes next for very large maps are in `docs/terrain-overhaul-plan.md`.
-- **Generate:** a preview of the hills **Generate Hills** will make (seed, hill scale, detail and height), redrawn as you change them, with **Random Seed** to try others; **Flatten All**, and a Heightmap slot to use an image's brightness as heights. Nothing changes until you press the button, and it's one undo step.
+- **Flat or Heightmap:** **Flatten All**, and a Heightmap slot to use an image's brightness as heights. One undo step each. For land that is made, see Simulate, Erode Over Time and Living Land.
 - **Auto Paint:** paints by shape: sand low down, snow on the peaks, rock on steep slopes, grass elsewhere. A preview shows how your terrain would look painted that way as you set **Sand and snow** (one two-handle range in metres) and **Rock slope** (degrees); **Auto Paint** applies it (one undo step), **Reset Paint** covers the terrain with the first layer. **Resolution** is **Coarse, Medium or Fine** (65, 129 or 257 grid points a side) with the metres between points shown; it resamples the ground and keeps the shape and paint.
 - **Drawing:** the ground is a quadtree of square pieces, each one mesh of 32 × 32 cells: near the camera a piece is one 32-cell chunk at full detail, and each ring outwards (twice as far) is made of pieces four times the area with half the detail, so a 3.5 km map is a couple of hundred draws, not a thousand. **Detail Distance** is how many chunk widths stay at full detail (0 draws every chunk at full detail). Pieces out of view or past **Draw Distance** are skipped, tiles around the camera are loaded ahead on a background job (and far ones let go under memory pressure), and skirts hanging from each piece's edges hide cracks between levels. Sculpting rebuilds only the pieces it touched, at every level. It's lit and shadowed like other objects, and casts shadows (switch off with **Cast Shadows**). It uses the built-in **Terrain** shader, or **TerrainLayers** when there are more than four layers.
 - **Physics:** solid ground (**Collide**): rigid bodies rest and roll on it and raycasts, sphere and capsule casts and overlaps hit it, at full resolution (a heightfield accurate to about 2 cm of the drawn ground). The ground isn't one big shape: each 32-cell chunk becomes a heightfield only while something is near it (a moving body and a margin that grows with its speed, or a query's ray, sweep or overlap), and is let go of after about two seconds unused, so a 4 km map costs what the ground around the action costs. Editing it in a running game rebuilds only the chunks you touched. Moving, scaling or rotating the terrain object rebuilds its tiles. Query results are the same as before; the one difference is that a ray only finds ground its own path reaches (it makes the tiles along its way, up to a limit per query).
@@ -1215,7 +1757,7 @@ A `Terrain` is a square of ground made from a grid of heights, painted with up t
 
 ## Eroding land over time
 
-Select a terrain and open **Erode Over Time** in the Inspector (or the Terrain tab's Generate mode). Pick a number of years and press the button: rain gathers into stream networks that cut valleys, carry soil down to flood plains and deltas, wander in meanders and cut off loops, and a **River** object is laid in each channel under *Eroded Rivers*. It runs in the background with progress and Cancel, applies as one undo step, and gives the same land for the same ground, settings and seed. A scene's `Water` ocean is taken as sea level. About 8 s for 20,000 years on a 513 grid and 30 s on 1025 (a 12-thread desktop).
+Select a terrain and open **Erode Over Time** in the Inspector (or the Terrain tab's Shape step). Pick a number of years and press the button: rain gathers into stream networks that cut valleys, carry soil down to flood plains and deltas, wander in meanders and cut off loops, and a **River** object is laid in each channel under *Eroded Rivers*. It runs in the background with progress and Cancel, applies as one undo step, and gives the same land for the same ground, settings and seed. A scene's `Water` ocean is taken as sea level. About 8 s for 20,000 years on a 513 grid and 30 s on 1025 (a 12-thread desktop).
 
 **River prominence** controls how early channels begin and how wide they grow. At 1 the catchment slider sets the threshold. At 2 the required area is a quarter as large and the channels are about 41% wider before width limits. Zero keeps rainfall erosion and omits the final channels. **Most rivers** still caps the network. Undo before comparing different settings on the same land.
 
@@ -1236,13 +1778,17 @@ A `ParticleSystem` emits lots of small pictures that move, change and fade: fire
 - Settings are saved with the scene; particles themselves aren't. The sample's **Particles Demo** scene shows fire, smoke, sparks, an explosion, magic, a fountain and snow at dusk.
 - Particles are simulated on the CPU (a few thousand run fine) and drawn in one instanced call per system.
 
+## Heat haze and shockwaves
+
+A `Distortion` bends what is seen through it, without being seen itself: **Heat** (air that shimmers as it rises), **Shockwave** (a ring that runs outwards once) or **Ball** (glass, or bent space). What stands in front of it stays as it is. Make one with **GameObject > Effects > Heat Haze**. Scripts call `Distortion.Shock(point, radius)` for a shockwave that removes itself. The nearest 12 are drawn.
+
 ## Mesh instances
 
 For rocks, trees, grass and debris: a **`MeshInstances`** component beside a `MeshRenderer` draws that renderer once for every copy, in **one instanced draw call per shader pass**, and only the copies in view. The copies are data, not objects (one entity however many there are), so 50,000 of them cost one scene object. The object's own mesh isn't drawn; the shape, model, shader, layers and shadow switches are the MeshRenderer's, edited as usual.
 
 - **Scatter:** **Count** copies over a **Area** (width and depth, centred on the object) from a **Seed** (the same seed and settings always give the same field, and changing the count only adds or drops copies at the end), each a random **Min Scale** to **Max Scale**, turned a **Random Yaw** way round, leaning up to **Tilt** degrees. **On Terrain** stands them on the terrain under them (the ground's height there; **Align To Slope** tips them to it; **Max Slope** leaves steeper ground empty), **Ground Offset** lifts or sinks them. The scatter isn't saved, only the settings are; **Scatter Again** redoes it after editing the terrain.
 - **Levels of detail:** **Levels** lists coarser meshes: from each **Distance** (metres from the camera) a copy uses a simplified mesh with **Detail** (0.25: a quarter) of the triangles, made by vertex clustering (`MeshSimplifier.Reduce(mesh, detail)`, also for scripts), or a lower-detail **Model** you drop in (an authored one). New components have two levels (40 m at 30% and 120 m at 10%). A mesh too small to get coarser (a cube) has no levels and stays one draw; otherwise each level in view is one draw of its own. Each copy picks its level from its own distance (whole cells at once where they all agree), shadows use the same levels, and the Inspector shows each level's triangles and how many copies it drew. Levels switch without a fade, so a copy at the boundary can pop.
-- **Culling:** copies are sorted into 32 m cells; each frame a cell is skipped whole when it is outside the camera's frustum or past **Draw Distance**. The same goes for the shadow pass: the sun's shadow includes the copies within its Shadow Distance of the camera, and a point or spot light's those within its range. Every other mesh is now frustum-culled in the main pass too (`Frustum`, from a view-projection matrix, is available to scripts); the Profiler counts "Objects culled".
+- **Culling:** copies are sorted into 32 m cells; each frame a cell is skipped whole when it is outside the camera's frustum or past **Draw Distance**. The same goes for the shadow pass: the sun's shadow includes the copies as far as shadows reach (up to 2 km from the camera), and a point or spot light's those within its range. Every other mesh is now frustum-culled in the main pass too (`Frustum`, from a view-projection matrix, is available to scripts); the Profiler counts "Objects culled".
 - **From a script:** `Get<MeshInstances>()` has `Add(position, scale, yawDegrees)` and `Add(matrix)` for copies of your own (kept until `ClearAdded()`), `Rebuild()`, and `InstanceCount` / `DrawnLast`. Turn **Scatter** off to have only the copies you add.
 - **Limits:** copies take no part in ink outlines, ambient occlusion or screen-space reflections; lighting assumes a uniform scale per copy; see-through shaders are drawn after the opaque things but not sorted among the copies; clicking in the Scene view doesn't pick a copy (select the object in the Hierarchy; its box is the scatter area).
 - **Measured** (debug build, dev Mac): 6,000 capsules of 1,024 triangles with the Foliage shader and two levels drew 686,000 triangles a frame instead of 5.7 million (138 fps with shadows). 50,000 cubes standing on the Terrain Demo's hills, with shadows, drew at 151 fps against 175 with the terrain alone. In a script `IRenderContext.DrawMeshInstanced(mesh, worlds, shader, values, view)` does the same for your own drawing code.
@@ -1254,9 +1800,10 @@ For rocks, shrubs, flowers and debris you place by hand: **GameObject > 3D Objec
 - **Tool:** **Paint**, **Erase** or **Off**. **Size** is the brush's width in metres and **Density** how many places each square metre tries each time it paints; the ring on the ground shows the brush (green to paint, red to erase), and it follows a terrain's height. A stroke is one undo step, and the file is written when it ends (and again on undo and redo). The first stroke makes `Assets/Scatter/<object name>.scatter` (a second layer with the same name gets "Rocks 2"). **Whole palette** paints with every brush in turn by its Weight and what suits the ground; off, it paints the brush you clicked in the list. Erase can take every kind or only the chosen brush's.
 - **The palette:** each **brush** is a kind of thing: a primitive **Shape** or a **Model** (and part), its own shader and settings (the **Shader** section under the list), **Weight** (how often it's picked), **Min/Max Scale**, **Random Yaw**, **Tilt** (random lean), **Align To Slope**, **Sink** (how far it sits in the ground, scaled by its size: rocks in the dirt), **Spacing** (the least distance between middles, so things don't pile up: it is checked against everything already painted, using each thing's own spacing), the **slope** and **height** it may stand on (so shrubs avoid steep ground and pebbles stay out of snow), shadows, and **Levels** of detail like Mesh Instances. Removing or moving a brush in the list moves the painted things with it (removing one removes its things; that part isn't undone with the list).
 - **Where it paints:** on a terrain's surface (height and slope come from it), on any other mesh you click (flat at that height), else on the flat plane at the object's height. Things stay where they were painted if you move the object.
+- **Solid things:** **Collide** on a brush (in the chosen brush's section, off by default) makes its things solid in Play mode: rigid bodies and ragdolls rest on them, characters walk into them, and raycasts, sphere and capsule casts and overlaps hit them, reporting the layer's object. Each collides as the convex hull of its mesh (up to 128 corners, one hull shared by every copy of a model and scaled), so a hollow or an arch is filled in. Like terrain, a thing has a body only while something that moves, or a query, is near it, and it is let go of after about two seconds unused: a land with 25,000 rocks keeps only the few round the action. Painting, erasing, undo, and sculpting the ground under them take hold at once in a running game, and whatever slept on an erased rock falls. One body or query brings in at most the 512 nearest; triggers don't notice painted things; a tree is solid as its trunk. Navigation meshes go round solid things (see Pathfinding). Living Land's large rocks have it on (lands made before this need it switched on, or their rocks made again), its rubble and dead wood don't.
 - **Fill an area:** a section that fills a rectangle (**Area**, centred on the object) with **Count** things by **Brush** (or the whole palette) from a **Seed**, using the same rules and spacing as the brush: the same seed always fills the same way. **Clear All** takes everything away; both are undoable.
 - **From a script:** `Get<PaintedInstances>()` has `Paint(centre, radius, attempts, brush, random, ground)`, `Erase(centre, radius, brush)`, `Fill(area, count, seed, brush)`, `Items` (the `ScatterData`: add, remove, find things near a point) and `Save()`.
-- **Not here yet:** painting things you can walk into (they have no collision), clumps, a scale or replace brush, exclusion zones, rules by terrain paint layer or distance from roads, and the procedural rock generator.
+- **Not here yet:** clumps, a scale or replace brush, exclusion zones, rules by terrain paint layer or distance from roads, and the procedural rock generator.
 
 ## Trees
 
@@ -1265,24 +1812,28 @@ Trees are **grown, not modelled**: a `Tree` is a recipe (a trunk, generations of
 - **Presets:** Oak, Pine, Birch, Palm, Dead Tree and Bush. The **Tree** dropdown copies a preset or a project `.tree` file into this tree (so editing it doesn't change the file); **Reload** takes the file's values again.
 - **The recipe** (all in the Inspector, each with a tooltip): the **Trunk** (height, thickness, taper, wander, lean, root flare); **Branches** (how many generations, the **Crown** outline: conical, round, columnar, umbrella or irregular; how many, where, how long, what angle, how thick, how much they sag or reach for the light, and the same for the twigs); **Leaves** (**Cluster**: cards, each a picture of a whole twig of leaves, for dense leafy crowns; **Spray**: cards of needles for pines; **Kite**: single leaves, now curved and drooping up close; **Tuft**: crossed leaves for needles; **Frond**: long arching strips for palms; their size and the number of leaves or cards on each twig); **Detail** (the two distances where it gets simpler, draw distance, shadows); and the **Bark** and **Leaf material** (any shader and its settings: the built-in **Bark** shader draws the trunk and branches and the **Leaves** shader the leaves, both swaying in the wind).
 - **Seeds:** the same seed always grows the same tree; **New Seed** grows another of the kind. Every branch draws its random numbers from a stream of its own, so a simpler level of detail keeps exactly the trunk and main branches of the full tree and drops only the finest twigs.
-- **Billboards:** from **Billboard Distance** (220 m by default; 0 never) a tree is replaced by three crossed cards (6 triangles) carrying a picture of the tree itself: the grown tree, its bark and its cut-out leaf cards, is drawn on the CPU from three sides into one picture the first time it is needed (6 to 32 ms for a preset; a tree regrows at most ten times a second while you edit it), so a distant tree keeps its real outline, leaves and colour instead of thinning to a few sticks. They use the built-in **Billboard** shader (lit softly from above and by the sun, swaying a little) and cast shadows (the shadow pass switches to them at half the distance, so without them trees past about 40 m would cast none). Works for painted trees too (a picture for each variant). Trees without leaves (a dead tree) get a billboard of bark. The hand-over is a **cross-fade**: across **Billboard Fade** metres (40 by default), centred on the billboard distance (never reaching back past the last mesh level), the meshes fade out and the cards fade in pixel by pixel, in screen-door dither (`Dither()` in the shaders: the meshes throw away the share of their pixels that the cards keep, so there are never holes or doubled pixels, and the cost is only an extra draw of the cards for a stretch). It is done by the Bark, Leaves and Billboard shaders from the `Fade From` and `Fade To` the tree gives them, so a recipe with another shader for its bark or leaves swaps at the end of the band instead. 0 makes them swap at once.
-- **Levels of detail:** three meshes per tree (an oak is about 3,800 triangles near, 600 from 45 m, 340 from 130 m; a pine 6,200, 980, 640; a bush 2,000, 400, 280), picked by distance. Leaf normals lean towards the outside of the crown so foliage lights as a soft mass.
+- **Billboards:** from **Billboard Distance** (320 m by default; 0 never) a tree is replaced by one card that looks right from every side, above included: the grown tree is drawn on the CPU from a grid of directions (`BillboardViews` each way, 8 by default) the first time it is needed and kept in the project's `Library/Impostors`, and the built-in **Impostor** shader blends the pictures nearest the eye's direction and lights them as the leaves are lit. In the sun's far cascades its shadow is cast by the picture taken from nearest the sun; lamps use three crossed cards, never seen themselves. Works for painted trees too (pictures for each variant). The hand-over is a **cross-fade** across **Billboard Fade** metres (100 by default), centred on the billboard distance (never reaching back past the last mesh level): the card comes in pixel by pixel over the first half, then the meshes go over the second, so thin crowns never look full of holes. The Bark, Leaves and Impostor shaders do it from the `Fade From` and `Fade To` the tree gives them, so a recipe with another shader for its bark or leaves swaps at the end of the band instead. 0 makes them swap at once.
+- **Levels of detail:** three meshes per tree, picked by distance. The simpler ones keep some of the full tree's own leaves in their own places (62 % and 40 %), each grown to cover for the rest, so the crown keeps its shape, gaps and tones as levels change; the thinnest twigs go, and tubes lose sides. Branches have as many sides as they are thick, and a trunk with nine **Sides** or more is a little fluted. Leaf normals lean towards the outside of the crown so foliage lights as a soft mass.
 - **Leaves that look like leaves:** the presets draw leaves with the built-in **Leaves** shader and **cards** (a flat quad each, 2 triangles) cut out of a picture the engine draws itself (a twig of broad leaves; a spray of needles): the shader throws away the see-through part, and so does the sun's shadow, so crowns are dense for few triangles and the ground under a tree is dappled with leaf-shaped light (point lights' shadows don't cut them out yet). The shader gives **each leaf its own tone** (and each tree its own), a few yellower ones, **Autumn** (0 to 1: the share of leaves that have turned to **Autumn Color**, leaf by leaf, differently on each tree), a **Canopy Shade** that darkens the inside of the crown and lightens the outside and top, **Softness** (light wraps round a leaf, so the crown reads as one soft mass instead of dark undersides), **Translucency** (the sun glows through the leaves when it is behind them, judged against each leaf's own face; a leaf in another's shadow still glows faintly green), **Smoothness** (how waxy: a glint of sun and a sheen of sky at a glance from each leaf's own facing, 0.3 matte to 0.7 glossy), the branches' **Sway** in the wind's gusts and **Flutter** (each leaf shaking, harder in a gust). The tree tells the shader where its crown is. Trees saved before this keep the leaves they were saved with (Kite leaves and the Foliage shader still work): pick the preset again in the Tree dropdown to get the new ones.
-- **Bark:** the presets' trunks and branches use the built-in **Bark** shader, all worked out in the shader (no pictures): long **furrows** that run up the trunk and wander, with finer cracks branching off them (**Furrow** is how deep, **Ridges** about how many run round the trunk; the pattern repeats exactly round it, so there is no seam), lit as **relief** (**Bump**) and darker in the cracks; **Moss** on the shaded and up-facing sides and low down, in patches (**Moss Color**); **Marks**, the short dark horizontal marks of a birch; **Rings**, the bands of a palm; **Variation** between places and between trees; and **Shade**, a damper, darker foot. Far away the relief fades to plain colour. Trees saved before this keep their old bark (the Foliage shader): pick the preset again for the new one.
+- **Bark:** the presets' trunks and branches use the built-in **Bark** shader, all worked out in the shader (no pictures): long **furrows** that run up the trunk and wander, with finer cracks branching off them (**Furrow** is how deep, **Ridges** about how many run round the trunk; the pattern repeats exactly round it, so there is no seam), lit as **relief** (**Bump**) and darker in the cracks; **Moss** on the shaded and up-facing sides and low down, in patches (**Moss Color**); **Marks**, the short dark horizontal marks of a birch; **Rings**, the bands of a palm; **Bark Map**, **Bark Normal** and **Bark Tint**, a photograph of bark (**Bark Strength** how much of it shows) and a colour for it; **Variation** between places and between trees; and **Shade**, a damper, darker foot. Far away the relief fades to plain colour. Trees saved before this keep their old bark (the Foliage shader): pick the preset again for the new one.
 - **Files:** **Save Tree** writes `Assets/Trees/<Name>.tree` (plain JSON, anything left out takes its default). Project trees show in the Tree dropdowns, and a change to a file shows in everything that uses it.
 - **Forests:** a brush in a nature painter's palette can be a **tree** (the **Tree** dropdown in the chosen brush's section): each painted tree is one of **Variants** (1 to 12) different trees grown from it, picked by where it stands, drawn through the same instanced path as painted rocks (a few calls for hundreds of trees, only what is in view, shadows included). **Paint a Forest** in a Tree's Inspector, or **GameObject > 3D Object > Forest Painter** (pine, oak, birch and bush brushes), starts one. In the dev Mac's editor, 700 painted trees and six individual ones with shadows ran at 134 fps (debug build).
 - **From a script:** `Get<Tree>().Use("Pine")`, `Seed`, `Definition`; `Trees.Find("Oak")` / `Trees.Grow(definition, seed)` give a `GeneratedTree` (meshes and materials) for your own drawing.
-- **Not here yet:** distant billboards (trees past the last level are drawn as they are, or not at all with a Draw Distance), collision (add a capsule Collider to a hero tree's trunk), bark from your own pictures, per-vertex wind weights (the sway is by height, and the Flutter of leaves is by place), your own leaf pictures (the Cutout texture of the Leaves shader takes any image with an alpha, but the Tree makes its own), importing tree models as the same kind of thing, and shadows that sway.
+- **Cutting them down:** tick **Can Be Felled** on a tree or a painted forest, or put **`FellableTrees`** on a terrain for every tree under it. While the game runs their trunks are solid; bullets wear them down by their **Damage**, scripts with `FellableTrees.Chop(point, direction, damage)`, and a heavy body breaks one it hits with more than **Breaking Momentum**. Both strengths are for a trunk 30 cm thick and grow with the area of the cut. The tree is sawn through, topples away from the blow as a rigid body and leaves a stump. Scripts on the object with the component get `OnTreeStruck(TreeStrike strike)`. Agents walk round standing trunks, and through once a tree is down (see Pathfinding). Felled trees are back when Play stops. **Not here yet:** a notch that shows how far a tree is cut, chips and sounds (make them in `OnTreeStruck`), sawing up a fallen tree, and trees that grow back.
+- **Drawn depth first:** bark, leaves, far cards and ground cover are drawn in two steps, nearest first: a depth pass that does nothing but cut the leaves out, then the lighting, only for what is seen. A shader of your own joins in by calling `ShadeAfterCutout();` after its `discard`.
+- **Not here yet:** collision on the single Tree component (add a capsule Collider to a hero tree's trunk), per-vertex wind weights (the sway is by height, and the Flutter of leaves is by place), your own leaf pictures (the Cutout texture of the Leaves shader takes any image with an alpha, but the Tree makes its own), importing tree models as the same kind of thing, and shadows that sway.
 
 ## Ground cover
 
-**GameObject > 3D Object > Ground Cover** grows **ferns** and **fallen leaves** on the ground, mostly under trees. A `GroundCover` has a list of **layers** (the **Ferns** and **Fallen Leaves** buttons add one set up for that kind; the list reorders and removes them), each with its own **Density**, **Size**, **Distance**, **Patch Scale** and **Patch Strength** (as for grass and flowers), and **Under Trees**: how much it keeps to the ground under the crowns of trees (0 everywhere alike, 1 only under them). The trees are found for you: the scene's **Tree** objects and the trees of a **nature painter** (moving, adding or erasing them grows the cover again), each with a crown about 40% of its height out from the trunk, thinning out over the next few metres. The cover follows the same rules as grass (**Where it grows**: terrain, paint layer, slope, height), is made as the camera comes near in 16 m chunks, and each piece carries the colour and slope of the terrain under it, so it is lit like the ground; leaves lie on slopes. Six kinds: **Ferns**, **Fallen Leaves**, **Clover** (flat patches of three-lobed leaves, mostly in the open), **Mushrooms** (little groups of three: stem, cap and gills, 9 sides up close), **Pebbles** (four rough stones, half buried) and **Branches** (fallen branches, bent, with twigs). The first three are cut out of pictures; the last three are solid and use the built-in **Detail** shader: a **Color** (a cap, a stone, a branch) and for mushrooms a **Stem** toggle with its own **Color 2**, **Variation**, **Roughness** (bumps in the light, from noise), **Moss** (on the top, in patches), **Dark** (the half-buried foot), **Ground Blend** and **Ground Light**, **Far Blend**. Pebbles, branches, leaves and clover lie turned to the slope; ferns and mushrooms stand up. Ferns are fronds cut out of a picture the engine draws (a rib with leaflets) in three levels of detail (28, 10 and 6 triangles); fallen leaves are flat cards cut out of a picture of leaves in browns, ochres and oranges, with a few twigs. Both use the built-in **Cover** shader (the layer's **Material**): a **Color** that multiplies the picture, **Variation** (each piece a little different), **Dark** (a fern's foot is dark), **Softness**, **Translucency** (the sun glows through a fern from behind), **Ground Light**, **Far Blend** (far pieces turn into the ground's colour), **Sway** (0 for leaves, which lie still) and fading and sinking with distance. They lean away from Grass Benders like grass does. Nothing is saved but the settings. In a Release build, growing both layers of a chunk took about 1.2 ms (it is 5 ms a frame at most) and 600 painted oaks' worth of cover cost about 11,600 triangles in view. It casts no shadows. From a script: `Get<GroundCover>()` has `Warm(centre)`, `Rebuild()`, `Loaded`, `DrawnLast`, `TrianglesLast`.
+**GameObject > 3D Object > Ground Cover** grows **ferns** and **fallen leaves** on the ground, mostly under trees. A `GroundCover` has a list of **layers** (the **Ferns** and **Fallen Leaves** buttons add one set up for that kind; the list reorders and removes them), each with its own **Density**, **Size**, **Distance**, **Patch Scale** and **Patch Strength** (as for grass and flowers), and **Under Trees**: how much it keeps to the ground under the crowns of trees (0 everywhere alike, 1 only under them). The trees are found for you: the scene's **Tree** objects and the trees of a **nature painter** (moving, adding or erasing them grows the cover again), each with a crown about 40% of its height out from the trunk, thinning out over the next few metres. The cover follows the same rules as grass (**Where it grows**: terrain, paint layer, slope, height), is made as the camera comes near in 16 m chunks, and each piece carries the colour and slope of the terrain under it, so it is lit like the ground; leaves lie on slopes. Six kinds: **Ferns**, **Fallen Leaves**, **Clover** (flat patches of three-lobed leaves, mostly in the open), **Mushrooms** (little groups of three: stem, cap and gills, 9 sides up close), **Pebbles** (four rough stones, half buried) and **Branches** (fallen branches, bent, with twigs). The first three are cut out of pictures; the last three are solid and use the built-in **Detail** shader: a **Color** (a cap, a stone, a branch) and for mushrooms a **Stem** toggle with its own **Color 2**, **Variation**, **Roughness** (bumps in the light, from noise), **Moss** (on the top, in patches), **Dark** (the half-buried foot), **Ground Blend** and **Ground Light**, **Far Blend**. Pebbles, branches, leaves and clover lie turned to the slope; ferns and mushrooms stand up. Ferns are fronds cut out of a picture the engine draws (a rib with leaflets) in three levels of detail (28, 10 and 6 triangles); fallen leaves are flat cards cut out of a picture of leaves in browns, ochres and oranges, with a few twigs. Both use the built-in **Cover** shader (the layer's **Material**): a **Color** that multiplies the picture, **Variation** (each piece a little different), **Dark** (a fern's foot is dark), **Softness**, **Translucency** (the sun glows through a fern from behind), **Ground Light**, **Far Blend** (far pieces turn into the ground's colour), **Sway** (0 for leaves, which lie still) and fading and sinking with distance. They lean away from Grass Benders like grass does. Nothing is saved but the settings. In a Release build, growing both layers of a chunk took about 1.2 ms (it shares grass's 3 ms a frame, below) and 600 painted oaks' worth of cover cost about 11,600 triangles in view. It casts no shadows. From a script: `Get<GroundCover>()` has `Warm(centre)`, `Rebuild()`, `Loaded`, `DrawnLast`, `TrianglesLast`.
+
+**Marsh plants.** **GameObject > 3D Object > Marsh Plants** (or **Add Marsh Plants** on the Terrain tab's Plants step) grows cattails, rushes, sedge and water lilies along the water that is already there: rivers, lakes and `FlowingWater`, but not the sea. On any Ground Cover, **Plants for: Marsh** swaps its layers for these. **Near Water** keeps a cover to low ground that many metres above the nearest fresh water, and a layer's **Wading** says how deep it stands in it. Lilies float, on slow water only.
 
 ## Grass
 
 Grass is far too many blades to place or store, so a **`Grass`** component **grows it as the camera comes near**: **GameObject > 3D Object > Grass** puts it where the Scene view looks (over the scene's terrain, centred on it and as big as it, if there is one). Only the settings are saved.
 
-- **How it grows:** the ground is cut into 16 m chunks; each chunk within **Distance** of the camera grows its **clumps** (a jittered grid at **Density** clumps per square metre, each a few blades turned and sized at random from the **Seed**: the same settings always grow the same grass) a few at a time, within a 5 ms budget a frame, so walking into new ground never stalls. Chunks far behind are forgotten.
+- **How it grows:** the ground is cut into 16 m chunks; each chunk within **Distance** of the camera grows its **clumps** (a jittered grid at **Density** clumps per square metre, each a few blades turned and sized at random from the **Seed**: the same settings always grow the same grass) on all the processor's cores at once, what is in view first, within about 3 ms a frame for all the grass, flowers and ground cover of a scene together, so moving onto new ground doesn't stall. Chunks far behind are forgotten.
 - **Where:** **Area** (width and depth, centred on the object), and on a terrain (**On Terrain**) its height, **Min and Max Slope**, **Min and Max Height**, and a **Paint Layer** (grow only where that layer of the terrain's paint is: paint grass onto the ground and it grows there, thinning at the edges of the paint). **Patch Scale** and **Patch Strength** make lush and bare patches by noise.
 - **Blades:** **Blades** per clump (8 by default, **Density** 8 clumps a square metre: about 60 blades a square metre up close), **Height** (and how much it varies), **Width**, **Clump Radius**. Each blade is a strip that curves over and ends in a point, with its normals fanned across it so it catches light in ribs; every blade has its own number, so each is a little lighter, darker or yellower than its neighbours and sways a little differently. The material is the built-in **Grass** shader: **Base Color** at the foot, **Tip Color**, a **Dry Color** and **Dryness** for drier patches (by where it grows), **Variation** (how much blades differ), **Root Darkness** (the light barely reaches between the blades), **Translucency** (the sun glows through blades when it is behind them: look towards a low sun), **Sway**, and **Smoothness**. Its Height and fade distances are filled in from the component.
 - **Following the ground:** on a terrain, each clump carries the colour of the terrain's paint under it and which way the ground faces (tucked into the unused corner of its matrix, so it costs nothing to draw). **Ground Blend** lets the foot of a blade take the ground's colour, so grass and ground belong together and the seam between them disappears; **Ground Light** turns blades' normals towards the ground's, so a meadow shades with the hills (lit on the slope facing the sun, dark in a hill's shadow) instead of every blade on its own. Without a terrain both do nothing.
@@ -1302,6 +1853,8 @@ A **`Water`** component is a body of water: **GameObject > 3D Object > Lake** (a
 - **Waves (Model: Spectral):** a real sea, not a few waves added up. The energy of the wind is spread over thousands of waves of every length and direction (a Phillips spectrum that peaks at **Wave Length**, pointing along the wind, with the waves that run against it weak), and each wave travels at the speed deep water gives its length, so long swells outrun short ripples and the surface keeps changing instead of sliding along. They are summed with an inverse FFT (Tessendorf, the technique Sea of Thieves uses) in two tiles: a big one (16 biggest-waves wide) for the long waves and one eight times finer for the chop, split between them with a cross-fade so no length is counted twice. **Wave Height** is the height of the tallest waves (the spectrum is scaled to it: the standard deviation is that over 2.6); **Choppiness** pushes every point sideways towards the crests (1 is 1.6 times the wave's own height), which sharpens the crests and flattens the troughs; **Wave Speed** 1 is the real speed. **Seed** picks which sea: the same seed gives the same waves on every machine, so a multiplayer world can agree on where they are. With **Use Wind** on (the default) the waves run the way the scene's wind blows and grow with its strength; off, set **Direction** yourself. **Quality** (Low, Medium, High) is the surface grid (64, 128 or 192 cells a side; Low also uses 64-point tiles). The ocean's grid is packed like perspective: its cells grow in proportion to the distance, so even an ocean of 100 km has fine waves at your feet, and beyond the cells the short waves are read from blurred copies of the tiles instead of aliasing. Per pixel the shader reads the surface's slopes from the tiles (so the chop shows in the light even where the grid cannot hold it) and the foam.
 - **Waves (Model: Gerstner):** the old model: five waves of different lengths and directions added together, a regular swell, cheap, with no foam from the waves themselves and the whole surface the same everywhere (the shader and the code run the same maths).
 - **Foam from the waves:** where the sideways push bunches the surface up so much that it would fold (the push's Jacobian falls towards 0) a wave is about to break: that makes foam, which lingers about two seconds and spreads a little (so a breaking crest leaves a trail), stronger in the big tile, faint in the small one (it repeats every few metres).
+- **To the horizon, and close to:** **Infinite** water has no edge at any distance. The small ripples (**Ripples**) are part of the lit surface, so they catch the light from up close too.
+- **From below:** looking up, the sky shows only through a round window overhead (Snell's window, about 97° across), bent and broken up by the waves; outside it the surface mirrors the water below.
 - **Look:** the colour goes from **Shallow Color** to **Deep Color** by how deep the water is over the ground (**Clarity**, in metres, is how far you can see), it fades clear over the last **Shore Fade** metres so no hard edge shows, and **Foam** (**Foam Amount**, **Foam Shore Width**) washes up and down the shore and flecks the crests. The sky is reflected more at low angles (Fresnel; **Reflection**), the sun glitters (**Glitter**, **Smoothness**), and the scene's fog applies. The water is see-through (blended) and casts no shadows.
 - **Depth:** the shader has no depth buffer to read, so the component makes a **depth picture** of the terrains under it (192 x 192 over **Depth Area**; the red channel is 0 to 4 m in fine steps for the shallows, the green 0 to **Max Depth**), and remakes it, within a tenth of a second, when a terrain under it or the area changes (or press **Rebuild Depth**). Beyond the area, or where there is no ground, the water is as deep as it goes.
 - **Floating:** add a **`Buoyant`** to an object with a Rigidbody (GameObject > 3D Object > Floating Box makes a box to try it with). At its **Points** (empty: the four bottom corners of its box) the water pushes up in proportion to how far under the surface the point is, **Lift** times the body's weight (2.2 holds it up with its bottom a quarter of a **Draft** down), damps bobbing (**Damping**, with extra resistance for a fast plunge) and drags on sideways movement and turning (**Drag**). It rides the real waves, tilting with them. It works from the physics step, so there is nothing to call.
@@ -1333,9 +1886,15 @@ A **`Skyline`** makes a city of towers for you: **GameObject > 3D Object > City 
 
 ## Grown trees, a physical camera, and water you can see through
 
+**A Living Land's trees come in every size.** Each kind has a range, from saplings to the odd giant (an oak from under 2 m to about 30, a fir to over 45), with many small, fewer middling and few huge, and nothing missing between. The biggest are stood first and the rest fill what is left between and under them. Each kind has four `.tree` files (**Sapling, Young, Grown, Old**), and a tree is the one nearest its height, made a little bigger or smaller: so leaves stay leaf-sized on a giant, and a young tree is slim with low branches. Lands made before this keep the trees they have until they are made again.
+
 **Grown trees.** A `.tree` recipe has a `Method`: `Recipe` (branches laid out by numbers) or `Growth`. Under `Growth` the tree is grown from a seedling year by year (`TreeGrowth`, after Palubicki's self-organising tree models): every bud asks how much light it gets (what is above it shades it), the plant shares its growth out in proportion, the main shoot gets more or less of it by `Apical`, shaded branches are shed, thickness follows the pipe model. The skeleton is a list of nodes (`TreeSkeleton`); the mesh is built round it, and the thin branches are left out of the simpler levels of detail. The Oak, Pine, Birch and Bush presets are grown; `Palm` and `Dead Tree` are still recipes. Settings: `GrowthCycles`, `Vigour`, `Apical`, `Reach`, `Competition`, `Phototropism`, `Shedding`, `Foliage`. Sway is per branch: each vertex carries four numbers (`Mesh.Dynamics`, read in a shader's `vertex` block as `Dynamics`) saying how far its branch flexes, its own beat and the branch it grew from's, and `BranchSway(Dynamics, WorldPosition)` turns them into movement in the wind, so branches swing at their own pace with the leaves going along. Leaves tremble on their stalks rather than rippling. Scene: `Assets/Scenes/Grown Trees.scene` (a recipe oak beside grown ones).
 
 **Physical camera.** (See also **Picture & Grade** in [Photographic outdoor light](#photographic-outdoor-light).) `Camera.PhysicalLens` turns the camera into a real one: `FocalLength` and `SensorHeight` give the field of view, `Aperture`, `Shutter` and `Iso` expose the frame (EV = log2(N²/t) − log2(ISO/100); about EV 15 for full sun), or `AutoExposure` meters the frame (log average, weighted to the middle, adapting over time) between `MinEv` and `MaxEv`, with `ExposureCompensation` in stops. `DepthOfField` blurs by the thin lens equation from the aperture and `FocusDistance`; a high ISO adds grain; tonemapping defaults to ACES. Engine light units are calibrated so a white wall in full sun is about 1.9 (`PhysicalCamera.NitsPerUnit`). The scene's Volume exposure is replaced by the camera's.
+
+**Fisheye and lens compensation.** **Fisheye** (`Camera.Fisheye`, on a physical camera) sees far more to the sides than an ordinary lens of the same length and curves straight lines round the middle: about 18 mm on a 24 mm sensor fills a 16:9 picture, and at 8 mm the picture is a circle. **Lens Compensation** (0 to 1) undoes what a short lens does: on a fisheye it straightens the lines, on an ordinary short lens it eases the stretching towards the edges. The scene is drawn as one wider straight picture and bent as it is finished (`LensBend`), at up to 1.6 times the size each way so the middle stays sharp, so a fisheye costs more to draw. The widest it sees is 80° from the middle. `ScreenPointToRay` and `WorldToScreenPoint` follow the lens.
+
+**Your own pictures on the lens.** Under **On The Lens**, **Add Picture** puts an image over the camera's picture: scratches, a visor, a cracked screen. Each has **Opacity**, **Tint**, **Blend** (Over, Add, Darken), **Fit**, **Size** and **Offset**, and three settings for the light: **Lit By Scene** (its colours darken and warm with the light in the scene), **Shows In Light** (hidden, like dust, until light shines into the lens) and **Glow** (how strongly bright light lights it up). The first four that are on are drawn. `Camera.LensOverlays` is the list.
 
 **Water you can see through.** The water shader shows the sea floor in its real colour (the terrain's paint) with red absorbed first as it deepens (`Water.Seabed`), so sand goes cream to turquoise to blue, weed shows as dark patches, and murk hides it. `Water.Murk`/`MurkColor` make all of it murky; a `WaterZone` (Round or box, `Murk`, `Color`, `Edge`) makes a patch murky or tinted: a river mouth, an algae channel. The three pictures the shader reads (depth, ground colour, zones) are packed into one texture (`DepthMap`; the Water shader is at the 16-sampler limit).
 
@@ -1347,13 +1906,14 @@ A **`Skyline`** makes a city of towers for you: **GameObject > 3D Object > City 
 
 The bar under the menu is a row of tabs in the order a world is set up, with Play / Pause / Step at its right end. Each tab is a layout made for its job:
 
-- **Scenes**: the Scene & Menu Flow fills the window, with the Inspector on the right for what is selected in it.
-- **Universe**: three columns (from 1100 px wide): what exists (the tree of bodies and the orbit diagram), a large view of the selected body, and its settings.
+- **Scenes**: the Scene & Menu Flow, with a bar down the left listing the game as a whole (**Overview**) and every scene, menu and loading screen: picking one brings it to the middle of the graph and shows its settings in the Inspector on the right. One with a problem is listed in amber.
+- **Universe**: three columns (from 1100 px wide): what exists (the tree of bodies and the orbit diagram), a large view of the selected body, and its settings, a page at a time from a bar (what it is, size and mass, how it moves, spins and looks, rings, a scene here).
 - **Environment**: sky, light, weather and wind on the left, a live scene view filling the rest.
-- **Terrain** and **Water**: these appear only while the open scene has one. **Terrain** is a design view with a top-down map (see *Designing the land*). **Water** has a list on the left saying which one you are working on (selecting it and framing it in the view), the scene view in the middle and the Inspector on the right. Adding another content tab is one entry in `WorkspaceTabs` and, for a list like Water's, a small `ContentPickerPanel`.
+- **Terrain**: takes a terrain from an empty scene to a finished land, step by step, with a top-down map (see *Designing the land*).
+- **Water**: appears only while the open scene has some. Pick a sea, lake or river at the top (which selects it and frames it in the view beside) and a page of its settings from the bar: Shape, Waves, Look, Depth and Wakes for a sea, Terrain for a lake, the channel and the land for a river, and Place for where it stands and its path. Adding another content tab is one entry in `WorkspaceTabs` and, like Water's, a small `ContentPickerPanel`; an Inspector draws one of its parts by itself when given an `InspectorPage`.
 - **Scene**: the classic docked layout (hierarchy, scene view, inspector), where objects are organised into the playable scene. The editor opens on it.
 
-Cmd+Alt+1 to 4 (the tabs that are always there; or Window > Workspace) switches, and Play returns to the Scene tab, where the game is drawn. A panel that belongs to a tab (Scene & Menu Flow, Universe Editor, Environment) lives only there: asking for it from the Window menu, or opening a `.universe` file, goes to its tab. A tab can also borrow a panel the classic layout has (scene view, inspector). Layouts are `WorkspaceRegion`s (left, fill, right) in `WorkspaceTabs` (`src/Geewiz.Editor/Layout`). **Per scene**: the three dots after the tabs (or a right-click on a tab) choose which tabs the open scene shows: turn off what a menu scene has no use for, or keep a content tab before the content exists; Reset to automatic undoes the choices. The choices are saved in the scene file (`editorTabs`, only what differs from automatic), are undoable, and the game takes no notice of them. The Scene tab always shows. A panel whose tab is hidden opens in the docked layout if asked for.
+Cmd+Alt+1 to 5 (the tabs that are always there; or Window > Workspace) switches, and Play returns to the Scene tab, where the game is drawn. A panel that belongs to a tab (Scene & Menu Flow, Universe Editor, Environment) lives only there: asking for it from the Window menu, or opening a `.universe` file, goes to its tab. A tab can also borrow a panel the classic layout has (scene view, inspector). Layouts are `WorkspaceRegion`s (left, fill, right) in `WorkspaceTabs` (`src/Geewiz.Editor/Layout`). **Per scene**: the three dots after the tabs (or a right-click on a tab) choose which tabs the open scene shows: turn off what a menu scene has no use for, or keep a content tab before the content exists; Reset to automatic undoes the choices. The choices are saved in the scene file (`editorTabs`, only what differs from automatic), are undoable, and the game takes no notice of them. The Scene tab always shows. A panel whose tab is hidden opens in the docked layout if asked for.
 
 **A scene on a planet**: in the Universe tab, pick a body with a surface, set the latitude and longitude under *A scene here*, and press *New Scene on …*. It saves the universe, writes a scene in `Assets/Scenes` anchored there (`PlanetScene.Create`) and opens it: the planet's surface gravity (`universe.planetGravity`), its days passing while the game plays (`universe.runClock`, at 60× so an Earth day takes 24 minutes), a physical sky with or without air to match (black over an airless moon), the sun up at mid-morning, and a flat ground and camera to start from. Both flags are off for scenes made before, which behave as they did. Stars and giant planets have no surface. The sky takes the colour of the body's air (the universe file's *Air colour*), through the physical sky's new **Air Color** setting (how strongly each colour of light is scattered; the default is Earth's). With `universe.planetSky` on it follows the planet as you edit it. These three (gravity, air, passing days) are switches under *From the planet* in the Universe panel.
 
@@ -1379,6 +1939,19 @@ Painted trees and rocks (`PaintedInstances`), single `Tree` objects, grass and g
 
 Three scenes show what the engine does next to photographs, each made by `ShowcaseSceneBuilder` (`GEEWIZ_BUILD_SHOWCASE=harbor|beach|canyon dotnet test --filter ShowcaseSceneBuilder`, with knobs such as `ELEV`, `EXPO`, `CAM`): **Showcase Harbor** (a city on the waterfront at dusk with its windows lit), **Showcase Beach** (the same city by day behind a beach) and **Showcase Canyon** (red sandstone cliffs, with a lake in the bottom held by a `WaterBody` that follows the basin). The terrain shaders now add fine tone and relief up close and the bands of layered rock on cliff faces, and the simulator's rock **strata** have a thickness of their own each, so cliffs aren't evenly striped.
 
+## Rivers from rain
+
+In the Terrain tab's **Water** step, **Let It Rain** (also on the `FlowingWater` component) makes the rivers and lakes of a whole terrain at once. Rain runs off the land and gathers; the streams dig and wander in their beds; then the water itself is simulated on a grid (the shallow-water equations) until as much leaves as arrives. Where it goes, how wide and deep it is and how fast it flows come out of that, so rivers join, widen, pool behind sills and spread out where they reach the sea. A new Living Land gets its water this way.
+
+- It makes one object, **Rivers and Lakes**, and changes the ground under it, in one undo step. It replaces rivers the tools generated before and keeps the ones you drew.
+- **Main River** is how wide the biggest river gets, in metres (28 to begin with; 0: only as much as falls on this land). The others follow from their share of the land that drains into it, and wide rivers are deeper, darker and calmer, in a level valley of their own making.
+- **Runoff** is how much rain there is, **Smallest Catchment** how much land it takes to feed a stream, **Shaping** how far the water digs its bed, **Meander** how much it wanders.
+- The sea is worked out first, from the terrain's edges, and the two share the picture at the mouth: the river fades into the sea where the sea is deep enough, and the sea isn't drawn over the river.
+- Things float in it and are carried, and roads, plants, grass and buildings keep off it. From a script: `Contains`, `HeightAt`, `DepthAt` and `FlowAt`, as on the other waters.
+- **Erode Over Time** still lays ribbon rivers. Run **Let It Rain** afterwards to replace them.
+- Where the bed rises, the water ponds a little behind the rise and wears it down, so a river doesn't run dry part of the way along.
+- **Not here yet:** water that changes while the game runs (it is worked out once and kept), and waterfalls.
+
 ## Rivers
 
 A **`River`** is a ribbon of flowing water that follows the **Spline** on the same object, from its first point (the source) to its last (the mouth). **GameObject > 3D Object > River** makes one with a winding path of its own to edit: over the scene's terrain it crosses it from one side to the other and is laid on the ground (never running uphill); otherwise it starts where the Scene view looks. Drag the path's points in the Scene view like any spline (**Add Point**, **Reverse** and the rest work as usual); the water follows within a tenth of a second.
@@ -1392,14 +1965,19 @@ A **`River`** is a ribbon of flowing water that follows the **Spline** on the sa
 
 ## Designing the land
 
-The **Terrain** tab (it appears when the scene has a terrain) is a design view: tools on the left, a **top-down map** in the middle and the 3D view on the right. The map shows the land as it is (paint, hill shading, contours, water, rivers, roads, cameras, and the carried-on land, dimmer). Scroll zooms, right- or middle-drag pans, **F** or *Terrain* frames the terrain, *All the Land* shows everything. The tools are in sub-tabs:
+The **Terrain** tab takes a terrain from an empty scene to a finished land: the steps and their tools on the left, a **top-down map** in the middle and the 3D view on the right. The bar down the left lists the steps in the order they work best, since each follows what the ones before it left. A step is ticked once the scene has something of it (point at it to see what), **Next** and **Back** at the foot lead through them, and you can jump to any step at any time. What a step mostly needs is in plain sight; the rest is under **More**.
 
-- **Generate**: the terrain simulator and fractal hills.
-- **Shape**: brushes (drag), landforms placed with a click (**Mountain, Mesa, Crater**) and drawn along a line (**Ridge, Valley**), each with reach, height, ruggedness and a seed.
-- **Paint**: brush, layers and auto paint.
-- **Water**: draw a **river** from source to mouth (laid downhill on the ground, its channel cut) or add a **lake** (fitted to a hollow, or a basin dug on open ground).
-- **Roads**: draw a road (laid on the ground, land cut and filled to it).
-- **Beyond**: how the land carries on to the horizon.
+1. **Start**: pick a kind of land (**Mountains, Hills, Island, Drylands, Flat** or a **Heightmap** image), a size, a height, how rocky it is and a quality, and press **Make This Land**. In a scene with no land yet it goes straight in, with its rivers, plants and paint. On land you have already worked on, **Try This Land** shows the result first, and **Use This Land** or **Add Beside** puts it in. **More ways to make land** has every setting of Living Land and the simulator. The rocks are made by the same run as the land: raindrops, landslides and blocks of stone work on the same ground, so blocks lie under the cliffs they broke from, some half buried, boulders are rounded and sorted by the rivers that carried them, and crags follow the hard beds in the rock. **Rocks** at 0 makes none. **Main river** is how wide its biggest river gets, and **Marshes** how much of the low wet ground beside fresh water becomes marsh (0 none, 2 twice as much): black earth, cattails, rushes, sedge and lilies, with alders, willows, swamp cypresses and dead snags in place of the woods around.
+2. **Shape**: brushes (drag), landforms placed with a click (**Mountain, Mesa, Crater**) or drawn along a line (**Ridge, Valley**), and **Erode Over Time** to weather it all.
+3. **Water**: let a **spring** find its way down, draw a **river** from source to mouth, add a **lake**, or **Fill Lakes** wherever rain would collect.
+4. **Roads**: **Find route** between two clicks, or draw one; the land is cut and filled to it.
+5. **Buildings**: walls, streets and settlements from a kit of your own models.
+6. **Ground**: **Auto Paint** by height and slope, then paint by hand.
+7. **Plants**: grow forest and meadow, which keep off water, roads and buildings.
+8. **Horizon**: how the land carries on past its edges.
+9. **Finish**: checks for sunlight, a camera and solid ground, each with a button that puts it right, a summary of what you have made, natural light, and Play, Save and Open in Scene.
+
+The map shows the land as it is (paint, hill shading, contours, water, rivers, roads, cameras, and the carried-on land, dimmer). **Drag** to move around it, scroll to zoom; **F** or *Terrain* frames the terrain, *All the Land* shows everything. Once a brush is picked, dragging sculpts or paints instead: switch with **Move** above the map, or keep moving with right-drag, middle-drag or Space and drag. The same switch decides what dragging does in the 3D view. Tools that place things work on a click, so dragging always moves the map with them.
 
 Draw by clicking points, then **Finish** (or double-click); Escape cancels. Drag a river's or road's points on the map; Delete removes the one under the pointer. Everything is undoable. The terrain's other settings (size, resolution, detail) stay in the Scene tab's Inspector.
 
@@ -1407,7 +1985,7 @@ Draw by clicking points, then **Finish** (or double-click); Escape cancels. Drag
 
 - **Water > Spring** simulates a river: it finds its way down, branches where enough ground drains in (a delta where it meets the sea on flat ground), wears the land (droplet erosion), and takes its width and depth from the water passing each gully. **Fill Lakes** puts lakes where water would collect.
 - **Roads > Find route** routes a road between two clicks within a steepest grade, with hairpins, going round water and solid objects. Placed roads bed into the ground, bridge water and gorges, and with **Join to roads it meets** on (the default) become junctions where they touch (see **Connecting roads** and **Bridges** under **Roads**).
-- **Build** lays out settlements from a **kit**: *New kit from folder* sorts a folder of models into walls, buildings, props and vehicles with their textures (a `.kit` JSON file, switch pieces on and off in the tab). Draw a **Wall** (end to end, closable, with a gate; one kind of piece unless Mixed), a **Street** (road plus buildings facing it, clutter along the verges) or an **Area** (a compound or camp, in rows or where they fit, optionally walled). Pads are levelled level with the street, colliders added, painted plants cleared, and one undo takes it all back. With a road selected, *Strew wrecks* leaves vehicles along it. *Fronts face* turns buildings whose packs face another way.
+- **Buildings** lays out settlements from a **kit**: *New kit from folder* sorts a folder of models into walls, buildings, props and vehicles with their textures (a `.kit` JSON file, switch pieces on and off in the tab). Draw a **Wall** (end to end, closable, with a gate; one kind of piece unless Mixed), a **Street** (road plus buildings facing it, clutter along the verges) or an **Area** (a compound or camp, in rows or where they fit, optionally walled). Pads are levelled level with the street, colliders added, painted plants cleared, and one undo takes it all back. With a road selected, *Strew wrecks* leaves vehicles along it. *Fronts face* turns buildings whose packs face another way.
 - **Plants** grows a forest by spreading (tree brushes, and model brushes with **Grows** on) and grass in colonies.
 - **Edit > Drop to Ground** (Cmd+G) rests the selection on the terrain wherever its pivot is; **Edit > Level Ground Under** also flattens a pad to its footprint.
 - Scene view: **WASD** flies (Q down, E up, Shift faster) with the pointer over it, right-drag looks around; **1 2 3** pick tools there. **View** holds the toggles and an Exposure slider (the view meters for itself, not as the game camera).
@@ -1416,7 +1994,7 @@ Draw by clicking points, then **Finish** (or double-click); Escape cancels. Drag
 
 **Terrain > Continue Beyond Edges** carries the land on past a terrain's footprint, made from the terrain itself. At the edge it has the terrain's own heights and carries its slope on; further out it is patches of the terrain's inner ground, each turned and flipped its own way and blended into its neighbours, so nothing mirrors or repeats in rows. Its paint is blended the same way. **Beyond Distance** (20 km by default) says how far it goes and **Beyond Variation** how much it rises and bends of its own accord. All of it is always drawn: views push their far plane out to hold it. It is cheap by design: rings of tiles, each three times wider than the one inside, split finer only near the camera and never far from the terrain. It is scenery: nothing stands, collides or grows on it, and it can't be sculpted.
 
-**Terrain shadows at any distance.** Shadow maps stop at the light's shadow distance. The ground's own shadow is swept from its heights instead and has no range, on the land and on everything standing or floating over it (so the sun's glint no longer shows on water the land shades). It follows the sun and the terrain; Cast Shadows off on a terrain leaves it out. The picture water reflects the sky from also leaves out the sun's disc, which otherwise showed through hills.
+**Terrain shadows at any distance.** Shadow maps go out to 2 km at most. The ground's own shadow is swept from its heights instead and has no range, on the land and on everything standing or floating over it (so the sun's glint no longer shows on water the land shades). It follows the sun and the terrain; Cast Shadows off on a terrain leaves it out. The picture water reflects the sky from also leaves out the sun's disc, which otherwise showed through hills.
 
 ## Roads
 
@@ -1481,6 +2059,12 @@ Every MeshRenderer has a **Shader** foldout in the Inspector. Pick a shader from
 |---|---|
 | **Lit** (default) | Most things: lit by the scene's light, with adjustable smoothness and shine. |
 | **PBR** | Physically based, like HDRP's Lit. **Metallic** (plastic to bare metal) and **Smoothness** (matte to mirror) give sharp or broad highlights and reflections of the sky and ground. A **Normal Map** adds fine bumps (with a strength), and **Emission** (colour, map and intensity) makes it glow: above 1 it blooms. |
+| **Layered** | PBR with what lies over and under a surface. **Coat**: a clear glossy layer (car paint, lacquer, varnish), with **Flakes** of metal under it. **Through**: light that goes in and comes out elsewhere (skin, wax, jade), with its colour and how thick the thing is. **Sheen**: the soft glow of fibres at the edges (velvet, felt). A **Mask** image says where each shows. The path tracer draws it as plain PBR. |
+| **Deep Surface** | PBR for bricks, cobbles and bark: a **Height Map** makes a flat surface look deep, with stones that hide and shade one another. The outline of the object stays flat, and shadows cast on it follow the flat surface. The **Materials Demo** scene shows both. |
+| **Triplanar** | PBR that needs no texture coordinates: the images are laid on from three sides and measured in metres, so rocks, cliffs and stretched walls never smear. **With Object** off fixes them in the world, so things standing together look like one piece. **Detail Normal** adds finer bumps for close up, **Variation** hides the repeats from afar, and **Top** covers what faces up with moss, snow or dust. The path tracer reads its images by texture coordinates. The **Triplanar Demo** scene shows it beside plain PBR. |
+| **Dissolve** | PBR that burns or crumbles away in ragged patches with a glowing edge as **Amount** goes from 0 to 1, all over or from one end (**Rising**). Its shadow is the whole object's until it is more than half gone. |
+| **Hologram** | A projection: glowing edges, lines running up it, flicker, and slices that slip. |
+| **Force Field** | A shield of light with six-sided cells, bright where it meets the ground, a wall or a character (in scenes with a Volume). Raise **Flash** when it is hit. |
 | **Unlit** | A flat colour that ignores lights. |
 | **Transparent** | See-through objects (glass, water, ghosts), using the colour's alpha; can be lit or unlit. |
 | **Cel** | Cel shading: light in flat bands (how many, how soft their edges), a shade colour for the darkest, a crisp highlight and an optional rim light. **Draws ink outlines** (see below). |
@@ -1552,6 +2136,10 @@ surface {
   - `Lit(albedo)`: standard lighting.
   - `PBR(albedo, metallic, smoothness, emission)`: physically based lighting with highlights and sky reflections; `emission` is linear light (above 1 blooms).
   - `ApplyNormalMap(sample, strength)`: bends `Normal` by a normal-map texture's colour; call it before lighting.
+  - Before `PBR`, what lies over or under the surface: `CoatOver(amount, smoothness)` (a clear glossy layer; before `ApplyNormalMap` it lies smooth over the bumps), `LightThrough(colour, amount, thickness)` (skin, wax, leaves) and `ClothSheen(colour, amount, roughness)`.
+  - `HeightShift(t_Name, p_Name, depth, level)`: how far to move `UV` for a height map to look deep, and `HeightShade(...)`: how much of the sun gets past its higher parts. The built-in **Deep Surface** shows how.
+  - `MetresBehind()`: how far behind this point the next solid thing is, for see-through surfaces that change where they meet something. `Lumps(p)`: smooth noise through space, 0 to 1.
+  - `FromSides(at, facing, sharpness)`, then `SidesColour(t_Name, p_Name)` and `SidesNormal(t_Name, p_Name, strength)`: images laid on from three sides instead of by `UV`; `TurnNormal(direction)` turns the surface before lighting. `ObjectToWorld` is the object's turn and size. The built-in **Triplanar** shows how.
   - `SkyReflection(direction, roughness)`: the surroundings seen in a direction: the sky's captured cube, and the probe you're inside.
   - `Diffuse()`
   - `Specular(smoothness)`
@@ -1703,7 +2291,7 @@ void Update()
   - `Input`: actions by name (see Input below), keys, the mouse and the gamepad.
   - `Maths`: `Lerp`, `Remap`, `SmoothDamp`, `MoveTowards`, angles, random.
   - Also `Noise` (Perlin), `Ease`, and `Color` (named colours and `Color.Hex("#e8a33d")`).
-  - Fields can hold numbers, text, vectors, colours, enums and references to other objects in the scene.
+  - Fields can hold numbers, text, vectors, colours, enums, and references to other objects in the scene or to their components (next section).
 - **Script names:** a class-free script is named after its file, so two with the same name are an error ("rename one").
 - **Built-in scripts:** Spin, Bob, Follow, Look At, Move With Keys, Lifetime and Dialogue Box come with every project (Project panel > Built in > Scripts). A project script with the same name replaces one.
 - **Classes still work.** A file that declares `class X : Script { }` compiles as written.
@@ -1727,12 +2315,46 @@ void Update()
 - **If a script is missing or has errors,** its components keep their saved values and come back when it compiles.
 - **Game scripts only see .NET and `Geewiz.Runtime`,** never the editor.
 
+### Components as fields
+
+Give a field a component's type and use it by name, instead of looking it up with `Get<T>()`:
+
+```csharp
+// Assets/Scripts/Rifle.cs
+public Light scope;                       // drag any object with a Light here
+[Required] public Rigidbody barrel;       // a warning while it's empty
+public List<Collider> plates;             // as many as you like
+[FromSelf] AudioSource sound;             // fills itself from this object
+[FromChildren] ParticleSystem smoke;      // from this object, or else its children
+
+void Update()
+{
+    scope.Intensity = Input.Down(Key.F) ? 5 : 0;
+    if (Input.Pressed(Key.Space)) { barrel.AddImpulse(Forward * 2); sound.Play(); }
+}
+```
+
+- **In the Inspector** the field is a slot that says its type. Drag an object onto it from the Hierarchy, or click it to search the objects that have one. An object without that component is refused, and the slot says why ("Crate has no Light."). **×** clears it, a double-click selects the object, and each change is one undo step.
+- **An object with several that fit** (two colliders, say): dropping it takes the first; the list offers each one.
+- **Any component type works:** the engine's, your own scripts (`public Door door;`), a base class (`Script`), or an interface that only components implement (`ILightSource`, or your own `IDamageable`). If a plain class implements the interface too, the field holds those instead, as in [Lists of your own classes](#lists-of-your-own-classes). Lists and arrays work, and so do such fields inside your own classes.
+- **References are kept** in scenes and prefabs, in Play mode and when scripts recompile. Duplicate a rifle together with its scope and the copy uses the copied scope; duplicate it alone and it still uses the original one.
+- **When the target is destroyed** (at the end of the frame, as `Destroy` works) or its component is removed while playing, the field reads `null`.
+- **`[FromSelf]`** finds the component on the script's own object before any `Start` runs, and before the first `Update` for objects added while playing. `[FromChildren]` looks on the object first, then through its children. On a list, they take every one that fits. The Inspector shows what will be found; choose another there and that is used instead. They work on a script's own fields, not on fields inside your own classes.
+- Data assets can't point into a scene, so a component field in one isn't saved.
+
 ### Timelines and cutscenes
 
-A `Timeline` component plays a file-backed `TimelineAsset`. Tracks can animate an object's position, rotation or scale; a camera's field of view; a light's intensity; an audio source's volume; or move an object along a named `Spline`. Events play one-shot audio or call a method on an object's scripts.
+A timeline moves things over time: a door that opens, a camera that glides, a light that fades. **Window > Timeline** makes one (a `Timeline` component and its file in `Assets/Timelines`) and edits it.
 
-- Create a `TimelineAsset` data asset, add `TimelineTrack`, `TimelineKey` and `TimelineEvent` entries in its file, then assign it to a `Timeline` component.
-- The Timeline Inspector has play, pause, stop and a time scrubber. `PlayOnAwake`, `Loop` and `Speed` control runtime playback.
+- **Record:** press it, drag the playhead along the ruler and change things, in the Scene view or the Inspector. Each change becomes a key where the playhead is. A new track also gets a key at the start, of how the thing was.
+- **Any setting can be moved:** position, rotation, scale, whether an object is on, and every number, tick, vector or colour of its components and scripts. **Add Track** lists the selected object's. In a script, `openAmount` on a `Door` is the track `Door.openAmount`. Settings inside another (one effect of a Volume, a material's settings other than its color) can't be yet.
+- **Keys:** double-click a row to add one, drag to move, drag over empty space to pick several, Shift-click to add to them, Delete to remove. The line above the rows has the chosen key's time, value, and how it goes to the next: evenly, smoothly, starting or ending gently, overshooting, bouncing, jumping, as a curve of your own, or **Keep Moving**: through the keys without stopping at each, and never past them, which suits a camera gliding along several places. The wheel zooms, Shift and the wheel scrolls the rows, F shows it all.
+- **Curves:** tick it to see the chosen track's values as lines (red, green and blue for X, Y and Z). Drag a key any way to change its time and value (hold Shift to keep to one of them). The stretch after a chosen key has two handles for its pace: pulling one turns whatever easing it had into a curve that starts from there. Shift and the wheel zooms the values, the middle button moves the view, F fits it.
+- **Events:** double-click the last row to play a sound or call a script's method at that moment.
+- **The scene is safe:** what the playhead shows is a preview. **Put Back** (or closing the panel, or Play) returns everything, and saving, playing or a crash copy never includes it. Something you move by hand while not recording stays where you put it.
+- Every change is one undo step and is written to the file at once. Tracks find their objects by name, so renaming one shows its track in red until you rename it back.
+- While the game runs, the panel follows the running timeline and the ruler moves it. `PlayOnAwake`, `Loop` and `Speed` are on the component; scripts have `Play()`, `Pause()`, `Stop()` and `Seek(seconds)`.
+- The sample's **Timeline Demo** scene opens a vault.
 - Spline tracks can turn the object along the rail with `FaceForward`, making camera dollies and rail movement one track.
 - Script methods called by events take no arguments. Timelines run after script `Update` and the Animator, before routines and tweens.
 
@@ -1791,6 +2413,62 @@ var made = GridGenerator.Generate(grid, grid.Rectangle(10, 10), GridPattern.Scat
 ```
 
 On a hex grid a `GridCell` is **axial** (q, r); `FromOffset(column, row)` and `ToOffset(cell)` convert to rows and columns. Cells are centred on whole-number positions, so cell (0, 0) is at the grid's origin and the grid moves, turns and scales with its object.
+
+#### Dungeons and caves
+
+Under **Generate**, **Dungeon** and **Cave** fill the grid's block with a map made up from a seed, on square and hex grids. Choose a brush for the floor, the walls, the corridors and the doors; **Next** makes another. It is one undo step. The **Dungeon Demo** scene makes a new one at every level.
+
+- **Dungeon:** rooms are scattered, joined by the shortest corridors that reach them all, and then **Loops** adds more ways round. **Winding** makes corridors wander. Doors go only where they fill an opening.
+- **Cave:** rock scattered at random and worn smooth. **Openness** is how much of it is hollow. Small hollows are filled in and the others joined.
+- Every open cell can be reached from every other, whatever the settings (never by a slanted step alone).
+
+```csharp
+var map = GridMaps.Dungeon(grid, 44, 32, seed: level, new() { Rooms = 14, Loops = .3f });   // or GridMaps.Cave(grid, 44, 32, level, openness: .5f)
+grid.Clear();
+map.Place(grid, floor: 0, wall: 1, corridor: 2, door: 3);   // brushes of the palette, by number
+hero.Warp(map.Start);
+exit.Warp(map.End);                                          // the furthest from it on foot; map.Rooms has each room's cells
+```
+
+#### Finding the way over a grid
+
+Tiles can be walked on, and paths go the cheapest way over them (A*), on square and hex grids alike. The **Tile Grids Demo** scene has one of each: move the hero with the mouse, Space ends the turn.
+
+- **Each brush** in the palette has **Walkable** (off for walls and water), **Move Cost** (1 as usual, 0.5 for a quick road, 3 for mud) and **Blocks Sight**. Changing a brush changes the tiles already painted with it. A single tile can be shut with **Blocked** on its Grid Tile: a closed door. A prefab's **Stand Height** is how high above the cell things stand on it.
+- **The grid's Walking section:** **Empty Is Open** makes cells without a tile open ground, as far as Columns and Rows. With **Diagonals**, **Diagonal Cost** is what a slanted step costs (1.41 is how much longer it is; 1 counts it as one step), and **Cut Corners** lets such steps squeeze past the corner of something shut.
+- **The Route tool**, beside Paint and Erase, shows the way between two cells you drag between, with what it costs and whether one can see the other. Shut tiles turn red. It changes nothing.
+- **`GridMover`** (Add Component) walks a character over the grid nearest to it, the one it is under, or the one set as **On**. It stands on top of the tiles, faces its way, can **Hop** like a board-game piece, goes round other movers, and finds another way if its own is shut before it gets there. **Moves Per Turn** limits what its steps may cost until `NewTurn()`. Its scripts hear `OnGridStep(GridCell cell)`, `OnGridArrived(GridCell cell)` and `OnGridBlocked(GridCell cell)`.
+
+```csharp
+var hero = Find("Hero").Get<GridMover>();
+if (Input.MousePressed(0) && grid.CellUnderMouse() is { } cell) hero.MoveTo(cell);   // false: no way, or too far for this turn
+hero.MoveTo(enemy.Cell, orNearest: true);                // up to it, or as far as the turn goes
+grid.Mark("reach", hero.Reach(), new(.3f, .6f, 1, .4f)); // colour the cells it can get to
+if (hero.PathTo(cell) is { } path) grid.MarkPath("way", path, new(1, .8f, .2f, 1));   // and the way to one
+grid.Unmark();
+
+var way = grid.FindPath(a, b);                           // null: no way. Its cells, Cost and Steps
+var safe = grid.FindPath(a, b, new() { Avoid = c => fire.Contains(c), Extra = c => danger[c], MaxCost = 12 });
+var near = grid.Reachable(a, 5);                         // every cell within a cost of 5, with CostTo and PathTo
+bool seen = grid.CanSee(a, b);                           // and grid.VisibleFrom(a, 6)
+grid.TileAt(door).Blocked = false;                       // the door opens
+```
+
+`Range` and `Distance` count cells as if nothing were in the way; `Reachable` and `FindPath` go round walls and pay for mud. **Not here yet:** pieces larger than one cell, several grids joined by stairs, and tiles that can only be left one way.
+
+#### Hiding what hasn't been explored
+
+Add a **`GridVeil`** beside the Grid, and give the player's pieces some **Sight** on their Grid Mover (in steps). Tiles stay hidden until one of them has seen them; tiles that **Block Sight** hide what is behind. What was seen before stays, darker (**Remembered**), and other pieces show only where the player's are looking, with whatever is on them, lamps included. In the editor everything shows.
+
+- Tiles hide with the objects under them. Something loose on the board (a chest) hides when it has a Grid Mover of its own, with a Speed of 0.
+- Hidden things are only not drawn: they still collide, and paths still go through them unless you say otherwise.
+- **Saved games** keep what was explored by themselves.
+
+```csharp
+if (veil.IsExplored(cell)) hero.MoveTo(cell, walk: new() { Avoid = c => !veil.IsExplored(c) });
+veil.Reveal(grid.Range(tower, 6));     // a map was found; RevealAll and CoverAll do the whole board
+bool caught = veil.IsSeen(foe.Cell);
+```
 
 ### Vehicles: tyres, cars and bullets
 
@@ -1956,6 +2634,11 @@ Attributes on a script's fields change how they look in the Inspector, without a
 | Attribute | Effect |
 |---|---|
 | `[Range(min, max)]` | A number becomes a slider; its value stays inside the range. |
+| `[SliderBetween(nameof(low), nameof(high))]` | A slider with a number field at each end: the lowest and highest value are fields of the same object, so they can be changed in the Inspector, are saved, and scripts can read them. |
+| `[MinMaxSlider(min, max)]` | A `Vector2` holding a lowest and highest value becomes one slider with two handles. |
+| `[ColorWheel]` | A colour (`Color`, `Vector4` or `Vector3`) shows its wheel open, with transparency beside it (`alpha: false`: without). Every other colour field opens the same wheel from its swatch. |
+| `[ColorRgb]` | A `Vector3` is a colour. |
+| `[Falloff(from, to, "m")]` | A `Curve` is edited as a bar with stops, from one place to another, as the fog's falloff is. |
 | `[Min(x)]` | A number can't be set below `x` in the Inspector (it stays a plain field). |
 | `[Tooltip("...")]` | Shown when the mouse rests on the field. |
 | `[Header("...")]` | A bold heading above the field. |
@@ -1992,7 +2675,8 @@ void Rebuild() { /* runs after segments is edited */ }
 | `[ShowIf(nameof(x))]`, `[HideIf(...)]` | Shown only while (or hidden while) `x` is true, not null, not empty and not zero. With a value, `[ShowIf(nameof(mode), Fire.Burst)]`, it must equal it. `x` can be a field, property or parameterless method, public or not. |
 | `[EnableIf(...)]`, `[DisableIf(...)]` | The same tests, but greying the field out instead of hiding it. |
 | `[OnChanged(nameof(Method))]` | Calls the method after the field is edited in the Inspector. The method takes no parameters, or one for the new value. Changes by code or undo don't call it. |
-| `[Required]`, `[Required("...")]` | A warning under the field while it's empty: no object, no text, or an empty list. |
+| `[Required]`, `[Required("...")]` | A warning under the field while it's empty: no object, no component, no text, or an empty list. |
+| `[FromSelf]`, `[FromChildren]` | A component field fills itself from the script's own object, or from the object and its children: see [Components as fields](#components-as-fields). |
 | `[InfoBox("...")]`, `[InfoBox("...", InfoBoxKind.Warning, nameof(x))]` | A note above the field: info, warning or error, optionally only while `x` holds. |
 | `[Foldout("Group")]`, `[Foldout("Group", closed: true)]` | Gathers the fields with that group name into a collapsible group, where the first of them is. |
 | `[Button]`, `[Button("Label")]` | On a parameterless method: a button under the fields that runs it, in the editor too. It's handy for setting up a scene, but what it changes isn't undoable. `[ShowIf]` and `[EnableIf]` work on buttons too. |
@@ -2029,7 +2713,7 @@ public void Fire() { foreach (var action in actions) action.Run(this); }
 - **The list:** its header shows the count and a **+**. If the list's type can stand for several classes (an abstract class, or one with classes extending it), **+** opens a menu of every one that fits (by its name made readable, or its `[InspectorName("...")]`). If only one class fits, it adds one at once.
 - **Each item** is a foldout titled with its number, its class and, if the class overrides `ToString()`, a short summary. Open it to edit its own fields (any visibility, like a script's), including nested lists and objects. A foldout stays with its item when it moves.
 - **Reordering and editing the list:** drag an item onto another, or use its arrows; **×** removes it; right-click for Duplicate (a full copy, with its own copies of anything inside it), Move Up, Move Down and Remove. Every change is one undo step.
-- **Also works for** arrays (`GunAction[]`), a single field of a class (`Tuning tuning;`, shown as None with + until you create one), and plain lists of numbers, text, vectors, enums, curves, scene objects and data assets (one field per item, with × and a right-click menu).
+- **Also works for** arrays (`GunAction[]`), a single field of a class (`Tuning tuning;`, shown as None with + until you create one), and plain lists of numbers, text, vectors, enums, curves, scene objects, their components and data assets (one field per item, with × and a right-click menu).
 - **Saved in the scene** with each item's class (`"$type": "Recoil"`), so the list comes back as the same pieces in the same order, in scenes, prefabs, data assets and play mode. An item whose class has since been deleted or renamed is left out with a warning in the Console (the rest stay); an item's class needs a constructor with no parameters.
 - A class counts as yours if it is declared in the project's scripts (or marked `[Serializable]`); scripts, components, data assets and scene objects are not held this way (use a field of that type instead). Items can point at scene objects.
 - **Three ways to say what a list can hold,** whichever suits: a **base class** (`List<GunAction>`, as above), an **interface** (`List<IGunAction>`, every class that implements it is offered), or, for classes that share nothing, name them with **`[Accepts(...)]`** on a `List<object>`:
@@ -2112,7 +2796,7 @@ Built-in components and your own editor code share a small kit of reusable piece
 | `ProbeDiagrams`, `ProbeCapturePreview` | A reflection probe's box seen from above and from the side with its shiny objects coloured by how much they reflect it; the six views a probe captures, drawn through `SceneRenderer.RenderPreview` from its position; video memory and refresh cost in words. | Reflection Probe |
 | `gui.CanvasPointer` | Where the mouse is in the last canvas, so a drawing can be its own control: click a dot to anchor, a square to align. | UI elements |
 | `UIDiagrams` | The element laid out on the reference screen exactly as the game does it, anchor changes that snap or keep place, the grid hit tests, the methods a button can call. | UI elements |
-| `TerrainMap` | A top-down hill-shaded, paint-coloured map of the ground (and what Generate Hills or Auto Paint *would* make, drawn from a scratch copy). | Terrain |
+| `TerrainMap` | A top-down hill-shaded, paint-coloured map of the ground (and what Auto Paint *would* make, drawn from a scratch copy). | Terrain |
 | `members.Draw(..., style: FieldStyle.Segmented)` | Shows any enum field as segments, keeping undo, prefab overrides and per-field highlighting. | |
 | `members.DrawRange(gui, editor, target, lowMember, highMember, label, min, max)` | Two float members on one range slider, undone as one step. | |
 
@@ -2321,7 +3005,7 @@ The UI font is [Figtree](https://fonts.google.com/specimen/Figtree) (Regular and
   - Done: water: a `Water` component (lake or camera-following ocean) with five Gerstner waves that run the scene's wind, colour by depth from a depth picture of the terrain, shore fade and foam, sky reflection and glitter, a Water shader, and a `Buoyant` component that floats Rigidbodies on the real waves.
   - Done: grass: a `Grass` component that grows clumps chunk by chunk as the camera comes near (rules: terrain paint layer, slope, height, patches), three levels of detail in three draw calls, a Grass shader that sways and fades with distance.
   - Done: trees: a `Tree` component grown from a recipe (presets Oak, Pine, Birch, Palm, Dead Tree, Bush, or a `.tree` file) with three levels of detail, painter brushes that paint forests, and Foliage shader flutter and soft normals.
-  - Done: the nature painter: `PaintedInstances` with a palette of brushes (weight, scale, tilt, align, sink, spacing, slope and height rules), a Paint and Erase brush in the Scene view with undo, fill-an-area, and a `.scatter` file for the data.
+  - Done: the nature painter: `PaintedInstances` with a palette of brushes (weight, scale, tilt, align, sink, spacing, slope and height rules), a Paint and Erase brush in the Scene view with undo, fill-an-area, a `.scatter` file for the data, and solid things (a **Collide** setting per brush) with bodies made only where something is near.
   - Done: levels of detail and wind: copies swap to simplified meshes by distance; shaders can have a `vertex` block, the scene has a Wind (strength, gusts, direction, speed), and the Foliage shader sways in it.
   - Done: mesh instances: `MeshInstances` draws a MeshRenderer thousands of times in one call per pass, scattered from a seed (optionally on a terrain), culled by cell against the view and the shadow reach; main-pass frustum culling for every mesh.
   - Done: particles: a CPU-simulated particle system with presets, emitter shapes, lifetime curves, flipbooks, additive and alpha blending, instanced billboards and stretched sparks, and a live Scene view preview.

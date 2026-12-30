@@ -112,7 +112,7 @@ public static class TerrainTools
 
 /// <summary>
 /// The Terrain's Inspector: a map of the ground and its paint, the brushes with a picture of how each stroke falls off, the four
-/// layers as cards that show their coverage (and pick what to paint), and previews of "Generate Hills" and "Auto Paint" before they're applied.
+/// layers as cards that show their coverage (and pick what to paint), and a preview of "Auto Paint" before it's applied.
 /// </summary>
 public static class TerrainInspector
 {
@@ -120,9 +120,7 @@ public static class TerrainInspector
     static readonly string[] EditNames = ["Off", "Raise", "Lower", "Smooth", "Flatten", "Paint"];
     static readonly string[] ViewNames = ["Both", "Paint", "Height"];
     static MapView _view;
-    static int _seed = 1;
-    static float _scale = 3, _amplitude = 0.6f, _flat = 0;
-    static int _octaves = 5;
+    static float _flat;
     static float _sandBelow = 0.12f, _snowAbove = 0.7f, _rockSlope = 35f;
 
     [ComponentInspector(typeof(Terrain))]
@@ -148,7 +146,7 @@ public static class TerrainInspector
         gui.Tooltip("Chunks farther than this many metres aren't drawn. 0: no limit (terrains over 1,025 points a side stop at 1,500 m for now)");
         Field(nameof(Terrain.ContinueBeyondEdges));
         gui.Tooltip("Carry the land on to the horizon, made from this terrain and joined to it. Scenery only: nothing stands or collides on it");
-        if (terrain.ContinueBeyondEdges) gui.Text("Its geography and falloff are in the Terrain tab, under Beyond.", TextTone.Muted);
+        if (terrain.ContinueBeyondEdges) gui.Text("Its geography and falloff are in the Terrain tab, under Horizon.", TextTone.Muted);
 
         gui.Separator();
         DrawBrushes(gui, terrain);
@@ -156,7 +154,7 @@ public static class TerrainInspector
         TerrainSimulationInspector.Draw(gui, editor, terrain);
         TerrainErosionInspector.Draw(gui, editor, terrain);
         LivingLandInspector.Draw(gui, editor, terrain);
-        DrawGenerate(gui, editor, terrain);
+        DrawStart(gui, editor, terrain);
         DrawAutoPaint(gui, editor, terrain);
 
         gui.Text($"{terrain.Resolution * terrain.Resolution:N0} points · {terrain.Size.X:0.#} × {terrain.Size.Z:0.#} m · up to {terrain.Size.Y:0.#} m high", TextTone.Muted);
@@ -330,28 +328,9 @@ public static class TerrainInspector
 
     // ---------------------------------------------------------------- starting points
 
-    internal static void DrawGenerate(Gui gui, IEditorContext editor, Terrain terrain)
+    internal static void DrawStart(Gui gui, IEditorContext editor, Terrain terrain)
     {
-        if (!gui.Section("Generate", defaultOpen: false)) return;
-        var box = gui.Canvas("##hillsPreview", 120);
-        var (min, max) = TerrainMap.Fit(box, terrain.Size);
-        gui.OverlayTexture(TerrainMap.Hills(terrain, _seed, _scale, _octaves, _amplitude), min, max);
-        gui.OverlayRect(min, max, new Vector4(1, 1, 1, 0.25f), thickness: 1);
-        gui.OverlayText(new Vector2(8, 6), "Preview", new Vector4(1, 1, 1, 0.55f), 11);
-
-        gui.IntField("Seed", ref _seed);
-        gui.Slider("Hill scale", ref _scale, 0.5f, 12);
-        gui.Slider("Detail (octaves)", ref _octaves, 1, 8);
-        gui.Slider("Height", ref _amplitude, 0.05f, 1);
-        if (gui.Button("Generate Hills")) Change(editor, terrain, "Generate Terrain", () => terrain.Generate(_seed, _scale, _octaves, _amplitude, 0.1f));
-        gui.Tooltip("Replaces the ground with fractal noise as previewed above (the same seed gives the same hills)");
-        gui.SameLine();
-        if (gui.Button("Random Seed")) _seed = Random.Shared.Next(1, 9999);
-        gui.Tooltip("Tries other hills in the preview");
-        if (gui.Button("Erode")) Change(editor, terrain, "Erode Terrain", () => terrain.Erode(seed: _seed));
-        gui.Tooltip("Weathers the current ground: rain carves valleys, cliffs crumble into slopes (the same seed gives the same erosion)");
-
-        gui.Separator();
+        if (!gui.Section("Flat or Heightmap", defaultOpen: false)) return;
         _flat = Math.Clamp(_flat, 0, terrain.Size.Y);
         gui.Slider("Flat height (m)", ref _flat, 0, terrain.Size.Y);
         if (gui.Button("Flatten All")) Change(editor, terrain, "Flatten Terrain", () => terrain.Flatten(_flat));
@@ -361,9 +340,9 @@ public static class TerrainInspector
             Change(editor, terrain, "Import Heightmap", () => terrain.ImportHeightmap(image));
     }
 
-    internal static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain)
+    internal static void DrawAutoPaint(Gui gui, IEditorContext editor, Terrain terrain, bool open = false)
     {
-        if (!gui.Section("Auto Paint", defaultOpen: false)) return;
+        if (!gui.Section("Auto Paint", defaultOpen: open)) return;
         var box = gui.Canvas("##autoPaintPreview", 120);
         var (min, max) = TerrainMap.Fit(box, terrain.Size);
         gui.OverlayTexture(TerrainMap.AutoPaint(terrain, _sandBelow, _snowAbove, _rockSlope), min, max);

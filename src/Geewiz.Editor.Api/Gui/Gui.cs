@@ -18,14 +18,23 @@ public readonly record struct Icon(IconShape Shape, Vector4 Color, string? Badge
 /// <param name="Unsaved">Shows the "unsaved" dot instead of the close button until hovered, like VS Code.</param>
 public readonly record struct Tab(string Label, bool Unsaved = false, string? Tooltip = null);
 
+/// <summary>One page in a <see cref="Gui.SideNav"/>. The first item of a <paramref name="Group"/> has the group's name above it.</summary>
+/// <param name="Tone">Muted for a page about something the scene hasn't got; Warning for one that needs looking at.</param>
+/// <param name="Step">For pages done in order: the number in the ring before the name (0: none).</param>
+/// <param name="Done">Its ring is filled and ticked.</param>
+public readonly record struct NavItem(string Label, string? Group = null, TextTone Tone = TextTone.Normal, string? Tooltip = null, int Step = 0, bool Done = false);
+
 /// <summary>One choice in a slot's picker: <see cref="Value"/> is what gets assigned, <see cref="Label"/> what is listed, <see cref="Detail"/> a muted second text (a folder, a path).</summary>
 public sealed record PickerItem(string Value, string Label, string? Detail = null, Icon? Icon = null, string? Group = null);
 
 /// <summary>One item in a grouped dropdown: its group opens as a flyout containing the labelled item.</summary>
 public sealed record FlyoutItem(string Group, string Label);
 
-/// <summary>What a slot accepts when something is dragged onto it: payloads of <see cref="Kind"/> that <see cref="Accepts"/> says yes to.</summary>
-public readonly record struct SlotDrop(string Kind, Func<string, bool> Accepts);
+/// <summary>
+/// What a slot accepts when something is dragged onto it: payloads of <see cref="Kind"/> that <see cref="Accepts"/> says yes to. <see cref="WhyNot"/>, if given,
+/// says why another is refused ("Crate has no Light."), which the slot shows while it is held there.
+/// </summary>
+public readonly record struct SlotDrop(string Kind, Func<string, bool> Accepts, Func<string, string?>? WhyNot = null);
 
 /// <summary>How a <see cref="Gui.Slot"/> looks and what it can be given.</summary>
 public sealed class SlotOptions
@@ -74,6 +83,9 @@ public readonly record struct SlotResult(string? Chosen = null, bool Cleared = f
 
 /// <summary>The pictures a <see cref="Gui.RowButton"/> can show.</summary>
 public enum RowIcon { Add, Remove, Up, Down, Duplicate }
+
+/// <summary>Small pictures at the end of a row that say what it is, those that matter most first (see <see cref="Gui.RowMarks"/>).</summary>
+public enum RowMark { Missing, Camera, Light, Script, Sound, Effect, Look, Motion, Land, Water, Plant, Interface, Body, Zone }
 
 /// <summary>
 /// Immediate-mode drawing for panels. Call widgets every frame from <see cref="EditorPanel.OnGui"/>;
@@ -163,6 +175,9 @@ public abstract class Gui
     /// <summary>RGBA, each component 0..1. <paramref name="swatchOnly"/> shows just the colour square (click to edit).</summary>
     public abstract bool ColorField(string label, ref Vector4 rgba, bool swatchOnly = false);
 
+    /// <summary>A colour wheel, open where it stands: the hue round the ring, how strong and how light in the triangle, transparency beside it, and the numbers under it.</summary>
+    public abstract bool ColorWheel(string label, ref Vector4 rgba, bool alpha = true);
+
     public abstract bool Dropdown(string label, ref int selectedIndex, IReadOnlyList<string> options);
 
     /// <summary>A dropdown whose top level contains groups and whose choices appear in group flyouts.</summary>
@@ -197,6 +212,14 @@ public abstract class Gui
     /// a gesture like <see cref="CurveField"/>.
     /// </summary>
     public abstract bool GradientField(string label, Gradient gradient);
+
+    /// <summary>
+    /// How much of something there is between two places (fog between two distances, a sound's volume): a bar shaded by the amount, with a stop at each point that matters. Drag a stop along to
+    /// move it and up or down to change its amount, double-click the bar to add one, right-click for ready-made falloffs; the chosen stop's place (in <paramref name="unit"/>, between
+    /// <paramref name="from"/> and <paramref name="to"/>) and amount can be typed underneath. The curve's times are 0 to 1 along the bar and its values 0 to 1. Edits <paramref name="falloff"/>
+    /// in place and returns true when it changed; reports the end of a gesture like <see cref="CurveField"/>.
+    /// </summary>
+    public abstract bool FalloffField(string label, Curve falloff, float from = 0, float to = 1, string unit = "");
 
     /// <summary>
     /// A slot for a thing held by reference (an image, a model, a sound, another object): a box showing it (a picture of an image,
@@ -319,7 +342,16 @@ public abstract class Gui
     /// <summary>Draws a CPU image (top row first, like a file) into a rectangle of the current canvas. Nothing if it can't be shown.</summary>
     public abstract void OverlayTexture(Texture texture, Vector2 min, Vector2 max);
 
+    /// <summary>Triangles, three corners each, filled with an image or a rendered picture, or (with neither) only their own colours.</summary>
+    public virtual void OverlayShape(ReadOnlySpan<UIVertex> triangles, Texture? image = null, RenderTexture? rendered = null) { }
+
     public abstract void OverlayRect(Vector2 min, Vector2 max, Vector4 color, float rounding = 0, float thickness = 0);
+
+    /// <summary>Whether <see cref="OverlayGlyphs"/> draws (text set by <see cref="TextSetter"/>, in any font).</summary>
+    public virtual bool DrawsGlyphs => false;
+
+    /// <summary>Letters set by <see cref="TextSetter"/>, in screen pixels (<paramref name="density"/> of them to one of the interface's units).</summary>
+    public virtual void OverlayGlyphs(ReadOnlySpan<GlyphQuad> glyphs, float density) { }
 
     // ---------------------------------------------------------------- layout
 
@@ -416,6 +448,27 @@ public abstract class Gui
     public abstract bool TreeNode(string label, bool defaultOpen = false, bool selected = false, bool leaf = false, TextTone tone = TextTone.Normal);
 
     /// <summary>
+    /// Colours the whole width behind the next row (a <see cref="TreeNode"/>), with a bar of the solid colour at its left end. <paramref name="strength"/>: how strong, 0 to 1.
+    /// <paramref name="height"/> is the row's height with the gap under it, so that rows of one colour join up; 0 for a line of text.
+    /// </summary>
+    public virtual void RowTint(Vector4 color, float strength, float height = 0) { }
+
+    /// <summary>Thin upright lines beside the next row, one for each row it is inside, so that a long list shows what belongs to what. <paramref name="height"/> is as for <see cref="RowTint"/>.</summary>
+    public virtual void RowGuides(int depth, float height = 0) { }
+
+    /// <summary>
+    /// Small pictures at the right of the previous row (a <see cref="TreeNode"/> with this <paramref name="label"/>), left of its <see cref="RowToggle"/>. Those that would lie over the label
+    /// are left out. Only drawing: the row stays the previous item. Returns the one the pointer is on.
+    /// </summary>
+    public virtual RowMark? RowMarks(string label, IReadOnlyList<RowMark> marks) => null;
+
+    /// <summary>A bar filled from the left, with its name on it and <paramref name="detail"/> at the right end: how much of something there is.</summary>
+    public virtual void ShareBar(string label, float part, string detail) => Text($"{label.Split("##")[0]}: {detail}");
+
+    /// <summary>A row of small coloured squares to click, each with its name as a tooltip; one with no alpha is drawn crossed out, for "none". Returns the one clicked, or -1.</summary>
+    public virtual int Swatches(string id, IReadOnlyList<(string Name, Vector4 Color)> swatches, int selected) => -1;
+
+    /// <summary>
     /// A small icon button at the right end of the current row (after a <see cref="TreeNode"/>, or a field that left room with <see cref="NextItemWidth"/>):
     /// add, remove, move. <paramref name="slot"/> 0 is the far right, 1 the one beside it, and so on. Give it a tooltip with <see cref="Tooltip"/> straight after.
     /// Call it after the row's own item checks (clicks, drags), as it becomes the last item.
@@ -445,6 +498,13 @@ public abstract class Gui
     public abstract IDisposable Id(int id);
 
     public abstract IDisposable Disabled(bool disabled = true);
+
+    /// <summary>
+    /// A bar of pages down the left of the panel. What is drawn until the returned scope is disposed goes to its right, scrolling by itself, and should be the
+    /// <paramref name="selected"/> page's. Fills the rest of the panel. <paramref name="selected"/> may be -1: none of them.
+    /// </summary>
+    /// <param name="samePage">For a bar that lists what is in one view (a graph's nodes) rather than pages: what is beside it stays the same, scroll, drags and all, whichever is selected.</param>
+    public abstract IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items, bool samePage = false);
 
     /// <summary>
     /// A scrolling region; <paramref name="height"/> 0 fills the remaining space. With
@@ -480,6 +540,9 @@ public abstract class Gui
     /// </summary>
     public abstract bool Popup(string id);
 
+    /// <summary>Closes the popup being drawn (choosing a <see cref="MenuItem"/> does that by itself; Enter in a search box doesn't).</summary>
+    public virtual void ClosePopup() { }
+
     /// <summary>An entry in a context menu; returns true when chosen.</summary>
     public abstract bool MenuItem(string label, bool enabled = true, string? shortcut = null);
 
@@ -498,6 +561,9 @@ public abstract class Gui
     /// Ignored while typing in a text field, except Enter and Escape.
     /// </summary>
     public abstract bool KeyPressed(string key);
+
+    /// <summary>Whether a letter key is down now, for keys that change what the mouse does while they are held. Not while typing.</summary>
+    public virtual bool KeyHeld(string key) => false;
 
     /// <summary>Like <see cref="KeyPressed"/>, but true again every so often while the key is held (for moving through a list).</summary>
     public virtual bool KeyRepeated(string key) => KeyPressed(key);

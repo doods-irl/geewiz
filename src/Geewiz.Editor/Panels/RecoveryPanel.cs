@@ -56,7 +56,7 @@ public sealed class RecoveryPanel : EditorPanel
         foreach (var item in _items.ToList())
         {
             using var id = gui.Id(n++);
-            var what = item.IsScene ? $"Scene \"{item.Name}\"{(item.Path is null ? " (never saved)" : $"  ·  {item.Path}")}" : $"Code  ·  {item.Path}";
+            var what = item.IsScene ? $"Scene \"{item.Name}\"{(item.Path is null ? " (never saved)" : $"  ·  {item.Path}")}" : item.IsPrefab ? $"Prefab  ·  {item.Path}" : $"Code  ·  {item.Path}";
             gui.Text($"{what}  ·  {item.Time.ToLocalTime():ddd HH:mm:ss}");
             gui.SameLine();
             if (gui.Button("Restore")) { Service?.Restore(item); _acted = true; _items = null; return; }

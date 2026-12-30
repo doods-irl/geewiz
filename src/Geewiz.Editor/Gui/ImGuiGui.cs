@@ -325,7 +325,18 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     }
 
     public override bool ColorField(string label, ref Vector4 rgba, bool swatchOnly = false) =>
-        ImGui.ColorEdit4(swatchOnly ? label : Left(label), ref rgba, swatchOnly ? ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel : ImGuiColorEditFlags.None);
+        ImGui.ColorEdit4(swatchOnly ? label : Left(label), ref rgba, WheelFlags | (swatchOnly ? ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel : ImGuiColorEditFlags.None));
+
+    /// <summary>What every colour's picker looks like: a wheel, with transparency beside it and shown on the swatch.</summary>
+    const ImGuiColorEditFlags WheelFlags = ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf;
+
+    public override bool ColorWheel(string label, ref Vector4 rgba, bool alpha = true)
+    {
+        var title = label.Split("##")[0];
+        if (title.Length > 0) ImGui.TextUnformatted(title);
+        ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X, 120, 260));
+        return ImGui.ColorPicker4($"##wheel{label}", ref rgba, (alpha ? WheelFlags : ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.NoAlpha) | ImGuiColorEditFlags.NoSidePreview | ImGuiColorEditFlags.DisplayRGB | ImGuiColorEditFlags.DisplayHex);
+    }
 
     public override bool Dropdown(string label, ref int selectedIndex, IReadOnlyList<string> options)
     {
@@ -816,6 +827,147 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return changed;
     }
 
+    // ---------------------------------------------------------------- falloff
+
+    static readonly (string Name, Func<Curve> Make)[] FalloffPresets =
+    [
+        ("Even", () => Curve.Linear(0, 1)),
+        ("Slow to start (squared)", () => Steps(t => t * t)),
+        ("Quick to start", () => Steps(t => 1 - (1 - t) * (1 - t))),
+        ("Smooth at both ends", () => Steps(t => t * t * (3 - 2 * t))),
+        ("Thickens like mist", () => Steps(t => (1 - MathF.Exp(-3 * t)) / (1 - MathF.Exp(-3)))),
+        ("All at the far end", () => new([new(0, 0, true), new(.75f, .06f, true), new(1, 1, true)])),
+    ];
+
+    static Curve Steps(Func<float, float> f) => new(Enumerable.Range(0, 6).Select(i => new CurveKey(i / 5f, f(i / 5f), true)));
+
+    readonly Dictionary<uint, int> _falloffSelected = [];
+    uint _falloffMenuFor;
+    int _falloffMenuStop, _falloffDrag = -1;
+
+    public override bool FalloffField(string label, Curve falloff, float from = 0, float to = 1, string unit = "")
+    {
+        var title = label.Split("##")[0];
+        if (title.Length > 0) ImGui.TextUnformatted(title);
+        var changed = false;
+        ImGui.PushID(label);
+        var widget = ImGui.GetID("##falloff");
+        _falloffSelected.TryGetValue(widget, out var selected);
+        selected = Math.Clamp(selected, 0, Math.Max(0, falloff.Keys.Count - 1));
+        var menuId = ImGui.GetID("##falloffMenu");
+        if (_falloffMenuFor == menuId) { ImGui.OpenPopup("##falloffMenu"); _falloffMenuFor = 0; }
+        if (ImGui.BeginPopup("##falloffMenu"))
+        {
+            if (_falloffMenuStop >= 0 && _falloffMenuStop < falloff.Keys.Count)
+            {
+                if (ImGui.MenuItem("Straight to the next stop", null, falloff.Keys[_falloffMenuStop].Linear)) { falloff.SetLinear(_falloffMenuStop, !falloff.Keys[_falloffMenuStop].Linear); changed = true; }
+                if (ImGui.MenuItem("Delete this stop", null, false, falloff.Keys.Count > 2)) { falloff.RemoveKey(_falloffMenuStop); changed = true; }
+                ImGui.Separator();
+            }
+            ImGui.TextDisabled("Replace with");
+            foreach (var (name, make) in FalloffPresets) if (ImGui.MenuItem(name)) { falloff.Keys = make().Keys; selected = 0; changed = true; }
+            if (ImGui.MenuItem("The other way round")) { falloff.Keys = [.. falloff.Keys.Select((k, i) => new CurveKey(1 - k.Time, k.Value, i > 0 && falloff.Keys[i - 1].Linear)).Reverse()]; changed = true; }
+            ImGui.EndPopup();
+        }
+
+        const float height = 64, foot = 15, pad = 8;
+        var width = MathF.Max(120, ImGui.GetContentRegionAvail().X);
+        var top = ImGui.GetCursorScreenPos();
+        var text = ImGui.GetTextLineHeight();
+        // The chosen stop's numbers first (they stand below), so that the bar is the last item.
+        ImGui.SetCursorScreenPos(new Vector2(top.X, top.Y + height + foot + text + 6));
+        selected = Math.Clamp(selected, 0, Math.Max(0, falloff.Keys.Count - 1));
+        if (falloff.Keys.Count > 0)
+        {
+            var key = falloff.Keys[selected];
+            var (place, amount) = (from + key.Time * (to - from), key.Value * 100);
+            float Limit(int i, float end) => i >= 0 && i < falloff.Keys.Count ? from + falloff.Keys[i].Time * (to - from) : end;
+            var half = (width - ImGui.GetStyle().ItemSpacing.X) / 2;
+            ImGui.SetNextItemWidth(half);
+            if (ImGui.DragFloat("##place", ref place, MathF.Max(MathF.Abs(to - from) / 400, 1e-4f), Limit(selected - 1, from), Limit(selected + 1, to), MathF.Abs(to - from) > 20 ? $"At %.0f {unit}" : $"At %.2f {unit}"))
+            {
+                falloff.MoveKey(selected, (place - from) / (MathF.Abs(to - from) < 1e-6f ? 1 : to - from), key.Value);
+                changed = true;
+            }
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(half);
+            if (ImGui.SliderFloat("##amount", ref amount, 0, 100, "Amount %.0f%%")) { falloff.MoveKey(selected, key.Time, Math.Clamp(amount / 100, 0, 1)); changed = true; }
+        }
+        var end = ImGui.GetCursorScreenPos();
+
+        ImGui.SetCursorScreenPos(top);
+        ImGui.InvisibleButton("##bar", new Vector2(width, height + foot));
+        var (active, hovered, mouse) = (ImGui.IsItemActive(), ImGui.IsItemHovered(), ImGui.GetIO().MousePos);
+        float left = top.X + pad, right = top.X + width - pad, high = top.Y + 5, low = top.Y + height - 2;
+        float X(float t) => left + t * (right - left);
+        float Y(float v) => low + (high - low) * Math.Clamp(v, 0, 1);
+        float TimeAt(float x) => Math.Clamp((x - left) / (right - left), 0, 1);
+        float AmountAt(float y) => Math.Clamp((y - low) / (high - low), 0, 1);
+        var hit = -1;
+        var nearest = 100f;
+        for (var i = 0; i < falloff.Keys.Count; i++)
+        {
+            var key = falloff.Keys[i];
+            // A stop is held by its point on the line, or by its marker under the bar.
+            var away = MathF.Min(Vector2.DistanceSquared(mouse, new(X(key.Time), Y(key.Value))), mouse.Y > top.Y + height - 2 ? (mouse.X - X(key.Time)) * (mouse.X - X(key.Time)) : 1e9f);
+            if (away < nearest) (hit, nearest) = (i, away);
+        }
+        if (ImGui.IsItemActivated()) { _falloffDrag = hit; if (hit >= 0) selected = hit; _falloffByMarker = mouse.Y > top.Y + height; }
+        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+        {
+            if (hit < 0) { selected = falloff.AddKey(TimeAt(mouse.X), AmountAt(mouse.Y)); falloff.SetLinear(selected, true); changed = true; }
+            else if (falloff.RemoveKey(hit)) { selected = Math.Clamp(selected, 0, falloff.Keys.Count - 1); changed = true; }
+            _falloffDrag = -1;
+        }
+        else if (active && _falloffDrag >= 0 && _falloffDrag < falloff.Keys.Count && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 2))
+        {
+            var was = falloff.Keys[_falloffDrag];
+            falloff.MoveKey(_falloffDrag, TimeAt(mouse.X), _falloffByMarker ? was.Value : AmountAt(mouse.Y));
+            changed |= falloff.Keys[_falloffDrag] != was;
+        }
+        if (!active) _falloffDrag = -1;
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) { _falloffMenuFor = menuId; _falloffMenuStop = hit; if (hit >= 0) selected = hit; }
+        _falloffSelected[widget] = selected;
+
+        // The bar: from clear to full by the amount, the line over it, and the stops.
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(new(left, top.Y), new(right, top.Y + height), ImGui.GetColorU32(ImGuiCol.FrameBg), 3);
+        var steps = Math.Max(8, (int)((right - left) / 4));
+        for (var i = 0; i < steps; i++)
+        {
+            float a = i / (float)steps, b = (i + 1) / (float)steps, va = Math.Clamp(falloff.Evaluate(a), 0, 1), vb = Math.Clamp(falloff.Evaluate(b), 0, 1);
+            uint ca = ImGui.GetColorU32(new Vector4(1, 1, 1, va * .75f)), cb = ImGui.GetColorU32(new Vector4(1, 1, 1, vb * .75f));
+            draw.AddRectFilledMultiColor(new(X(a), top.Y), new(X(b), top.Y + height), ca, cb, cb, ca);
+            draw.AddLine(new(X(a), Y(va)), new(X(b), Y(vb)), ImGui.GetColorU32(new Vector4(0, 0, 0, .55f)), 4);
+            draw.AddLine(new(X(a), Y(va)), new(X(b), Y(vb)), ImGui.GetColorU32(AccentColor), 2);
+        }
+        for (var i = 0; i < falloff.Keys.Count; i++)
+        {
+            var key = falloff.Keys[i];
+            var lit = i == selected;
+            var edge = ImGui.GetColorU32(lit ? new Vector4(1, 1, 1, 1) : new Vector4(.6f, .62f, .68f, 1));
+            var at = new Vector2(X(key.Time), Y(key.Value));
+            draw.AddCircleFilled(at, lit ? 5 : 4, ImGui.GetColorU32(new Vector4(.1f, .1f, .12f, 1)));
+            draw.AddCircle(at, lit ? 5 : 4, edge, 0, 2);
+            float x = at.X, y = top.Y + height + 1;
+            Vector2[] house = [new(x, y), new(x + 6, y + 6), new(x + 6, y + foot - 2), new(x - 6, y + foot - 2), new(x - 6, y + 6)];
+            draw.AddConvexPolyFilled(ref house[0], house.Length, ImGui.GetColorU32(new Vector4(new Vector3(.12f + .88f * Math.Clamp(key.Value, 0, 1)), 1)));
+            draw.AddPolyline(ref house[0], house.Length, edge, ImDrawFlags.Closed, lit ? 2 : 1);
+        }
+        string At(float v) => $"{v.ToString(MathF.Abs(to - from) > 20 ? "0" : "0.##")} {unit}".Trim();
+        var dim = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+        draw.AddText(new(left, top.Y + height + foot + 1), dim, At(from));
+        draw.AddText(new(right - ImGui.CalcTextSize(At(to)).X, top.Y + height + foot + 1), dim, At(to));
+        if (hovered && hit < 0 && !active) ImGui.SetTooltip($"{falloff.Evaluate(TimeAt(mouse.X)):P0} at {At(from + TimeAt(mouse.X) * (to - from))}\nDouble-click to add a stop · drag one to move it · right-click for ready-made falloffs");
+
+        ImGui.SetCursorScreenPos(end);
+        FinishComposite(changed);
+        ImGui.PopID();
+        return changed;
+    }
+
+    bool _falloffByMarker;
+
     // ---------------------------------------------------------------- slots and pickers
 
     /// <summary>Dev/test: GEEWIZ_OPEN_PICKER=Label opens the picker of the slot with that label once, so a capture can show it.</summary>
@@ -854,6 +1006,7 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
         // Dropping: something of an accepted kind, checked before it is delivered.
         var dragFits = false;
+        string? refused = null;
         foreach (var drop in options.Drops)
             if (DragPayload(drop.Kind) is { } dragging && drop.Accepts(dragging)) dragFits = true;
         if (options.Drops.Count > 0 && ImGui.BeginDragDropTarget())
@@ -863,8 +1016,10 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
                 var payload = ImGui.AcceptDragDropPayload(drop.Kind, ImGuiDragDropFlags.AcceptBeforeDelivery | ImGuiDragDropFlags.AcceptNoDrawDefaultRect);
                 if (payload.NativePtr == null || payload.Data == IntPtr.Zero) continue;
                 var data = System.Text.Encoding.UTF8.GetString((byte*)payload.Data, payload.DataSize);
-                if (drop.Accepts(data) && payload.IsDelivery()) chosen = data;
+                if (!drop.Accepts(data)) refused = drop.WhyNot?.Invoke(data);
+                else if (payload.IsDelivery()) chosen = data;
             }
+            if (refused is not null) ImGui.SetTooltip(refused.Replace("%", "%%"));
             ImGui.EndDragDropTarget();
         }
 
@@ -897,6 +1052,7 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
             : hovered ? style.Colors[(int)ImGuiCol.FrameBgHovered] : style.Colors[(int)ImGuiCol.FrameBg];
         draw.AddRectFilled(origin, max, ImGui.GetColorU32(fill), style.FrameRounding);
         if (dragFits) draw.AddRect(origin, max, ImGui.GetColorU32(AccentColor), style.FrameRounding, ImDrawFlags.None, 2f);
+        else if (refused is not null) draw.AddRect(origin, max, ImGui.GetColorU32(ToneColor(TextTone.Error)), style.FrameRounding, ImDrawFlags.None, 2f);
 
         var square = height - 8;
         var left = origin.X + 4;
@@ -920,7 +1076,11 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
         var room = max.X - textX - 6;
         var line = ImGui.GetTextLineHeight();
-        if (dragFits && options.DropHint is { } dropHint)
+        if (refused is not null)
+        {
+            draw.AddText(new Vector2(textX, origin.Y + (height - line) / 2), ImGui.GetColorU32(ToneColor(TextTone.Error)), Shorten(refused, room));
+        }
+        else if (dragFits && options.DropHint is { } dropHint)
         {
             draw.AddText(new Vector2(textX, origin.Y + (height - line) / 2), ImGui.GetColorU32(AccentColor), Shorten(dropHint, room));
         }
@@ -1375,14 +1535,14 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
     public override void OverlayText(Vector2 position, string text, Vector4 color, float size)
     {
         var draw = BeginOverlay();
-        var font = EditorFonts.Loaded ? EditorFonts.Game : ImGui.GetFont();
+        var font = EditorFonts.Loaded ? EditorFonts.Label(size) : ImGui.GetFont();
         draw.AddText(font, size, _overlayOrigin + position, Color(color), text);
         draw.PopClipRect();
     }
 
     public override Vector2 MeasureText(string text, float size)
     {
-        var font = EditorFonts.Loaded ? EditorFonts.Game : ImGui.GetFont();
+        var font = EditorFonts.Loaded ? EditorFonts.Label(size) : ImGui.GetFont();
         return font.CalcTextSizeA(size, float.MaxValue, 0, text);
     }
 
@@ -1408,6 +1568,48 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         if (textureOf?.Invoke(texture) is not { } id || id == 0) return;
         var draw = BeginOverlay();
         draw.AddImage(id, _overlayOrigin + min, _overlayOrigin + max);
+        draw.PopClipRect();
+    }
+
+    public override void OverlayShape(ReadOnlySpan<UIVertex> triangles, Texture? image = null, RenderTexture? rendered = null)
+    {
+        if (triangles.Length < 3) return;
+        nint id = 0;
+        if (image is not null) { if (textureOf?.Invoke(image) is not { } found || found == 0) return; id = found; }
+        else if (rendered is not null) { if (rendered is not Graphics.IUiTexture { UiId: not 0 and var ui }) return; id = ui; }
+        var draw = BeginOverlay();
+        var white = ImGui.GetFontTexUvWhitePixel();
+        if (id != 0) draw.PushTextureID(id);
+        // In runs that a draw list's indices can always count.
+        for (var from = 0; from < triangles.Length; from += 30_000)
+        {
+            var run = triangles.Slice(from, Math.Min(30_000, triangles.Length - from));
+            draw.PrimReserve(run.Length, run.Length);
+            foreach (ref readonly var v in run)
+            {
+                draw.PrimWriteIdx((ushort)draw._VtxCurrentIdx);
+                draw.PrimWriteVtx(_overlayOrigin + v.Position, id == 0 ? white : v.Uv, Color(v.Color));
+            }
+        }
+        if (id != 0) draw.PopTextureID();
+        draw.PopClipRect();
+    }
+
+    public override bool DrawsGlyphs => textureOf is not null && TextSetter.Available;
+
+    public override void OverlayGlyphs(ReadOnlySpan<GlyphQuad> glyphs, float density)
+    {
+        if (glyphs.IsEmpty || textureOf is null) return;
+        var draw = BeginOverlay();
+        // On whole screen pixels, so letters are drawn exactly as they were made.
+        var origin = new Vector2(MathF.Round(_overlayOrigin.X * density), MathF.Round(_overlayOrigin.Y * density));
+        Texture? page = null;
+        nint id = 0;
+        foreach (ref readonly var g in glyphs)
+        {
+            if (g.Page != page) id = textureOf(page = g.Page);
+            if (id != 0) draw.AddImage(id, (origin + g.Min) / density, (origin + g.Max) / density, g.UvMin, g.UvMax, Color(g.Color));
+        }
         draw.PopClipRect();
     }
 
@@ -1494,6 +1696,8 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
 
     public override bool Popup(string id) => ImGui.BeginPopup(id);
 
+    public override void ClosePopup() => ImGui.CloseCurrentPopup();
+
     public override bool Menu(string label, bool enabled = true) => ImGui.BeginMenu(label, enabled);
 
     public override void EndMenu() => ImGui.EndMenu();
@@ -1524,6 +1728,8 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         if (typing && imguiKey is not (ImGuiKey.Enter or ImGuiKey.Escape)) return false;
         return ImGui.IsKeyPressed(imguiKey, false) || (imguiKey == ImGuiKey.Enter && ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false));
     }
+    public override bool KeyHeld(string key) => Enum.TryParse<ImGuiKey>(key, out var imguiKey) && !ImGui.GetIO().WantTextInput && ImGui.IsKeyDown(imguiKey);
+
     public override bool KeyRepeated(string key)
     {
         if (!Enum.TryParse<ImGuiKey>(key, out var imguiKey) || ImGui.GetIO().WantTextInput) return false;
@@ -1574,8 +1780,14 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         ImGui.SameLine();
         ImGui.SetCursorScreenPos(new Vector2(valueX, ImGui.GetCursorScreenPos().Y));
         ImGui.SetNextItemWidth(width is { } w && w != 0 ? w : -1); // negative: that much room left on the right
-        return "##" + (hash < 0 ? label : label[(hash + 2)..]);
+        return FieldId(label);
     }
+
+    /// <summary>
+    /// The label a field is drawn with once its name stands on the left: nothing to see, but the whole label still tells it apart. "Show Cracks##thing" and "Pull Apart##thing" are two
+    /// fields, as they are where labels aren't moved.
+    /// </summary>
+    internal static string FieldId(string label) => "##" + label;
 
     static string Shorten(string text, float room)
     {
@@ -1726,6 +1938,95 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return open;
     }
 
+    public override void RowTint(Vector4 color, float strength, float height = 0)
+    {
+        var gap = ImGui.GetStyle().ItemSpacing.Y;
+        if (height <= 0) height = ImGui.GetTextLineHeight() + gap;
+        var left = ImGui.GetWindowPos().X;
+        var top = ImGui.GetCursorScreenPos().Y - gap / 2;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(new Vector2(left, top), new Vector2(left + ImGui.GetWindowWidth(), top + height), ImGui.GetColorU32(color with { W = strength * 0.6f }));
+        draw.AddRectFilled(new Vector2(left, top), new Vector2(left + 3, top + height), ImGui.GetColorU32(color with { W = MathF.Min(1, 0.35f + strength) }));
+    }
+
+    public override void RowGuides(int depth, float height = 0)
+    {
+        var gap = ImGui.GetStyle().ItemSpacing.Y;
+        if (height <= 0) height = ImGui.GetTextLineHeight() + gap;
+        var at = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var (step, colour) = (ImGui.GetStyle().IndentSpacing, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.09f)));
+        for (var i = 1; i <= depth; i++)
+        {
+            var x = MathF.Floor(at.X - i * step + ImGui.GetFontSize() * 0.5f + 2) + 0.5f;
+            draw.AddLine(new Vector2(x, at.Y - gap / 2), new Vector2(x, at.Y - gap / 2 + height), colour);
+        }
+    }
+
+    public override RowMark? RowMarks(string label, IReadOnlyList<RowMark> marks)
+    {
+        if (marks.Count == 0) return null;
+        var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        var side = MathF.Floor(ImGui.GetFontSize() * 0.95f);
+        var x = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight() - side * 0.5f;
+        var clear = min.X + ImGui.GetFontSize() + 12 + ImGui.CalcTextSize(label).X;
+        var draw = ImGui.GetWindowDrawList();
+        var y = MathF.Floor((min.Y + max.Y) / 2);
+        var (mouse, rowHovered) = (ImGui.GetIO().MousePos, ImGui.IsItemHovered());
+        RowMark? on = null;
+        foreach (var mark in marks)
+        {
+            if (x - side / 2 < clear) break;
+            var over = rowHovered && MathF.Abs(mouse.X - x) <= side * 0.55f;
+            if (over) on = mark;
+            RowMarkPainter.Draw(draw, mark, new Vector2(x, y), side / 14f, over ? 1 : 0.62f);
+            x -= side + 4;
+        }
+        return on;
+    }
+
+    public override void ShareBar(string label, float part, string detail)
+    {
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight());
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(size);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(ImGuiCol.FrameBg, 0.45f), 3);
+        if (part > 0) draw.AddRectFilled(at, at + size with { X = MathF.Max(3, size.X * Math.Clamp(part, 0, 1)) }, ImGui.GetColorU32(new Vector4(0.2f, 0.45f, 0.78f, 0.85f)), 3);
+        var textY = at.Y + (size.Y - ImGui.GetTextLineHeight()) / 2;
+        draw.AddText(new Vector2(at.X + 8, textY), ImGui.GetColorU32(ImGuiCol.Text), label.Split("##")[0]);
+        draw.AddText(new Vector2(at.X + size.X - 8 - ImGui.CalcTextSize(detail).X, textY), ImGui.GetColorU32(ImGuiCol.Text), detail);
+    }
+
+    public override int Swatches(string id, IReadOnlyList<(string Name, Vector4 Color)> swatches, int selected)
+    {
+        var side = ImGui.GetTextLineHeight() + 2;
+        var clicked = -1;
+        var draw = ImGui.GetWindowDrawList();
+        ImGui.PushID(id);
+        for (var i = 0; i < swatches.Count; i++)
+        {
+            if (i > 0) ImGui.SameLine(0, 5);
+            ImGui.PushID(i);
+            if (ImGui.InvisibleButton("##swatch", new Vector2(side, side))) clicked = i;
+            ImGui.PopID();
+            var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            var hovered = ImGui.IsItemHovered();
+            var (name, color) = swatches[i];
+            if (color.W > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(color), 4);
+            else
+            {
+                var line = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+                draw.AddRect(min, max, line, 4);
+                draw.AddLine(min + new Vector2(4, side - 4), min + new Vector2(side - 4, 4), line, 1.5f);
+            }
+            if (i == selected || hovered) draw.AddRect(min - Vector2.One, max + Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, i == selected ? 1 : 0.55f)), 5, ImDrawFlags.None, i == selected ? 2 : 1);
+            if (hovered) ImGui.SetTooltip(name);
+        }
+        ImGui.PopID();
+        return clicked;
+    }
+
     static readonly IDisposable EndBold = new Scope(EditorFonts.PopSemiBold);
 
     public override IDisposable Bold()
@@ -1759,6 +2060,70 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         ImGui.BeginDisabled(disabled);
         return _disabledScope;
     }
+
+    public override IDisposable SideNav(string id, ref int selected, IReadOnlyList<NavItem> items, bool samePage = false)
+    {
+        var style = ImGui.GetStyle();
+        var widest = 0f;
+        const float ring = 26;     // what a step's number takes up before its name
+        foreach (var item in items) widest = MathF.Max(widest, ImGui.CalcTextSize(item.Label).X + (item.Step > 0 ? ring : 0));
+        var room = ImGui.GetContentRegionAvail();
+        const float inset = 12;
+        var width = MathF.Floor(MathF.Min(widest + inset * 2 + style.ScrollbarSize, MathF.Min(room.X * 0.45f, 240)));
+
+        ImGui.PushID(id);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(0, 0, 0, 0.18f));
+        ImGui.BeginChild("##nav", new Vector2(width, 0));
+        string? group = null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Group is not null && item.Group != group)
+            {
+                ImGui.Dummy(new Vector2(0, i == 0 ? 2 : 8));
+                ImGui.SetCursorPosX(inset);
+                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+                ImGui.TextUnformatted(item.Group);
+                ImGui.PopStyleColor();
+            }
+            group = item.Group;
+
+            var at = ImGui.GetCursorScreenPos();
+            var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight() + 4);
+            if (ImGui.Selectable($"##page{i}", i == selected, ImGuiSelectableFlags.None, size)) selected = i;
+            if (i != selected && item.Tooltip is { } tip && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal)) ImGui.SetTooltip(tip);
+            var draw = ImGui.GetWindowDrawList();
+            if (i == selected) draw.AddRectFilled(at, at + new Vector2(3, size.Y), ImGui.GetColorU32(ImGuiCol.CheckMark));
+            var pushed = PushTone(i == selected && item.Tone == TextTone.Muted ? TextTone.Normal : item.Tone);
+            draw.AddText(at + new Vector2(inset + (item.Step > 0 ? ring : 0), (size.Y - ImGui.GetTextLineHeight()) / 2), ImGui.GetColorU32(ImGuiCol.Text), item.Label);
+            if (item.Step > 0)
+            {
+                var centre = at + new Vector2(inset + 7, size.Y / 2);
+                if (item.Done)
+                {
+                    draw.AddCircleFilled(centre, 9, ImGui.GetColorU32(new Vector4(0.25f, 0.58f, 0.36f, 1)));
+                    var white = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.95f));
+                    draw.AddLine(centre + new Vector2(-4, 0), centre + new Vector2(-1, 3.5f), white, 1.8f);
+                    draw.AddLine(centre + new Vector2(-1, 3.5f), centre + new Vector2(4.5f, -3.5f), white, 1.8f);
+                }
+                else
+                {
+                    var colour = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+                    var number = item.Step.ToString();
+                    draw.AddCircle(centre, 9, colour, 0, 1.3f);
+                    draw.AddText(centre - ImGui.CalcTextSize(number) / 2, colour, number);
+                }
+            }
+            if (pushed) ImGui.PopStyleColor();
+        }
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+        ImGui.SameLine();
+        ImGui.BeginChild(samePage ? "##page" : $"##page-{selected}", Vector2.Zero);     // one each, so every page keeps its own scroll position
+        return _navScope;
+    }
+
+    readonly IDisposable _navScope = new Scope(() => { ImGui.EndChild(); ImGui.PopID(); });
 
     public override IDisposable ScrollArea(string id, float height = 0, bool stickToBottom = false)
     {

@@ -22,7 +22,15 @@ public sealed class Model
         Parts = parts;
         Skins = skins ?? [];
         Clips = clips ?? [];
+        foreach (var clip in Clips) clip.Source ??= this;
     }
+
+    /// <summary>
+    /// Corrections to which bone is which part of a body, for a skeleton whose names don't say: a <see cref="HumanoidBones.Slots">slot</see> to the bone's name (empty: it has none).
+    /// They are kept with the file's settings; see <see cref="Models.SetBoneNames"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> BoneNames { get; internal set; } = NoNames;
+    static readonly IReadOnlyDictionary<string, string> NoNames = new Dictionary<string, string>();
 
     /// <summary>The skeletons meshes are bound to: which parts are the joints, and how each sits in the bind pose.</summary>
     public IReadOnlyList<ModelSkin> Skins { get; }
@@ -127,7 +135,9 @@ public static class Models
             {
                 try
                 {
-                    entry = (written, Read(full), null);
+                    var model = Read(full);
+                    if (SavedBoneNames(full) is { Count: > 0 } names) model.BoneNames = names;
+                    entry = (written, model, null);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or FormatException or ArgumentException or IndexOutOfRangeException or System.Text.Json.JsonException or NotSupportedException or EndOfStreamException)
                 {
@@ -151,6 +161,42 @@ public static class Models
             ".gltf" or ".glb" => GltfReader.Read(file, name),
             var other => throw new NotSupportedException($"{other} files aren't models Geewiz can read."),
         };
+    }
+
+    const string BonePrefix = "bone.";
+
+    /// <summary>The corrections in a model file's settings (its .meta sidecar).</summary>
+    static Dictionary<string, string> SavedBoneNames(string full)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            if (!File.Exists(full + ".meta")) return names;
+            using var meta = System.Text.Json.JsonDocument.Parse(File.ReadAllText(full + ".meta"));
+            if (meta.RootElement.TryGetProperty("settings", out var settings) && settings.ValueKind == System.Text.Json.JsonValueKind.Object)
+                foreach (var setting in settings.EnumerateObject())
+                    if (setting.Name.StartsWith(BonePrefix, StringComparison.Ordinal) && setting.Value.GetString() is { } bone) names[setting.Name[BonePrefix.Length..]] = bone;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
+        return names;
+    }
+
+    /// <summary>Puts corrections to a model's bones to use at once (everything that animates it follows). The editor saves them with the file's settings, from <see cref="BoneSettings"/>.</summary>
+    public static void SetBoneNames(Model model, IReadOnlyDictionary<string, string> names) => model.BoneNames = new Dictionary<string, string>(names);
+
+    /// <summary>A file's settings with these corrections in place of the ones it had.</summary>
+    public static Dictionary<string, string> BoneSettings(IReadOnlyDictionary<string, string> settings, IReadOnlyDictionary<string, string> names)
+    {
+        var changed = settings.Where(s => !s.Key.StartsWith(BonePrefix, StringComparison.Ordinal)).ToDictionary(s => s.Key, s => s.Value);
+        foreach (var (slot, bone) in names) changed[BonePrefix + slot] = bone;
+        return changed;
+    }
+
+    /// <summary>Stands a model made in code in for a file that doesn't exist, until <see cref="Clear"/> (for tests).</summary>
+    internal static void Provide(string path, Model model)
+    {
+        var full = ProjectRoot is { } root && !Path.IsPathRooted(path) ? Path.Combine(root, path) : path;
+        lock (Lock) Cache[full] = (DateTime.MinValue, model, null);
     }
 
     /// <summary>Forgets cached models (after a project switch, say).</summary>

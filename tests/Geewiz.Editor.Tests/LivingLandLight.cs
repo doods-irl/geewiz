@@ -22,7 +22,7 @@ public partial class LivingLandLight
     static Scene Load(string root)
     {
         (Shaders.ProjectRoot, Textures.ProjectRoot, Models.ProjectRoot) = (root, root, root);
-        return SceneFile.Load(Path.Combine(root, "Assets/Scenes/Living Land.scene"));
+        return SceneFile.Load(Path.Combine(root, "Assets/Scenes", Asked("GEEWIZ_SCENE", "Living Land") + ".scene"));
     }
 
     // A fixed exposure (nothing brightens the shade back up), and still air, so that two pictures show the same leaves.
@@ -53,6 +53,57 @@ public partial class LivingLandLight
             renderer.Draw(target, context.Frame());
         }
         return renderer.ReadBack(target);
+    }
+
+    // The land as the editor shows it, from each eye in GEEWIZ_EYES ("name x y z x y z;…"), with what the frame costs.
+    [Fact]
+    public void Look()
+    {
+        if (Root is not { } root || Wanted != "look") return;
+        var scene = Load(root);
+        using var gpu = TestVulkan.Device(out var why);
+        Assert.True(gpu is not null, why);
+        using var renderer = new VkSceneRenderer(gpu!);
+        using var target = renderer.CreateTarget(1600, 900);
+        var notes = new List<string>();
+        foreach (var asked in Asked("GEEWIZ_EYES", "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = asked.Split(' ');
+            var n = parts.Skip(1).Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            var (eye, look) = (new Vector3(n[0], n[1], n[2]), new Vector3(n[3], n[4], n[5]));
+            foreach (var g in scene.Active<Grass>()) g.Warm(eye);
+            foreach (var c in scene.Active<GroundCover>()) c.Warm(eye);
+            var times = new Dictionary<string, List<double>>();
+            renderer.GpuTimed = (pass, ms) => { if (!times.TryGetValue(pass, out var l)) times[pass] = l = []; l.Add(ms); };
+            var picture = Raster(renderer, target, scene, ViewFrom(eye, look, 16 / 9f, 1.05f), 1600, 900, 60);
+            renderer.GpuTimed = null;
+            GroundImages.SavePng(new Texture("look", 1600, 900, picture), Path.Combine(root, $"look-{Asked("GEEWIZ_NAME", "x")}-{parts[0]}.png"));
+            notes.Add($"{parts[0]} under water: {Underwater.Is(scene, eye)}  " + string.Join("  ", times.Where(t => t.Key is "Scene" or "Shadows" or "Objects").Select(t => $"{t.Key} {t.Value.Order().ElementAt(t.Value.Count / 4):0.0} ms")));
+        }
+        File.WriteAllLines(Path.Combine(root, $"look-{Asked("GEEWIZ_NAME", "x")}.txt"), notes);
+    }
+
+    // Every place over a river, a hand above the water that is drawn there: nobody is under water. (And how often the river's level in its middle would have said so.)
+    [Fact]
+    public void Dry()
+    {
+        if (Root is not { } root || Wanted != "dry") return;
+        var scene = Load(root);
+        var (wet, wrong) = (0, 0);
+        var worst = "";
+        var rivers = scene.Active<River>().ToArray();
+        var all = new Frustum(Matrix4x4.CreateOrthographic(1e5f, 1e5f, -1e5f, 1e5f));
+        foreach (var river in rivers)
+            foreach (var mesh in river.InstanceLayers()[0].Field.Visible(all, Vector3.Zero, 0).ToArray().SelectMany(d => d.Worlds.Take(d.Count).Select(w => (d.Mesh, World: w))))
+                foreach (var v in mesh.Mesh.Positions)
+                {
+                    var at = Vector3.Transform(v, mesh.World) + new Vector3(.01f, 0, .01f);
+                    if (!river.Contains(at)) continue;
+                    wet++;
+                    var level = river.HeightAt(at);
+                    if (MathF.Abs(level - at.Y) > .1f) { wrong++; worst = $"{at} says {level}"; }
+                }
+        File.WriteAllText(Path.Combine(root, "dry.txt"), $"{rivers.Length} rivers, {wet} places, {wrong} where the asked and the drawn surface differ. {worst}");
     }
 
     [Fact]

@@ -261,7 +261,7 @@ public sealed class CodePanel : EditorPanel
     void DrawStatusBar(Gui gui, CodeDocument document, float height)
     {
         using var bar = gui.ColoredArea("##status", StatusBarBlue, height);
-        var state = document.IsDirty ? "●  Unsaved (Cmd+S to save)" : "Saved";
+        var state = document.IsDirty ? "•  Unsaved (Cmd+S to save)" : "Saved";
         gui.Text(state);
         gui.SameLine();
         var details = $"Ln {document.Cursor.Line + 1}, Col {document.Cursor.Column + 1}" +

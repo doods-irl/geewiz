@@ -157,7 +157,7 @@ public class SkyIrradianceTests
 
         var editor = new EditorContext();
         new ExtensionHost(editor).LoadBuiltin(typeof(EnvironmentPanel).Assembly, "Standard");
-        var gui = new FakeGui();
+        var gui = new FakeGui { Pages = { ["environment"] = "Ambient Light" } };
         editor.Panels.Open("geewiz.environment").OnGui(gui);
         Assert.Contains("DirectionalAmbient", gui.Drawn.Select(d => d.Replace(" ", "")));
     }

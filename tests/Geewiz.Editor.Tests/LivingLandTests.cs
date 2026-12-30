@@ -177,19 +177,20 @@ public class LivingLandTests
         Frame(editor, terrain, "Apply Here");
         Assert.Equal(steps + 1, editor.Undo.UndoEntries.Count);
         Assert.NotEqual(before, terrain.HeightsInMetres());
-        Assert.Equal(state.Result!.Rivers.Count, Count<River>(editor));
+        Assert.Equal(1, Count<FlowingWater>(editor));
+        Assert.Equal(0, Count<River>(editor));
         Assert.Equal(1, Count<Water>(editor));
         Assert.Equal(state.Result.Trees.Count, editor.Scenes.Active.All().Select(e => e.Get<PaintedInstances>()).OfType<PaintedInstances>().Single().Items.Count);
 
         // Again: replaced, not piled up.
         Frame(editor, terrain, "Apply Here");
-        Assert.Equal(state.Result.Rivers.Count, Count<River>(editor));
+        Assert.Equal(1, Count<FlowingWater>(editor));
         Assert.Equal(1, Count<PaintedInstances>(editor));
 
         editor.Undo.Undo();
         editor.Undo.Undo();
         Assert.Equal(before, terrain.HeightsInMetres());
-        Assert.Equal(0, Count<River>(editor));
+        Assert.Equal(0, Count<FlowingWater>(editor) + Count<River>(editor));
         Assert.Equal(0, Count<PaintedInstances>(editor));
     }
 

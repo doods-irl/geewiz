@@ -28,6 +28,26 @@ public class ComponentWorkflowTests
     }
 
     [Fact]
+    public void DuplicatePointsEveryKindOfReferenceAtTheCopies()
+    {
+        var editor = new EditorContext();
+        var group = editor.Scenes.CreateEntity("Group");
+        var eye = editor.Scenes.CreateEntity("Eye", group);
+        var outside = editor.Scenes.CreateEntity("Outside");
+        var user = editor.Scenes.CreateEntity("User", group);
+        eye.Add(new Camera());
+        user.Add(new UIImage { View = eye });
+        user.Add(new UIMap { Target = eye });
+        user.Add(new CameraRig { TargetId = eye.Id });
+        user.Add(new IKRig { LookTargetId = eye.Id, LeftHandTargetId = outside.Id });
+        var copy = editor.Scenes.Duplicate([group]).Single();
+        var (seen, by) = (copy.Children.Single(c => c.Name == "Eye").Id, copy.Children.Single(c => c.Name == "User"));
+        Assert.NotEqual(eye.Id, seen);
+        Assert.Equal([seen, seen, seen, seen, outside.Id],
+            new[] { by.Get<UIImage>()!.ViewId, by.Get<UIMap>()!.TargetId, by.Get<CameraRig>()!.TargetId, by.Get<IKRig>()!.LookTargetId, by.Get<IKRig>()!.LeftHandTargetId }.Select(i => i!.Value));
+    }
+
+    [Fact]
     public void DuplicateRemapsInternalJointsOnly()
     {
         var editor = new EditorContext();

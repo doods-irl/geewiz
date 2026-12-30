@@ -3,9 +3,9 @@ using System.Numerics;
 namespace Geewiz;
 
 /// <summary>
-/// A tree seen from far away as a few flat cards: the grown tree drawn on the CPU (its bark and its leaf cards, cut out by the same pictures) from three sides into one
-/// picture, and three crossed quads that show it. Nothing is rendered on the GPU, so it works wherever the tree can be grown, and a billboard shows the tree's own
-/// leaves and branches rather than a blob. Past <see cref="TreeDefinition.BillboardDistance"/> a tree is drawn like this instead of as meshes.
+/// A tree seen from far away: one card that is right from every side (<see cref="TreeImpostor"/>), and three crossed quads that are only ever seen as its shadow, with a picture of
+/// the grown tree from three sides (its bark and its leaf cards, cut out by the same pictures), so that it is tree-shaped wherever the sun stands. All drawn on the CPU, so it works
+/// wherever the tree can be grown. Past <see cref="TreeDefinition.BillboardDistance"/> a tree is drawn like this instead of as meshes.
 /// </summary>
 public sealed class TreeBillboard
 {
@@ -17,7 +17,7 @@ public sealed class TreeBillboard
     /// <summary>The picture's key in <see cref="Textures"/> (the three sides, side by side).</summary>
     public required string TextureKey { get; init; }
 
-    /// <summary>The Billboard shader with this picture and the tree's height.</summary>
+    /// <summary>The Impostor shader with the tree's pictures and height.</summary>
     public required ShaderLayer Material { get; init; }
 
     /// <summary>The tree's half width and height, in metres (what the cards span).</summary>
@@ -26,7 +26,7 @@ public sealed class TreeBillboard
     /// <summary>The picture again, kept so that it can be put back if the texture cache was cleared.</summary>
     public required Texture Picture { get; init; }
 
-    /// <summary>The impostor's pictures and their keys, if it is one.</summary>
+    /// <summary>The card's pictures and their keys.</summary>
     (string Key, Texture Picture)[] _more = [];
 
     /// <summary>Makes sure the picture can be found (it is not, after the textures were cleared).</summary>
@@ -45,7 +45,7 @@ public sealed class TreeBillboard
     static Vector3 Colour(ShaderLayer material, Vector3 fallback) =>
         material.Properties.TryGetValue("Color", out var c) && c.Length >= 3 ? new Vector3(c[0], c[1], c[2]) : fallback;
 
-    /// <summary>Draws a grown tree from three sides and makes the cards.</summary>
+    /// <summary>Draws a grown tree from every side and makes the cards.</summary>
     public static TreeBillboard Bake(GeneratedTree tree)
     {
         var lod = tree.Lods[0];
@@ -151,39 +151,29 @@ public sealed class TreeBillboard
             builder.AddTriangle(bl, br, tr);
             builder.AddTriangle(bl, tr, tl);
         }
-        if (tree.BillboardViews >= 2)
+        var n = Math.Clamp(tree.BillboardViews, 2, 16);
+        var drawn = TreeImpostor.Get(tree, n, tree.BillboardPixels);
+        TreeImpostor.AddCard(builder, drawn.Outline);
+        var number = Interlocked.Increment(ref _counter);
+        (string Key, Texture Picture)[] more = [($"generated:impostor-{number}", drawn.Colour), ($"generated:impostor-shape-{number}", drawn.Shape)];
+        lock (Recent)
+            foreach (var (name, picture) in more) { Textures.AddEmbedded(name, picture); Recent.Enqueue(name); }
+        var leaf = tree.LeafMaterial.Properties;
+        var material = new ShaderLayer
         {
-            var n = Math.Clamp(tree.BillboardViews, 2, 16);
-            var drawn = TreeImpostor.Get(tree, n, tree.BillboardPixels);
-            TreeImpostor.AddCard(builder, drawn.Outline);
-            var number = Interlocked.Increment(ref _counter);
-            (string Key, Texture Picture)[] more = [($"generated:impostor-{number}", drawn.Colour), ($"generated:impostor-shape-{number}", drawn.Shape)];
-            lock (Recent)
-                foreach (var (name, picture) in more) { Textures.AddEmbedded(name, picture); Recent.Enqueue(name); }
-            var leaf = tree.LeafMaterial.Properties;
-            var material = new ShaderLayer
+            Shader = "Impostor",
+            Properties = new()
             {
-                Shader = "Impostor",
-                Properties = new()
-                {
-                    ["Grid"] = [n], ["Pixels"] = [drawn.Colour.Width / n], ["Middle"] = [drawn.Centre.X, drawn.Centre.Y, drawn.Centre.Z, drawn.Radius],
-                    ["Height"] = [top], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo],
-                },
-                Textures = new() { ["Cutout"] = textureKey, ["Views"] = more[0].Key, ["Shape"] = more[1].Key },
-            };
-            foreach (var name in new[] { "Crown", "CrownSize", "Variation", "CanopyShade", "Softness", "Translucency" })
-                if (leaf.TryGetValue(name, out var value)) material.Properties[name] = value;
-            return new TreeBillboard { Mesh = builder.ToMesh("Tree impostor"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top), Material = material, _more = more };
-        }
-        return new TreeBillboard
-        {
-            Mesh = builder.ToMesh("Tree billboard"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top),
-            Material = new ShaderLayer
-            {
-                Shader = "Billboard", Properties = new() { ["Height"] = [top], ["Brightness"] = tree.LeafMaterial.Properties.GetValueOrDefault("BillboardBrightness") ?? [1.15f], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo] },
-                Textures = new() { ["Cutout"] = textureKey },
+                ["Grid"] = [n], ["Pixels"] = [drawn.Colour.Width / n], ["Middle"] = [drawn.Centre.X, drawn.Centre.Y, drawn.Centre.Z, drawn.Radius],
+                ["Height"] = [top], ["FadeFrom"] = [tree.BillboardFrom], ["FadeTo"] = [tree.BillboardTo],
             },
+            Textures = new() { ["Cutout"] = textureKey, ["Views"] = more[0].Key, ["Shape"] = more[1].Key },
         };
+        foreach (var name in new[] { "Crown", "CrownSize", "Variation", "CanopyShade", "Softness", "Translucency" })
+            if (leaf.TryGetValue(name, out var value)) material.Properties[name] = value;
+        // Sprays of needles shade each other far more than the smooth crown the card is lit as (measured against the same trees as meshes).
+        if (tree.Needles) material.Properties["Brightness"] = [.84f];
+        return new TreeBillboard { Mesh = builder.ToMesh("Tree impostor"), TextureKey = textureKey, Picture = texture, Extent = new Vector2(reach, top), Material = material, _more = more };
     }
 
     static byte Byte(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);

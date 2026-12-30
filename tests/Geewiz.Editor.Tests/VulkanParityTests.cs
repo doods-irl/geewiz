@@ -36,12 +36,13 @@ public class VulkanParityTests
         /// with <paramref name="post"/>; extra draws through <paramref name="more"/>. The last picture, RGBA.
         /// </summary>
         public byte[] Draw(PostSettings post, int frames = 1, Action<VulkanContext, RenderView>? more = null, string shader = "Lit", Vector3? eye = null, Lighting? lighting = null,
-            Func<int, Matrix4x4>? boxAt = null, bool motion = false)
+            Func<int, Matrix4x4>? boxAt = null, bool motion = false, params (string Name, float Value)[] set)
         {
             var lit = Shaders.Find(shader)!;
             var values = lit.Properties.Select(p => p.Default).ToArray();
             // A polished surface (PBR traces screen-space reflections only above 0.7 smoothness).
             if (lit.Properties.ToList().FindIndex(p => p.Name == "Smoothness") is >= 0 and var smooth) values[smooth] = new Vector4(0.95f);
+            foreach (var (name, value) in set) values[lit.Properties.ToList().FindIndex(p => p.Name == name)] = new Vector4(value);
             var at = eye ?? new Vector3(0, 2.5f, 5);
             var baseVp = Matrix4x4.CreateLookAt(at, new Vector3(0, 0.5f, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(1, Width / (float)Height, 0.1f, 100);
             var floor = Primitives.Get(PrimitiveShape.Plane);
@@ -274,7 +275,7 @@ public class VulkanParityTests
     [Theory]
     [InlineData("Foliage")]
     [InlineData("Terrain")]
-    [InlineData("Billboard")]
+    [InlineData("Leaves")]
     public void GpuVisibility_PreservesVisibleGeometryAndRejectsEmptyBatches(string name)
     {
         using var h = Make();
@@ -424,6 +425,21 @@ public class VulkanParityTests
         var reflected = h.Draw(new PostSettings { Tonemapping = Tonemapping.ACES, Reflections = 1 }, frames: 3, shader: "PBR");
         Assert.True(h.Reflections.Valid);
         Assert.True(Difference(plain, reflected) > 0.01, $"difference {Difference(plain, reflected)}");
+    }
+
+    [Fact]
+    public void ALayeredSurface_ShowsItsCoat_ItsSheen_AndTheLightThroughIt()
+    {
+        using var h = Make();
+        if (h is null) return;
+        byte[] Draw(params (string, float)[] set) => h.Draw(Post(), shader: "Layered", set: [("Smoothness", .2f), ("Coat", 0), .. set]);
+        var plain = Draw();
+        // Without its layers it is what PBR draws.
+        Assert.Equal(Draw(), plain);
+        Assert.True(Brightness(Draw(("Coat", 1))) > Brightness(plain), "a coat mirrors the sky");
+        Assert.True(Brightness(Draw(("Sheen", 1))) > Brightness(plain), "sheen adds light at the edges");
+        Assert.True(Difference(plain, Draw(("Through", 1))) > .2, "light comes through");
+        Assert.True(Difference(plain, Draw(("Flakes", 1))) > .2, "flakes catch the light");
     }
 
     [Fact]

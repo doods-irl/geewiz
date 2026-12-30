@@ -196,9 +196,9 @@ public class GamepadTests : IDisposable
     [Fact]
     public void Prompts_AreEmpty_WhenNothingIsBoundOnThatDevice()
     {
-        Input.Settings.Actions.Add(new InputAction { Name = "Crouch", Bindings = ["C"] });
+        Input.Settings.Actions.Add(new InputAction { Name = "Whistle", Bindings = ["C"] });
         Frame();
-        Assert.Equal("", Input.Prompt("Crouch", InputDevice.Gamepad));
+        Assert.Equal("", Input.Prompt("Whistle", InputDevice.Gamepad));
         Assert.Equal("", Input.Prompt("Nope"));
     }
 

@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "root": {
+    "id": "2029e5f0-b56a-4017-a7f0-a0b33a6c6e78",
+    "name": "Yard Ball",
+    "active": true,
+    "transform": {
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 0.6,
+        "y": 0.6,
+        "z": 0.6
+      }
+    },
+    "components": [
+      {
+        "type": "MeshRenderer",
+        "shape": "Sphere",
+        "castShadows": true,
+        "receiveShadows": true,
+        "receiveDecals": true,
+        "levelsOfDetail": false,
+        "lods": [
+          {
+            "distance": 30,
+            "detail": 0.5
+          },
+          {
+            "distance": 80,
+            "detail": 0.2
+          },
+          {
+            "distance": 200,
+            "detail": 0.07
+          }
+        ],
+        "cullDistance": 0,
+        "shader": "PBR",
+        "properties": {
+          "Color": [
+            0.12,
+            0.13,
+            0.15,
+            1
+          ],
+          "Smoothness": [
+            0.7
+          ],
+          "Metallic": [
+            0.9
+          ]
+        }
+      },
+      {
+        "type": "Collider",
+        "shape": "Sphere",
+        "center": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "radius": 0.5,
+        "height": 2,
+        "direction": "Y",
+        "hullVertexLimit": 32,
+        "isTrigger": false,
+        "friction": 0.5,
+        "bounciness": 0,
+        "orientation": {
+          "isIdentity": true,
+          "x": 0,
+          "y": 0,
+          "z": 0,
+          "w": 1
+        }
+      },
+      {
+        "type": "Rigidbody",
+        "mass": 90,
+        "useGravity": true,
+        "isKinematic": false,
+        "drag": 0,
+        "angularDrag": 0.05,
+        "freezeRotation": false
+      }
+    ],
+    "children": []
+  }
+}

@@ -18,6 +18,10 @@ public class TerrainDesignTests
         return (editor, terrain, TerrainDesign.Of(editor));
     }
 
+    /// <summary>What the tab's panels share: they see the editor through their extension's own context.</summary>
+    static TerrainDesign DesignOf(EditorPanel panel) =>
+        TerrainDesign.Of((IEditorContext)typeof(EditorPanel).GetProperty("Editor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)!);
+
     static float At(Terrain terrain, float x, float z) => terrain.HeightAtLocal(x, z);
 
     [Theory]
@@ -189,6 +193,83 @@ public class TerrainDesignTests
         terrain.ContinueBeyondEdges = true;
         var carried = Pixel(DesignMap.Pixels(editor.Scenes.Active, frame, 100, 100, contours: false), 400, 400);
         Assert.True(carried.Length() > off.Length() * 1.5f && carried.Length() < land.Length() * 1.1f, $"{carried} against {land} and {off}");
+    }
+
+    [Fact]
+    public void DraggingMovesTheMap_UntilABrushIsPicked()
+    {
+        var (editor, terrain, _) = Setup();
+        new Geewiz.Editor.Host.Extensions.ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
+        var map = (TerrainMapPanel)editor.Panels.Open("geewiz.terrain.map");
+        var design = DesignOf(map);
+        FakeGui Draw(CanvasInput input, Action<FakeGui>? also = null)
+        {
+            var gui = new FakeGui { Interaction = input };
+            also?.Invoke(gui);
+            map.OnGui(gui);
+            return gui;
+        }
+        void Drag(Vector2 from, Vector2 to)
+        {
+            Draw(new(true, from, default, true, false, false, 0, default) { LeftPressed = true });
+            for (var i = 1; i <= 4; i++)
+            {
+                Thread.Sleep(15);                                          // a brush works by the time that passes
+                Draw(new(true, Vector2.Lerp(from, to, i / 4f), (to - from) / 4, true, false, false, 0, default));
+            }
+            Draw(new(true, to, default, false, false, false, 0, default) { LeftReleased = true });
+        }
+        float[] Heights() => [.. Enumerable.Range(0, 400).Select(i => At(terrain, i % 20 * 8 - 80, i / 20 * 8 - 80))];
+
+        Draw(default);
+        var before = Heights();
+        design.Mode = DesignMode.Shape;
+        var held = map.Frame.ToWorld(new Vector2(60, 60));
+        Drag(new Vector2(60, 60), new Vector2(110, 90));
+        Assert.True(Vector2.Distance(held, map.Frame.ToWorld(new Vector2(110, 90))) < 0.01f, "what was taken hold of is under the pointer");
+        Assert.Equal(before, Heights());
+
+        // A tool that clicks: a drag still only moves the map, and a click places.
+        design.Mode = DesignMode.Roads;
+        design.Road = RoadTool.Road;
+        var centre = map.Frame.Centre;
+        Drag(new Vector2(110, 90), new Vector2(60, 60));
+        Assert.NotEqual(centre, map.Frame.Centre);
+        Assert.Empty(design.Pending);
+        centre = map.Frame.Centre;
+        Drag(new Vector2(100, 100), new Vector2(102, 101));
+        Assert.Single(design.Pending);
+        Assert.Equal(centre, map.Frame.Centre);
+
+        // The brush, picked on the map's own switch: now a drag sculpts and the map stays.
+        design.Mode = DesignMode.Shape;
+        Draw(default, g => g.Segments[""] = 1);
+        Assert.True(design.Brushing);
+        var over = map.Frame.ToCanvas(Vector3.Zero);
+        Drag(over, over + new Vector2(5, 0));
+        Assert.Equal(centre, map.Frame.Centre);
+        Assert.NotEqual(before, Heights());
+        design.Moving = true;
+        design.Shape = design.Shape;                                       // picking the brush it was on already
+        Assert.True(design.Brushing);
+    }
+
+    [Fact]
+    public void TheTerrainTools_HaveAPageForEachKindOfWork()
+    {
+        var (editor, _, _) = Setup();
+        new Geewiz.Editor.Host.Extensions.ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Standard");
+        var panel = editor.Panels.Open("geewiz.terrain.tools");
+        var design = DesignOf(panel);
+        foreach (var mode in Enum.GetValues<DesignMode>())
+        {
+            var label = TerrainWorkflow.Steps.Single(s => s.Mode == mode).Label;
+            var gui = new FakeGui { Pages = { ["terrain"] = label } };
+            panel.OnGui(gui);
+            Assert.Equal(TerrainWorkflow.Steps.Select(s => s.Label), gui.Navs["terrain"].Select(i => i.Label).ToArray());
+            Assert.Equal(mode, design.Mode);
+            Assert.Contains(label, gui.Drawn);
+        }
     }
 
     [Fact]

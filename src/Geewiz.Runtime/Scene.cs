@@ -235,6 +235,9 @@ public sealed class MeshRenderer : Component, IShaderSettings
     /// <summary>Shows shadows cast onto it.</summary>
     public bool ReceiveShadows { get; set; } = true;
 
+    /// <summary>Shows the scene's <see cref="Decal"/>s. Off for things that move through them, such as a character walking over a stain.</summary>
+    public bool ReceiveDecals { get; set; } = true;
+
     /// <summary>
     /// Draws coarser copies of the mesh when the object is far away (<see cref="Lods"/>), made automatically by simplifying it (or an authored model per level). Animated models use generated bind-pose levels.
     /// </summary>
@@ -257,7 +260,7 @@ public sealed class MeshRenderer : Component, IShaderSettings
     {
         var mesh = Mesh();
         if (mesh.IsSkinned) mesh.ShadowProxy=null;
-        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
+        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true } || Entity.Get<Cloth>() is { Enabled: true } || Entity.Get<Rope>() is { Enabled: true } || Entity.Get<Ladder>() is { Enabled: true } || Entity.Get<PlayingCard>() is { Enabled: true } || Entity.Get<CardPile>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
         var world = DrawMatrix();
         var distance = Vector3.Distance(camera, Vector3.Transform(mesh.Bounds.Center, world));
         bool Past(float limit, int level) => distance >= limit * (ShownLevel >= level ? 0.92f : 1f);     // a little nearer to come back down a level
@@ -294,7 +297,13 @@ public sealed class MeshRenderer : Component, IShaderSettings
     [JsonInclude, JsonPropertyName("textures"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     Dictionary<string, string>? SavedTextures
     {
-        get => Textures.Count == 0 ? null : Textures;
+        get
+        {
+            // Card faces are painted anew when they're needed: they aren't files a scene can name.
+            var kept = Textures.Values.Any(t => t.StartsWith(CardFaces.Prefix, StringComparison.Ordinal))
+                ? Textures.Where(t => !t.Value.StartsWith(CardFaces.Prefix, StringComparison.Ordinal)).ToDictionary() : Textures;
+            return kept.Count == 0 ? null : kept;
+        }
         set => Textures = value ?? [];
     }
 
@@ -349,7 +358,15 @@ public sealed class MeshRenderer : Component, IShaderSettings
     /// <summary>What's drawn: the model (or its part) if there is one and it can be read, else the primitive shape.</summary>
     public Mesh Mesh()
     {
+        if (Entity?.Get<Cloth>() is { Enabled: true } cloth) return cloth.Mesh; // cloth as it hangs now
+        if (Entity?.Get<Rope>() is { Enabled: true } rope) return rope.Mesh;
         if (Entity?.Get<SplineMesh>() is { Enabled: true } tube) return tube.Mesh; // a spline's tube is drawn instead
+        if (Entity?.Get<Ladder>() is { Enabled: true } ladder) return ladder.Mesh;
+        if (Entity?.Get<PlayingCard>() is { Enabled: true } card) return card.Mesh;
+        if (Entity?.Get<CardPile>() is { Enabled: true } pile) return pile.Mesh;
+        if (Entity?.Get<BrokenPiece>() is { Drawn: { } piece }) return piece; // a piece of something broken
+        if (Entity?.Get<GridMarks>() is { Drawn: { } marked }) return marked; // cells marked on a grid
+        if (LevelBlock.MeshOf(Entity) is { } block) return block; // a block built in the Scene view, or one of its other surfaces
         if (string.IsNullOrEmpty(Model) || Models.Load(Model) is not { } model) return Primitives.Get(Shape);
         if (string.IsNullOrEmpty(ModelPart))
             return Entity?.Get<Animator>() is { Enabled: true } animator && animator.MeshFor(model) is { } posed ? posed : model.Combined; // posed, when animated
@@ -429,6 +446,27 @@ public sealed class Camera : Component
     public float FocalLength { get; set; } = 35f;
     public float SensorHeight { get; set; } = 24f;
 
+    /// <summary>A fisheye lens: it sees far more to the sides than an ordinary one of the same length, and straight lines curve round the middle. At 8 mm on a full-frame sensor the picture is a circle.</summary>
+    public bool Fisheye { get; set; }
+
+    /// <summary>
+    /// 0..1: undoes what a short lens does to the picture. With a fisheye it straightens the bent lines (1: all of them, as an ordinary lens draws them, seeing less to the sides). With an
+    /// ordinary short lens it eases the stretching towards the edges, so that things there keep their shape, at the price of lines bending a little.
+    /// </summary>
+    public float LensCompensation { get; set; }
+
+    /// <summary>How the lens bends the picture (null: it doesn't).</summary>
+    [JsonIgnore, Hide]
+    public LensBend? Bend
+    {
+        get
+        {
+            var undo = Math.Clamp(LensCompensation, 0, 1);
+            var straight = !PhysicalLens ? 1 : Fisheye ? undo : 1 - undo / 2;
+            return straight > .999f ? null : new LensBend(MathF.Tan(float.DegreesToRadians(Math.Clamp(VerticalFieldOfView, 1f, 179f)) / 2), straight);
+        }
+    }
+
     /// <summary>The f-number: small lets in more light and blurs more of the picture (1.4 is wide open, 8 is landscapes, 16 is as sharp as it gets).</summary>
     public float Aperture { get; set; } = 8f;
 
@@ -487,11 +525,21 @@ public sealed class Camera : Component
     /// <summary>How strongly dirt, drops and frost light up when bright light falls on the lens (1 is natural).</summary>
     public float OverlayGlow { get; set; } = 1f;
 
+    /// <summary>Pictures of your own on the lens, the first nearest the scene.</summary>
+    public List<CameraOverlay> LensOverlays { get; set; } = [];
+
     /// <summary>What is on the lens, as the renderer needs it (null when nothing is).</summary>
     [JsonIgnore, Hide]
-    public LensOverlay? Overlay => LensDirt > 0 || LensRain > 0 || LensFrost > 0
-        ? new LensOverlay(Math.Clamp(LensDirt, 0, 1), Math.Clamp(LensRain, 0, 1), Math.Clamp(LensFrost, 0, 1), Math.Clamp(OverlayGlow, 0, 10))
-        : null;
+    public LensOverlay? Overlay
+    {
+        get
+        {
+            CameraOverlay[] own = LensOverlays.Count == 0 ? [] : [.. LensOverlays.Where(o => o.Enabled && o.Opacity > 0 && !string.IsNullOrEmpty(o.Image)).Take(CameraOverlay.Most)];
+            return LensDirt > 0 || LensRain > 0 || LensFrost > 0 || own.Length > 0
+                ? new LensOverlay(Math.Clamp(LensDirt, 0, 1), Math.Clamp(LensRain, 0, 1), Math.Clamp(LensFrost, 0, 1), Math.Clamp(OverlayGlow, 0, 10)) { Own = own }
+                : null;
+        }
+    }
 
     // ---------------------------------------------------------------- picture profile and grade (any camera)
 
@@ -559,8 +607,26 @@ public sealed class Camera : Component
     /// <summary>Which camera shows: the enabled one with the highest priority (the first of equals). Raise one's priority, or enable it, to cut or blend to it.</summary>
     public int Priority { get; set; }
 
+    /// <summary>It is never the game's own view: it is there for the UI's pictures that show what it sees (<see cref="UIImage.View"/>).</summary>
+    public bool OnlyInPictures { get; set; }
+
     /// <summary>Seconds the view takes to blend from the camera that was showing when this one takes over (0: a cut).</summary>
     public float BlendIn { get; set; }
+
+    /// <summary>
+    /// A <see cref="Zone"/>'s object: this camera takes part only while the player (tagged Player, or with a Character Controller; anyone, in a zone that finds one tag) is in it. Give it a higher
+    /// <see cref="Priority"/> than the usual camera and it takes over there, and glides back over the same <see cref="BlendIn"/> when they leave.
+    /// </summary>
+    [JsonIgnore]
+    public Entity? Area
+    {
+        get => AreaId is { } id ? Entity?.Scene?.Find(id) : null;
+        set => AreaId = value?.Id;
+    }
+
+    [Hide, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? AreaId { get; set; }
+
+    bool TakesPart => AreaId is null || Area?.Get<Zone>() is { } zone && zone.Inside.Any(e => zone.OnlyTagged.Trim().Length > 0 || e.HasTag("Player") || e.Get<CharacterController>() is not null);
 
     /// <summary>Sky: the scene's sky fills the background. Color: <see cref="Background"/> does.</summary>
     public CameraClear Clear { get; set; } = CameraClear.Sky;
@@ -613,9 +679,18 @@ public sealed class Camera : Component
     /// <summary>Smooths jagged edges in this camera's picture.</summary>
     public Antialiasing Antialiasing { get; set; } = Antialiasing.None;
 
-    public Matrix4x4 Projection(float aspect) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(Math.Clamp(VerticalFieldOfView, 1f, 179f)), MathF.Max(aspect, 0.01f),
+    /// <summary>The straight picture the scene is drawn as. For a lens that bends the picture (<see cref="Bend"/>) it is wider than what is shown.</summary>
+    public Matrix4x4 Projection(float aspect)
+    {
+        if (Bend is { } bend)
+        {
+            var near = MathF.Max(NearClip, 0.001f);
+            var wide = bend.Extents(MathF.Max(aspect, 0.01f)) * 2 * near;
+            return Matrix4x4.CreatePerspective(wide.X, wide.Y, near, MathF.Max(FarClip, near + 0.01f));
+        }
+        return Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(Math.Clamp(VerticalFieldOfView, 1f, 179f)), MathF.Max(aspect, 0.01f),
             MathF.Max(NearClip, 0.001f), MathF.Max(FarClip, NearClip + 0.01f));
+    }
 
     /// <summary>The first active camera in the running game (or the given scene).</summary>
     public static Camera? Main => MainIn(ScriptRunner.ActiveScene);
@@ -624,9 +699,12 @@ public sealed class Camera : Component
     {
         Camera? best = null;
         if (scene is null) return null;
+        Camera? waiting = null;     // shown only when there is no other
         foreach (var camera in scene.Active<Camera>())
-            if (camera.Enabled && (best is null || camera.Priority > best.Priority)) best = camera;
-        return best;
+            if (!camera.Enabled || camera.OnlyInPictures) continue;
+            else if (!camera.TakesPart) waiting ??= camera;
+            else if (best is null || camera.Priority > best.Priority) best = camera;
+        return best ?? waiting;
     }
 
     Matrix4x4 ViewProjection() => View() * Projection(Screen.Width / (float)Screen.Height);
@@ -640,6 +718,7 @@ public sealed class Camera : Component
     {
         Matrix4x4.Invert(ViewProjection(), out var inverse);
         var ndc = new Vector2(viewport.X * 2 - 1, 1 - viewport.Y * 2);
+        if (Bend is { } bend) ndc = bend.Source(ndc, Screen.Width / (float)Screen.Height);
         var near = Vector4.Transform(new Vector4(ndc, 0, 1), inverse);
         var far = Vector4.Transform(new Vector4(ndc, 1, 1), inverse);
         var origin = new Vector3(near.X, near.Y, near.Z) / near.W;
@@ -655,12 +734,12 @@ public sealed class Camera : Component
         var clip = Vector4.Transform(new Vector4(world, 1), ViewProjection());
         var depth = Vector3.Transform(world, View()).Z * -1;
         if (MathF.Abs(clip.W) < 1e-6f) return new Vector3(float.NaN, float.NaN, depth);
-        var ndc = new Vector2(clip.X, clip.Y) / clip.W;
+        var ndc = Bend is { } bend ? bend.Shown(Vector3.Transform(world, View()), Screen.Width / (float)Screen.Height) : new Vector2(clip.X, clip.Y) / clip.W;
         return new Vector3((ndc.X + 1) / 2 * Screen.Width, (1 - ndc.Y) / 2 * Screen.Height, depth);
     }
 }
 
-public enum LightType { Directional, Point, Spot, Area, Mesh }
+public enum LightType { Directional, Point, Spot, Area, Mesh, Laser }
 
 public enum ShadowMode { None, Hard, Soft }
 
@@ -675,6 +754,7 @@ public enum ShadowResolution { Low = 512, Medium = 1024, High = 2048, VeryHigh =
 /// <item>Spot: a cone along forward, <see cref="SpotAngle"/> wide.</item>
 /// <item>Area: a glowing rectangle, <see cref="AreaSize"/> big, facing forward: windows, light panels, screens.</item>
 /// <item>Mesh: glows from the shape of the object's MeshRenderer (sphere, box, capsule, plane): lamps, neon, lava.</item>
+/// <item>Laser: a thin beam along forward to the first thing within <see cref="Range"/>, where it draws a dot. The beam itself hardly shows but in fog. See <see cref="Laser"/>.</item>
 /// </list>
 /// Bigger lights give softer shadows.
 /// </summary>
@@ -701,6 +781,19 @@ public sealed class Light : Component, ILightSource
     /// <summary>Point and spot lights: the size of the bulb, in metres. Bigger softens their shadows.</summary>
     public float Radius { get; set; } = 0.1f;
 
+    /// <summary>
+    /// Spot and point lights: a picture their light throws on what it falls on, as if a cut-out stood in front of it: a window's panes, leaves, a badge ("light cookie", "gobo"). A spot light's fills its cone;
+    /// a point light's goes all the way round it, like a paper lantern's. Turn the object to turn it.
+    /// </summary>
+    public LightPicture Picture { get; set; }
+
+    /// <summary>With <see cref="Picture"/> on Custom: an image in the project. Its colours tint the light; where it is black or see-through no light comes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PictureFile { get; set; }
+
+    /// <summary>How soft the picture is: 0 sharp, 1 out of focus.</summary>
+    public float PictureBlur { get; set; }
+
     /// <summary>Area lights: width and height in metres (scaled with the object).</summary>
     public Vector2 AreaSize { get; set; } = new(2f, 1f);
 
@@ -713,13 +806,13 @@ public sealed class Light : Component, ILightSource
     /// <summary>Cast shadows, with hard or soft edges. (Point, spot, area and mesh lights: up to 4 at once.)</summary>
     public ShadowMode Shadows { get; set; } = ShadowMode.Soft;
 
-    /// <summary>How dark shadows are: 0 invisible, 1 black (well, only lit by ambient light).</summary>
-    public float ShadowStrength { get; set; } = 0.85f;
+    /// <summary>How much of this light its shadows keep out: 1 all of it, as in the world (what is in the shade is lit by the sky and what bounces); less lets it leak through what blocks it.</summary>
+    public float ShadowStrength { get; set; } = 1f;
 
     public ShadowResolution ShadowResolution { get; set; } = ShadowResolution.High;
 
-    /// <summary>Shadows are drawn up to this far from the camera (shorter is sharper).</summary>
-    public float ShadowDistance { get; set; } = 40f;
+    /// <summary>How far from the camera shadows are at their finest (shorter is sharper near by). They go on past it, coarser in steps, as far as there is anything to cast them.</summary>
+    public float ShadowDistance { get; set; } = 120f;
 
     /// <summary>Raise if surfaces shadow themselves in stripes ("acne"); lower if shadows float off their objects.</summary>
     public float ShadowBias { get; set; } = 0.05f;
@@ -729,6 +822,69 @@ public sealed class Light : Component, ILightSource
     /// light's size (1: as large as the light; 0: crisp; 3: very soft). Bigger lights always blur more.
     /// </summary>
     public float ShadowBlur { get; set; } = 1f;
+
+    // ---------------------------------------------------------------- lasers
+
+    /// <summary>Lasers: what the dot looks like.</summary>
+    public LaserDot DotShape { get; set; } = LaserDot.Round;
+
+    /// <summary>Lasers: the picture drawn as the dot, by project path, when <see cref="DotShape"/> is Picture. Its colours tint the laser's; what is transparent stays dark.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DotPicture { get; set; }
+
+    /// <summary>Lasers: how wide the dot is at the laser, in metres (a pointer's: a few millimetres). It grows with distance by <see cref="Divergence"/>.</summary>
+    public float DotSize { get; set; } = 0.02f;
+
+    /// <summary>Lasers: how bright the dot is, on top of <see cref="Intensity"/>.</summary>
+    public float DotBrightness { get; set; } = 12f;
+
+    /// <summary>Lasers: how thick the lines of a ring, cross, crosshair, line, star or grid are, as a share of the dot.</summary>
+    public float DotThickness { get; set; } = 0.12f;
+
+    /// <summary>Lasers: how soft the dot's edge is (0: sharp; 1: fades from its middle).</summary>
+    public float DotSoftness { get; set; } = 0.35f;
+
+    /// <summary>Lasers: how white-hot the dot's middle is (0: the laser's colour all over).</summary>
+    public float DotCore { get; set; } = 0.5f;
+
+    /// <summary>Lasers: the glow on the surface around the dot (0: none).</summary>
+    public float DotGlow { get; set; } = 0.15f;
+
+    /// <summary>Lasers: the grain real laser light has on a rough surface, which shimmers as you move (0: none).</summary>
+    public float DotSpeckle { get; set; } = 0.35f;
+
+    /// <summary>Lasers: how far the dot is turned about the beam, in degrees.</summary>
+    public float DotAngle { get; set; }
+
+    /// <summary>Lasers: how fast the dot turns, in degrees a second.</summary>
+    public float DotSpin { get; set; }
+
+    /// <summary>Lasers: how much light the dot throws on what is around it (0: none).</summary>
+    public float DotSpill { get; set; } = 0.1f;
+
+    /// <summary>Lasers: how wide the beam is at the laser, in metres.</summary>
+    public float BeamWidth { get; set; } = 0.006f;
+
+    /// <summary>Lasers: how fast the beam and the dot widen, in milliradians: millimetres wider for each metre (a pointer: about 1).</summary>
+    public float Divergence { get; set; } = 1f;
+
+    /// <summary>Lasers: how much of the beam shows in clean air (0: none, as in the world).</summary>
+    public float BeamInClearAir { get; set; } = 0.004f;
+
+    /// <summary>Lasers: how brightly fog, mist, smoke in a <see cref="FogVolume"/> and murky water show the beam. The thicker they are, the more shows.</summary>
+    public float BeamInFog { get; set; } = 1f;
+
+    /// <summary>Lasers: specks of dust that glint as they drift through the beam (0: none).</summary>
+    public float BeamDust { get; set; } = 0.15f;
+
+    /// <summary>Lasers: flashes a second (0: steady).</summary>
+    public float PulseRate { get; set; }
+
+    /// <summary>Lasers: the share of each flash it is on for.</summary>
+    public float PulseOn { get; set; } = 0.5f;
+
+    /// <summary>Lasers: how many mirrors turn the beam on its way (0: it stops at the first). A mirror is a material with Metallic and Smoothness of at least 0.9.</summary>
+    public int MirrorBounces { get; set; } = 2;
 
     // ---------------------------------------------------------------- in the sky (directional lights)
 
@@ -792,6 +948,32 @@ public sealed class Entity
     public int Layer { get => _layer; set => _layer = Math.Clamp(value, 0, Layers.Count - 1); }
     int _layer;
 
+    /// <summary>
+    /// Words that say what this object is, as many as it needs: <c>enemy</c>, <c>door.locked</c>, <c>burning</c>. Case doesn't matter. Scripts ask with <see cref="HasTag"/> and
+    /// <see cref="Scene.WithTag"/>, and change them while playing with <c>Tags.Add</c> and <c>Tags.Remove</c>; a <see cref="Zone"/> can take only objects with a tag.
+    /// </summary>
+    [JsonIgnore, Hide] public TagSet Tags => _tags ??= new();
+    TagSet? _tags;
+
+    /// <summary>The tags as they are in the scene's file (none: left out), in alphabetical order so the file only changes when they do.</summary>
+    [JsonPropertyName("tags"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), Hide]
+    public string[]? SavedTags
+    {
+        get => _tags is { Count: > 0 } ? [.. _tags.Select(t => t.Value).Order(StringComparer.Ordinal)] : null;
+        set
+        {
+            _tags?.Clear();
+            foreach (var tag in value ?? []) if (!string.IsNullOrWhiteSpace(tag)) Tags.Add(tag);
+        }
+    }
+
+    /// <summary>How its row looks in the Hierarchy: a colour, a heading. Null: like any other. Games never look at it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), Hide]
+    public RowLook? Row { get; set; }
+
+    /// <summary>Whether this object has the tag (upper and lower case are the same). Doesn't look at its parents.</summary>
+    public bool HasTag(string tag) => _tags is { Count: > 0 } && !string.IsNullOrWhiteSpace(tag) && _tags.Has(tag);
+
     public Transform Transform { get; init; } = new();
     public List<Component> Components { get; init; } = [];
     public List<Entity> Children { get; init; } = [];
@@ -829,7 +1011,7 @@ public sealed class Entity
         return component;
     }
 
-    /// <summary>Puts <paramref name="replacement"/> where <paramref name="old"/> is in the component list (same order), taking the old one off. False when the old one isn't on this object.</summary>
+    /// <summary>Puts <paramref name="replacement"/> where <paramref name="old"/> is in the component list (same order), taking the old one off. Script fields that held the old one hold the new one, if it fits. False when the old one isn't on this object.</summary>
     public bool Replace(Component old, Component replacement)
     {
         var index = Components.IndexOf(old);
@@ -837,6 +1019,7 @@ public sealed class Entity
         old.Entity = null;
         replacement.Entity = this;
         Components[index] = replacement;
+        if (Scene is { } scene) ComponentReferences.Redirect(scene, old, replacement);
         return true;
     }
 
@@ -844,6 +1027,7 @@ public sealed class Entity
     {
         if (!Components.Remove(component)) return false;
         component.Entity = null;
+        if (Scene is { } scene && scene == ScriptRunner.ActiveScene) ComponentReferences.Forget(scene, c => c == component); // in the game, scripts read null from now on
         return true;
     }
 
@@ -930,6 +1114,9 @@ public sealed class Scene
             }
         }
     }
+
+    /// <summary>Every active object with the tag, in hierarchy order.</summary>
+    public IEnumerable<Entity> WithTag(string tag) => All().Where(e => e.HasTag(tag) && e.IsActiveInHierarchy());
 
     /// <summary>
     /// The components of type <typeparamref name="T"/> (a class or an interface) on every entity that is active in the hierarchy, in hierarchy order: the fast way to ask "which lights, terrains, roads or

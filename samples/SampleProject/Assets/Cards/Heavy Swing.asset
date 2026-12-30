@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Heavy Swing",
+    "Cost": 2,
+    "Kind": "Attack",
+    "Text": "Deal \u003Cb\u003E{Damage}\u003C/b\u003E damage.\nGain \u003Cb\u003E{Guard}\u003C/b\u003E guard.",
+    "Picture": "",
+    "Color": {
+      "x": 0.7,
+      "y": 0.2,
+      "z": 0.18,
+      "w": 1
+    },
+    "Rarity": "Uncommon",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": true,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 11,
+    "Guard": 3,
+    "Draws": 0,
+    "All": false
+  }
+}

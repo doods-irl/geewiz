@@ -39,6 +39,30 @@ public static class WindowBackend
 
     static Sdl? _sdl;
 
+    /// <summary>What the letter and punctuation keys print in the keyboard's language: "Z" where an American keyboard has W, on a French one.</summary>
+    internal static void ReadKeyLabels(IReadOnlyDictionary<Geewiz.Key, Silk.NET.Input.Key[]> keys, Dictionary<Geewiz.Key, string> into)
+    {
+        into.Clear();
+        foreach (var (key, devices) in keys)
+        {
+            if (devices.Length == 0 || key is not (>= Geewiz.Key.A and <= Geewiz.Key.Z or >= Geewiz.Key.Comma and <= Geewiz.Key.Backquote)) continue;
+            string? label = null;
+            try
+            {
+                if (IsSdl)
+                {
+                    // (SDL calls the places by what an American keyboard prints there, like Geewiz.)
+                    var sdl = _sdl ??= SdlLibrary.Open();
+                    var place = sdl.GetScancodeFromName(key <= Geewiz.Key.Z ? key.ToString() : Input.PlainKeyName(key));
+                    if (place != Scancode.ScancodeUnknown) label = sdl.GetKeyNameS(sdl.GetKeyFromScancode(place));
+                }
+                else label = Silk.NET.GLFW.GlfwProvider.GLFW.Value.GetKeyName((int)devices[0], 0);
+            }
+            catch (Exception e) when (e is Silk.NET.GLFW.GlfwException or DllNotFoundException) { return; }
+            if (!string.IsNullOrWhiteSpace(label)) into[key] = label.ToUpperInvariant();
+        }
+    }
+
     /// <summary>
     /// The fingers on touchscreens now (SDL only; trackpads don't count), each with an id that stays while it's down and where it is in the window, 0..1
     /// across and down.
@@ -47,7 +71,7 @@ public static class WindowBackend
     {
         into.Clear();
         if (!IsSdl) return;
-        var sdl = _sdl ??= Sdl.GetApi();
+        var sdl = _sdl ??= SdlLibrary.Open();
         var devices = sdl.GetNumTouchDevices();
         for (int d = 0; d < devices; d++)
         {

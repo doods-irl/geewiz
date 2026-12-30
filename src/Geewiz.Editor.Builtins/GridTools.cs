@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Geewiz.Editor.Builtins;
 
 /// <summary>The brushes for working a grid in the Scene view.</summary>
-public enum GridTool { Off, Paint, Erase, Box }
+public enum GridTool { Off, Paint, Erase, Box, Route }
 
 /// <summary>
 /// Changes to a grid's tiles that can be undone together: put a brush in a cell, take what's in a cell away. Changes show at once; <see cref="Commit"/>
@@ -109,6 +109,17 @@ public sealed class GridEdit(IEditorContext editor, Grid grid)
         return made;
     }
 
+    /// <summary>Puts a made-up map into the grid in place of all its tiles, as one undo step. Returns how many tiles it made.</summary>
+    public static int Lay(IEditorContext editor, Grid grid, GridMap map, int floor, int wall, int corridor, int door)
+    {
+        var edit = new GridEdit(editor, grid);
+        var kept = map.Cells.Take(MaxTiles).Select(c => (c.Key, Brush: GridMap.BrushFor(c.Value, floor, wall, corridor, door))).Where(c => c.Brush >= 0).ToDictionary(c => c.Key, c => c.Brush);
+        foreach (var cell in grid.Tiles.Select(t => t.Cell).Where(c => !kept.ContainsKey(c)).ToList()) edit.Remove(cell);
+        foreach (var (cell, brush) in kept) edit.Put(cell, brush);
+        edit.Commit(map.Rooms.Count > 0 ? "Generate Dungeon" : "Generate Cave");
+        return kept.Count;
+    }
+
     /// <summary>Removes every tile, or the ones in the cells given, as one undo step. Returns how many.</summary>
     public static int Clear(IEditorContext editor, Grid grid, IEnumerable<GridCell>? cells = null)
     {
@@ -123,7 +134,7 @@ public sealed class GridEdit(IEditorContext editor, Grid grid)
 /// <summary>
 /// Painting into a grid in the Scene view. With a tool on (in the grid's Inspector), the cell under the mouse lights up: Paint puts the chosen
 /// brush in each cell you drag over, Erase takes tiles away, Box fills the rectangle between where you pressed and let go. R turns the brush.
-/// A whole stroke is one undo step. Right-drag still orbits, Shift pans.
+/// A whole stroke is one undo step. Right-drag still orbits, Shift pans. Route changes nothing: drag from one cell to another to see the way between them.
 /// </summary>
 public static class GridTools
 {
@@ -167,8 +178,10 @@ public static class GridTools
         {
             Cancel(editor);
             Hovered = null;
+            (_routeFrom, _routeTo, _path) = (null, null, null);
             return false;
         }
+        if (_routeGrid != grid) (_routeGrid, _routeFrom, _routeTo, _path) = (grid, null, null, null);
 
         var shift = input.Modifiers.HasFlag(KeyModifiers.Shift);
         var cell = input.Hovered ? grid.RayToCell(SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection)) : null;
@@ -176,6 +189,8 @@ public static class GridTools
         var pressed = input.LeftDown && !_wasDown;
         _wasDown = input.LeftDown;
         if (input.Hovered && gui.KeyPressed("R")) _rotation = (_rotation + 1) % grid.RotationSteps;
+
+        if (_tool == GridTool.Route) return Route(gui, grid, input, size, viewProjection, cell, pressed && !shift);
 
         var used = _stroke is not null;
         if (pressed && cell is { } start && !shift)
@@ -211,6 +226,58 @@ public static class GridTools
     }
 
     [ThreadStatic] static GridCell? _lastBoxEnd;
+
+    // ---------------------------------------------------------------- trying routes
+
+    [ThreadStatic] static Grid? _routeGrid;
+    [ThreadStatic] static GridCell? _routeFrom, _routeTo;
+    [ThreadStatic] static GridPath? _path;
+    [ThreadStatic] static bool _routing, _sees;
+    [ThreadStatic] static long _routeAt;
+
+    /// <summary>What the Route tool found, in words, or null before it is used.</summary>
+    public static string? RouteText => _routeFrom is null ? null
+        : _path is null ? "No way there."
+        : $"{_path.Steps} step{(_path.Steps == 1 ? "" : "s")}, cost {_path.Cost:0.##}. In sight: {(_sees ? "yes" : "no")}.";
+
+    /// <summary>The way between the two cells last dragged between.</summary>
+    public static GridPath? RoutePath => _path;
+
+    static readonly Vector4 RouteTint = new(1f, 0.85f, 0.3f, 1), ShutTint = new(1f, 0.3f, 0.25f, 1);
+
+    static bool Route(Gui gui, Grid grid, ViewportInput input, Vector2 size, Matrix4x4 viewProjection, GridCell? cell, bool pressed)
+    {
+        if (pressed && cell is { } start) (_routing, _routeFrom, _routeTo, _routeAt) = (true, start, start, 0);
+        var used = _routing;
+        if (!input.LeftDown) _routing = false;
+        if (_routing && cell is { } over && over != _routeTo) (_routeTo, _routeAt) = (over, 0);
+        if (_routeFrom is { } from && _routeTo is { } to)
+        {
+            // Tiles can change while it is shown (an undo, a brush made impassable), so it is worked out again now and then.
+            if (_routeAt == 0 || Environment.TickCount64 - _routeAt > 400)
+                (_path, _sees, _routeAt) = (grid.FindPath(from, to), grid.CanSee(from, to), Environment.TickCount64);
+            DrawRoute(gui, grid, from, to, size, viewProjection);
+        }
+        else if (cell is { } hover) Outline(gui, grid, hover, size, viewProjection, RouteTint, fill: 0.2f);
+        return used;
+    }
+
+    static void DrawRoute(Gui gui, Grid grid, GridCell from, GridCell to, Vector2 size, Matrix4x4 viewProjection)
+    {
+        // Shut cells round about, so one sees why it goes the way it does.
+        var around = Math.Clamp(grid.Distance(from, to) + 2, 4, 14);
+        foreach (var cell in grid.Range(from, around))
+            if (grid.IsOccupied(cell) && !grid.IsOpen(cell)) Outline(gui, grid, cell, size, viewProjection, ShutTint with { W = 0.6f }, fill: 0.16f);
+
+        Outline(gui, grid, from, size, viewProjection, RouteTint, fill: 0.3f);
+        Outline(gui, grid, to, size, viewProjection, _path is null ? ShutTint : RouteTint, fill: 0.3f);
+        if (_path is { Count: > 1 } path)
+            for (var i = 1; i < path.Count; i++)
+                if (GizmoMath.TryProject(grid.StandPoint(path[i - 1]), viewProjection, size, out var a) && GizmoMath.TryProject(grid.StandPoint(path[i]), viewProjection, size, out var b))
+                    gui.OverlayPolyline([a, b], RouteTint, thickness: 4);
+        if (GizmoMath.TryProject(grid.StandPoint(to), viewProjection, size, out var label))
+            gui.OverlayText(label + new Vector2(10, -24), _path is null ? "No way" : $"{_path.Cost:0.##}", Vector4.One);
+    }
 
     /// <summary>Applies the current tool to one cell.</summary>
     static void Work(Grid grid, GridEdit edit, GridCell cell)

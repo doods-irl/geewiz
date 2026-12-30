@@ -125,6 +125,13 @@ public static class Dialogue
             case "abs": return Math.Abs(N(0));
             case "min": return Math.Min(N(0), N(1));
             case "max": return Math.Max(N(0), N(1));
+            case "quest_active": return Quests.State(S(0)) == QuestState.Active;
+            case "quest_done": return Quests.State(S(0)) == QuestState.Done;
+            case "quest_failed": return Quests.State(S(0)) == QuestState.Failed;
+            case "quest_ready": return Quests.Find(S(0)) is { } ready && Quests.CanStart(ready);
+            // How many of a step (from 1) are done; whether it is what the player is on.
+            case "quest_count": return Quests.Find(S(0)) is { } counted ? (double)Quests.Count(counted, (int)N(1) - 1) : 0d;
+            case "quest_step": return Quests.Find(S(0)) is { } on && Quests.IsOpen(on, (int)N(1) - 1);
         }
         if (!FunctionTable.TryGetValue(name, out var function))
         {

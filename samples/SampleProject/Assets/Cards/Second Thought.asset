@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Second Thought",
+    "Cost": 0,
+    "Kind": "Skill",
+    "Text": "Draw \u003Cb\u003E{Draws}\u003C/b\u003E cards.\n\u003Ci\u003EExhaust.\u003C/i\u003E",
+    "Picture": "",
+    "Color": {
+      "x": 0.18,
+      "y": 0.48,
+      "z": 0.3,
+      "w": 1
+    },
+    "Rarity": "Uncommon",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": true,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 0,
+    "Guard": 0,
+    "Draws": 2,
+    "All": false
+  }
+}

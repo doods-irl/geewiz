@@ -21,6 +21,9 @@ public static class Screen
         (_width, _height) = ((int)MathF.Max(1, pixels.X), (int)MathF.Max(1, pixels.Y));
     }
 
+    /// <summary>Where the game is drawn in the window, in its logical pixels.</summary>
+    public static (Vector2 Origin, Vector2 Size) View => (_origin, Display);
+
     /// <summary>Turns movement in the editor window into game pixels.</summary>
     public static Vector2 FromWindowDelta(Vector2 delta) => delta * Size / Display;
 

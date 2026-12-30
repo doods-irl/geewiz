@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -26,6 +27,9 @@ public abstract class DataAsset
     /// <summary>The asset file this was read from, relative to the project folder (<c>Assets/Items/Sword.asset</c>); null for one made in code.</summary>
     public string? Path { get; internal set; }
 
+    /// <summary>It only remembers <see cref="Path"/>: the class the file is of isn't compiled.</summary>
+    internal bool IsStandIn { get; set; }
+
     /// <summary>The file's name without the folder or extension; the class's name for one made in code.</summary>
     public string Name => Path is null ? GetType().Name : System.IO.Path.GetFileNameWithoutExtension(Path);
 
@@ -47,6 +51,9 @@ public static class DataAssets
 
     static readonly Dictionary<string, Entry> Loaded = new(StringComparer.Ordinal);
     static readonly object Gate = new();
+
+    /// <summary>Goes up when files were written, moved or forgotten here, for whoever keeps a list of them.</summary>
+    internal static int Version { get; private set; }
 
     sealed record Entry(DataAsset Asset, DateTime Stamp);
 
@@ -71,6 +78,64 @@ public static class DataAssets
     }
 
     public static T? Load<T>(string path) where T : DataAsset => Load(path) as T;
+
+    /// <summary>
+    /// The asset at a path for something that keeps a reference to it. When its class isn't there (scripts aren't compiled yet, or have errors) that is a stand-in which only remembers the
+    /// path, so the reference isn't lost: <see cref="Rebind"/> puts the asset in its place once the class is there.
+    /// </summary>
+    internal static DataAsset? ForReference(string path, Type asked)
+    {
+        var key = Normalize(path);
+        lock (Gate) if (Loaded.TryGetValue(key, out var cached)) return cached.Asset;
+        if (TypeNameOf(key) is not { } name || ScriptTypes.FindData(name) is not null || asked.IsAbstract) return Load(key);
+        var stand = (DataAsset)Activator.CreateInstance(asked, nonPublic: true)!;
+        (stand.Path, stand.IsStandIn) = (key, true);
+        return stand;
+    }
+
+    /// <summary>Gives a component the assets as they are now, after scripts were compiled: for stand-ins, and for those made from a class's old build.</summary>
+    internal static void Rebind(Component component) => Rebind(component, 0);
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, MemberInfo[]> Holding = new();
+
+    /// <summary>The saved members of a class that are data assets, or lists and small classes with data assets in them.</summary>
+    static MemberInfo[] HoldersIn(Type type) => Holding.GetOrAdd(type, static t =>
+        [.. t.GetMembers(BindingFlags.Instance | BindingFlags.Public).Where(m => m switch
+        {
+            PropertyInfo p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0 && Holds(p.PropertyType, 0),
+            FieldInfo f => !f.IsInitOnly && Holds(f.FieldType, 0),
+            _ => false,
+        } && !m.IsDefined(typeof(JsonIgnoreAttribute)))]);
+
+    static bool Holds(Type type, int depth)
+    {
+        if (type.IsSubclassOf(typeof(DataAsset)) || type == typeof(DataAsset)) return true;
+        if (depth > 3 || type.IsPrimitive || type.IsValueType || type == typeof(string) || typeof(Component).IsAssignableFrom(type) || type == typeof(Entity) || typeof(Delegate).IsAssignableFrom(type)) return false;
+        if (type.IsArray) return Holds(type.GetElementType()!, depth + 1);
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)) return Holds(type.GetGenericArguments()[0], depth + 1);
+        return type.IsDefined(typeof(SerializableAttribute)) && type.GetFields(BindingFlags.Instance | BindingFlags.Public).Any(f => Holds(f.FieldType, depth + 1));
+    }
+
+    static object? Rebind(object? value, int depth)
+    {
+        switch (value)
+        {
+            case null: return null;
+            case DataAsset asset: return asset.Path is { } path && ForReference(path, asset.IsStandIn ? asset.GetType() : typeof(DataAsset)) is { } now ? now : asset;
+            case System.Collections.IList list:
+                for (var i = 0; i < list.Count; i++) if (list[i] is { } item && Rebind(item, depth + 1) is { } fresh && !ReferenceEquals(fresh, item)) list[i] = fresh;
+                return list;
+        }
+        if (depth > 6) return value;
+        foreach (var member in HoldersIn(value.GetType()))
+        {
+            var (type, had) = member is PropertyInfo p ? (p.PropertyType, p.GetValue(value)) : (((FieldInfo)member).FieldType, ((FieldInfo)member).GetValue(value));
+            var now = Rebind(had, depth + 1);
+            if (now is null || ReferenceEquals(now, had) || !type.IsInstanceOfType(now)) continue;
+            if (member is PropertyInfo to) to.SetValue(value, now); else ((FieldInfo)member).SetValue(value, now);
+        }
+        return value;
+    }
 
     /// <summary>Every asset file in the project of class <typeparamref name="T"/> (or one that extends it), loaded.</summary>
     public static IReadOnlyList<T> All<T>() where T : DataAsset => [.. Find(typeof(T)).Select(Load).OfType<T>()];
@@ -140,6 +205,7 @@ public static class DataAssets
             lock (Gate)
             {
                 asset.Path = key;
+                Version++;
                 Loaded[key] = new Entry(asset, StampOf(key));
             }
             return true;
@@ -175,7 +241,7 @@ public static class DataAssets
     /// <summary>Forgets everything loaded; the next <see cref="Load"/> reads the files again (scripts were recompiled, or the project changed).</summary>
     public static void Clear()
     {
-        lock (Gate) Loaded.Clear();
+        lock (Gate) { Loaded.Clear(); Version++; }
     }
 
     /// <summary>A file (or a folder, with everything in it) moved: the loaded assets under it keep working from their new paths.</summary>
@@ -183,6 +249,7 @@ public static class DataAssets
     {
         lock (Gate)
         {
+            Version++;
             foreach (var key in Loaded.Keys.ToList())
             {
                 var renamed = key == from ? to : key.StartsWith(from + "/", StringComparison.Ordinal) ? to + key[from.Length..] : null;
@@ -198,7 +265,7 @@ public static class DataAssets
     /// <summary>Forgets one asset (its file was deleted or renamed).</summary>
     public static void Forget(string path)
     {
-        lock (Gate) Loaded.Remove(Normalize(path));
+        lock (Gate) { Loaded.Remove(Normalize(path)); Version++; }
     }
 
     /// <summary>Reads a file into <paramref name="existing"/> if it is of the right class, else into a new object.</summary>
@@ -264,7 +331,7 @@ sealed class DataAssetConverter : JsonConverterFactory
             if (reader.TokenType == JsonTokenType.Null) return null;
             var path = reader.GetString();
             if (string.IsNullOrEmpty(path)) return null;
-            var asset = DataAssets.Load(path);
+            var asset = DataAssets.ForReference(path, typeof(T));
             if (asset is T typed) return typed;
             if (asset is not null) Core.Log.Warning($"{path} is a {asset.GetType().Name}, not a {typeof(T).Name}.");
             return null;

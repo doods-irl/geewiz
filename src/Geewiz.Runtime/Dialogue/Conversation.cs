@@ -333,6 +333,17 @@ public sealed class Conversation
             if (_commands.TryGetValue(name, out var own)) routine = own(args);
             else if (Dialogue.FindCommand(name) is { } global) routine = global(args);
             else if (FindScriptCommand(name) is { } found) routine = CallScript(found.Script, found.Method, args, command.Line);
+            else if (name.ToLowerInvariant() is "start_quest" or "finish_quest" or "fail_quest" or "tell_quests" && args.Length > 0)
+            {
+                switch (name.ToLowerInvariant())
+                {
+                    case "start_quest": Quests.Start(args[0]); break;
+                    case "finish_quest": Quests.Finish(args[0]); break;
+                    case "fail_quest": Quests.Fail(args[0]); break;
+                    default: Quests.Tell(args[0], args.Length > 1 && int.TryParse(args[1], out var amount) ? amount : 1); break;
+                }
+                return;
+            }
             else
             {
                 if (UnhandledCommand is { } listener) listener(name, args);

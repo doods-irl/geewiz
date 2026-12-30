@@ -1,0 +1,3060 @@
+{
+  "format": 1,
+  "name": "UI Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": false,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airHeight": 8,
+    "haze": 1,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.3,
+      "y": 0.28,
+      "z": 0.25,
+      "w": 1
+    },
+    "multipleScattering": 0.4,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 40,
+    "aerialPerspectiveLut": false,
+    "clouds": false,
+    "cloudCoverage": 0.45,
+    "cloudMiddle": 0,
+    "cloudHigh": 0,
+    "cloudDensity": 1,
+    "cloudBase": 1500,
+    "cloudThickness": 1500,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.8,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 18.2,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 0.45,
+    "physicalSkyLight": false,
+    "landscapeBounce": 0,
+    "canopyShade": 0,
+    "directionalAmbient": 0.6,
+    "fog": "Off",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.5,
+    "windGustiness": 0.5
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "6244b861-3f88-443b-851f-0a45274dc3bf",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "None"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "15aec99b-b02c-4789-89b7-edeb1a56fed5",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.96,
+            "z": 0.9,
+            "w": 1
+          },
+          "intensity": 1,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "High",
+          "shadowDistance": 120,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "65af6705-550e-41b0-9edc-e5dbb8e4de6d",
+      "name": "Canvas",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "c1340617-1630-41b8-9b41-a66b0d89bedd",
+          "name": "Menu",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "cornerRadius": 8,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "TopLeft",
+              "offset": {
+                "x": 0,
+                "y": 0
+              },
+              "size": {
+                "x": 1920,
+                "y": 1080
+              },
+              "margin": 0
+            },
+            {
+              "type": "UIMenu",
+              "id": "Main",
+              "startVisible": true,
+              "navigable": true,
+              "backMenu": ""
+            }
+          ],
+          "children": [
+            {
+              "id": "27a58e4f-f3b2-4c4c-985e-d78a9e6db15f",
+              "name": "Title",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "New Adventure",
+                  "fontSize": 130,
+                  "color": {
+                    "x": 1,
+                    "y": 0.86,
+                    "z": 0.5,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": false,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 5,
+                  "outlineColor": {
+                    "x": 0.1,
+                    "y": 0.05,
+                    "z": 0.15,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0.6
+                  },
+                  "shadowOffset": {
+                    "x": 4,
+                    "y": 10
+                  },
+                  "shadowSoftness": 12,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 90,
+                    "y": 50
+                  },
+                  "size": {
+                    "x": 1100,
+                    "y": 170
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "7cc5c15a-e3e4-4812-9a50-2b0c76ffefab",
+              "name": "Form",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIPanel",
+                  "color": {
+                    "x": 0.05,
+                    "y": 0.06,
+                    "z": 0.09,
+                    "w": 0.88
+                  },
+                  "cornerRadius": 18,
+                  "borderColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 0.15
+                  },
+                  "borderWidth": 0,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 90,
+                    "y": 250
+                  },
+                  "size": {
+                    "x": 800,
+                    "y": 740
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": [
+                {
+                  "id": "d3fa481d-b174-4560-9f38-76caba8ece1f",
+                  "name": "Name Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Name",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 30
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "426f4d92-90f0-4746-97a5-bf141a287bd7",
+                  "name": "Name",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UITextBox",
+                      "text": "",
+                      "placeholder": "What are you called?",
+                      "kind": "Name",
+                      "maxLength": 20,
+                      "multiLine": false,
+                      "fontSize": 30,
+                      "font": null,
+                      "color": {
+                        "x": 0.08,
+                        "y": 0.1,
+                        "z": 0.14,
+                        "w": 0.92
+                      },
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.18
+                      },
+                      "focusColor": {
+                        "x": 0.3,
+                        "y": 0.6,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "selectionColor": {
+                        "x": 0.25,
+                        "y": 0.5,
+                        "z": 0.95,
+                        "w": 0.55
+                      },
+                      "cornerRadius": 8,
+                      "interactable": true,
+                      "screenKeyboard": "WithGamepad",
+                      "stayAfterSubmit": false,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 30
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "35e6a991-b5a4-4832-a127-53b04bf6bce0",
+                  "name": "Seed Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Seed",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 114
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "79487180-1b93-4c06-bb64-4fb6ed7b885e",
+                  "name": "Seed",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UITextBox",
+                      "text": "",
+                      "placeholder": "Any number",
+                      "kind": "WholeNumber",
+                      "maxLength": 9,
+                      "multiLine": false,
+                      "fontSize": 30,
+                      "font": null,
+                      "color": {
+                        "x": 0.08,
+                        "y": 0.1,
+                        "z": 0.14,
+                        "w": 0.92
+                      },
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.18
+                      },
+                      "focusColor": {
+                        "x": 0.3,
+                        "y": 0.6,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "selectionColor": {
+                        "x": 0.25,
+                        "y": 0.5,
+                        "z": 0.95,
+                        "w": 0.55
+                      },
+                      "cornerRadius": 8,
+                      "interactable": true,
+                      "screenKeyboard": "WithGamepad",
+                      "stayAfterSubmit": false,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 114
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "ec26e3c2-a63a-4918-8d01-ab5f51cfd748",
+                  "name": "Password Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Password",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 198
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "bf525d2b-be56-43c8-b71d-71d114eadcae",
+                  "name": "Password",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UITextBox",
+                      "text": "",
+                      "placeholder": "For friends to join",
+                      "kind": "Password",
+                      "maxLength": 0,
+                      "multiLine": false,
+                      "fontSize": 30,
+                      "font": null,
+                      "color": {
+                        "x": 0.08,
+                        "y": 0.1,
+                        "z": 0.14,
+                        "w": 0.92
+                      },
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.18
+                      },
+                      "focusColor": {
+                        "x": 0.3,
+                        "y": 0.6,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "selectionColor": {
+                        "x": 0.25,
+                        "y": 0.5,
+                        "z": 0.95,
+                        "w": 0.55
+                      },
+                      "cornerRadius": 8,
+                      "interactable": true,
+                      "screenKeyboard": "WithGamepad",
+                      "stayAfterSubmit": false,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 198
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "8eeed3ff-ed17-497b-bd32-3141437c7234",
+                  "name": "Difficulty Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Difficulty",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 282
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "51b0f101-959a-4d32-a7d0-defac774fd62",
+                  "name": "Difficulty",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIDropdown",
+                      "options": [
+                        "Relaxed",
+                        "Normal",
+                        "Hard",
+                        "Merciless"
+                      ],
+                      "selected": 1,
+                      "placeholder": "Choose\u2026",
+                      "fontSize": 28,
+                      "font": null,
+                      "color": {
+                        "x": 0.13,
+                        "y": 0.16,
+                        "z": 0.22,
+                        "w": 0.95
+                      },
+                      "hoverColor": {
+                        "x": 0.2,
+                        "y": 0.25,
+                        "z": 0.34,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "listColor": {
+                        "x": 0.09,
+                        "y": 0.11,
+                        "z": 0.15,
+                        "w": 1
+                      },
+                      "highlightColor": {
+                        "x": 0.22,
+                        "y": 0.45,
+                        "z": 0.85,
+                        "w": 1
+                      },
+                      "cornerRadius": 8,
+                      "mostShown": 7,
+                      "interactable": true,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 282
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "63bb4d9d-2470-4fc3-8478-8d2ffe95a200",
+                  "name": "Starting Place Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Starting Place",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 366
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "a92dc2a4-1032-446f-bc24-13e10119950c",
+                  "name": "Starting Place",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIDropdown",
+                      "options": [
+                        "Riverbank",
+                        "Marsh",
+                        "Old Forest",
+                        "Limestone Hills",
+                        "Coast",
+                        "High Desert",
+                        "Canyon",
+                        "Harbour",
+                        "Wasteland",
+                        "Snow Line"
+                      ],
+                      "selected": 0,
+                      "placeholder": "Choose\u2026",
+                      "fontSize": 28,
+                      "font": null,
+                      "color": {
+                        "x": 0.13,
+                        "y": 0.16,
+                        "z": 0.22,
+                        "w": 0.95
+                      },
+                      "hoverColor": {
+                        "x": 0.2,
+                        "y": 0.25,
+                        "z": 0.34,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "listColor": {
+                        "x": 0.09,
+                        "y": 0.11,
+                        "z": 0.15,
+                        "w": 1
+                      },
+                      "highlightColor": {
+                        "x": 0.22,
+                        "y": 0.45,
+                        "z": 0.85,
+                        "w": 1
+                      },
+                      "cornerRadius": 8,
+                      "mostShown": 7,
+                      "interactable": true,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 366
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "d1713610-abe6-4376-9929-70279d8961cd",
+                  "name": "Notes Label",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Notes",
+                      "fontSize": 28,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 36,
+                        "y": 450
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "3e6d34be-61cf-4ff6-9999-9506df017ad1",
+                  "name": "Notes",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UITextBox",
+                      "text": "",
+                      "placeholder": "As many lines as you like",
+                      "kind": "Anything",
+                      "maxLength": 0,
+                      "multiLine": true,
+                      "fontSize": 26,
+                      "font": null,
+                      "color": {
+                        "x": 0.08,
+                        "y": 0.1,
+                        "z": 0.14,
+                        "w": 0.92
+                      },
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.18
+                      },
+                      "focusColor": {
+                        "x": 0.3,
+                        "y": 0.6,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "selectionColor": {
+                        "x": 0.25,
+                        "y": 0.5,
+                        "z": 0.95,
+                        "w": 0.55
+                      },
+                      "cornerRadius": 8,
+                      "interactable": true,
+                      "screenKeyboard": "WithGamepad",
+                      "stayAfterSubmit": false,
+                      "method": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 450
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 160
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "c9345239-ab47-4d32-a336-95144a79e945",
+                  "name": "Start",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIButton",
+                      "text": "Start",
+                      "fontSize": 34,
+                      "font": null,
+                      "color": {
+                        "x": 0.22,
+                        "y": 0.45,
+                        "z": 0.85,
+                        "w": 1
+                      },
+                      "hoverColor": {
+                        "x": 0.3,
+                        "y": 0.55,
+                        "z": 0.95,
+                        "w": 1
+                      },
+                      "pressedColor": {
+                        "x": 0.15,
+                        "y": 0.35,
+                        "z": 0.7,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "cornerRadius": 10,
+                      "interactable": true,
+                      "method": "",
+                      "menuTarget": "",
+                      "sceneTarget": "",
+                      "transitionId": "",
+                      "loadingScene": "",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 270,
+                        "y": 640
+                      },
+                      "size": {
+                        "x": 494,
+                        "y": 70
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "8f1457f3-14d1-45c5-8dd6-31dc92a23aa4",
+              "name": "Chat",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIPanel",
+                  "color": {
+                    "x": 0.05,
+                    "y": 0.06,
+                    "z": 0.09,
+                    "w": 0.88
+                  },
+                  "cornerRadius": 18,
+                  "borderColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 0.15
+                  },
+                  "borderWidth": 0,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 940,
+                    "y": 250
+                  },
+                  "size": {
+                    "x": 890,
+                    "y": 380
+                  },
+                  "margin": 0
+                },
+                {
+                  "type": "Script",
+                  "script": "ChatDemo",
+                  "fields": {}
+                }
+              ],
+              "children": [
+                {
+                  "id": "0c8e77cf-9ce9-47b1-ae43-a5569020cf85",
+                  "name": "Rows",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UILayoutGroup",
+                      "mode": "Vertical",
+                      "padding": 10,
+                      "spacing": 2,
+                      "alignment": "Stretch",
+                      "equalSize": false,
+                      "columns": 2,
+                      "rowHeight": 60,
+                      "clipChildren": false,
+                      "scrollable": true,
+                      "virtualize": false,
+                      "wheelStep": 48,
+                      "dragToScroll": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 14,
+                        "y": 14
+                      },
+                      "size": {
+                        "x": 862,
+                        "y": 270
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "ab2e9765-3afb-4b04-975e-7135cc70a91b",
+                      "name": "Line 1",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#ffb86b\u003EAda:\u003C/color\u003E Is anyone near the river?",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "9b28ba6d-086b-4063-a5b4-adc85f702020",
+                      "name": "Line 2",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#9be39b\u003EBo:\u003C/color\u003E Two minutes away.",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "1901d66d-6398-48fc-8014-07d2b4a05fa8",
+                      "name": "Line 3",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#ffb86b\u003EAda:\u003C/color\u003E \u003Ci\u003EBring rope.\u003C/i\u003E",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "6cad8d13-391f-4a15-8007-92a7966cc2db",
+                      "name": "Line 4",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#9be39b\u003EBo:\u003C/color\u003E How much rope?",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "4a8fb7fa-ee02-44ad-b93d-250fb3a8bb72",
+                      "name": "Line 5",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#ffb86b\u003EAda:\u003C/color\u003E \u003Cb\u003EAll\u003C/b\u003E of the rope.",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "72caf44e-f7da-4ab1-a3f8-13e2ba402837",
+                      "name": "Line 6",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#d6a3ff\u003ECleo:\u003C/color\u003E The bridge is out again",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "09da4b20-2a55-4e33-baa6-235f5334a173",
+                      "name": "Line 7",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#9be39b\u003EBo:\u003C/color\u003E \u003Cwave\u003EOn my way\u003C/wave\u003E",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "2821c26a-bc23-455b-a46e-b1166ba0c38e",
+                      "name": "Line 8",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#d6a3ff\u003ECleo:\u003C/color\u003E Watch the marsh, it\u0027s deeper than it looks",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "2fbc1a6c-0bea-47d3-8ae1-57ba40e40d1d",
+                      "name": "Line 9",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#ffb86b\u003EAda:\u003C/color\u003E Noted.",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    },
+                    {
+                      "id": "c7c7ff6c-3eff-4078-b139-ef71d00b0204",
+                      "name": "Line 10",
+                      "active": true,
+                      "transform": {
+                        "position": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotation": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "scale": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        }
+                      },
+                      "components": [
+                        {
+                          "type": "UIText",
+                          "text": "\u003Ccolor=#9be39b\u003EBo:\u003C/color\u003E I have found the marsh.",
+                          "fontSize": 26,
+                          "color": {
+                            "x": 1,
+                            "y": 1,
+                            "z": 1,
+                            "w": 1
+                          },
+                          "align": "Left",
+                          "verticalAlign": "Middle",
+                          "wrap": false,
+                          "shrinkToFit": false,
+                          "font": null,
+                          "letterSpacing": 0,
+                          "lineSpacing": 1,
+                          "outlineWidth": 0,
+                          "outlineColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 1
+                          },
+                          "shadowColor": {
+                            "x": 0,
+                            "y": 0,
+                            "z": 0,
+                            "w": 0
+                          },
+                          "shadowOffset": {
+                            "x": 2,
+                            "y": 3
+                          },
+                          "shadowSoftness": 3,
+                          "revealSpeed": 0,
+                          "revealEffect": "Fade",
+                          "pauseAtPunctuation": true,
+                          "anchor": "Center",
+                          "offset": {
+                            "x": 0,
+                            "y": 0
+                          },
+                          "size": {
+                            "x": 800,
+                            "y": 40
+                          },
+                          "margin": 0
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "4caaf448-304f-44fc-afcc-d9cb476be398",
+                  "name": "Say",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UITextBox",
+                      "text": "",
+                      "placeholder": "Say something and press Enter",
+                      "kind": "Anything",
+                      "maxLength": 0,
+                      "multiLine": false,
+                      "fontSize": 26,
+                      "font": null,
+                      "color": {
+                        "x": 0.08,
+                        "y": 0.1,
+                        "z": 0.14,
+                        "w": 0.92
+                      },
+                      "borderColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 0.18
+                      },
+                      "focusColor": {
+                        "x": 0.3,
+                        "y": 0.6,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "textColor": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "selectionColor": {
+                        "x": 0.25,
+                        "y": 0.5,
+                        "z": 0.95,
+                        "w": 0.55
+                      },
+                      "cornerRadius": 8,
+                      "interactable": true,
+                      "screenKeyboard": "WithGamepad",
+                      "stayAfterSubmit": true,
+                      "method": "Send",
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 14,
+                        "y": 302
+                      },
+                      "size": {
+                        "x": 862,
+                        "y": 62
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "b43dace8-d4e3-4abc-8bd3-60698b83ac02",
+              "name": "Looks",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIPanel",
+                  "color": {
+                    "x": 0.05,
+                    "y": 0.06,
+                    "z": 0.09,
+                    "w": 0.88
+                  },
+                  "cornerRadius": 18,
+                  "borderColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 0.15
+                  },
+                  "borderWidth": 0,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 940,
+                    "y": 656
+                  },
+                  "size": {
+                    "x": 890,
+                    "y": 334
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": [
+                {
+                  "id": "f56e37b7-49b2-4bce-b9ad-7686ca601bb5",
+                  "name": "Sizes",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "\u003Csize=13\u003EThirteen\u003C/size\u003E  \u003Csize=16\u003ESixteen\u003C/size\u003E  \u003Csize=20\u003ETwenty\u003C/size\u003E  \u003Csize=28\u003ETwenty-eight\u003C/size\u003E  \u003Csize=44\u003EForty-four\u003C/size\u003E",
+                      "fontSize": 20,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 30,
+                        "y": 14
+                      },
+                      "size": {
+                        "x": 840,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "99e2b41d-0ac9-4b1a-99eb-a0b988f8f333",
+                  "name": "Small",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Small print stays sharp, because each letter is drawn at exactly the size you see it. AVATAR, Type, Wave and Yes sit evenly, too.",
+                      "fontSize": 18,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Top",
+                      "wrap": true,
+                      "shrinkToFit": false,
+                      "font": "builtin:Regular",
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 30,
+                        "y": 74
+                      },
+                      "size": {
+                        "x": 830,
+                        "y": 60
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "9a34cffd-32c3-4570-9fd6-9f3ca9be420f",
+                  "name": "Glow",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Glow",
+                      "fontSize": 60,
+                      "color": {
+                        "x": 0.85,
+                        "y": 0.97,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0.2,
+                        "y": 0.75,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "shadowOffset": {
+                        "x": 0,
+                        "y": 0
+                      },
+                      "shadowSoftness": 16,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 30,
+                        "y": 140
+                      },
+                      "size": {
+                        "x": 230,
+                        "y": 80
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "dd4ba2e5-8d65-4426-aeea-edf2f07b1478",
+                  "name": "Outline",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Outline",
+                      "fontSize": 60,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 4,
+                      "outlineColor": {
+                        "x": 0.85,
+                        "y": 0.2,
+                        "z": 0.25,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 260,
+                        "y": 140
+                      },
+                      "size": {
+                        "x": 280,
+                        "y": 80
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "e2152d62-0f18-4ba4-b24c-7d26ebdbe43c",
+                  "name": "Spaced",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "SPACED",
+                      "fontSize": 44,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 12,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 560,
+                        "y": 140
+                      },
+                      "size": {
+                        "x": 320,
+                        "y": 80
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "d4848068-b188-4e4e-be1b-6eb187c8a6fd",
+                  "name": "Languages",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "Za\u017C\u00F3\u0142\u0107 g\u0119\u015Bl\u0105 ja\u017A\u0144 \u00B7 P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD \u00B7 \u0130stanbul \u00B7 Sm\u00F8rrebr\u00F8d \u00B7 \u00BFQu\u00E9?",
+                      "fontSize": 26,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": false,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 30,
+                        "y": 226
+                      },
+                      "size": {
+                        "x": 830,
+                        "y": 40
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                },
+                {
+                  "id": "b9159072-cbc1-4f5d-a761-1ae6ef190356",
+                  "name": "Shrinks",
+                  "active": true,
+                  "transform": {
+                    "position": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "rotation": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "scale": {
+                      "x": 1,
+                      "y": 1,
+                      "z": 1
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "UIText",
+                      "text": "A label that is much too long for its box draws itself smaller until it fits inside",
+                      "fontSize": 34,
+                      "color": {
+                        "x": 1,
+                        "y": 1,
+                        "z": 1,
+                        "w": 1
+                      },
+                      "align": "Left",
+                      "verticalAlign": "Middle",
+                      "wrap": false,
+                      "shrinkToFit": true,
+                      "font": null,
+                      "letterSpacing": 0,
+                      "lineSpacing": 1,
+                      "outlineWidth": 0,
+                      "outlineColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 1
+                      },
+                      "shadowColor": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "w": 0
+                      },
+                      "shadowOffset": {
+                        "x": 2,
+                        "y": 3
+                      },
+                      "shadowSoftness": 3,
+                      "revealSpeed": 0,
+                      "revealEffect": "Fade",
+                      "pauseAtPunctuation": true,
+                      "anchor": "TopLeft",
+                      "offset": {
+                        "x": 30,
+                        "y": 272
+                      },
+                      "size": {
+                        "x": 830,
+                        "y": 44
+                      },
+                      "margin": 0
+                    }
+                  ],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,10 @@ public static class SkyIrradiance
     // The real spherical harmonics up to band 2, with their constants (x, y, z of a unit direction).
     static readonly float[] BasisScale = [0.282095f, 0.488603f, 0.488603f, 0.488603f, 1.092548f, 1.092548f, 0.315392f, 1.092548f, 0.546274f];
 
+    /// <summary>The constants of the first two: the one that is the same every way, and the one that grows with the height.</summary>
+    internal static float Flat => BasisScale[0];
+    internal static float Upwards => BasisScale[1];
+
     /// <summary>The nine basis functions at a unit direction.</summary>
     public static void Basis(Vector3 n, Span<float> y)
     {

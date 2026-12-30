@@ -1,0 +1,4344 @@
+{
+  "format": 1,
+  "name": "Saved Games Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": true,
+    "timeOfDay": 15.2,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "66227268-4622-4861-9dbf-1e5bebe128ce",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 13.5,
+          "z": 13.5
+        },
+        "rotation": {
+          "x": -48,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "830aacb5-3e5d-4589-98ac-2e86e1e30908",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1485fd67-5918-46c3-81d5-9ef9071eacca",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c1084be3-d3c9-4b49-ac9a-aaa1468cc53b",
+      "name": "Yard",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "8b02dec7-211d-4042-b568-79c1ed1ed34e",
+          "name": "Ground",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": -0.25,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 40,
+              "y": 0.5,
+              "z": 40
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.4,
+                  0.48,
+                  0.34,
+                  1
+                ],
+                "Smoothness": [
+                  0.1
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "15da364f-25e6-4a9e-a3ea-5e4cf2f89d83",
+          "name": "North Wall",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 1,
+              "z": -7
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 18.4,
+              "y": 2,
+              "z": 0.4
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.6,
+                  0.62,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "bfcd9e4a-60ee-476c-a88d-570d61a6eec3",
+          "name": "West Wall",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -9,
+              "y": 1,
+              "z": -0.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.4,
+              "y": 2,
+              "z": 13
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.6,
+                  0.62,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "70a2f64a-68b2-4434-9fd2-81ddc4e03004",
+          "name": "East Wall",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 9,
+              "y": 1,
+              "z": -0.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.4,
+              "y": 2,
+              "z": 13
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.6,
+                  0.62,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "28060931-d02a-4aab-bd16-9d11e1305259",
+          "name": "Gate Wall North",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1,
+              "z": -4.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.4,
+              "y": 2,
+              "z": 5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.6,
+                  0.62,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6cd9b8d7-70b4-4017-b7fc-d9ec7653dedf",
+          "name": "Gate Wall South",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 3,
+              "y": 1,
+              "z": 3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.4,
+              "y": 2,
+              "z": 6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.6,
+                  0.6,
+                  0.62,
+                  1
+                ],
+                "Smoothness": [
+                  0.3
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            },
+            {
+              "type": "Collider",
+              "shape": "Box",
+              "center": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              },
+              "size": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              },
+              "radius": 0.5,
+              "height": 2,
+              "direction": "Y",
+              "hullVertexLimit": 32,
+              "isTrigger": false,
+              "friction": 0.5,
+              "bounciness": 0,
+              "orientation": {
+                "isIdentity": true,
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "970dd113-e329-4b78-b4d3-60ede1a86feb",
+      "name": "Gate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 1,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.3,
+          "y": 2,
+          "z": 2
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.22,
+              0.16,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": false,
+          "destroyed": false,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardGate",
+          "fields": {
+            "open": false,
+            "height": 2.2,
+            "_shut": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "fccbde5a-09aa-4714-b7fc-3fc01ba8aa4d",
+      "name": "Plate",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": 0.04,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 0.08,
+          "z": 1.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.75,
+              0.22,
+              0.16,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ],
+            "Metallic": [
+              0
+            ]
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 12,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Script",
+          "script": "YardPlate",
+          "fields": {
+            "gate": "970dd113-e329-4b78-b4d3-60ede1a86feb"
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8b051d2e-08c9-45a4-8818-34035fe3c311",
+      "name": "Coin 1",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.7,
+          "z": 3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "889d6360-ae70-41ad-9e73-dd2645adba83",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "80946d02-f51b-49af-9975-1b9041af3092",
+      "name": "Coin 2",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.7,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "42fa67e2-c619-43db-a8c2-45aa471a11e8",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "134c832d-4ac4-4699-947d-2f3845c5fbd4",
+      "name": "Coin 3",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.7,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "6ac278e7-532a-4f69-9d83-3ae322ca5d3d",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "977ffc60-acbf-46ac-8200-75aa560c1366",
+      "name": "Coin 4",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.7,
+          "z": -3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "5cd47fe1-96b6-443e-a253-1303be2b8585",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "ef7b1316-1825-4107-b345-d67045849002",
+      "name": "Coin 5",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.7,
+          "z": -3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "264ef84b-a656-4464-ab93-2cd2168feffb",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "9b0d445b-c9b3-48ae-81cf-97266641da62",
+      "name": "Coin 6",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.7,
+          "z": -1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "2502f524-deeb-449b-95ec-6a5becf50ca8",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "176573a7-7b32-41d7-afb9-35a67adf6750",
+      "name": "Coin 7",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.7,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "e8ada4d8-7c44-4fd2-b19c-5944b58ff91f",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "390172db-d502-4ca0-9cd4-eb3b916a7983",
+      "name": "Coin 8",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.7,
+          "z": 3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Sphere",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": true,
+          "destroyed": true,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardCoin",
+          "fields": {}
+        }
+      ],
+      "children": [
+        {
+          "id": "59d7f5fe-d081-46c7-a7e3-ea5847a90848",
+          "name": "Disc",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 90,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.6,
+              "y": 0.04,
+              "z": 0.6
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cylinder",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  1,
+                  0.72,
+                  0.2,
+                  1
+                ],
+                "Smoothness": [
+                  0.75
+                ],
+                "Metallic": [
+                  1
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "c5c3a68e-eed2-4472-a00b-a5c07c586fca",
+      "name": "Save Point",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.05,
+          "z": 2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Collider",
+          "shape": "Box",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1.6,
+            "y": 2,
+            "z": 1.6
+          },
+          "radius": 0.5,
+          "height": 2,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": true,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "SaveAction",
+          "does": "Save",
+          "when": "OnEnter",
+          "slot": "Yard",
+          "onlyTagged": "player",
+          "seconds": 60,
+          "scene": "",
+          "via": null,
+          "greyOutWhenEmpty": true
+        }
+      ],
+      "children": [
+        {
+          "id": "81356653-2b6a-4f6f-b708-161a43440be1",
+          "name": "Stone 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 1.1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6d80d76c-27cc-47ab-9a66-bcb51e81e8f3",
+          "name": "Stone 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.55,
+              "y": 0.05,
+              "z": 0.95262796
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "68608d3f-1f09-4db1-8d05-5c9ac150f6d9",
+          "name": "Stone 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.952628,
+              "y": 0.05,
+              "z": 0.54999995
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "f62d0199-9394-41bf-8e42-bca71ee807fa",
+          "name": "Stone 4",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.1,
+              "y": 0.05,
+              "z": -4.8082526E-08
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "239d93be-f26c-43f2-ae55-b019706dbfc9",
+          "name": "Stone 5",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.95262796,
+              "y": 0.05,
+              "z": -0.5500001
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "6742c768-5b0f-4d2e-ae7e-4706b2214606",
+          "name": "Stone 6",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.54999983,
+              "y": 0.05,
+              "z": -0.9526281
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d574ff35-63c6-41c6-97b1-bb3ef19283f7",
+          "name": "Stone 7",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -9.616505E-08,
+              "y": 0.05,
+              "z": -1.1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "a11d2091-9b20-4fa4-b008-2f1b92ce06b0",
+          "name": "Stone 8",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.5500002,
+              "y": 0.05,
+              "z": -0.95262784
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "007a8174-6302-4bec-92a2-1edb00b9a220",
+          "name": "Stone 9",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.952628,
+              "y": 0.05,
+              "z": -0.5499999
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e2792f03-de91-4c54-a57e-0c1555e88fb7",
+          "name": "Stone 10",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.1,
+              "y": 0.05,
+              "z": 1.3117369E-08
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "327498fd-48e0-41a7-a857-58b47806da0e",
+          "name": "Stone 11",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.9526278,
+              "y": 0.05,
+              "z": 0.5500004
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "8e2d2c07-d320-4dd6-88fc-e0544ae8db59",
+          "name": "Stone 12",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.5499998,
+              "y": 0.05,
+              "z": 0.95262814
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.28,
+              "y": 0.28,
+              "z": 0.28
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Sphere",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.2,
+                  0.5,
+                  1,
+                  1
+                ],
+                "Smoothness": [
+                  0.8
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "6ad642c3-239f-440b-946f-5a3c261089a2",
+      "name": "Walker",
+      "active": true,
+      "tags": [
+        "player"
+      ],
+      "transform": {
+        "position": {
+          "x": -7.2,
+          "y": 0.95,
+          "z": 4.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "CharacterController",
+          "height": 1.8,
+          "radius": 0.35,
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "slopeLimit": 45,
+          "stepHeight": 0.35,
+          "skinWidth": 0.02,
+          "snapToGround": true,
+          "coyoteTime": 0.1,
+          "worldCenter": {
+            "x": -7.2,
+            "y": 0.95,
+            "z": 4.6
+          },
+          "feet": {
+            "x": -7.2,
+            "y": 0.050000012,
+            "z": 4.6
+          }
+        },
+        {
+          "type": "Collider",
+          "shape": "Capsule",
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "radius": 0.35,
+          "height": 1.8,
+          "direction": "Y",
+          "hullVertexLimit": 32,
+          "isTrigger": false,
+          "friction": 0.5,
+          "bounciness": 0,
+          "orientation": {
+            "isIdentity": true,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          }
+        },
+        {
+          "type": "Rigidbody",
+          "mass": 1,
+          "useGravity": true,
+          "isKinematic": true,
+          "drag": 0,
+          "angularDrag": 0.05,
+          "freezeRotation": false
+        },
+        {
+          "type": "SaveThis",
+          "place": true,
+          "onOff": false,
+          "destroyed": false,
+          "movement": false,
+          "tags": false,
+          "children": false,
+          "acrossScenes": false,
+          "values": []
+        },
+        {
+          "type": "Script",
+          "script": "YardWalker",
+          "fields": {
+            "speed": 3.4,
+            "coins": 0,
+            "next": 0,
+            "_tour": true,
+            "_rest": 1,
+            "_facing": 0,
+            "_crates": 0,
+            "_body": null,
+            "_words": null,
+            "_count": null
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "b8e1f45f-06d0-4f8c-8590-a004821fd7ca",
+          "name": "Body",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.7,
+              "y": 0.9,
+              "z": 0.7
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Capsule",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.12,
+                  0.5,
+                  0.55,
+                  1
+                ],
+                "Smoothness": [
+                  0.5
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d8f65526-7cd1-4a1f-a6d7-be56e1dfc52d",
+          "name": "Visor",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0.5,
+              "z": -0.25
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 0.5,
+              "y": 0.2,
+              "z": 0.3
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "PBR",
+              "properties": {
+                "Color": [
+                  0.06,
+                  0.07,
+                  0.09,
+                  1
+                ],
+                "Smoothness": [
+                  0.9
+                ],
+                "Metallic": [
+                  0
+                ]
+              }
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "f18b2c24-9911-4abb-8caa-fef2585429d2",
+      "name": "Tour",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [],
+      "children": [
+        {
+          "id": "0743c0c4-e297-4b5b-89bd-0ea05dc44639",
+          "name": "Coin 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -6,
+              "y": 0,
+              "z": 3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "b288f91e-83f7-47a1-a972-230fec62b350",
+          "name": "Coin 4",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -6,
+              "y": 0,
+              "z": -3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "4f12663d-f304-459c-9f4e-dae889570722",
+          "name": "Crates",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 0,
+              "z": -4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "dee761b1-65f0-46fd-9585-506d2d8b4f17",
+          "name": "Plate",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 0,
+              "z": -1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "9f780050-0caa-4895-97f9-181cf3ece85d",
+          "name": "Say The gate stays open: its script marks one field [Saved]",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1,
+              "y": 0,
+              "z": -1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "6785400c-1fa6-4525-bdd7-740508e636ae",
+          "name": "Back",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1,
+              "y": 0,
+              "z": 0.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "ed003568-28b9-439d-9be7-a69ef26d16d7",
+          "name": "Save Point",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -3,
+              "y": 0,
+              "z": 2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "170a64fe-1ea1-4ac6-b931-fb108605a314",
+          "name": "Say Now for some trouble...",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -2,
+              "y": 0,
+              "z": -0.4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "d2db6c7e-dd43-4554-b2ff-6a40bf71fda7",
+          "name": "Crate Push 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.2,
+              "y": 0,
+              "z": -2.4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "e68f8e1e-316d-449f-b447-04c3267a641d",
+          "name": "Crate Push 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.2,
+              "y": 0,
+              "z": -5.4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "b03dd583-2f92-47e5-9b2e-a480c1039ec5",
+          "name": "Crate Push 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.9,
+              "y": 0,
+              "z": -4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "58fbf517-a05b-440f-8cde-5c4e4f5ce52c",
+          "name": "Gate",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.9,
+              "y": 0,
+              "z": -1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "a46b9970-4190-4c05-8f3b-b21ec020ea5c",
+          "name": "Through",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 4.4,
+              "y": 0,
+              "z": -1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "e2d01f18-16f1-4e25-a8e3-7b2710be0b2b",
+          "name": "Coin 5",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 0,
+              "z": -3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "055b9ccf-ba08-44b4-abf2-9773be0d7a0c",
+          "name": "Coin 8",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 0,
+              "z": 3.4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        },
+        {
+          "id": "5a78fca7-18db-418e-90f7-641ea0fe5cdb",
+          "name": "Say The rest of the coins, and crates everywhere. Load!",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 6,
+              "y": 0,
+              "z": 4.4
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "c7c78b6a-ffa2-4dc7-add0-07e3df96479b",
+      "name": "Screen",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "1ee87f4b-67f9-4038-95d8-cdca70bbf478",
+          "name": "Words",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 38,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.7
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 40
+              },
+              "size": {
+                "x": 1300,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "e2e44874-3bca-401b-86e2-fcbd9d1dc299",
+          "name": "Count",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 30,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.7
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 100
+              },
+              "size": {
+                "x": 1300,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "45801032-c4fd-45a5-996b-d3a383794d1d",
+          "name": "Help",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "WASD to walk, C for a crate, T for the tour. Walk into the blue ring to save.",
+              "fontSize": 24,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 2,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0.7
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -24
+              },
+              "size": {
+                "x": 1300,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0ef2a186-8c9a-427c-9085-0c2c0ce66a5c",
+          "name": "Save",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "Save",
+              "fontSize": 26,
+              "font": null,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 10,
+              "interactable": true,
+              "method": "",
+              "menuTarget": "",
+              "sceneTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
+              "anchor": "TopLeft",
+              "offset": {
+                "x": 30,
+                "y": 30
+              },
+              "size": {
+                "x": 220,
+                "y": 58
+              },
+              "margin": 0
+            },
+            {
+              "type": "SaveAction",
+              "does": "Save",
+              "when": "OnClick",
+              "slot": "Yard",
+              "onlyTagged": "",
+              "seconds": 60,
+              "scene": "",
+              "via": null,
+              "greyOutWhenEmpty": true
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4a769e7b-6fa3-45ec-92c9-1d95a0bf1509",
+          "name": "Load",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "Load",
+              "fontSize": 26,
+              "font": null,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 10,
+              "interactable": true,
+              "method": "",
+              "menuTarget": "",
+              "sceneTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
+              "anchor": "TopLeft",
+              "offset": {
+                "x": 30,
+                "y": 100
+              },
+              "size": {
+                "x": 220,
+                "y": 58
+              },
+              "margin": 0
+            },
+            {
+              "type": "SaveAction",
+              "does": "Load",
+              "when": "OnClick",
+              "slot": "Yard",
+              "onlyTagged": "",
+              "seconds": 60,
+              "scene": "",
+              "via": null,
+              "greyOutWhenEmpty": true
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "1c7c1803-b11b-4bb6-93b6-36496104292f",
+          "name": "New Game",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "New Game",
+              "fontSize": 26,
+              "font": null,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 10,
+              "interactable": true,
+              "method": "",
+              "menuTarget": "",
+              "sceneTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
+              "anchor": "TopLeft",
+              "offset": {
+                "x": 30,
+                "y": 170
+              },
+              "size": {
+                "x": 220,
+                "y": 58
+              },
+              "margin": 0
+            },
+            {
+              "type": "SaveAction",
+              "does": "NewGame",
+              "when": "OnClick",
+              "slot": "Save 1",
+              "onlyTagged": "",
+              "seconds": 60,
+              "scene": "Saved Games Demo",
+              "via": null,
+              "greyOutWhenEmpty": true
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

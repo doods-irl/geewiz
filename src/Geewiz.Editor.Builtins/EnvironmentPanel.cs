@@ -3,12 +3,18 @@ using System.Reflection;
 
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The open scene's sky, ambient light and fog (saved with the scene). Only the settings that apply are shown.</summary>
-[Panel("Environment", Id = "geewiz.environment", Zone = DockZone.Floating, Menu = "Window/Environment", MenuOrder = 16, Width = 440, Height = 560)]
+/// <summary>
+/// How the open scene is lit and seen, one page at a time from the bar down the left: its camera, sun, global volume, weather and director, then its sky, clouds, wind, ambient light and
+/// fog (saved with the scene). Only the settings that apply are shown.
+/// </summary>
+[Panel("Environment", Id = "geewiz.environment", Zone = DockZone.Floating, Menu = "Window/Environment", MenuOrder = 16, Width = 560, Height = 560)]
 public sealed class EnvironmentPanel : EditorPanel
 {
     readonly MemberEditor _members = new();
+    readonly MemberEditor _parts = new();
     EnvironmentSettings? _inspected;
+    Component? _part;
+    int _page;
 
     protected override void OnGui(Gui gui)
     {
@@ -21,20 +27,54 @@ public sealed class EnvironmentPanel : EditorPanel
         var all = ReflectionInspector.Members(typeof(EnvironmentSettings)).ToDictionary(m => m.Name);
         void Field(string name, float? min = null, float? max = null) => _members.Draw(gui, Editor, environment, all[name], min: min, max: max);
 
-        DrawSetup(gui,Editor);
-        gui.Heading("Sky presets");
-        int columns=gui.AvailableWidth>=420 ? 4 : gui.AvailableWidth>=310 ? 3 : gui.AvailableWidth>=220 ? 2 : 1;
-        for (var i = 0; i < Presets.Length; i++)
+        var scene = Editor.Scenes.Active;
+        var camera = Camera.MainIn(scene);
+        var sun = scene.Active<ILightSource>().FirstOrDefault(l => l.Enabled && l.Kind == LightType.Directional);
+        var volume = scene.Active<Volume>().Where(v => v.Enabled && v.IsGlobal).MaxBy(v => v.Priority);
+        var weather = Weather.Of(scene);
+        var director = EnvironmentDirector.Of(scene);
+        TextTone Has(object? part, TextTone without = TextTone.Muted) => part is null ? without : TextTone.Normal;
+        NavItem[] pages =
+        [
+            new("Presets", "Scene", Tooltip: "Ready-made skies, and what this scene still needs"),
+            new("Camera", "Scene", Has(camera, TextTone.Warning), "The camera the game is seen through"),
+            new("Sun", "Scene", Has(sun, TextTone.Warning), "Time of day and the main directional light"),
+            new("Global Volume", "Scene", Has(volume), "Exposure, colour, bloom and the other effects over the whole picture"),
+            new("Weather", "Scene", Has(weather), "Rain, snow, wetness and storms"),
+            new("Director", "Scene", Has(director), "Blends between environment presets while playing"),
+            new("Sky", "Environment"),
+            new("Clouds", "Environment"),
+            new("Wind", "Environment"),
+            new("Ambient Light", "Environment"),
+            new("Fog", "Environment"),
+        ];
+        _page = Math.Clamp(_page, 0, pages.Length - 1);
+        using var content = gui.SideNav("environment", ref _page, pages);
+        var page = pages[_page].Label;
+        gui.Heading(page);
+        if (pages[_page].Group == "Environment" || page == "Sun") DrawDrivers(gui, weather, director);
+
+        if (page == "Presets")
         {
-            if (i%columns!=0) gui.SameLine();
-            var (name, apply) = Presets[i];
-            if (gui.Button(name)) ApplyPreset(environment, name, apply);
+            gui.Text(scene.Name, TextTone.Muted);
+            if (camera is null) gui.Paragraph("No active camera. Add one under Camera to see this scene in Game view.", TextTone.Warning);
+            else if (camera.Clear != CameraClear.Sky) gui.Paragraph("The main camera clears to colour. Set its Clear to Sky to see the sky and clouds.", TextTone.Warning);
+            if (sun is null) gui.Paragraph("No directional light. Add one under Sun for sunlight and time of day.", TextTone.Warning);
+            DrawDrivers(gui, weather, director);
+            int columns=gui.AvailableWidth>=420 ? 4 : gui.AvailableWidth>=310 ? 3 : gui.AvailableWidth>=220 ? 2 : 1;
+            for (var i = 0; i < Presets.Length; i++)
+            {
+                if (i%columns!=0) gui.SameLine();
+                var (name, apply) = Presets[i];
+                if (gui.Button(name)) ApplyPreset(environment, name, apply);
+            }
+            gui.Paragraph("Each one sets the sky, ambient light, fog and clouds together, as one undo step.", TextTone.Muted);
+            return;
         }
 
         using var labels = gui.LabelsOnLeft(0.42f);
-        if (gui.Section("Sky"))
+        if (page == "Sky")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.Sky));
             if (environment.Sky == SkyMode.Gradient)
             {
@@ -49,9 +89,8 @@ public sealed class EnvironmentPanel : EditorPanel
                 "their size, glow and colour are in each light's Inspector (In Sky).", TextTone.Muted);
         }
 
-        if (gui.Section("Clouds"))
+        if (page == "Clouds")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.Clouds));
             if (environment.Clouds)
             {
@@ -72,9 +111,8 @@ public sealed class EnvironmentPanel : EditorPanel
             }
         }
 
-        if (gui.Section("Wind"))
+        if (page == "Wind")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.WindDirection), -180, 180);
             Field(nameof(EnvironmentSettings.WindSpeed), 0, 100);
             Field(nameof(EnvironmentSettings.WindStrength), 0, 3);
@@ -82,9 +120,8 @@ public sealed class EnvironmentPanel : EditorPanel
             gui.Paragraph("One wind moves the clouds and sways foliage: shaders with a vertex block (the built-in Foliage) read its strength and gusts; Direction and Speed also drift the clouds.", TextTone.Muted);
         }
 
-        if (gui.Section("Sun Position"))
+        if (page == "Sun")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.SunFromTimeOfDay));
             if (environment.SunFromTimeOfDay)
             {
@@ -92,18 +129,39 @@ public sealed class EnvironmentPanel : EditorPanel
                 Field(nameof(EnvironmentSettings.Latitude), -90, 90);
                 Field(nameof(EnvironmentSettings.DayOfYear), 1, 365);
                 Field(nameof(EnvironmentSettings.NorthHeading), -180, 180);
-                var sun = Atmosphere.SunDirection(environment.TimeOfDay, environment.Latitude, environment.DayOfYear, environment.NorthHeading);
-                var elevation = float.RadiansToDegrees(MathF.Asin(Math.Clamp(sun.Y, -1, 1)));
+                var way = Atmosphere.SunDirection(environment.TimeOfDay, environment.Latitude, environment.DayOfYear, environment.NorthHeading);
+                var elevation = float.RadiansToDegrees(MathF.Asin(Math.Clamp(way.Y, -1, 1)));
                 gui.Text($"Sun {elevation:0.#}° above the horizon{(elevation is > -1 and < 10 ? "  ·  golden hour" : elevation < -1 ? "  ·  night" : "")}.",
                     elevation is > -1 and < 10 ? TextTone.Warning : TextTone.Muted);
                 gui.Paragraph("The main directional light turns to match; scripts can animate Scene.Environment.TimeOfDay.", TextTone.Muted);
             }
-            else gui.Paragraph("The sun is wherever the main directional light points from. Turn this on to set it by time of day instead.", TextTone.Muted);
+            else if (sun?.Entity is { } light)
+            {
+                _parts.Draw(gui, Editor, light.Transform, ReflectionInspector.Members(typeof(Transform)).First(m => m.Name == nameof(Transform.Rotation)));
+                gui.Tooltip("Which way the light points: X is how high the sun stands, Y is where around the horizon");
+            }
+            gui.Separator();
+            DrawNaturalSun(gui, scene, sun as Light);
+            Part(gui, sun as Component, "sun", () => Editor.Scenes.CreateEntity("Sun", setup: e =>
+            {
+                e.Transform.Rotation = new(-40, 30, 0);
+                var added = new Light();
+                if (environment.Sky == SkyMode.Physical) NaturalLook.Sun(added);     // (under the sky's own light, a sun as strong as the sun is)
+                e.Add(added);
+            }));
         }
 
-        if (gui.Section("Ambient Light"))
+        if (page == "Camera")
+            Part(gui, camera, "camera", () => Editor.Scenes.CreateEntity("Main Camera", setup: e => { e.Transform.Position = new(0, 2, 6); e.Add(new Camera()); }));
+        if (page == "Global Volume")
+            Part(gui, volume, "global volume", () => SceneCommands.CreateVolume(Editor, true));
+        if (page == "Weather")
+            Part(gui, weather, "weather", () => Editor.Scenes.CreateEntity("Weather", setup: e => e.Add(new Weather())));
+        if (page == "Director")
+            Part(gui, director, "director", () => Editor.Scenes.CreateEntity("Environment Director", setup: e => e.Add(new EnvironmentDirector())));
+
+        if (page == "Ambient Light")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.Ambient));
             if (environment.Ambient == AmbientMode.Color) Field(nameof(EnvironmentSettings.AmbientColor));
             Field(nameof(EnvironmentSettings.AmbientIntensity), 0, 2);
@@ -125,9 +183,8 @@ public sealed class EnvironmentPanel : EditorPanel
                 : "One colour fills all shadowed sides.", TextTone.Muted);
         }
 
-        if (gui.Section("Fog"))
+        if (page == "Fog")
         {
-            using var indent = gui.Indent();
             Field(nameof(EnvironmentSettings.Fog));
             if (environment.Fog != FogMode.Off)
             {
@@ -137,6 +194,15 @@ public sealed class EnvironmentPanel : EditorPanel
                 {
                     Field(nameof(EnvironmentSettings.FogStart), 0, 200);
                     Field(nameof(EnvironmentSettings.FogEnd), 1, 500);
+                }
+                else if (environment.Fog == FogMode.Falloff)
+                {
+                    Field(nameof(EnvironmentSettings.FogStart));
+                    gui.Tooltip("How far from the camera the fog begins, in metres");
+                    Field(nameof(EnvironmentSettings.FogEnd));
+                    gui.Tooltip("Where the falloff's far end is, in metres. Everything beyond has as much fog as there");
+                    var (from, to) = (MathF.Max(environment.FogStart, 0), MathF.Max(environment.FogEnd, environment.FogStart + .01f));
+                    _members.Draw(gui, Editor, environment, all[nameof(EnvironmentSettings.FogFalloff)], custom: MemberEditor.Falloff(gui, "Falloff", from, to, "m"));
                 }
                 else if (environment.Fog == FogMode.Atmosphere)
                 {
@@ -155,6 +221,65 @@ public sealed class EnvironmentPanel : EditorPanel
                 }
             }
         }
+    }
+
+    /// <summary>One of the scene's own parts, edited here as in the Inspector, or a button that adds it.</summary>
+    void Part(Gui gui, Component? part, string what, Func<Entity> create)
+    {
+        if (part?.Entity is not { } entity)
+        {
+            gui.Paragraph($"This scene has no {what}.", TextTone.Muted);
+            using (gui.Disabled(Editor.PlayMode.State != PlayState.Editing))
+                if (gui.Button($"Add {what}")) Editor.Selection.Select((object)create());
+            return;
+        }
+        if (!ReferenceEquals(part, _part)) { _parts.Reset(); _part = part; }
+        gui.Text(entity.Name, TextTone.Muted);
+        gui.SameLine();
+        if (gui.Button("Select")) { Editor.Selection.Select((object)entity); Editor.Panels.Open("geewiz.inspector"); }
+        gui.Tooltip("Selects it in the scene, to move it or see everything on it in the Inspector");
+        EntityInspector.DrawComponent(gui, Editor, part, _parts);
+    }
+
+    /// <summary>What keeps a physical sky's sun from looking like one: shadows that stop short or let sunlight through, and a strength its sky does not have. One button puts it right.</summary>
+    void DrawNaturalSun(Gui gui, Scene scene, Light? sun)
+    {
+        if (sun is null || scene.Environment.Sky != SkyMode.Physical) return;
+        var natural = new Light();
+        NaturalLook.Sun(natural);
+        var land = scene.Active<Terrain>().Where(t => t.Enabled).Select(t => MathF.Max(t.Size.X, t.Size.Z)).DefaultIfEmpty(0).Max();
+        var wrong = new List<string>();
+        if (sun.Shadows == ShadowMode.None) wrong.Add("it casts no shadows");
+        else
+        {
+            if (land > 0 && sun.ShadowDistance < MathF.Min(land / 4, 120)) wrong.Add($"its shadows are fine only near the camera (Shadow Distance {sun.ShadowDistance:0} m)");
+            if (sun.ShadowStrength < .97f) wrong.Add($"{1 - sun.ShadowStrength:P0} of its light leaks into the shade");
+        }
+        if (sun.Intensity > natural.Intensity * 1.5f) wrong.Add($"it is {sun.Intensity / natural.Intensity:0.0} times as strong as daylight");
+        if (wrong.Count == 0) return;
+        gui.Paragraph("This sun won't look natural: " + string.Join(", and ", wrong) + ".", TextTone.Warning);
+        if (gui.Button("Make It Natural"))
+        {
+            var (before, after) = (Look(sun), Look(natural));
+            void Set((Vector4, float, ShadowMode, float, float, ShadowResolution) look)
+            {
+                (sun.Color, sun.Intensity, sun.Shadows, sun.ShadowStrength, sun.ShadowDistance, sun.ShadowResolution) = look;
+                Editor.Scenes.MarkDirty();
+            }
+            Set(after);
+            Editor.Undo.Record(new UndoableAction("Natural Sun", () => Set(after), () => Set(before)));
+        }
+        gui.Tooltip("Daylight's own strength and colour, with full, fine shadows, as in a new Living Land");
+        gui.Separator();
+        static (Vector4, float, ShadowMode, float, float, ShadowResolution) Look(Light l) => (l.Color, l.Intensity, l.Shadows, l.ShadowStrength, l.ShadowDistance, l.ShadowResolution);
+    }
+
+    static void DrawDrivers(Gui gui, Weather? weather, EnvironmentDirector? director)
+    {
+        var drivers = new List<string>();
+        if (director is not null) drivers.Add($"Director ({director.Preset})");
+        if (weather is not null) drivers.Add($"Weather ({weather.Preset})");
+        if (drivers.Count > 0) gui.Paragraph("At Play, " + string.Join(" and ", drivers) + " can override these settings.", TextTone.Warning);
     }
 
     /// <summary>The physical sky's layers: brightness, the planet, air, haze, ozone and the ground.</summary>
@@ -189,53 +314,6 @@ public sealed class EnvironmentPanel : EditorPanel
     // ---------------------------------------------------------------- presets
 
     static Vector4 C(float r, float g, float b) => new(r, g, b, 1);
-
-    internal static void DrawSetup(Gui gui,IEditorContext editor)
-    {
-        var scene=editor.Scenes.Active;
-        var camera=Camera.MainIn(scene);
-        var sun=scene.Active<ILightSource>().FirstOrDefault(l=>l.Enabled && l.Kind==LightType.Directional);
-        var weather=Weather.Of(scene);
-        var director=EnvironmentDirector.Of(scene);
-        var volume=scene.Active<Volume>().Where(v=>v.Enabled && v.IsGlobal).MaxBy(v=>v.Priority);
-
-        gui.Heading(scene.Name);
-        if (camera==null) gui.Paragraph("No active camera. Add one to see this scene in Game view.",TextTone.Warning);
-        else if (camera.Clear!=CameraClear.Sky)
-            gui.Paragraph("The main camera clears to colour. Set Clear to Sky to see the sky and clouds.",TextTone.Warning);
-        if (sun==null) gui.Paragraph("Add a directional light for sunlight and time of day.",TextTone.Warning);
-        if (director!=null || weather!=null)
-        {
-            var drivers=new List<string>();
-            if (director!=null) drivers.Add($"Director ({director.Preset})");
-            if (weather!=null) drivers.Add($"Weather ({weather.Preset})");
-            gui.Paragraph("At Play, "+string.Join(" and ",drivers)+" can override these settings.",TextTone.Warning);
-        }
-        if (!gui.Section("Scene rendering")) return;
-        using var indent=gui.Indent();
-        void Row(string title,Entity? target,string status,Func<Entity>? create=null)
-        {
-            if (target==null && (create==null || editor.PlayMode.State!=PlayState.Editing)) return;
-            if (gui.Button(target==null ? "Add "+title : title))
-            {
-                var item=target ?? create!();
-                editor.Selection.Select(item);
-                editor.Panels.Open("geewiz.inspector");
-            }
-            if (gui.AvailableWidth>280) gui.SameLine();
-            gui.Text(status,TextTone.Muted);
-        }
-        Row("Camera",camera?.Entity,camera==null ? "Game view" : $"{camera.Entity?.Name} · {camera.Antialiasing}",
-            ()=>editor.Scenes.CreateEntity("Main Camera",setup:e=>{ e.Transform.Position=new(0,2,6); e.Add(new Camera()); }));
-        Row("Sun",sun?.Entity,scene.Environment.SunFromTimeOfDay ? $"Time of day · {scene.Environment.TimeOfDay:0.00} h" : "Directional light",
-            ()=>editor.Scenes.CreateEntity("Sun",setup:e=>{ e.Transform.Rotation=new(-40,30,0); e.Add(new Light()); }));
-        Row("Global Volume",volume?.Entity,volume==null ? "Post-processing" : $"{volume.Entity?.Name} · {volume.Weight:P0}",
-            ()=>SceneCommands.CreateVolume(editor,true));
-        Row("Weather",weather?.Entity,weather==null ? "Wind, rain and wetness" : WeatherInspector.ModeName(weather),
-            ()=>editor.Scenes.CreateEntity("Weather",setup:e=>e.Add(new Weather())));
-        Row("Director",director?.Entity,director?.Preset ?? "Blend environment presets",
-            ()=>editor.Scenes.CreateEntity("Environment Director",setup:e=>e.Add(new EnvironmentDirector())));
-    }
 
     static readonly (string Name, Action<EnvironmentSettings> Apply)[] Presets =
     [

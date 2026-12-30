@@ -211,6 +211,7 @@ public sealed class Collider : Component
         if (CustomMesh is { } custom) return custom;
         if (!string.IsNullOrEmpty(Model))
             return Models.Load(Model) is { } model ? string.IsNullOrEmpty(ModelPart) ? model.Combined : model.Part(ModelPart)?.Mesh : null;
+        if (Entity?.Get<LevelBlock>() is { Enabled: true } block) return block.Whole;     // all of it, however many surfaces it is painted with
         if (Entity?.Get<MeshRenderer>() is not { } renderer) return null;
         // An animated model's posed mesh changes every frame: the collider keeps the model as it was made.
         if (Entity.Get<Animator>() is { Enabled: true } && !string.IsNullOrEmpty(renderer.Model) && string.IsNullOrEmpty(renderer.ModelPart) && Models.Load(renderer.Model) is { } animated)
@@ -240,6 +241,8 @@ public sealed class Collider : Component
     }
 
     CollisionGeometry? _geometry;
+    /// <summary>A hull worked out already for the mesh it takes its shape from.</summary>
+    internal void Ready(CollisionGeometry geometry) => _geometry = geometry;
     internal CollisionGeometry? Geometry()
     {
         if (!UsesMesh || SourceMesh() is not { } mesh) return _geometry=null;

@@ -64,5 +64,5 @@ public static class IKRigInspector
         }
     }
 
-    static string Mark(bool found) => found ? "✓" : "✗";
+    static string Mark(bool found) => found ? "yes" : "no";
 }

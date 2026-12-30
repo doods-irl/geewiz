@@ -112,12 +112,12 @@ public class WindTests
     }
 
     [Fact]
-    public void TheEnvironmentPanel_HasAWindSection()
+    public void TheEnvironmentPanel_HasAWindPage()
     {
         var editor = new EditorContext();
         new Host.Extensions.ExtensionHost(editor).LoadBuiltin(typeof(SceneViewPanel).Assembly, "Geewiz Standard Panels");
         var panel = editor.Panels.Open("geewiz.environment");
-        var gui = new FakeGui { SectionsOpen = true };
+        var gui = new FakeGui { Pages = { ["environment"] = "Wind" } };
         panel.OnGui(gui);
         var names = gui.ItemIds.Select(i => i.Split('/').Last()).ToList();
         Assert.Contains("Wind Strength", names);

@@ -15,7 +15,7 @@ public sealed class Recovery : IDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
 
-    const string SceneFileName = "scene.scene", SceneInfoName = "scene.json", CodeFolder = "code", CodeIndexName = "index.json", LockName = "lock";
+    const string SceneFileName = "scene.scene", SceneInfoName = "scene.json", PrefabName = "prefab.txt", PrefabInfoName = "prefab.json", CodeFolder = "code", CodeIndexName = "index.json", LockName = "lock";
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -34,7 +34,7 @@ public sealed class Recovery : IDisposable
     {
         _editor = editor;
         _scenes = scenes;
-        editor.Undo.Changed += () => _sceneEdits++;
+        editor.Undo.Changed += () => { _sceneEdits++; _prefabEdits++; };
         editor.Scenes.Changed += () => { _sceneEdits++; _sceneWritten = false; };
     }
 
@@ -56,7 +56,7 @@ public sealed class Recovery : IDisposable
     {
         Finish();
         _root = root;
-        _sceneWritten = false;
+        (_sceneWritten, _prefabWritten) = (false, false);
         _codeKey = "";
         _lastWrite = Environment.TickCount64;
     }
@@ -66,12 +66,14 @@ public sealed class Recovery : IDisposable
     {
         if (Own is not { } own) return;
 
-        if (_scenes.HasUnsavedChanges)
+        WritePrefab(own);
+        var (scene, unsaved) = _scenes.SceneBehind;
+        if (unsaved)
         {
             if (_sceneEdits > 0 || !_sceneWritten)
             {
-                var text = SceneFile.Serialize(_scenes.Edited);
-                var info = new SceneInfo(_scenes.Path, _scenes.Edited.Name, DateTime.UtcNow);
+                var text = SceneFile.Serialize(scene);
+                var info = new SceneInfo(_scenes.ScenePath, scene.Name, DateTime.UtcNow);
                 _sceneEdits = 0;
                 _sceneWritten = true;
                 Queue(() =>
@@ -114,6 +116,32 @@ public sealed class Recovery : IDisposable
         });
     }
 
+    bool _prefabWritten;
+    int _prefabEdits;
+
+    /// <summary>The prefab open by itself, when it has unsaved changes; the scene behind it is kept as usual.</summary>
+    void WritePrefab(string own)
+    {
+        if (_scenes is { EditingPrefab: { } reference, HasUnsavedChanges: true })
+        {
+            if (_prefabWritten && _prefabEdits == 0) return;
+            var text = Prefabs.ToText(_scenes.Active.Roots[0]);
+            var info = new SceneInfo(reference, System.IO.Path.GetFileNameWithoutExtension(reference), DateTime.UtcNow);
+            (_prefabWritten, _prefabEdits) = (true, 0);
+            Queue(() =>
+            {
+                Lock(own);
+                WriteAtomically(Path.Combine(own, PrefabName), text);
+                WriteAtomically(Path.Combine(own, PrefabInfoName), JsonSerializer.Serialize(info, Json));
+            });
+        }
+        else if (_prefabWritten)
+        {
+            _prefabWritten = false;
+            Queue(() => { Delete(Path.Combine(own, PrefabInfoName)); Delete(Path.Combine(own, PrefabName)); });
+        }
+    }
+
     /// <summary>Waits for copies being written (tests, and quitting).</summary>
     public void Flush()
     {
@@ -143,7 +171,7 @@ public sealed class Recovery : IDisposable
     {
         if (Own is not { } own) return;
         Flush();
-        var unsaved = _scenes.HasUnsavedChanges || CodeDocuments.All.Any(d => d.IsDirty);
+        var unsaved = _scenes.HasUnsavedChanges || _scenes.SceneBehind.Dirty || CodeDocuments.All.Any(d => d.IsDirty);
         _lock?.Dispose();
         _lock = null;
         if (!unsaved && Directory.Exists(own))
@@ -176,7 +204,11 @@ public sealed class Recovery : IDisposable
     public sealed record CodeInfo(string Path, string File, DateTime Time);
 
     /// <summary>One thing a past session left unsaved: a scene, or a code file (by project path), with the text to restore.</summary>
-    public sealed record Item(string Folder, bool IsScene, string? Path, string Name, DateTime Time, string Text);
+    public sealed record Item(string Folder, bool IsScene, string? Path, string Name, DateTime Time, string Text)
+    {
+        /// <summary>The objects of a prefab that was open by itself.</summary>
+        public bool IsPrefab { get; init; }
+    }
 
     /// <summary>
     /// What earlier sessions of this project left unsaved and nobody is still editing (their folders aren't locked), newest first.
@@ -197,6 +229,10 @@ public sealed class Recovery : IDisposable
                 if (File.Exists(sceneInfo) && File.Exists(Path.Combine(session, SceneFileName))
                     && JsonSerializer.Deserialize<SceneInfo>(File.ReadAllText(sceneInfo), Json) is { } info)
                     items.Add(new Item(session, true, info.Path, info.Name, info.Time, File.ReadAllText(Path.Combine(session, SceneFileName))));
+                var prefabInfo = Path.Combine(session, PrefabInfoName);
+                if (File.Exists(prefabInfo) && File.Exists(Path.Combine(session, PrefabName))
+                    && JsonSerializer.Deserialize<SceneInfo>(File.ReadAllText(prefabInfo), Json) is { } prefab)
+                    items.Add(new Item(session, false, prefab.Path, prefab.Name, prefab.Time, File.ReadAllText(Path.Combine(session, PrefabName))) { IsPrefab = true });
                 var index = Path.Combine(session, CodeFolder, CodeIndexName);
                 if (File.Exists(index) && JsonSerializer.Deserialize<List<CodeInfo>>(File.ReadAllText(index), Json) is { } code)
                     foreach (var entry in code)
@@ -248,6 +284,11 @@ public sealed class Recovery : IDisposable
             _scenes.Recover(SceneFile.Deserialize(item.Text), item.Path);
             Log.Info($"Recovered the unsaved scene \"{item.Name}\". Save it (Cmd+S) to keep it.");
         }
+        else if (item.IsPrefab)
+        {
+            if (!_scenes.OpenPrefab(item.Path!, item.Text)) return; // kept, to try again
+            Log.Info($"Recovered unsaved changes to the prefab \"{item.Name}\". Save it (Cmd+S) to keep them.");
+        }
         else if (item.Path is { } relative)
         {
             var file = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
@@ -276,6 +317,11 @@ public sealed class Recovery : IDisposable
             {
                 Delete(Path.Combine(item.Folder, SceneInfoName));
                 Delete(Path.Combine(item.Folder, SceneFileName));
+            }
+            else if (item.IsPrefab)
+            {
+                Delete(Path.Combine(item.Folder, PrefabInfoName));
+                Delete(Path.Combine(item.Folder, PrefabName));
             }
             else
             {

@@ -39,6 +39,10 @@ public static class ScenePreparation
             Picture(terrain.Landscape?.CanopyMap);
         }
         foreach (var renderer in scene.Active<MeshRenderer>()) foreach (var path in renderer.Textures.Values) Picture(path);
+        // (the leaves of each kind of grass and ground cover, which would otherwise be read as the first of that kind comes into view)
+        foreach (var plants in scene.Active<IInstanceLayers>().Where(p => p is Grass { Enabled: true } or GroundCover { Enabled: true }))
+            foreach (var layer in plants.InstanceLayers())
+                foreach (var path in layer.Settings.Textures.Values) Picture(path);
         Each(pictures.ToList(), ModelsTo, PicturesTo, "Reading textures", p => _ = Textures.Load(p), false);
 
         Each(painted.SelectMany(p => p.Growing()).Concat(scene.Active<Tree>().Select(t => (Action)(() => _ = Trees.Grow(t.Definition, t.Seed).Billboard))).ToList(),

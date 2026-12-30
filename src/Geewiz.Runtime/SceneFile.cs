@@ -23,7 +23,7 @@ public static class SceneFile
     /// <summary>The options scene and prefab files are written with.</summary>
     internal static JsonSerializerOptions Options => Json;
 
-    public static string Serialize(Scene scene) => JsonSerializer.Serialize(scene, Json) + "\n";
+    public static string Serialize(Scene scene) => TimelinePreview.Without(scene, () => JsonSerializer.Serialize(scene, Json)) + "\n";
 
     public static Scene Deserialize(string json)
     {
@@ -72,13 +72,15 @@ public static class SceneFile
     public static IReadOnlyList<(Component Old, Component New)> RebindScripts(Scene scene)
     {
         var replaced = new List<(Component, Component)>();
+        // All are written before any is replaced: a script can point at another, which has to be on its object still to be written.
+        var saved = scene.All().SelectMany(e => e.Components).Where(c => c is Script or MissingScript)
+            .ToDictionary(c => c, c => JsonSerializer.Serialize(c, typeof(Component), Json));
         foreach (var entity in scene.All())
         {
             for (var i = 0; i < entity.Components.Count; i++)
             {
                 var component = entity.Components[i];
-                if (component is not (Script or MissingScript)) continue;
-                var json = JsonSerializer.Serialize(component, typeof(Component), Json);
+                if (!saved.TryGetValue(component, out var json)) continue;
                 var fresh = JsonSerializer.Deserialize<Component>(json, Json)!;
                 component.Entity = null;
                 fresh.Entity = entity;
@@ -86,6 +88,7 @@ public static class SceneFile
                 replaced.Add((component, fresh));
             }
         }
+        foreach (var component in scene.All().SelectMany(e => e.Components).Where(c => c is not (Script or MissingScript)).ToList()) DataAssets.Rebind(component);
         ComponentConverter.ResolveEntityReferences(scene);
         return replaced;
     }
@@ -102,10 +105,14 @@ public static class SceneFile
     public static void Save(Scene scene, string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        Prefabs.RecordOverrides(scene); // what each prefab instance changed, so later prefab edits can reach it
-        foreach (var terrain in scene.All().SelectMany(e => e.Components.OfType<Terrain>())) terrain.PrepareToSave(); // tiles go to their folder; the scene keeps the path
+        var text = TimelinePreview.Without(scene, () =>
+        {
+            Prefabs.RecordOverrides(scene); // what each prefab instance changed, so later prefab edits can reach it (and nothing a timeline is only showing)
+            foreach (var terrain in scene.All().SelectMany(e => e.Components.OfType<Terrain>())) terrain.PrepareToSave(); // tiles go to their folder; the scene keeps the path
+            return Serialize(scene);
+        });
         var temp = path + ".tmp";
-        File.WriteAllText(temp, Serialize(scene));
+        File.WriteAllText(temp, text);
         File.Move(temp, path, overwrite: true);
     }
 

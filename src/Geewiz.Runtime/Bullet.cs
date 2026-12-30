@@ -88,6 +88,7 @@ public sealed class Bullet : Component
         Age = 0;
         Spent = false;
         _pierced = 0;
+        _gone.Clear();
         _damage = Damage;
         Face();
     }
@@ -103,6 +104,8 @@ public sealed class Bullet : Component
         entity.Transform.SetWorldRotation(Quaternion.CreateFromRotationMatrix(new Matrix4x4(
             right.X, right.Y, right.Z, 0, up.X, up.Y, up.Z, 0, -forward.X, -forward.Y, -forward.Z, 0, 0, 0, 0, 1)));
     }
+
+    readonly List<Entity> _gone = [];
 
     // ---------------------------------------------------------------- the flight
 
@@ -126,7 +129,14 @@ public sealed class Bullet : Component
         // Sweep along the step; each thing met either stops it or is gone through, and the sweep carries on past it.
         for (var guard = 0; guard < 16 && remaining > 1e-5f; guard++)
         {
-            if (!Sweep(position, direction, remaining, out var hit))
+            var met = Sweep(position, direction, remaining, out var hit);
+            // A character with no collider is nothing to the simulation, but a bullet hits it.
+            if (Physics.CharacterAlong(position, direction, Radius, met ? hit.Distance : remaining, LayerMask, e => IsOwn(e) || _gone.Contains(e)) is { } character)
+            {
+                (met, hit) = (true, character);
+                _gone.Add(character.Entity);         // (once: a bullet that goes through starts the next stretch inside)
+            }
+            if (!met)
             {
                 position += direction * remaining;
                 break;
@@ -194,6 +204,9 @@ public sealed class Bullet : Component
             body.AddImpulseAtPosition(direction * Impulse, hit.Point);
 
         ScriptRunner.Send(hit.Entity, "OnBulletHit", report);
+        if (damage > 0) Health.Struck(hit.Entity, damage, Shooter ?? Entity, hit.Point, direction);
+        if (damage > 0) Breaking.Damage(hit.Entity, damage, hit.Point, direction * MathF.Min(_velocity.Length() * 0.06f, 6));
+        if (damage > 0 && FellableTrees.Over(hit.Entity) is not null) FellableTrees.Chop(hit.Point, direction, damage);
         if (Entity is { } own) ScriptRunner.Send(own, "OnBulletHit", report);
         MakeImpact(hit);
 

@@ -22,7 +22,7 @@ public sealed class TerrainDetailSettings
 public sealed class TerrainDetailResult
 {
     public TerrainLandscape? Landscape { get; init; }
-    public required TerrainData Data { get; init; }
+    public required TerrainData Data { get; set; }
     public required Vector3 Size { get; init; }
     public required int Resolution { get; init; }
 

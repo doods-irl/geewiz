@@ -1,0 +1,1462 @@
+{
+  "format": 1,
+  "name": "Inventory Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "3d1c2141-589e-4fb5-9d4b-d96024beb6f9",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 6
+        },
+        "rotation": {
+          "x": -12,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "onlyInPictures": false,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "c6c03796-9bf6-4268-ae49-91627a82a430",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "3f9852d5-b832-4d79-a851-a68f81ae6a75",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "streaks": {
+            "intensity": 0.5,
+            "threshold": 2,
+            "length": 0.8,
+            "tint": {
+              "x": 0.45,
+              "y": 0.65,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "cavity": {
+            "ridge": 0.5,
+            "valley": 0.6,
+            "width": 1.5,
+            "distance": 80,
+            "active": false
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9cdd63d4-52d0-4a3f-91d1-149f90b3170c",
+      "name": "Player",
+      "active": true,
+      "tags": [
+        "player"
+      ],
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Inventory",
+          "slots": 20,
+          "only": "",
+          "startsWith": [
+            {
+              "item": "Assets/Items/Demo Sword.asset",
+              "count": 1
+            },
+            {
+              "item": "Assets/Items/Demo Herb.asset",
+              "count": 7
+            },
+            {
+              "item": "Assets/Items/Demo Apple.asset",
+              "count": 12
+            },
+            {
+              "item": "Assets/Items/Demo Potion.asset",
+              "count": 3
+            }
+          ],
+          "keptAs": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "501f76ef-5f8f-4423-869d-c4c85fc3bfb1",
+      "name": "Chest",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Inventory",
+          "slots": 12,
+          "only": "",
+          "startsWith": [
+            {
+              "item": "Assets/Items/Demo Shield.asset",
+              "count": 1
+            },
+            {
+              "item": "Assets/Items/Demo Potion.asset",
+              "count": 4
+            },
+            {
+              "item": "Assets/Items/Demo Key.asset",
+              "count": 1
+            },
+            {
+              "item": "Assets/Items/Demo Herb.asset",
+              "count": 6
+            }
+          ],
+          "keptAs": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "1ef40e19-4b15-4b36-8514-7e368eb5c9be",
+      "name": "Hand",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Inventory",
+          "slots": 1,
+          "only": "Weapon",
+          "startsWith": [],
+          "keptAs": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "72a61c69-fcda-4be9-814d-4da04e6c6052",
+      "name": "Screen",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        },
+        {
+          "type": "UIMenu",
+          "id": "Menu",
+          "startVisible": false,
+          "navigable": true,
+          "backMenu": ""
+        }
+      ],
+      "children": [
+        {
+          "id": "dc904111-e6b3-4b08-bf3a-965738f75e99",
+          "name": "Bag Panel",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.06,
+                "y": 0.07,
+                "z": 0.1,
+                "w": 0.88
+              },
+              "cornerRadius": 14,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": -300,
+                "y": -60
+              },
+              "size": {
+                "x": 600,
+                "y": 532
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "1e4e7b86-141f-4555-b19a-3ebcc2c68af4",
+              "name": "Bag Title",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Bag",
+                  "fontSize": 28,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 16
+                  },
+                  "size": {
+                    "x": 552,
+                    "y": 40
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "28f07897-6fb0-409b-afec-fbbbd9c435b2",
+              "name": "Bag Slots",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIInventory",
+                  "ofId": "9cdd63d4-52d0-4a3f-91d1-149f90b3170c",
+                  "columns": 5,
+                  "first": 0,
+                  "most": 0,
+                  "gap": 8,
+                  "canMove": true,
+                  "canUse": true,
+                  "numberKeys": false,
+                  "showAbout": true,
+                  "slotColor": {
+                    "x": 0.17,
+                    "y": 0.2,
+                    "z": 0.26,
+                    "w": 0.8
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.37,
+                    "z": 0.48,
+                    "w": 0.9
+                  },
+                  "selectedColor": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 8,
+                  "fontSize": 18,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 64
+                  },
+                  "size": {
+                    "x": 552,
+                    "y": 440
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "a7781ede-be3a-436a-bbaf-b9b7512a05d5",
+          "name": "Chest Panel",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.06,
+                "y": 0.07,
+                "z": 0.1,
+                "w": 0.88
+              },
+              "cornerRadius": 14,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 340,
+                "y": -118
+              },
+              "size": {
+                "x": 488,
+                "y": 416
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "1df58f56-cfa9-44ef-8f07-1ccbfa8107ad",
+              "name": "Chest Title",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Chest",
+                  "fontSize": 28,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 16
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 40
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "a2facdd4-df04-4877-9174-85f1d239290b",
+              "name": "Chest Slots",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIInventory",
+                  "ofId": "501f76ef-5f8f-4423-869d-c4c85fc3bfb1",
+                  "columns": 4,
+                  "first": 0,
+                  "most": 0,
+                  "gap": 8,
+                  "canMove": true,
+                  "canUse": true,
+                  "numberKeys": false,
+                  "showAbout": true,
+                  "slotColor": {
+                    "x": 0.17,
+                    "y": 0.2,
+                    "z": 0.26,
+                    "w": 0.8
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.37,
+                    "z": 0.48,
+                    "w": 0.9
+                  },
+                  "selectedColor": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 8,
+                  "fontSize": 18,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 64
+                  },
+                  "size": {
+                    "x": 440,
+                    "y": 324
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "ce5ea475-919b-4028-9306-d10c286f4f36",
+          "name": "Hand Panel",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIPanel",
+              "color": {
+                "x": 0.06,
+                "y": 0.07,
+                "z": 0.1,
+                "w": 0.88
+              },
+              "cornerRadius": 14,
+              "borderColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 0.15
+              },
+              "borderWidth": 0,
+              "anchor": "Center",
+              "offset": {
+                "x": 174,
+                "y": 198
+              },
+              "size": {
+                "x": 156,
+                "y": 200
+              },
+              "margin": 0
+            }
+          ],
+          "children": [
+            {
+              "id": "4f414ad3-41d6-467e-8fbc-3ca7ab59420b",
+              "name": "Hand Title",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIText",
+                  "text": "Hand",
+                  "fontSize": 28,
+                  "color": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "align": "Left",
+                  "verticalAlign": "Middle",
+                  "wrap": true,
+                  "shrinkToFit": false,
+                  "font": null,
+                  "letterSpacing": 0,
+                  "lineSpacing": 1,
+                  "outlineWidth": 0,
+                  "outlineColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 1
+                  },
+                  "shadowColor": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "w": 0
+                  },
+                  "shadowOffset": {
+                    "x": 2,
+                    "y": 3
+                  },
+                  "shadowSoftness": 3,
+                  "revealSpeed": 0,
+                  "revealEffect": "Fade",
+                  "pauseAtPunctuation": true,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 16
+                  },
+                  "size": {
+                    "x": 108,
+                    "y": 40
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            },
+            {
+              "id": "f2f9e46d-1afc-4419-b923-73ad586aea66",
+              "name": "Hand Slots",
+              "active": true,
+              "transform": {
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "rotation": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "scale": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "components": [
+                {
+                  "type": "UIInventory",
+                  "ofId": "1ef40e19-4b15-4b36-8514-7e368eb5c9be",
+                  "columns": 1,
+                  "first": 0,
+                  "most": 0,
+                  "gap": 8,
+                  "canMove": true,
+                  "canUse": true,
+                  "numberKeys": false,
+                  "showAbout": true,
+                  "slotColor": {
+                    "x": 0.17,
+                    "y": 0.2,
+                    "z": 0.26,
+                    "w": 0.8
+                  },
+                  "hoverColor": {
+                    "x": 0.3,
+                    "y": 0.37,
+                    "z": 0.48,
+                    "w": 0.9
+                  },
+                  "selectedColor": {
+                    "x": 1,
+                    "y": 0.85,
+                    "z": 0.45,
+                    "w": 1
+                  },
+                  "textColor": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1,
+                    "w": 1
+                  },
+                  "cornerRadius": 8,
+                  "fontSize": 18,
+                  "anchor": "TopLeft",
+                  "offset": {
+                    "x": 24,
+                    "y": 64
+                  },
+                  "size": {
+                    "x": 108,
+                    "y": 108
+                  },
+                  "margin": 0
+                }
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "e5f52a68-1cf3-45c6-afce-7dda09c93c08",
+          "name": "Belt",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIInventory",
+              "ofId": "9cdd63d4-52d0-4a3f-91d1-149f90b3170c",
+              "columns": 5,
+              "first": 0,
+              "most": 5,
+              "gap": 8,
+              "canMove": false,
+              "canUse": true,
+              "numberKeys": true,
+              "showAbout": true,
+              "slotColor": {
+                "x": 0.17,
+                "y": 0.2,
+                "z": 0.26,
+                "w": 0.8
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.37,
+                "z": 0.48,
+                "w": 0.9
+              },
+              "selectedColor": {
+                "x": 1,
+                "y": 0.85,
+                "z": 0.45,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 8,
+              "fontSize": 18,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -96
+              },
+              "size": {
+                "x": 432,
+                "y": 80
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "4f9d03f3-e20f-41ec-bf9f-e22bc1ebcb8e",
+          "name": "Help",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "Drag things about, or click to pick up and put down. Ctrl takes half, Shift and a click sends across, the right button uses. 1 to 5: the belt.",
+              "fontSize": 22,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Bottom",
+              "offset": {
+                "x": 0,
+                "y": -40
+              },
+              "size": {
+                "x": 1500,
+                "y": 40
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    }
+  ]
+}

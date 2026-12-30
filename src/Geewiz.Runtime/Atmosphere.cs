@@ -316,14 +316,22 @@ public sealed class Atmosphere
         var (sky, ground) = AmbientLight(sunDirection, sunColor);
         cover = Math.Clamp(cover, 0, 1);
         if (!PhysicalSkyLight || cover <= 0) return (sky, ground);
+        var glow = CloudGlow(sunDirection, sunColor, cover);
+        var clear = ClearShare(cover);
+        // The ground's bounce: what it gets of the sun and the clear sky shrinks with the cloud; the clouds' glow lights it too.
+        return (sky * clear + glow, ground * clear + GroundAlbedo * glow);
+    }
+
+    static float ClearShare(float cover) => 1 - cover * .85f;
+
+    /// <summary>The grey light level ground gets from the undersides of the clouds.</summary>
+    Vector3 CloudGlow(Vector3 sunDirection, Vector3 sunColor, float cover)
+    {
         var sun = Apparent(sunDirection);
         var overhead = Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f));
         var sunOnLevel = SunTransmittance(sun) / overhead * MathF.Max(sun.Y, 0) * sunColor;
-        // Grey: a cloud scatters all colours alike.
-        var glow = new Vector3(Vector3.Dot(sunOnLevel, new Vector3(0.2126f, 0.7152f, 0.0722f))) * (cover * CloudBaseShare);
-        var clear = 1 - cover * 0.85f;
-        // The ground's bounce: what it gets of the sun and the clear sky shrinks with the cloud; the clouds' glow lights it too.
-        return (sky * clear + glow, ground * clear + GroundAlbedo * glow);
+        // Grey: a cloud scatters all colours alike. Less than their share while they are scattered: there is sky between them (as much as the sky drawn with them sheds).
+        return new Vector3(Vector3.Dot(sunOnLevel, new Vector3(0.2126f, 0.7152f, 0.0722f))) * (cover * MathF.Sqrt(cover) * CloudBaseShare);
     }
 
     /// <summary>The share of the sunlight a cloud deck intercepts that leaves through its base (thick cloud scatters much of it back up).</summary>
@@ -361,11 +369,22 @@ public sealed class Atmosphere
 
     /// <summary>
     /// The sky's light as an ambient that depends on which way a surface faces (see <see cref="SkyIrradiance"/>): sampled over the whole sphere (the lit ground below the horizon included, seen
-    /// through the air), tinted by the sun's colour, with starlight added. <paramref name="up"/> is the flat ambient straight up that it is scaled to match.
+    /// through the air), tinted by the sun's colour, with starlight added. <paramref name="up"/> is the flat ambient straight up that it is scaled to match. With
+    /// <see cref="PhysicalSkyLight"/> the clouds (<paramref name="cover"/>) add their own even, grey light instead of making the clear sky brighter; <paramref name="intensity"/> scales it all.
     /// </summary>
-    public Vector3[] AmbientSh(Vector3 sunDirection, Vector3 sunColor, Vector3 up)
+    public Vector3[] AmbientSh(Vector3 sunDirection, Vector3 sunColor, Vector3 up, float cover = 0, float intensity = 1)
     {
         var sun = Apparent(sunDirection);
+        cover = Math.Clamp(cover, 0, 1);
+        if (PhysicalSkyLight && cover > 0)
+        {
+            var (clear, glow) = (ClearShare(cover) * intensity, CloudGlow(sunDirection, sunColor, cover) * intensity);
+            var both = AmbientSh(sunDirection, sunColor, AmbientLight(sunDirection, sunColor).Sky * clear);
+            var under = GroundAlbedo * glow;
+            both[0] += (glow + under) / 2 / SkyIrradiance.Flat;
+            both[1] += (glow - under) / 2 / SkyIrradiance.Upwards;
+            return both;
+        }
         return SkyIrradiance.Project(d => Radiance(new Vector3(d.X, MathF.Abs(d.Y) < 0.02f ? (d.Y < 0 ? -0.02f : 0.02f) : d.Y, d.Z), sun) * SkyScale * sunColor + NightLight, up);
     }
 

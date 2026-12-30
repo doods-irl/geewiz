@@ -50,9 +50,9 @@ public static class LivingLandDressing
             G("Snow", "snow_02", null, GroundImages.Kind.Snow, 3.5f, Vector3.One),
             G("Leaf Litter", "leaves_forest_ground", "forest_ground_04", GroundImages.Kind.Litter, 2, new(.66f, .6f, .52f), new(1.1f, .86f, .6f)),
             G("Needles", "forest_leaves_04", "forest_ground_04", GroundImages.Kind.Litter, 2.2f, new(.6f, .54f, .46f), new(1.05f, .8f, .58f)),
-            G("Mud", "mud_forest", null, GroundImages.Kind.Silt, 2.4f, new(1.25f, 1.2f, 1.1f), new(.6f, .54f, .46f)),
+            G("Marsh", "mud_forest", null, GroundImages.Kind.Silt, 2.4f, new(.6f, .66f, .42f), new(.33f, .37f, .2f)),
             G("Moss", "rocky_terrain_02", "grass_ground", GroundImages.Kind.Grass, 2.8f, new(.92f, .96f, .74f), new(.5f, .7f, .36f)),
-            G("River Pebbles", "ganges_river_pebbles", "stony_dirt_path", GroundImages.Kind.Gravel, 1.8f, new(.74f, .75f, .75f), new(1, 1.1f, 1.2f)),
+            G("River Pebbles", "ganges_river_pebbles", "stony_dirt_path", GroundImages.Kind.Gravel, 1.8f, new(.52f, .52f, .5f), new(.56f, .57f, .55f)),
             G("Scree", "rocks_ground_01", "stony_dirt_path", GroundImages.Kind.Gravel, 3, new(.64f, .66f, .68f), new(1.1f, 1.25f, 1.45f)),
             G("Trail", "grass_path_2", "stony_dirt_path", GroundImages.Kind.Sand, 2.2f, new(.86f, .8f, .68f)),
             G("Lichen Rock", "lichen_rock", "rock_face_03", GroundImages.Kind.Rock, 3.8f, new(1.5f, 1.5f, 1.48f), new(.72f, .76f, .78f)),
@@ -191,11 +191,11 @@ public static class LivingLandDressing
             tall.Material.Properties["GroundBlend"] = [.16f];
             tall.Material.Properties["FarBlend"] = [.5f];
             tall.Material.Properties["Sway"] = [.5f];
-            editor.Scenes.CreateEntity(MeadowName, ground, e => { e.Add(meadow); });
-            editor.Scenes.CreateEntity(MeadowName + " Tall", ground, e => { e.Add(tall); });
+            LivingLandInspector.Put(editor, ground, TerrainLayout.Grasses, MeadowName, e => { e.Add(meadow); });
+            LivingLandInspector.Put(editor, ground, TerrainLayout.Grasses, MeadowName + " Tall", e => { e.Add(tall); });
 
-            // Reeds and sedge on the silt beside water, higher than a man's waist.
-            if (!dry && Paint("Silt") is >= 0 and var silt)
+            // Long sedge through the marsh, and on what silt lies bare beside water.
+            foreach (var (silt, name) in new[] { (Paint("Silt"), " Reeds"), (Paint("Marsh"), " Sedge") }.Where(p => !dry && p.Item1 >= 0))
             {
                 var reeds = TerrainUnderstory.Meadow(terrain);
                 (reeds.Regional, reeds.Layer, reeds.MaxSlope, reeds.Seed) = (false, silt, 40, 77);
@@ -206,14 +206,15 @@ public static class LivingLandDressing
                 reeds.Material.Properties["BaseColor"] = [.13f, .19f, .07f, 1];
                 reeds.Material.Properties["GroundBlend"] = [.12f];
                 reeds.Material.Properties["Dryness"] = [.3f];
-                editor.Scenes.CreateEntity(MeadowName + " Reeds", ground, e => { e.Add(reeds); });
+                if (name == " Sedge") (reeds.Distance, reeds.Seed) = (130, 78);
+                LivingLandInspector.Put(editor, ground, TerrainLayout.Grasses, MeadowName + name, e => { e.Add(reeds); });
             }
         }
 
         void Cover(string name, int layer, int seed, params CoverLayer[] kinds)
         {
             if (layer < 0) return;
-            editor.Scenes.CreateEntity(name, ground, e => e.Add(new GroundCover { Area = new(terrain.Size.X, terrain.Size.Z), Layer = layer, MaxSlope = 55, Seed = seed, Layers = [.. kinds] }));
+            LivingLandInspector.Put(editor, ground, name == StonesName ? TerrainLayout.Rocks : TerrainLayout.Undergrowth, name, e => e.Add(new GroundCover { Area = new(terrain.Size.X, terrain.Size.Z), Layer = layer, MaxSlope = 55, Seed = seed, Layers = [.. kinds] }));
         }
         CoverLayer Make(CoverKind kind, float density, float size, float distance, float underTrees, Action<CoverLayer>? more = null)
         {
@@ -240,7 +241,7 @@ public static class LivingLandDressing
         });
         CoverLayer Stones(float density, float size, float distance) => Make(CoverKind.Pebbles, density, size, distance, 0, l =>
         {
-            l.Material.Properties["Color"] = dry ? [.5f, .35f, .26f, 1] : [.36f, .345f, .32f, 1];
+            l.Material.Properties["Color"] = dry ? [.43f, .265f, .195f, 1] : [.36f, .345f, .32f, 1];
             // Some of the ground they lie in is on them.
             l.Material.Properties["GroundBlend"] = [.6f];
             l.Material.Properties["Variation"] = [.6f];
@@ -275,7 +276,15 @@ public static class LivingLandDressing
             Cover(FloorName + " Needles", Paint("Needles"), 219, Ferns(.35f, .9f), Sticks(.5f, 1, 32, .2f), Sticks(1.1f, .5f, 26, .2f), Make(CoverKind.Mushrooms, .16f, 1, 18, .4f));
             Cover(FloorName + " Moss", Paint("Moss"), 347, Ferns(.7f, .8f), Clover(2.2f, 0), Make(CoverKind.Mushrooms, .07f, .9f, 18, .4f));
             Cover(FloorName + " Shingle", Paint("River Pebbles"), 602, Stones(4.5f, 1.5f, 34), Tussocks(.8f, .7f, .85f));
-            Cover(FloorName + " Mud", Paint("Mud"), 655, Tussocks(1.6f, .8f, .8f), Fallen(2, 0));
+            // The marsh has its own plants, and no others: cattails into the water, rushes and sedge behind them, lilies out on the slack water.
+            var marsh = CoverLayer.Marsh();
+            foreach (var sedge in marsh.Where(l => l.Kind == CoverKind.Tussocks))
+                if (Picture("Tussock.png") is { } card)
+                {
+                    sedge.Material.Textures["Cutout"] = card;
+                    (sedge.Material.Properties["Color"], sedge.Material.Properties["FarBlend"]) = ([.66f, .74f, .48f, 1], [.6f]);
+                }
+            Cover(FloorName + " Marsh", Paint("Marsh"), 655, [.. marsh, Fallen(1, 0)]);
         }
         Cover(FloorName + " Scree", Paint("Scree"), 711, Stones(5, 1.3f, 34), Stones(1.6f, 2.2f, 44), Tussocks(.5f, .45f, .9f));
         // What takes hold on stony ground and in the cracks of rock: tufts and ferns in pockets, mostly bare between.

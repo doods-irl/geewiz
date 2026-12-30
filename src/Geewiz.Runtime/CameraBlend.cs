@@ -31,7 +31,8 @@ public static class CameraBlend
         _frame = Time.Frame + 1;
         if (_shown is not null && _shown != camera)
         {
-            if (camera.BlendIn > 0 && _shown.Entity?.Scene == scene) (_blending, _from, _fromFieldOfView, _elapsed, _length) = (camera, _lastWorld, _lastFieldOfView, 0, camera.BlendIn);
+            var length = MathF.Max(camera.BlendIn, _shown.AreaId is null ? 0 : _shown.BlendIn);     // (out of an area as gently as into it)
+            if (length > 0 && _shown.Entity?.Scene == scene) (_blending, _from, _fromFieldOfView, _elapsed, _length) = (camera, _lastWorld, _lastFieldOfView, 0, length);
             else _blending = null;
         }
         else if (_blending == camera) _elapsed += Time.UnscaledDelta;

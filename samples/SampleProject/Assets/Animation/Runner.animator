@@ -1,0 +1,16 @@
+# Running, aiming and reloading at once: the legs are the base layer's, the arms and back the Arms layer's.
+animator Runner
+
+state Run
+  clip Run
+
+layer Arms
+  mask Spine 0.5, Chest          # the lower back keeps half of the run's sway
+  state Aim
+    clip Aim
+  state Reload
+    clip Reload
+    once
+    event 0.75 MagazineIn
+  transition Aim -> Reload exit 0.95 fade 0.15
+  transition Reload -> Aim exit 0.98 fade 0.1
