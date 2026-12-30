@@ -161,16 +161,17 @@ public static class AssetSlots
             DetailTone = path is not null && (controller is null || errors > 0) ? TextTone.Error : TextTone.Muted,
             Drops = [FileDrop(AnimatorControllers.IsController)],
             DropHint = "Drop the controller to animate with it",
-            Items = () => Files(editor, AnimatorControllers.IsController),
+            Items = () => [new PickerItem(HumanoidMoves.Controller, "Moves", "Built in: plays the right move for whatever a Character Movement does", Icons.For("x.animator")), .. Files(editor, AnimatorControllers.IsController)],
         };
     }
 
     /// <summary>A model file played for its animations (often one with nothing else in it), with what is in it and whether it fits the character.</summary>
     public static SlotOptions ClipFile(IEditorContext editor, Animator animator, string? path)
     {
-        var model = path is null ? null : Models.Load(path);
+        var model = path is null || ClipFiles.IsClip(path) ? null : Models.Load(path);
         var clip = path is null ? null : animator.ClipNamed(animator.Clip);
         var (detail, tone) = path is null ? (null, TextTone.Muted)
+            : ClipFiles.IsClip(path) ? clip is null ? (ClipFiles.ErrorOf(path) ?? "Couldn't read it.", TextTone.Error) : ($"{clip.Duration:0.0#} s · made in Geewiz{(animator.IsFitted(clip) ? ", fitted from another skeleton" : "")}", TextTone.Muted)
             : model is null ? (Models.ErrorOf(path) ?? "Couldn't read it.", TextTone.Error)
             : model.Clips.Count == 0 ? ("There are no animations in this file.", TextTone.Error)
             : clip is null ? ("The file has no animation of that name.", TextTone.Error)
@@ -181,7 +182,7 @@ public static class AssetSlots
         {
             Empty = "None: drop a model or animation file here",
             Hint = path is null ? "Play an animation from another file: another character's, or a file of only animations" : path,
-            Icon = Icons.For("x.fbx"),
+            Icon = Icons.For(ClipFiles.IsClip(path) ? "x.anim" : "x.fbx"),
             Detail = detail,
             DetailTone = tone,
             Drops = [FileDrop(IsClipFile)],
@@ -190,7 +191,7 @@ public static class AssetSlots
         };
     }
 
-    static bool IsClipFile(string path) => Models.IsModel(path) && !path.EndsWith(".obj", StringComparison.OrdinalIgnoreCase);
+    static bool IsClipFile(string path) => ClipFiles.IsClip(path) || Models.IsModel(path) && !path.EndsWith(".obj", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A planning domain file (.htn) in the project, with what it holds, or what is wrong with it.</summary>
     public static SlotOptions Domain(IEditorContext editor, string? path)

@@ -1,0 +1,30 @@
+{
+  "type": "CardStatus",
+  "fields": {
+    "Title": "Thorns",
+    "About": "",
+    "Picture": "",
+    "Icon": "Star",
+    "Color": {
+      "x": 0.95,
+      "y": 0.85,
+      "z": 0.5,
+      "w": 1
+    },
+    "Good": true,
+    "Wears": "Never",
+    "HurtsEachTurn": 0,
+    "HealsEachTurn": 0,
+    "GuardEachTurn": 0,
+    "EnergyEachTurn": 0,
+    "DrawsEachTurn": 0,
+    "SkipsTurn": false,
+    "DamageDealt": 0,
+    "DamageTaken": 0,
+    "DealtTimes": 1,
+    "TakenTimes": 1,
+    "GuardGained": 0,
+    "GuardTimes": 1,
+    "HurtsBack": 1
+  }
+}

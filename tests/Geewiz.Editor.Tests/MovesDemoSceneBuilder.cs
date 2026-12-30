@@ -9,7 +9,7 @@ namespace Geewiz.Editor.Tests;
 [Collection("Prefabs")] // ScriptTypes and Input.Settings are shared
 public sealed class MovesDemoSceneBuilder
 {
-    static readonly Type[] Scripts = [typeof(MovesCourse), typeof(MovesLift), typeof(MovesFigure)];
+    static readonly Type[] Scripts = [typeof(MovesCourse), typeof(MovesLift)];
 
     [Theory]
     [InlineData(10)]
@@ -197,7 +197,9 @@ public sealed class MovesDemoSceneBuilder
         var player = Put("Player", new(0, .95f, 3), Vector3.One, null, new CharacterController(), new CharacterMovement { SlideSpeed = 8.5f }, new Collider { Shape = ColliderShape.Capsule, Radius = .35f, Height = 1.8f },
             new Rigidbody { IsKinematic = true }, new Footsteps(), new MovesCourse());
         player.Tags.Add("Player");
-        Figure(Put, player);
+        var look = new MeshRenderer { Model = HumanoidModel.Path, Shader = "PBR" };
+        look.Properties["Color"] = [.3f, .52f, .8f, 1];
+        player.Get<CharacterMovement>()!.Body = Put("Figure", new(0, -.95f, 0), Vector3.One, player, look, new Animator { Controller = HumanoidMoves.Controller });
 
         var eyes = scene.All().First(e => e.Get<Camera>() is not null);
         eyes.Add(new CameraRig { Target = player, Height = .6f, Distance = 5.5f, Pitch = 14, Yaw = 28, Recentre = 0 });
@@ -210,29 +212,5 @@ public sealed class MovesDemoSceneBuilder
             Text = "<b><key=Move></b> take over     <b><key=Jump></b> jump, climb, swim up     <b><key=Sprint></b> run     <b><key=Crouch></b> crouch, slide, let go, dive     <b>T</b> watch the tour",
         });
         return scene;
-    }
-
-    static void Figure(Func<string, Vector3, Vector3, Entity?, Component[], Entity> put, Entity player)
-    {
-        Vector3 shirt = new(.2f, .42f, .7f), trousers = new(.17f, .18f, .22f), skin = new(.78f, .56f, .42f);
-        Entity Joint(string name, Vector3 at, Entity parent) => put(name, at, Vector3.One, parent, []);
-        void Limb(Entity on, float length, float thick, Vector3 colour) => put("Shape", new(0, -length / 2, 0), new(thick, length / 2 + thick * .25f, thick), on, [Paint(PrimitiveShape.Capsule, colour)]);
-        var figure = put("Figure", default, Vector3.One, player, [new MovesFigure()]);
-        var hips = Joint("Hips", new(0, -.02f, 0), figure);
-        put("Torso", new(0, .28f, 0), new(.34f, .33f, .22f), hips, [Paint(PrimitiveShape.Capsule, shirt)]);
-        put("Head", new(0, .75f, 0), new(.22f, .27f, .24f), hips, [Paint(PrimitiveShape.Sphere, skin)]);
-        put("Nose", new(0, .74f, -.125f), new(.05f), hips, [Paint(PrimitiveShape.Sphere, skin)]);
-        foreach (var (side, x) in new[] { ("L", -1f), ("R", 1f) })
-        {
-            var thigh = Joint($"Thigh {side}", new(x * .1f, 0, 0), hips);
-            Limb(thigh, .43f, .16f, trousers);
-            var knee = Joint($"Knee {side}", new(0, -.43f, 0), thigh);
-            Limb(knee, .42f, .13f, trousers);
-            put("Foot", new(0, -.42f, -.06f), new(.1f, .07f, .24f), knee, [Paint(PrimitiveShape.Cube, new(.1f, .1f, .1f))]);
-            var arm = Joint($"Arm {side}", new(x * .22f, .5f, 0), hips);
-            Limb(arm, .3f, .11f, shirt);
-            var elbow = Joint($"Elbow {side}", new(0, -.3f, 0), arm);
-            Limb(elbow, .3f, .09f, skin);
-        }
     }
 }

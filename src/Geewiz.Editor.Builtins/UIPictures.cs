@@ -54,7 +54,7 @@ sealed class UIPictures(Func<RenderTexture> create) : IDisposable
                 held.Texture.Render((int)size.X, (int)size.Y, context =>
                 {
                     var (view, eye) = camera.EyeView();
-                    SceneRenderer.Render(context, scene, SceneView.From(eye, view, camera.Projection(size.X / size.Y), camera.Background, sky: camera.Clear == CameraClear.Sky,
+                    SceneRenderer.Render(context, scene, SceneView.From(eye, view, camera.Projection(size.X / size.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, fog: !camera.Orthographic,
                         antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
                 });
                 held.Drawn = true;

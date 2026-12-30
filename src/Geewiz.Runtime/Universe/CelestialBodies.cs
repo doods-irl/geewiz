@@ -285,6 +285,13 @@ public sealed class UniverseAnchorSettings
         var turned = towardsSun * Math.Cos(angle) + Vector3d.Cross(ecliptic, towardsSun) * Math.Sin(angle) + ecliptic * Vector3d.Dot(ecliptic, towardsSun) * (1 - Math.Cos(angle));
         return position + turned.Normalized * (body.RadiusKm * Math.Max(FocusDistance, 1.01));
     }
+    /// <summary>The stars, the galaxy's band and the nebulae behind everything: generated from these settings every frame, so a change shows at once.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Starfield Stars { get; set; } = new();
+
+    /// <summary>What is saved of <see cref="Stars"/>: nothing until one of them is changed, so that a scene that has nothing to do with stars doesn't carry them.</summary>
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("stars"), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal Starfield? SavedStars { get => Stars.IsDefault ? null : Stars; set => Stars = value ?? new(); }
+
     public double JulianDate { get; set; } = Astro.J2000;
     public float TimeScale { get; set; } = 1;
 
@@ -299,6 +306,16 @@ public sealed class UniverseAnchorSettings
     /// <summary>Standing on the body: the physical sky takes the colour of its air (and has none where the body has none), following the planet as it is edited.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool PlanetSky { get; set; }
+
+    /// <summary>
+    /// How strongly the brightest moon or planet in the sky lights the scene (1: a full Moon gives about a tenth of the sun's light; 0: not at all). Far more than the true
+    /// 1 in 400,000, as eyes get used to the dark and a picture doesn't.
+    /// </summary>
+    public float Moonlight { get; set; } = 1;
+
+    /// <summary>Draw the star with its boiling face and spots, as through a dark filter, instead of the white glare the eye sees.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StarSurface { get; set; }
 
     public Vector3d Position(UniverseModel universe)
     {

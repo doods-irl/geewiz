@@ -20,6 +20,12 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     /// <summary>How far away the furthest land in the scene is (0: there is none), so that it is drawn however near the camera is looking.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public float Reach { get; init; }
 
+    /// <summary>Looking straight at a flat level, from the front and without perspective: it only moves sideways, up and down, and nearer. <see cref="Distance"/> is how far back a view
+    /// with perspective would be to show as much.</summary>
+    public bool Flat { get; init; }
+
+    float HalfHeight => Distance * MathF.Tan(float.DegreesToRadians(FieldOfViewDegrees) / 2);
+
     /// <summary>The same picture, but turning round and panning by a point this far ahead: the camera doesn't move.</summary>
     public OrbitCamera LookingAt(float distance)
     {
@@ -34,13 +40,19 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     /// reset looks that way (from +Z, level) and the planet, its rings and their shadows are in the middle of the view; every other scene uses <see cref="Default"/>.
     /// </summary>
     public static OrbitCamera DefaultFor(Scene? scene) =>
-        scene is { Universe: { UseUniverse: true, Mode: UniverseAnchorMode.Space, Focus.Length: > 0 } } ? Default with { Yaw = 0, Pitch = 0 } : Default;
+        scene is { Universe: { UseUniverse: true, Mode: UniverseAnchorMode.Space, Focus.Length: > 0 } } ? Default with { Yaw = 0, Pitch = 0 }
+        : FlatEye(scene) is { } eye ? new OrbitCamera(eye.Entity!.Transform.WorldPosition() with { Z = 0 }, 0, 0, eye.OrthographicSize / MathF.Tan(float.DegreesToRadians(FieldOfViewDegrees) / 2)) { Flat = true } : Default;
+
+    /// <summary>The camera of a flat game: the scene's own, when it looks straight ahead without perspective.</summary>
+    public static Camera? FlatEye(Scene? scene) => Camera.MainIn(scene) is { Orthographic: true, Entity: { } entity } camera
+        && Vector3.TransformNormal(Vector3.UnitZ, entity.Transform.WorldMatrix()) is var back && back.Z > .999f * back.Length() ? camera : null;
 
     /// <summary>From the target to the camera.</summary>
     Vector3 Offset
     {
         get
         {
+            if (Flat) return new(0, 0, 10 + FlatLens.Behind(HalfHeight));
             float yaw = float.DegreesToRadians(Yaw), pitch = float.DegreesToRadians(Pitch);
             return new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * Distance;
         }
@@ -55,9 +67,9 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
 
     /// <summary>What the Scene view shows from this camera.</summary>
     public SceneView ViewOf(float aspect, Vector4 background, bool effects, Antialiasing antialiasing = Antialiasing.None) =>
-        SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects, fog: effects, postProcessing: effects, antialiasing: antialiasing);
+        SceneView.From(Position, EyeView, Projection(aspect), background, sky: effects && !Flat, fog: effects && !Flat, postProcessing: effects, antialiasing: antialiasing);
 
-    public Matrix4x4 Projection(float aspect) =>
+    public Matrix4x4 Projection(float aspect) => Flat ? FlatLens.Projection(HalfHeight, aspect, -9, 1000) :
         Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(FieldOfViewDegrees), MathF.Max(aspect, 0.01f),
             MathF.Max(0.05f, MathF.Min(Distance * 0.001f, Clearance > 0 ? Clearance * 0.05f : float.MaxValue)),
             MathF.Max(MathF.Max(2000f, Distance * 4f), Reach));   // framing a kilometre of terrain still shows all of it
@@ -71,6 +83,7 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     public OrbitCamera Fly(Vector3 move, float seconds, bool fast, float? speed = null)
     {
         if (move == Vector3.Zero || seconds <= 0) return this;
+        if (Flat) return this with { Target = Target + new Vector3(move.X, Math.Clamp(move.Y + move.Z, -1, 1), 0) * (Math.Clamp(Distance, 4, 400) * (fast ? 3 : 1) * seconds) };
         var forward = Vector3.Normalize(Target - Position);
         var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
         var way = right * move.X + Vector3.UnitY * move.Y + forward * move.Z;
@@ -92,7 +105,7 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     {
         var camera = this;
         var delta = input.MouseDelta;
-        var panning = input.MiddleDown || ((input.LeftDown || input.RightDown) && input.Modifiers.HasFlag(KeyModifiers.Shift));
+        var panning = Flat && (input.LeftDown || input.RightDown) || input.MiddleDown || ((input.LeftDown || input.RightDown) && input.Modifiers.HasFlag(KeyModifiers.Shift));
         var looking = !panning && input.RightDown;
         var orbiting = !panning && !looking && input.LeftDown;
 
@@ -133,6 +146,7 @@ public readonly record struct OrbitCamera(Vector3 Target, float Yaw, float Pitch
     /// </summary>
     public OrbitCamera Zoom(float notches)
     {
+        if (Flat) return this with { Distance = Math.Clamp(Distance * MathF.Pow(.88f, notches), .2f, 2000) };
         var step = notches > 0
             ? MathF.Max(Distance * (1 - MathF.Pow(0.88f, notches)), LeastStep * notches)
             : MathF.Min(Distance * (1 - MathF.Pow(0.88f, notches)), LeastStep * notches);
@@ -211,6 +225,7 @@ public sealed class SceneViewPanel : EditorPanel
     /// <summary>Where the most recently drawn Scene view is looking: new objects are created here.</summary>
     public static Vector3 Pivot { get; private set; }
 
+    [Persist] string? _viewed;
     [Persist] bool _inPrefab;
     [Persist] OrbitCamera _sceneCamera = OrbitCamera.Default;  // where to go back to after editing a prefab by itself
     string? _shownPrefab;
@@ -254,6 +269,9 @@ public sealed class SceneViewPanel : EditorPanel
     {
         Frame(Editor.Selection.Objects.OfType<Entity>().ToList());
     }
+
+    /// <summary>Looks at a flat level straight on, or goes back to turning round things.</summary>
+    public void LookFlat(bool flat) => _camera = flat ? _camera with { Flat = true, Target = _camera.Target with { Z = 0 }, Yaw = 0, Pitch = 0 } : _camera with { Flat = false };
 
     void Frame(List<Entity> selected)
     {
@@ -350,6 +368,7 @@ public sealed class SceneViewPanel : EditorPanel
     public static OrbitCamera Aimed(OrbitCamera camera, Scene scene)
     {
         var eye = camera.Position;
+        if (camera.Flat) return camera;
         if (SceneRenderer.PickDistance(scene, new Ray(eye, Vector3.Normalize(camera.Target - eye))) is { } ahead) return camera.LookingAt(ahead);
         return camera.Clearance > 0 ? camera.LookingAt(MathF.Max(camera.Clearance, 8)) : camera;
     }
@@ -386,6 +405,9 @@ public sealed class SceneViewPanel : EditorPanel
         gui.SameLine();
         if (gui.Button(_space + "##space")) _space = _space == TransformSpace.Global ? TransformSpace.Local : TransformSpace.Global;
         gui.Tooltip("Move and rotate along the world's axes or the selected object's own (X)");
+        gui.SameLine();
+        if (gui.Button(_camera.Flat ? "2D##flat" : "3D##flat")) LookFlat(!_camera.Flat);
+        gui.Tooltip("3D: turn round things · 2D: look straight at a flat level, without perspective; drag to move along it");
         gui.SameLine();
         if (gui.Button("View##show")) gui.OpenPopup("sceneShow");
         gui.Tooltip("What this view shows");
@@ -430,6 +452,14 @@ public sealed class SceneViewPanel : EditorPanel
 
         FollowPrefab();
         var scene = Editor.Scenes.Active;
+        if (Editor.Scenes.EditingPrefab is null && _viewed != (Editor.Scenes.Path ?? ""))
+        {
+            // Another scene: a flat one is looked at straight on, and others are not.
+            _viewed = Editor.Scenes.Path ?? "";
+            var flat = OrbitCamera.FlatEye(scene) is not null;
+            if (flat) _camera = OrbitCamera.DefaultFor(scene);
+            else if (_camera.Flat) _camera = OrbitCamera.Default;
+        }
         var selected = Editor.Selection.Objects.OfType<Entity>().Where(e => e.Scene == scene).ToList();
         var density = Editor.Graphics.PixelDensity;
         _camera = Surveyed(_camera, scene);
@@ -446,7 +476,8 @@ public sealed class SceneViewPanel : EditorPanel
             using (Daylight(scene))
             using (DebugViews.Use((DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
                 SceneRenderer.Render(context, scene, _camera.ViewOf(size.X / size.Y, Background, _showEffects, smooth) with { EditingExposure = _exposure });
-            if (_showGrid) context.DrawLines(_showAxes ? GridWithAxes : PlainGrid, viewProjection);
+            // (Looking straight on, the grid stands up.)
+            if (_showGrid) context.DrawLines(_showAxes && !_camera.Flat ? GridWithAxes : PlainGrid, _camera.Flat ? Matrix4x4.CreateRotationX(MathF.PI / 2) * viewProjection : viewProjection);
             if (_showAxes) context.DrawLines(AxisGizmo, viewProjection);
             SceneRenderer.DrawGizmos(context, scene, selected, viewProjection);
             if (_showDebug) DebugDrawing.DrawLines(context, viewProjection);
@@ -470,31 +501,34 @@ public sealed class SceneViewPanel : EditorPanel
         }
         var building = LevelTools.Update(gui, Editor, selected, input, size, _camera.Position, viewProjection, _tool, _space);
         if (building) input = input with { LeftDown = false }; // a corner of a block, or a new block being drawn, has the mouse
-        if (LevelTools.Busy) _gizmo.Cancel();                  // (its own handles are out instead)
+        if (AnimationTools.Update(gui, Editor, input, size, _camera.Position, viewProjection, _tool, _space)) input = input with { LeftDown = false, Clicked = false }; // a bone has the mouse
+        if (LevelTools.Busy || AnimationTools.Busy) _gizmo.Cancel();                  // (its own handles are out instead)
         else if (_gizmo.Update(gui, Editor, input, size, _camera.Position, viewProjection, _tool, _space))
             input = input with { LeftDown = false }; // the handle has the mouse: don't also orbit or pick
         if (SplineTools.Update(gui, Editor, selected, input, size, _camera.Position, viewProjection))
             input = input with { LeftDown = false }; // a spline point has the mouse: don't also orbit or pick
         if (GridTools.Update(gui, Editor, selected, input, size, viewProjection))
             input = input with { LeftDown = false }; // the grid brush has the mouse: don't also orbit or pick
+        if (TilemapTools.Update(gui, Editor, selected, input, size, viewProjection))
+            input = input with { LeftDown = false }; // the tile brush has the mouse
         if (NatureTools.Update(gui, Editor, selected, input, size, viewProjection))
             input = input with { LeftDown = false }; // the nature painter's brush has the mouse: don't also orbit or pick
         var brush = TerrainTools.Hover(gui, selected, input.MousePosition, size, viewProjection);
         if (selected.All(e => e.Get<Terrain>() is null)) TerrainTools.Cancel(Editor);
         if (TerrainTools.Stroke(Editor, input.Hovered ? brush : null, input.LeftDown, input.Modifiers.HasFlag(KeyModifiers.Shift)))
             input = input with { LeftDown = false }; // the brush has the mouse: don't also orbit or pick
-        if (DetectClick(input) && !LevelTools.Busy)
+        if (DetectClick(input) && !LevelTools.Busy && !AnimationTools.Holds)
             Select(SceneIcons.Pick(icons, input.MousePosition) ?? SceneRenderer.Pick(scene, SceneRenderer.ScreenRay(input.MousePosition, size, viewProjection)), input.Modifiers);
         if (_showCameraPreview) DrawCameraPreview(gui, scene, selected, size, density);
         var dragging = input.MouseDelta != Vector2.Zero && (input.LeftDown || input.MiddleDown || input.RightDown);
         var zooming = input.Scroll != 0 && !input.RightDown;
-        if (zooming || _wandered && dragging)
+        if (!_camera.Flat && (zooming || _wandered && dragging))
         {
             _camera = Aimed(_camera, scene);
             _wandered = false;
         }
         var moved = _camera.Apply(input, size.Y);
-        _camera = zooming ? AboveGround(_camera, moved, scene) : moved;
+        _camera = zooming && !_camera.Flat ? AboveGround(_camera, moved, scene) : moved;
         if (input.Scroll != 0 && input.RightDown)
         {
             _flySpeed = Math.Clamp(_flySpeed * MathF.Pow(1.15f, input.Scroll), 0.1f, 10);
@@ -533,7 +567,7 @@ public sealed class SceneViewPanel : EditorPanel
         _cameraTarget.Render((int)(width * density), (int)(height * density), context =>
         {
             var (eyeView, eye) = camera.EyeView();
-            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(aspect), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
+            SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(aspect), camera.Background, sky: camera.Clear == CameraClear.Sky, fog: !camera.Orthographic, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
         });
         var min = new Vector2(size.X - width - margin, size.Y - height - margin);
         var max = min + new Vector2(width, height);

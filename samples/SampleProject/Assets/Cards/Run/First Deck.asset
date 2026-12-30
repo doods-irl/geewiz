@@ -1,0 +1,27 @@
+{
+  "type": "CardDeck",
+  "fields": {
+    "Title": "My Deck",
+    "Cards": [
+      {
+        "Card": "Assets/Cards/Run/Cut.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Block.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Venom Dart.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Run/Shield Bash.asset",
+        "Count": 1
+      }
+    ],
+    "Fewest": 10,
+    "Most": 30,
+    "MostOfEach": 4
+  }
+}

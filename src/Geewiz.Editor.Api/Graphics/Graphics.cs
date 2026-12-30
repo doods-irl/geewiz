@@ -217,6 +217,12 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
     /// <summary>The stars and the Milky Way behind everything, when the scene is anchored in the Universe (null otherwise).</summary>
     public StarField? Stars { get; init; }
 
+    /// <summary>Seconds, for what moves by itself in space: a star's boiling face, twinkling, an aurora.</summary>
+    public float Time { get; init; }
+
+    /// <summary>Whether planets or stars are drawn at all (they have a shader of their own).</summary>
+    public bool HasUniverse => Spheres is { Length: > 0 } || Stars is { Strength: > 0 };
+
     /// <summary>How many of the first <see cref="Bodies"/> are the scene's directional lights.</summary>
     public int LightBodies { get; init; }
 
@@ -257,6 +263,11 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
             .Where(l => l.Enabled && l.Kind == LightType.Directional && l.ShowInSky)
             .Take(MaxBodies).Select(l => SkyDisc.From(l, atmosphere)).ToList();
         var lights = bodies.Count;
+        if (scene.Universe.UseUniverse && Lighting.DirectionalLights(scene).FirstOrDefault() is { ShowInSky: true } && lights > 0)
+        {
+            // The scene's main light is the Universe's star, which is drawn below at its true size: a second disc of the light's own would stick out behind it and show round a moon that eclipses it.
+            bodies[0] = bodies[0] with { DiscColor = Vector3.Zero, FlareColor = bodies[0].FlareColor * UniverseSky.SunVisible(scene) };
+        }
         SkySphere[] spheres = [];
         StarField? stars = null;
         var space = false;
@@ -265,14 +276,14 @@ public readonly record struct SkyView(bool Gradient, Vector3 Top, Vector3 Horizo
             space = scene.Universe.Mode == UniverseAnchorMode.Space;
             spheres = UniverseSpheres.Build(scene, space ? null : atmosphere);
             bodies.AddRange(UniverseDiscs.Bodies(scene, atmosphere, spheres).Take(MaxBodies - bodies.Count));
-            stars = StarField.For(scene);
         }
+        stars = StarField.For(scene, time);
         // In space there is no air: the background is black (stars and bodies are drawn over it).
         if (space)
-            return new SkyView(true, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, 1, bodies.ToArray()) { Output = output, Spheres = spheres, Stars = stars, Space = true, LightBodies = lights };
+            return new SkyView(true, Vector3.Zero, Vector3.Zero, Vector3.Zero, Vector3.Zero, 1, bodies.ToArray()) { Output = output, Spheres = spheres, Stars = stars, Space = true, LightBodies = lights, Time = time };
         return new SkyView(environment.Sky == SkyMode.Gradient, Rgb(environment.SkyTop), Rgb(environment.SkyHorizon), Rgb(environment.SkyGround),
             Rgb(environment.SkyColor), Math.Clamp(environment.HorizonSharpness, 0.1f, 20f), bodies.ToArray(), physical,
-            CloudView.From(environment, lighting, time, GraphicsSettings.Current)) { Output = output, Spheres = spheres, Stars = stars, LightBodies = lights };
+            CloudView.From(environment, lighting, time, GraphicsSettings.Current)) { Output = output, Spheres = spheres, Stars = stars, LightBodies = lights, Time = time };
     }
 
     /// <summary>Suns and moons drawn at once.</summary>
@@ -353,24 +364,50 @@ public readonly record struct SkySphere(Vector3 Direction, float RadiusRatio, fl
     /// <summary>What colour each band reflects.</summary>
     public Vector3[] RingColors { get; init; } = new Vector3[MaxRingBands];
 
+    /// <summary>The surface's seed, relief, sea level and city lights (see <see cref="BodyLook"/>).</summary>
+    public Vector4 More { get; init; } = new(1, 1, .5f, 0);
+
+    /// <summary>Its storms, craters and aurora.</summary>
+    public Vector4 Extra { get; init; } = new(.5f, .5f, 0, 0);
+
+    /// <summary>The colour of its bare ground, where it has a simulated surface.</summary>
+    public Vector3 ColorC { get; init; }
+
+    /// <summary>The simulated surface it is drawn from, or null when it is painted from noise.</summary>
+    public PlanetSurface? Surface { get; init; }
+
+    /// <summary>The colour of the light that reaches the viewer from it: its star's, through any air the viewer looks out of.</summary>
+    public Vector3 Tint { get; init; } = Vector3.One;
+
     /// <summary>The viewer stands on this planet: only its rings are drawn (the planet is the ground), as an arch across the sky.</summary>
     public bool RingsOnly { get; init; }
 }
 
 /// <summary>The stars and Milky Way: fixed on the celestial sphere (ICRF), turned into the scene's sky by the Universe.</summary>
 /// <param name="IcrfX">Where the ICRF x axis points in the sky (so a sky direction can be turned back into a direction among the stars).</param>
-public readonly record struct StarField(float Strength, Vector3 IcrfX, Vector3 IcrfY, Vector3 IcrfZ)
+/// <param name="Look">How the stars are generated.</param>
+public readonly record struct StarField(float Strength, Vector3 IcrfX, Vector3 IcrfY, Vector3 IcrfZ, Starfield? Look = null)
 {
-    public static StarField? For(Scene scene) =>
-        scene.Universe.UseUniverse
-            ? new StarField(1, UniverseSky.LocalDirection(scene, Vector3d.UnitX), UniverseSky.LocalDirection(scene, Vector3d.UnitY), UniverseSky.LocalDirection(scene, Vector3d.UnitZ))
-            : null;
+    /// <summary>A scene's stars: always there in the Universe, and in any other scene that asks for them as a backdrop.</summary>
+    public static StarField? For(Scene scene, float time = 0)
+    {
+        var stars = scene.Universe.Stars;
+        if (!scene.Universe.UseUniverse && !stars.Backdrop || stars.Brightness <= 0) return null;
+        // The sky's own turn (how it is set, and how fast it drifts), then where the Universe says the celestial sphere is; without the Universe, straight up is its north.
+        var turn = Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(stars.Turn + stars.TurnSpeed * time), float.DegreesToRadians(stars.Tilt), 0);
+        Vector3 Axis(Vector3 v)
+        {
+            v = Vector3.Transform(v, turn);
+            return scene.Universe.UseUniverse ? UniverseSky.LocalDirection(scene, Vector3d.From(v)) : v;
+        }
+        return new StarField(stars.Brightness, Axis(Vector3.UnitX), Axis(Vector3.UnitY), Axis(Vector3.UnitZ), stars);
+    }
 }
 
 /// <summary>Chooses and describes the bodies drawn as spheres (see <see cref="SkySphere"/>).</summary>
 public static class UniverseSpheres
 {
-    public const int Max = 8;
+    public const int Max = UniverseShaderCode.MaxSpheres;
 
     /// <summary>The smallest a body is drawn as a sphere, radius in degrees (about 3 pixels across): smaller ones are discs and points.</summary>
     const float MinimumRadiusDegrees = .07f;
@@ -378,8 +415,11 @@ public static class UniverseSpheres
     /// <summary>The Sun stays a glowing disc until it is big (seen from Mercury it is 1.2°).</summary>
     const float SunMinimumRadiusDegrees = 1f;
 
-    public static bool DrawnAsSphere(CelestialBody body, CelestialObservation view) =>
-        view.AngularDiameterDegrees / 2 >= (body.Kind == CelestialKind.Star ? SunMinimumRadiusDegrees : MinimumRadiusDegrees);
+    /// <summary>In space, with no air to glow round it, it is drawn with its corona from much further.</summary>
+    const float SunMinimumInSpaceDegrees = .08f;
+
+    public static bool DrawnAsSphere(CelestialBody body, CelestialObservation view, bool space = false) =>
+        view.AngularDiameterDegrees / 2 >= (body.Kind == CelestialKind.Star ? space ? SunMinimumInSpaceDegrees : SunMinimumRadiusDegrees : MinimumRadiusDegrees);
 
     public static SkySphere[] Build(Scene scene, Atmosphere? atmosphere)
     {
@@ -390,10 +430,11 @@ public static class UniverseSpheres
         var sun = universe.Star;
         var sunPosition = snapshot.Position(sun);
         var standing = UniverseSky.StandingOn(scene);
+        var space = scene.Universe.Mode == UniverseAnchorMode.Space;
 
         var chosen = universe.Bodies.Where(b => b != standing && b.Kind != CelestialKind.Rings)
             .Select(b => (Body: b, View: CelestialObservation.From(b, snapshot.Position(b), observer, sun, sunPosition)))
-            .Where(x => x.View.DistanceKm > x.Body.RadiusKm * 1.0001 && DrawnAsSphere(x.Body, x.View))
+            .Where(x => x.View.DistanceKm > x.Body.RadiusKm * 1.0001 && DrawnAsSphere(x.Body, x.View, space))
             .OrderBy(x => x.View.DistanceKm).Take(Max - 1).ToList();
         // The planet you stand on has no sphere to draw, but its rings arch over you.
         if (standing is not null && standing.Children.Any(c => c.Kind == CelestialKind.Rings && c.RingBands.Count > 0))
@@ -402,39 +443,23 @@ public static class UniverseSpheres
         var spheres = new List<SkySphere>();
         foreach (var (body, view) in chosen)
         {
-            var look = BodyLook.For(body);
             var position = snapshot.Position(body);
             var toSun = sunPosition - position;
             var sunDistance = Math.Max(toSun.Length, 1);
             var frame = body.FrameAt(jd);
             var direction = UniverseSky.LocalDirection(scene, view.Direction);
-            var colorA = look.ColorA;
-            var colorB = look.ColorB;
-            var atmosphereColor = look.AtmosphereColor;
+            var tint = body.Kind == CelestialKind.Star ? Vector3.One : StarLight(sun);
             if (atmosphere is not null)
             {
                 // Seen through our air: lifted by refraction and reddened near the horizon (a moonrise is orange).
                 var air = atmosphere.SunTransmittance(atmosphere.Apparent(direction));
                 direction = atmosphere.Apparent(direction);
-                colorA *= air; colorB *= air; atmosphereColor *= air;
+                tint *= air;
             }
             var star = body.Kind == CelestialKind.Star;
             var au = sunDistance / Astro.AstronomicalUnit;
             // The light a surface gives back. True sunlight falls with the square of the distance; that is compressed (a fifth power) so that Neptune isn't black on a screen.
-            var radiance = star ? Atmosphere.SkyBrightness * .6f : 2.4f * MathF.Pow((float)(sun.LuminositySuns / (au * au)), .2f);
-
-            var rings = body.Children.FirstOrDefault(c => c.Kind == CelestialKind.Rings);
-            var ringInner = rings is null ? 0f : (float)(rings.InnerRadiusKm / body.RadiusKm);
-            var ringOuter = rings is null ? 0f : (float)(rings.RadiusKm / body.RadiusKm);
-            var ringBands = new Vector4[SkySphere.MaxRingBands];
-            var ringColors = new Vector3[SkySphere.MaxRingBands];
-            if (rings is not null)
-                for (var b = 0; b < Math.Min(rings.RingBands.Count, SkySphere.MaxRingBands); b++)
-                {
-                    var band = rings.RingBands[b];
-                    ringBands[b] = new Vector4((float)band.InnerRadii, (float)band.OuterRadii, band.Opacity, 0);
-                    ringColors[b] = band.Color;
-                }
+            var radiance = star ? 1.35f * Math.Clamp(MathF.Sqrt(3 / MathF.Max((float)view.AngularDiameterDegrees / 2, .01f)), 1, 5) : 1.65f * MathF.Pow((float)(sun.LuminositySuns / (au * au)), .2f);
 
             var shine = Vector4.Zero;
             if (body.Kind == CelestialKind.Moon && body.Parent is { } parent && parent.Kind != CelestialKind.Star)
@@ -461,13 +486,53 @@ public static class UniverseSpheres
                 ? new Vector4(UniverseSky.LocalVector(scene, occluders[i].Offset), (float)occluders[i].Body.RadiusKm)
                 : Vector4.Zero;
 
-            spheres.Add(new SkySphere(direction, (float)(body.RadiusKm / view.DistanceKm), (float)body.RadiusKm, (float)view.DistanceKm, look.Style,
-                UniverseSky.LocalDirection(scene, frame.Z), UniverseSky.LocalDirection(scene, frame.X), UniverseSky.LocalDirection(scene, toSun),
-                colorA, colorB, new Vector4(look.Scale, look.Contrast, look.Cap, look.Clouds), new Vector4(atmosphereColor, look.AtmosphereHeight),
-                new Vector4(radiance, (float)Math.Asin(Math.Min(sun.RadiusKm / sunDistance, 1)), ringInner, ringOuter), shine, Occluder(0), Occluder(1))
-            { RingBands = ringBands, RingColors = ringColors, RingsOnly = body == standing });
+            var sphere = Of(body, direction, (float)(body.RadiusKm / view.DistanceKm), UniverseSky.LocalDirection(scene, frame.Z), UniverseSky.LocalDirection(scene, frame.X), UniverseSky.LocalDirection(scene, toSun), radiance, tint);
+            spheres.Add(sphere with
+            {
+                DistanceKm = (float)view.DistanceKm, Light = sphere.Light with { Y = (float)Math.Asin(Math.Min(sun.RadiusKm / sunDistance, 1)) },
+                Extra = star && !scene.Universe.StarSurface && !(space && scene.Universe.Focus == sun.Id) ? sphere.Extra with { W = 1 + (float)snapshot.StarVisible(sun, observer, standing) } : sphere.Extra,       // over 1: a glare, less of it in an eclipse
+                Shine = shine, Occluder0 = Occluder(0), Occluder1 = Occluder(1), RingsOnly = body == standing,
+            });
         }
         return [.. spheres];
+    }
+
+    /// <summary>A body as a sphere of its own look and rings, wherever and however big it is wanted in the sky: what a map or a picture of a planet is made of.</summary>
+    /// <param name="ratio">Its radius divided by its distance.</param>
+    /// <param name="axis">Where its north pole points, and <paramref name="prime"/> where its prime meridian does.</param>
+    /// <param name="light">Towards its star.</param>
+    public static SkySphere Of(CelestialBody body, Vector3 direction, float ratio, Vector3 axis, Vector3 prime, Vector3 light, float radiance, Vector3 tint)
+    {
+        var look = BodyLook.For(body);
+        var rings = body.Children.FirstOrDefault(c => c.Kind == CelestialKind.Rings);
+        var bands = new Vector4[SkySphere.MaxRingBands];
+        var colors = new Vector3[SkySphere.MaxRingBands];
+        for (var b = 0; rings is not null && b < Math.Min(rings.RingBands.Count, SkySphere.MaxRingBands); b++)
+        {
+            var band = rings.RingBands[b];
+            bands[b] = new Vector4((float)band.InnerRadii, (float)band.OuterRadii, band.Opacity, 0);
+            colors[b] = band.Color;
+        }
+        var radius = (float)body.RadiusKm;
+        return new SkySphere(direction, ratio, radius, radius / MathF.Max(ratio, 1e-12f), look.Style, axis, prime, light, look.ColorA, look.ColorB,
+            new Vector4(look.Scale, look.Contrast, look.Cap, look.Clouds), new Vector4(look.AtmosphereColor, look.AtmosphereHeight),
+            new Vector4(radiance, .005f, rings is null ? 0 : (float)(rings.InnerRadiusKm / body.RadiusKm), rings is null ? 0 : (float)(rings.RadiusKm / body.RadiusKm)), Vector4.Zero, Vector4.Zero, Vector4.Zero)
+        {
+            RingBands = bands, RingColors = colors, Tint = tint, More = new(look.SeedFor(body.Id), look.Relief, look.Sea, look.CityLights), Extra = new(look.Storms, look.Craters, look.Aurora, 0),
+            ColorC = look.ColorC, Surface = PlanetSurfaces.For(body.Id, look, ratio),
+        };
+    }
+
+    /// <summary>The colour of a star's light, never far from white: eyes and cameras settle on whatever light there is, so a red star's worlds look warm rather than red.</summary>
+    public static Vector3 StarLight(CelestialBody star)
+    {
+        var kelvin = star.TemperatureKelvin > 0 ? star.TemperatureKelvin : 5772;
+        if (kelvin is > 5400 and < 6200) return Vector3.One;
+        var k = (float)Math.Clamp(kelvin, 1500, 20000) / 100;                 // the usual fit to a glowing body's colour
+        var c = k <= 66 ? new Vector3(1, .39f * MathF.Log(k) - .632f, k <= 19 ? 0 : .543f * MathF.Log(k - 10) - 1.196f)
+            : new Vector3(1.293f * MathF.Pow(k - 60, -.1332f), 1.13f * MathF.Pow(k - 60, -.0755f), 1);
+        c = Vector3.Clamp(c, Vector3.Zero, Vector3.One);
+        return Vector3.Lerp(Vector3.One, c / Vector3.Dot(c, new(.2126f, .7152f, .0722f)), .45f);
     }
 }
 
@@ -491,7 +556,7 @@ public static class UniverseDiscs
         var strength = UniverseSky.SunStrength(scene);
         return universe.Bodies.Where(b => b != standing && b.Kind != CelestialKind.Rings)
             .Select(body => (Body: body, View: CelestialObservation.From(body, snapshot.Position(body), observer, sun, sunPosition)))
-            .Where(x => x.View.DistanceKm > x.Body.RadiusKm && x.View.ApparentMagnitude < 8 && !UniverseSpheres.DrawnAsSphere(x.Body, x.View)) // the naked eye reaches 6
+            .Where(x => x.View.DistanceKm > x.Body.RadiusKm && x.View.ApparentMagnitude < 8 && !UniverseSpheres.DrawnAsSphere(x.Body, x.View, scene.Universe.Mode == UniverseAnchorMode.Space)) // the naked eye reaches 6
             .OrderBy(x => x.View.ApparentMagnitude)
             .Select(x => Disc(scene, x.Body, x.View, snapshot, strength, atmosphere));
     }
@@ -506,9 +571,9 @@ public static class UniverseDiscs
         Vector3 disc, flare = Vector3.Zero;
         if (isStar)
         {
-            // An eclipse covers part of the Sun's disc, and its glow with it.
+            // An eclipse takes its share of the glow. The disc keeps its brightness: what covers it is drawn in front of it, so a crescent of sun is as white as the whole.
             var visible = (float)snapshot.StarVisible(body, scene.Universe.Position(snapshot.Universe), UniverseSky.StandingOn(scene));
-            disc = color * Atmosphere.SkyBrightness * .6f * visible;
+            disc = color * Atmosphere.SkyBrightness * .6f;
             flare = color * Atmosphere.SkyBrightness * .04f * visible; // only a thin glow: the physical sky already scatters its own aureole round the Sun
         }
         else
@@ -1141,6 +1206,35 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// </summary>
     public DirectionalLight[] Suns { get; init; } = [];
 
+    /// <summary>The light of the brightest moon or planet in the Universe's sky, when there is any (see <see cref="UniverseSky.Moonlight"/>).</summary>
+    public DirectionalLight? Moon { get; init; }
+
+    static float Brightness(Vector3 light) => Vector3.Dot(light, new Vector3(.2126f, .7152f, .0722f));
+
+    /// <summary>The moon gives more light than the sun does here: at night, or in an eclipse.</summary>
+    public bool MoonLeads => Moon is { } moon && Brightness(moon.Color) > Brightness(Color);
+
+    /// <summary>
+    /// The same light with the brightest of the sun and moon as the main one, which has the shadows and the glint on water, and the other added to it. For lighting things; the sky is
+    /// drawn from the light as it was.
+    /// </summary>
+    public Lighting ByTheBrightest()
+    {
+        if (Moon is not { } moon) return this;
+        return MoonLeads
+            ? this with { Direction = moon.Direction, Color = moon.Color, Suns = [.. Suns.Prepend(new DirectionalLight(Direction, Color)).Take(MaxExtraSuns)], Moon = null }
+            : this with { Suns = [.. Suns.Prepend(moon).Take(MaxExtraSuns)], Moon = null };
+    }
+
+    /// <summary>The moonlight of a scene whose sun, at full strength, is <paramref name="full"/> and now gives <paramref name="now"/>: lost in the day.</summary>
+    static DirectionalLight? MoonOf(Scene scene, Vector3 full, Vector3 now)
+    {
+        if (UniverseSky.Moonlight(scene) is not { } moon) return null;
+        var color = Vector3.Lerp(new Vector3(.86f, .94f, 1.12f), BodyLook.For(moon.Body).ColorA, .25f) * (moon.Strength * Brightness(full) / (1 + 20 * Brightness(now)));
+        if (scene.Universe.Mode == UniverseAnchorMode.Surface && scene.Environment.Sky == SkyMode.Physical) color *= Atmosphere.From(scene.Environment).SunTint(moon.Towards);
+        return new DirectionalLight(-moon.Towards, color);
+    }
+
     public LocalLight[] Locals { get; init; } = [];
 
     /// <summary>The marks on the scene's surfaces, laid on before they are lit (null: none).</summary>
@@ -1372,11 +1466,12 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                     (ambientSky, ambientGround) = (sky * virtualEnvironment.AmbientIntensity, ground * virtualEnvironment.AmbientIntensity);
                 }
             }
-            return new Lighting(virtualDirection, virtualColor, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
+            return new Lighting(virtualDirection, virtualColor, ambientSky) { Moon = MoonOf(scene, new Vector3(1.15f), virtualColor), Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunlight, virtualDirection)), AmbientBelow = ambientGround, SunLight = sunlight, AmbientSh = SkyAmbientSh(virtualEnvironment, virtualDirection, sunlight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(virtualEnvironment, virtualDirection, sunlight, ambientSky) }.WithReflections(virtualEnvironment, rawSky);
         }
 
         var direction = sun.Entity!.Transform.Forward();
-        var sunLight = Rgb(sun);
+        var fullSun = Rgb(sun);
+        var sunLight = fullSun * UniverseSky.SunVisible(scene!);             // an eclipse takes its share, of the light on things and in the sky
         var color = sunLight;
         var environment = scene!.Environment;
         if (environment.Sky == SkyMode.Physical)
@@ -1391,7 +1486,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
                 (ambientSky, ambientGround) = (sky * intensity, ground * intensity);
             }
         }
-        return new Lighting(direction, color, ambientSky) { Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
+        return new Lighting(direction, color, ambientSky) { Moon = MoonOf(scene, fullSun, color), Pictures = pictures, Locals = WithVirtual(locals, scene, camera, Darkness(ambientSky, sunLight, direction)), Suns = suns, AmbientBelow = ambientGround, SunLight = sunLight, AmbientSh = SkyAmbientSh(environment, direction, sunLight, ambientSky, ambientGround), ProbeSkySh = SkyShFull(environment, direction, sunLight, ambientSky) }
             .WithReflections(environment, rawSky);
     }
 

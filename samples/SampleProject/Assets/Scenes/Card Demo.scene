@@ -150,11 +150,12 @@
     "focusDistance": 4,
     "focusPhase": 40,
     "julianDate": 2451545,
-    "timeScale": 1
+    "timeScale": 1,
+    "moonlight": 1
   },
   "roots": [
     {
-      "id": "f773125d-b20c-4316-94c6-c8b7d05d0411",
+      "id": "ab4f4d83-6100-46f8-a5d9-b2c38c118750",
       "name": "Main Camera",
       "active": true,
       "transform": {
@@ -229,6 +230,8 @@
             "z": 1,
             "w": 1
           },
+          "orthographic": false,
+          "orthographicSize": 5,
           "priority": 0,
           "onlyInPictures": false,
           "blendIn": 0,
@@ -244,7 +247,7 @@
       ],
       "children": [
         {
-          "id": "eed36e7b-3a58-4441-8180-11c71952a67b",
+          "id": "563ed614-c8fb-4a20-a8b0-0de39953cc79",
           "name": "Hand",
           "active": true,
           "transform": {
@@ -311,7 +314,7 @@
       ]
     },
     {
-      "id": "dd783aee-ee94-459a-9344-1cf9f5a2e86e",
+      "id": "6b86c77a-7b30-4dae-9b60-6cd91df6a7fc",
       "name": "Directional Light",
       "active": true,
       "transform": {
@@ -406,7 +409,7 @@
       "children": []
     },
     {
-      "id": "f10823e6-faf8-4b3f-96ea-fc90deee775a",
+      "id": "7f4b7089-17b6-425d-8dee-7e1579495464",
       "name": "Natural Look",
       "active": true,
       "transform": {
@@ -607,7 +610,7 @@
       "children": []
     },
     {
-      "id": "5eb21ff0-74e9-4bb0-9ad8-1e216bef6aef",
+      "id": "7f6576b7-6b44-4afa-b7ad-b133f9355d28",
       "name": "Table",
       "active": true,
       "transform": {
@@ -667,7 +670,7 @@
       "children": []
     },
     {
-      "id": "500ff358-8267-41fd-b661-6317ea197906",
+      "id": "90fc9e35-8b74-47b2-a964-4c58944f75ef",
       "name": "Table Rim",
       "active": true,
       "transform": {
@@ -727,7 +730,7 @@
       "children": []
     },
     {
-      "id": "8e023cfc-e353-43bb-b85b-8c13df4bb5f6",
+      "id": "606a137f-8642-4daa-95b5-fc7dd6144f16",
       "name": "Floor",
       "active": true,
       "transform": {
@@ -787,7 +790,7 @@
       "children": []
     },
     {
-      "id": "663a6796-a7e0-43d2-8dfc-d8d9d6098a9f",
+      "id": "a028e614-847e-4f33-a4b4-725c66173d50",
       "name": "Screen",
       "active": true,
       "transform": {
@@ -818,7 +821,7 @@
       ],
       "children": [
         {
-          "id": "cadde886-35dd-438d-a8f2-f7648916b64f",
+          "id": "311046ff-5700-498f-8f7d-405b48e3e915",
           "name": "Left Foe Label",
           "active": true,
           "transform": {
@@ -892,7 +895,7 @@
           "children": []
         },
         {
-          "id": "491aa617-28bd-49b5-b1e7-d61820fd2414",
+          "id": "0a3fea7e-afe5-482b-b1bc-1b70eb68752c",
           "name": "Right Foe Label",
           "active": true,
           "transform": {
@@ -966,7 +969,7 @@
           "children": []
         },
         {
-          "id": "3cf7cf96-63ad-4598-9184-e10493c08ced",
+          "id": "056acc79-ad75-4d77-a140-e54d988d69d6",
           "name": "End Turn",
           "active": true,
           "transform": {
@@ -1038,7 +1041,7 @@
           "children": []
         },
         {
-          "id": "daf75204-58b5-4e1b-81da-0cf454accde5",
+          "id": "6e081e54-9cc0-43ff-ad9d-e27f5f37a938",
           "name": "Energy",
           "active": true,
           "transform": {
@@ -1112,7 +1115,7 @@
           "children": []
         },
         {
-          "id": "c47a508f-0ce7-443f-be66-9c37da765a63",
+          "id": "7f00af76-67b1-46b7-b085-dedf2aff6f01",
           "name": "Status",
           "active": true,
           "transform": {
@@ -1186,7 +1189,7 @@
           "children": []
         },
         {
-          "id": "0db7576e-a18b-4d4f-bd6b-df0e2ccbbcb5",
+          "id": "2c78358b-32c6-4f59-8880-c06d23dd2f04",
           "name": "Draw Count",
           "active": true,
           "transform": {
@@ -1260,7 +1263,7 @@
           "children": []
         },
         {
-          "id": "3ca1d038-b40d-471f-810c-76fab5e13449",
+          "id": "5d906a54-d34d-4caa-b6cf-27244c567190",
           "name": "Discard Count",
           "active": true,
           "transform": {
@@ -1334,7 +1337,7 @@
           "children": []
         },
         {
-          "id": "d2509759-6aea-42a0-874f-275e2e6a40ed",
+          "id": "c8798e0a-cb03-4e2f-a9c9-fc1825faea49",
           "name": "Help",
           "active": true,
           "transform": {
@@ -1410,7 +1413,7 @@
       ]
     },
     {
-      "id": "27d056ec-376b-4ec1-86a2-2fc109965233",
+      "id": "06ed4ff3-0c32-42a6-b9d3-1ac849cac617",
       "name": "Draw Pile",
       "active": true,
       "transform": {
@@ -1473,7 +1476,7 @@
       "children": []
     },
     {
-      "id": "84bb3726-312d-4739-8030-cf361705bdc1",
+      "id": "8120c28f-be14-49ed-b7ce-6d90a87126d1",
       "name": "Discard Pile",
       "active": true,
       "transform": {
@@ -1536,7 +1539,7 @@
       "children": []
     },
     {
-      "id": "83409a72-ab9c-463c-b11c-bc7a6e4bdf76",
+      "id": "82e0eee5-8112-4143-8788-867599299a06",
       "name": "Left Foe",
       "active": true,
       "transform": {
@@ -1614,7 +1617,7 @@
           "fields": {
             "health": 22,
             "strength": 4,
-            "label": "cadde886-35dd-438d-a8f2-f7648916b64f",
+            "label": "311046ff-5700-498f-8f7d-405b48e3e915",
             "shake": 0,
             "start": 0
           }
@@ -1623,7 +1626,7 @@
       "children": []
     },
     {
-      "id": "372c54a4-1ef6-4362-8cf3-fe4aaf343b70",
+      "id": "6110f59f-f064-4132-8567-9e86c04893fc",
       "name": "Right Foe",
       "active": true,
       "transform": {
@@ -1701,7 +1704,7 @@
           "fields": {
             "health": 28,
             "strength": 7,
-            "label": "491aa617-28bd-49b5-b1e7-d61820fd2414",
+            "label": "0a3fea7e-afe5-482b-b1bc-1b70eb68752c",
             "shake": 0,
             "start": 0
           }
@@ -1710,7 +1713,7 @@
       "children": []
     },
     {
-      "id": "9df16b98-4461-4122-954a-dbb1e327bc59",
+      "id": "feb47e42-e364-49d3-a794-02c02b96c9ef",
       "name": "Flip Styles",
       "active": true,
       "transform": {
@@ -1746,7 +1749,7 @@
       ],
       "children": [
         {
-          "id": "a54aad29-24ea-40b4-99c3-0e01e6171d53",
+          "id": "e48e772b-fc30-45e2-a427-90044e1830b9",
           "name": "Turn",
           "active": true,
           "transform": {
@@ -1830,7 +1833,7 @@
           "children": []
         },
         {
-          "id": "94500a4a-3635-46f5-966f-c8bd979b7ad9",
+          "id": "1f98e798-a04a-4209-b0b0-927452855389",
           "name": "Tumble",
           "active": true,
           "transform": {
@@ -1914,7 +1917,7 @@
           "children": []
         },
         {
-          "id": "2e9bc367-5dd3-435f-8b7a-a0164bdcf005",
+          "id": "336c0bab-8bf8-46ad-83f9-6338a42af27d",
           "name": "Twirl",
           "active": true,
           "transform": {
@@ -1998,7 +2001,7 @@
           "children": []
         },
         {
-          "id": "23dbf414-3d4c-4287-9e8a-f1462d82758f",
+          "id": "b59b6ea2-3482-4e50-9d9e-3a60ece3c1ed",
           "name": "Toss",
           "active": true,
           "transform": {
@@ -2084,7 +2087,7 @@
       ]
     },
     {
-      "id": "3a1d6d27-4ee0-47cf-ba99-5ffeff7a1200",
+      "id": "c380e258-9847-44e8-8c5d-6775d0dfbe2c",
       "name": "Rewards",
       "active": false,
       "transform": {
@@ -2120,7 +2123,7 @@
       ],
       "children": [
         {
-          "id": "3d1031fd-be3e-4c3c-987d-f74960dcaae7",
+          "id": "21eed4bb-f071-4019-a843-b4f3d909e4d0",
           "name": "Reward 1",
           "active": true,
           "transform": {
@@ -2192,7 +2195,7 @@
           "children": []
         },
         {
-          "id": "2bd79ab3-5e2a-4ae5-aa12-4aa89ab02511",
+          "id": "301f2b64-ac7a-41c7-ac00-9cb3a1af5102",
           "name": "Reward 2",
           "active": true,
           "transform": {
@@ -2264,7 +2267,7 @@
           "children": []
         },
         {
-          "id": "c7cf6b8b-af1c-4fe8-a6c3-334f24933f23",
+          "id": "207db11e-61d4-42a1-a7d7-b4032326c280",
           "name": "Reward 3",
           "active": true,
           "transform": {
@@ -2338,7 +2341,7 @@
       ]
     },
     {
-      "id": "2ce92453-cbc4-4a24-b41a-b09d69bf4595",
+      "id": "c0b54b87-2059-412d-9c62-50f4d6bd7873",
       "name": "Card Player",
       "active": true,
       "transform": {
@@ -2361,9 +2364,9 @@
       "components": [
         {
           "type": "CardPlayer",
-          "drawPileId": "27d056ec-376b-4ec1-86a2-2fc109965233",
-          "handId": "eed36e7b-3a58-4441-8180-11c71952a67b",
-          "discardPileId": "84bb3726-312d-4739-8030-cf361705bdc1",
+          "drawPileId": "06ed4ff3-0c32-42a6-b9d3-1ac849cac617",
+          "handId": "563ed614-c8fb-4a20-a8b0-0de39953cc79",
+          "discardPileId": "8120c28f-be14-49ed-b7ce-6d90a87126d1",
           "exhaustPileId": null,
           "usesEnergy": true,
           "energyEachTurn": 3,
@@ -2379,12 +2382,12 @@
           "type": "Script",
           "script": "CardFight",
           "fields": {
-            "energy": "daf75204-58b5-4e1b-81da-0cf454accde5",
-            "status": "c47a508f-0ce7-443f-be66-9c37da765a63",
-            "endTurn": "3cf7cf96-63ad-4598-9184-e10493c08ced",
-            "drawCount": "0db7576e-a18b-4d4f-bd6b-df0e2ccbbcb5",
-            "discardCount": "3ca1d038-b40d-471f-810c-76fab5e13449",
-            "rewards": "3a1d6d27-4ee0-47cf-ba99-5ffeff7a1200",
+            "energy": "6e081e54-9cc0-43ff-ad9d-e27f5f37a938",
+            "status": "7f00af76-67b1-46b7-b085-dedf2aff6f01",
+            "endTurn": "056acc79-ad75-4d77-a140-e54d988d69d6",
+            "drawCount": "2c78358b-32c6-4f59-8880-c06d23dd2f04",
+            "discardCount": "5d906a54-d34d-4caa-b6cf-27244c567190",
+            "rewards": "c380e258-9847-44e8-8c5d-6775d0dfbe2c",
             "health": 40,
             "guard": 0,
             "wait": 0,

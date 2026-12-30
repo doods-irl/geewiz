@@ -51,6 +51,17 @@ public static class UniverseViews
             ? orbit.PeriodDays < 360 ? $"{orbit.PeriodDays:0.#} d" : $"{orbit.PeriodDays / 365.25:0.#} y"
             : "";
 
+    public static string Describe(CelestialKind kind) => kind switch
+    {
+        CelestialKind.Star => "Star",
+        CelestialKind.TerrestrialPlanet => "Rocky planet",
+        CelestialKind.GasGiant => "Gas giant",
+        CelestialKind.IceGiant => "Ice giant",
+        CelestialKind.DwarfPlanet => "Dwarf planet",
+        CelestialKind.Moon => "Moon",
+        _ => kind.ToString(),
+    };
+
     // ---------------------------------------------------------------- the tree
 
     /// <summary>
@@ -189,5 +200,5 @@ public static class UniverseViews
     }
 
     /// <summary>A position relative to a centre as seen from the ecliptic's north (x towards the March equinox), in km.</summary>
-    static Vector3d EclipticOffset(Vector3d icrf) => icrf.RotateX(-Astro.ObliquityJ2000 * Astro.DegToRad);
+    public static Vector3d EclipticOffset(Vector3d icrf) => icrf.RotateX(-Astro.ObliquityJ2000 * Astro.DegToRad);
 }

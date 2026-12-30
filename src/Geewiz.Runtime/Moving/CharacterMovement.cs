@@ -189,7 +189,7 @@ public sealed partial class CharacterMovement : Component
 
         switch (State)
         {
-            case MoveState.Climbing or MoveState.Vaulting when _path is not null: Follow(body, dt); break;
+            case var _ when _path is not null: Follow(body, dt); break;
             case MoveState.Hanging: Hang(body, dt); break;
             case MoveState.OnLadder: Climb(body, dt); break;
             case MoveState.Swimming or MoveState.Diving: Swim(scene, body, dt); break;
@@ -380,6 +380,17 @@ public sealed partial class CharacterMovement : Component
         Become(state);
     }
 
+    /// <summary>Whether it is on a way it was given: a climb, a vault, a jump over a link.</summary>
+    internal bool OnItsWay => _path is not null;
+
+    /// <summary>Takes it over a link of the navigation mesh, along places for its feet.</summary>
+    internal void TakeWay(MoveState state, Entity on, float seconds, Vector3[] feet)
+    {
+        if (Entity?.Get<CharacterController>() is not { } body) return;
+        On = null;
+        Take(body, state, on, seconds, MoveState.Walking, feet);
+    }
+
     void Follow(CharacterController body, float dt)
     {
         var path = _path!;
@@ -430,7 +441,8 @@ public sealed partial class CharacterMovement : Component
         var low = IsLow ? _tall - body.Height : 0;
         EyeDrop += (low - EyeDrop) * (1 - MathF.Exp(-14 * dt));
         if (MathF.Abs(low - EyeDrop) < .002f) EyeDrop = low;
-        if (Body is { } shape)
+        // (A body with moves of its own crouches by them. Others are squashed.)
+        if (Body is { } shape && !(shape.Get<Animator>() is { Enabled: true } own && AnimatorControllers.Find(own.Controller)?.ParamIndex("Crouching") >= 0))
         {
             var t = shape.Transform;
             if (_bodyScale is null) (_bodyScale, _bodyPlace) = (t.Scale, t.Position);
@@ -441,16 +453,7 @@ public sealed partial class CharacterMovement : Component
             t.Position = _bodyPlace with { Y = centre.Y + (_bodyPlace.Y - centre.Y) * by - EyeDrop / 2 };
         }
         if (!_looked) (_looked, _animator) = (true, Entity!.SelfAndDescendants().Select(e => e.Get<Animator>()).FirstOrDefault(a => a is not null));
-        if (_animator?.Loaded is not { } controller) return;
-        void Number(string name, float value) { if (controller.ParamIndex(name) >= 0) _animator.SetFloat(name, value); }
-        void Tick(string name, bool value) { if (controller.ParamIndex(name) >= 0) _animator.SetBool(name, value); }
-        Number("Speed", Speed);
-        Number("VerticalSpeed", body.Velocity.Y);
-        Number("ClimbSpeed", State is MoveState.OnLadder ? body.Velocity.Y : State is MoveState.Hanging ? Vector3.Dot(body.Velocity, Vector3.Cross(Facing, Vector3.UnitY)) : 0);
-        Number("MoveState", (int)State);
-        Tick("Grounded", State is MoveState.Walking or MoveState.Crouching or MoveState.Sliding);
-        foreach (var state in States) Tick(state.ToString(), State == state);
+        MoveTelling.Tell(_animator, State, Speed, body.Velocity.Y,
+            State is MoveState.OnLadder ? body.Velocity.Y : State is MoveState.Hanging ? Vector3.Dot(body.Velocity, Vector3.Cross(Facing, Vector3.UnitY)) : 0);
     }
-
-    static readonly MoveState[] States = Enum.GetValues<MoveState>();
 }

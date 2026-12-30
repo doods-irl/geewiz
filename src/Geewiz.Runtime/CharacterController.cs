@@ -120,9 +120,12 @@ public sealed class CharacterController : Component
     int Stoppers => Physics.World?.CollidesWith(Entity?.Layer ?? 0) ?? Layers.All;
 
     PhysicsWorld.CapsuleHit? Cast(Vector3 from, Vector3 direction, float distance) =>
-        Physics.World?.CapsuleCast(from, R, H, direction, distance, Entity, layerMask: Stoppers);
+        Physics.World?.CapsuleCast(from, R, H, direction, distance, Entity, layerMask: Stoppers, skip: PassThrough);
 
-    bool Overlaps(Vector3 at) => Physics.World is { } world && world.CapsuleOverlap(at, R, H, Entity, layerMask: Stoppers).Count > 0;
+    bool Overlaps(Vector3 at) => Physics.World is { } world && world.CapsuleOverlap(at, R, H, Entity, layerMask: Stoppers) is var met && (PassThrough is { } passes ? met.Any(e => !passes(e)) : met.Count > 0);
+
+    /// <summary>Things its moves aren't stopped by: what moves it sees to those itself.</summary>
+    internal Func<Entity, bool>? PassThrough;
 
     /// <summary>
     /// Which way the surface faces where the capsule touched it. A rounded capsule meeting a ledge's corner reports a tilted normal; the

@@ -1,0 +1,42 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Second Wind",
+    "Cost": 1,
+    "Kind": "Skill",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.2,
+      "y": 0.5,
+      "z": 0.26,
+      "w": 1
+    },
+    "Rarity": "Rare",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": true,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Heal",
+        "Amount": 6,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      },
+      {
+        "Does": "Energy",
+        "Amount": 1,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/Second Wind\u002B.asset"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Focus",
+    "Cost": 1,
+    "Kind": "Skill",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.17,
+      "y": 0.36,
+      "z": 0.66,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Draw",
+        "Amount": 2,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/Focus\u002B.asset"
+  }
+}

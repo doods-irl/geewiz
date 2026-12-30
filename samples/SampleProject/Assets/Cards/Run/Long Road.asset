@@ -1,0 +1,122 @@
+{
+  "type": "RunMap",
+  "fields": {
+    "Title": "The Long Road",
+    "Floors": 10,
+    "Width": 5,
+    "Roads": 4,
+    "EndsInOne": true,
+    "Stops": [
+      {
+        "Title": "Fight",
+        "About": "Foes in the way. A card for winning.",
+        "Icon": "Sword",
+        "Picture": "",
+        "Color": {
+          "x": 0.86,
+          "y": 0.45,
+          "z": 0.38,
+          "w": 1
+        },
+        "Scenes": "Card Run Battle",
+        "Chance": 5,
+        "FromFloor": 0,
+        "ToFloor": 0,
+        "AlwaysOn": "1",
+        "NotTwiceRunning": false
+      },
+      {
+        "Title": "Hard Fight",
+        "About": "Tougher foes, and a better reward.",
+        "Icon": "Skull",
+        "Picture": "",
+        "Color": {
+          "x": 0.95,
+          "y": 0.62,
+          "z": 0.25,
+          "w": 1
+        },
+        "Scenes": "Card Run Battle",
+        "Chance": 1.4,
+        "FromFloor": 5,
+        "ToFloor": 0,
+        "AlwaysOn": "",
+        "NotTwiceRunning": true
+      },
+      {
+        "Title": "Chance",
+        "About": "Anything might happen.",
+        "Icon": "Question",
+        "Picture": "",
+        "Color": {
+          "x": 0.55,
+          "y": 0.75,
+          "z": 0.55,
+          "w": 1
+        },
+        "Scenes": "",
+        "Chance": 2.2,
+        "FromFloor": 2,
+        "ToFloor": 0,
+        "AlwaysOn": "",
+        "NotTwiceRunning": false
+      },
+      {
+        "Title": "Shop",
+        "About": "Cards to buy, and to be rid of.",
+        "Icon": "Coin",
+        "Picture": "",
+        "Color": {
+          "x": 0.95,
+          "y": 0.82,
+          "z": 0.35,
+          "w": 1
+        },
+        "Scenes": "",
+        "Chance": 0.9,
+        "FromFloor": 3,
+        "ToFloor": 0,
+        "AlwaysOn": "",
+        "NotTwiceRunning": true
+      },
+      {
+        "Title": "Rest",
+        "About": "Heal, or upgrade a card.",
+        "Icon": "Flame",
+        "Picture": "",
+        "Color": {
+          "x": 1,
+          "y": 0.55,
+          "z": 0.3,
+          "w": 1
+        },
+        "Scenes": "",
+        "Chance": 1,
+        "FromFloor": 5,
+        "ToFloor": 0,
+        "AlwaysOn": "",
+        "NotTwiceRunning": true
+      },
+      {
+        "Title": "Last Foe",
+        "About": "The end of the road.",
+        "Icon": "Crown",
+        "Picture": "",
+        "Color": {
+          "x": 0.78,
+          "y": 0.45,
+          "z": 0.95,
+          "w": 1
+        },
+        "Scenes": "Card Run Battle",
+        "Chance": 0,
+        "FromFloor": 0,
+        "ToFloor": 0,
+        "AlwaysOn": "last",
+        "NotTwiceRunning": false
+      }
+    ],
+    "Seed": 0,
+    "_drawn": null
+  }
+}

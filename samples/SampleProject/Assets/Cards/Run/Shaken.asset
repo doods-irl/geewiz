@@ -1,0 +1,30 @@
+{
+  "type": "CardStatus",
+  "fields": {
+    "Title": "Shaken",
+    "About": "",
+    "Picture": "",
+    "Icon": "Down",
+    "Color": {
+      "x": 0.7,
+      "y": 0.6,
+      "z": 1,
+      "w": 1
+    },
+    "Good": false,
+    "Wears": "OneEachTurn",
+    "HurtsEachTurn": 0,
+    "HealsEachTurn": 0,
+    "GuardEachTurn": 0,
+    "EnergyEachTurn": 0,
+    "DrawsEachTurn": 0,
+    "SkipsTurn": false,
+    "DamageDealt": 0,
+    "DamageTaken": 0,
+    "DealtTimes": 0.75,
+    "TakenTimes": 1,
+    "GuardGained": 0,
+    "GuardTimes": 1,
+    "HurtsBack": 0
+  }
+}

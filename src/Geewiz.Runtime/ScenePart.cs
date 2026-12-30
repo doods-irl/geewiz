@@ -147,7 +147,7 @@ public sealed class ScenePart : Component
         IsLoaded = true;
     }
 
-    void TakeAway(GameSession session)
+    internal void TakeAway(GameSession session)
     {
         // What it brought in itself goes first, so that it is remembered too.
         foreach (var inner in Entity!.SelfAndDescendants().Select(e => e.Get<ScenePart>()).OfType<ScenePart>().Where(p => p != this && p.IsLoaded).ToList()) inner.TakeAway(session);

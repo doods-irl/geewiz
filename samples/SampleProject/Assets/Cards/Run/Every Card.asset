@@ -1,0 +1,67 @@
+{
+  "type": "CardDeck",
+  "fields": {
+    "Title": "Every Card",
+    "Cards": [
+      {
+        "Card": "Assets/Cards/Run/Cut.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Block.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Venom Dart.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Shield Bash.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Flurry.asset",
+        "Count": 2
+      },
+      {
+        "Card": "Assets/Cards/Run/Crack.asset",
+        "Count": 2
+      },
+      {
+        "Card": "Assets/Cards/Run/War Cry.asset",
+        "Count": 2
+      },
+      {
+        "Card": "Assets/Cards/Run/Sweep.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Focus.asset",
+        "Count": 4
+      },
+      {
+        "Card": "Assets/Cards/Run/Rally.asset",
+        "Count": 2
+      },
+      {
+        "Card": "Assets/Cards/Run/Bramble Coat.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Run/Second Wind.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Run/Whetstone.asset",
+        "Count": 1
+      },
+      {
+        "Card": "Assets/Cards/Run/Comet.asset",
+        "Count": 1
+      }
+    ],
+    "Fewest": 0,
+    "Most": 0,
+    "MostOfEach": 0
+  }
+}

@@ -38,6 +38,16 @@ public static class CameraInspector
             else if (Camera.MainIn(scene) is { } main && main!=camera)
                 gui.Paragraph($"Game view uses {main.Entity?.Name} (priority {main.Priority}). Set a higher priority to switch to this camera.",TextTone.Warning);
         }
+        Field(nameof(Camera.Orthographic));
+        gui.Tooltip("No perspective: things are the same size however far away they are. For flat games, maps and games seen at an angle from above");
+        if (camera.Orthographic)
+        {
+            Field(nameof(Camera.OrthographicSize), 0.05f, 1000);
+            gui.Tooltip("Metres from the middle of the picture to its top");
+            gui.Text($"{camera.OrthographicSize * 2 * 16 / 9:0.#} × {camera.OrthographicSize * 2:0.#} m at 16:9. No fog.", TextTone.Muted);
+        }
+        else
+        {
         Field(nameof(Camera.PhysicalLens));
         gui.Tooltip("Behave like a real camera: the view comes from the lens, the picture is exposed by aperture, shutter and ISO, and the aperture blurs what is out of focus");
         if (camera.PhysicalLens)
@@ -95,6 +105,7 @@ public static class CameraInspector
             gui.Text($"{InspectorDiagrams.HorizontalFov(camera.FieldOfView, 16f / 9):0}° across at 16:9 · like {LensName(camera.FieldOfView)} (about {InspectorDiagrams.FocalLength(camera.FieldOfView):0} mm)", TextTone.Muted);
         }
 
+        }
         Field(nameof(Camera.NearClip));
         Field(nameof(Camera.FarClip));
         if (camera.NearClip >= camera.FarClip) gui.Callout("The near plane must be closer than the far plane, or nothing is drawn.", TextTone.Warning);

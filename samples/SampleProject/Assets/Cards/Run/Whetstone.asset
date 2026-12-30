@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Whetstone",
+    "Cost": 1,
+    "Kind": "Skill",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.78,
+      "y": 0.52,
+      "z": 0.14,
+      "w": 1
+    },
+    "Rarity": "Rare",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": true,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "UpgradeHand",
+        "Amount": 1,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/Whetstone\u002B.asset"
+  }
+}

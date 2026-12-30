@@ -114,6 +114,7 @@ public sealed class Health : Component
     {
         (IsGone, _goneFor, _heldAt) = (true, 0, Entity!.Transform.Position);
         Tell("OnGone", WasGone, harm);
+        if (Entity is { } gone) AchievementAction.Gone(gone);
     }
 
     /// <summary>Gives some back, up to <see cref="Most"/>; returns how much it took.</summary>

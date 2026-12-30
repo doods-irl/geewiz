@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Comet",
+    "Cost": 3,
+    "Kind": "Attack",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.78,
+      "y": 0.52,
+      "z": 0.14,
+      "w": 1
+    },
+    "Rarity": "Legendary",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Damage",
+        "Amount": 26,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/Comet\u002B.asset"
+  }
+}

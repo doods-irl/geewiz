@@ -4,8 +4,8 @@ using System.Numerics;
 namespace Geewiz.Editor.Builtins;
 
 /// <summary>
-/// The visual editor for <c>.universe</c> files: your own star system. A tree and a top-down orbit diagram of the whole system, a live picture of the selected body,
-/// and forms for everything about it (what it is, how it moves, how it spins, how it looks, its rings), with a strip that draws the ring bands. Every change is
+/// The visual editor for <c>.universe</c> files: your own star system. A map to zoom about in, where clicking a world brings its facts out round it and its settings in beside it (or, as a
+/// list, a tree and a top-down orbit diagram with a live picture of the selected body); whole systems and single worlds made from a number; and forms for everything about it (what it is, how it moves, how it spins, how it looks, its rings), with a strip that draws the ring bands. Every change is
 /// undoable, shown at once (the picture, the tree, the orbit diagram), checked as you type (a mistake is named, and the last good universe stays on screen),
 /// and written to the file on Save, so scenes that use the file pick it up straight away.
 /// </summary>
@@ -16,8 +16,8 @@ public sealed class UniverseEditorPanel : EditorPanel
     static readonly string[] KindNames = ["Star", "Rocky planet", "Gas giant", "Ice giant", "Moon", "Dwarf planet"];
     static readonly string[] OrbitTypes = ["kepler", "moon", "fixed"];
     static readonly string[] OrbitNames = ["Round a star (in the ecliptic)", "Round a planet (in its equator)", "Fixed offset"];
-    static readonly string[] Styles = ["rock", "earth", "gas", "ice", "star", "desert", "cloud"];
-    static readonly string[] StyleNames = ["Rock and craters", "Ocean, land and ice", "Gas bands", "Ice giant", "Star", "Desert", "Cloud deck"];
+    static readonly string[] Styles = ["rock", "earth", "gas", "ice", "star", "desert", "cloud", "lava", "frozen"];
+    static readonly string[] StyleNames = ["Rock and craters", "Ocean, land and ice", "Gas bands", "Ice giant", "Star", "Desert", "Cloud deck", "Lava", "Cracked ice"];
     static readonly Vector4 Muted = new(.6f, .62f, .68f, 1), Text = new(.92f, .93f, .95f, 1), Accent = new(.36f, .64f, 1f, 1);
 
     UniverseDocument _doc = UniverseDocument.Starter();
@@ -30,6 +30,21 @@ public sealed class UniverseEditorPanel : EditorPanel
     string? _selected, _previewKey;
     int _ring;
     float _phase = 40, _distance = 4, _day;
+    static readonly string[] Views = ["Planets", "Stars", "List"];
+    static readonly WorldType[] Worlds = Enum.GetValues<WorldType>();
+    static readonly string[] WorldNames = [.. Worlds.Select(UniverseGenerator.NameOf)];
+    readonly UniverseMap _map = new();
+    readonly StarfieldControls _stars = new();
+    readonly StarfieldView _starView = new();
+    readonly SkyTelescope _telescope = new();
+    string? _seenFrom;
+    int _view;
+    bool _play;
+    float _slide;                                           // how far the settings beside the map have come in, 0..1
+    double _lastFrame;
+
+    /// <summary>The map of the system, for whoever wants to steer it.</summary>
+    public UniverseMap Map => _map;
     string _massText = "", _massFor = "";
     readonly HashSet<string> _open = [];
     IGraphics? _graphics;
@@ -59,6 +74,7 @@ public sealed class UniverseEditorPanel : EditorPanel
             _hadComments = text.Contains("//") || text.Contains("/*");
             Adopt(doc, path);
             _savedJson = _json;
+            ShowScenes();
             Editor.Undo.Clear();
             _notice = _hadComments ? "Saving rewrites this file without its comments." : null;
             return true;
@@ -72,11 +88,32 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     bool _hadComments;
 
+    /// <summary>Opens the editor on a file with a body's settings out, or its orbit's.</summary>
+    public static UniverseEditorPanel? OpenFile(IEditorContext editor, string path, string body, bool orbit)
+    {
+        if (OpenFile(editor, path) is not { } panel || panel._doc.Find(body) is not { } found) return null;
+        panel._view = 0;
+        panel.Select(found.Id);
+        if (orbit) panel._map.LookAtOrbit(found.Id); else panel._map.Look(found.Id);
+        return panel;
+    }
+
+    /// <summary>Writes a universe that isn't a file (the real Solar System) as one that can be edited, in Assets/Universe. Returns its project path.</summary>
+    public static string WriteCopy(IEditorContext editor, UniverseModel model, string name)
+    {
+        var root = editor.Project.Root ?? Textures.ProjectRoot ?? "";
+        Directory.CreateDirectory(System.IO.Path.Combine(root, "Assets", "Universe"));
+        var path = $"Assets/Universe/{name}{UniverseFile.Extension}";
+        for (var n = 2; File.Exists(System.IO.Path.Combine(root, path)); n++) path = $"Assets/Universe/{name} {n}{UniverseFile.Extension}";
+        File.WriteAllText(System.IO.Path.Combine(root, path), UniverseDocument.From(model, name).ToJson());
+        return path;
+    }
+
     /// <summary>Opens the editor on a file (from the Project panel, or the Universe tab).</summary>
     public static UniverseEditorPanel? OpenFile(IEditorContext editor, string path)
     {
         if (editor.Panels.Open("geewiz.universeeditor") is not UniverseEditorPanel panel) return null;
-        panel.Load(path);
+        if (!(panel.IsDirty && path.Equals(panel._path, StringComparison.OrdinalIgnoreCase))) panel.Load(path);      // already open, with changes: they stay
         return panel;
     }
 
@@ -101,6 +138,7 @@ public sealed class UniverseEditorPanel : EditorPanel
         {
             File.WriteAllText(Full(_path)!, _doc.ToJson());
             _savedJson = _json;
+            ShowScenes();
             _hadComments = false;
             _notice = null;
             Editor.Undo.MarkClean();
@@ -139,6 +177,18 @@ public sealed class UniverseEditorPanel : EditorPanel
             _model = model;
             UniverseSky.Register(PreviewKey, model);
         }
+        ShowScenes();
+    }
+
+    string? _shownPath;
+
+    /// <summary>Lets the open scene, when it lives in this file, see the changes as they are made: a planet moved to another orbit moves in its sky at once.</summary>
+    void ShowScenes()
+    {
+        var path = Full(_path);
+        if (_shownPath is not null && _shownPath != path) UniverseSky.Preview(_shownPath, null);
+        _shownPath = path;
+        if (path is not null) UniverseSky.Preview(path, IsDirty ? _model : null);
     }
 
     string PreviewKey => $"{UniverseSky.InMemory}editor-{_instance}";
@@ -154,6 +204,10 @@ public sealed class UniverseEditorPanel : EditorPanel
     protected override void OnClose()
     {
         _target?.Dispose();
+        _map.Dispose();
+        _telescope.Dispose();
+        _starView.Dispose();
+        if (_shownPath is not null) UniverseSky.Preview(_shownPath, null);
         UniverseSky.Unregister(PreviewKey);
     }
 
@@ -202,6 +256,12 @@ public sealed class UniverseEditorPanel : EditorPanel
         else if (_notice is not null) gui.Callout(_notice, TextTone.Muted);
         if (_model is null) return;
 
+        gui.NextItemWidth(240);
+        gui.Segmented("##Show", ref _view, Views);
+        gui.SameLine();
+        if (_view == 0) { DrawMap(gui); return; }
+        if (_view == 1) { DrawStars(gui); return; }
+        gui.Text("");
         if (gui.AvailableWidth >= WideFrom) { DrawWide(gui); return; }
 
         if (gui.Section("System")) DrawSystem(gui, orbitHeight: 190);
@@ -219,6 +279,107 @@ public sealed class UniverseEditorPanel : EditorPanel
 
     /// <summary>From this width the editor lays itself out in three columns: what exists on the left, a big view of the selected body in the middle, and its settings on the right.</summary>
     public const float WideFrom = 1100;
+
+    /// <summary>The map filling the panel, with the settings of the world looked at coming in on the right (or below it in a narrow panel).</summary>
+    void DrawMap(Gui gui)
+    {
+        var universe = _model!;
+        var now = _map.Clock();
+        var dt = _lastFrame == 0 ? 0 : (float)Math.Clamp(now - _lastFrame, 0, .1);
+        _lastFrame = now;
+        if (_play) _day = (_day + dt * 12) % 4000;
+
+        DrawToolbar(gui);
+        gui.SameLine();
+        var real = _map.Real;
+        if (gui.Toggle("Real orbits", ref real)) _map.Real = real;
+        gui.Tooltip(RealTip);
+        gui.Toggle("Play", ref _play);
+        gui.Tooltip("Lets the days pass, twelve a second");
+        gui.SameLine();
+        gui.Slider("Day", ref _day, 0, 4000);
+        gui.Tooltip("Where everything is, this many days after the starting date (J2000)");
+
+        var wide = gui.AvailableWidth >= 820;
+        var body = _doc.Find(_map.Focused ?? _map.ChosenOrbit);
+        var open = body is not null;
+        _map.Movable = true;
+        _slide = Math.Clamp(_slide + (open ? dt : -dt) / .3f, 0, 1);
+        const float settings = 430;
+        var eased = 1 - MathF.Pow(1 - _slide, 3);
+        _map.Covered = wide && open ? settings : 0;
+        var height = wide ? 0 : Math.Clamp(gui.AvailableSize.Y * .5f, 280, 700);
+        var size = new Vector2(gui.AvailableWidth, wide ? MathF.Max(gui.AvailableSize.Y, 80) : height);
+        var snapshot = new UniverseSnapshot(universe, Astro.J2000 + _day);
+        if (_map.Draw(gui, Editor.Graphics, universe, snapshot, null, Editor.Scenes.Active.Universe.Stars, height) is { } clicked) Select(clicked);
+        if (_map.OrbitClicked is { } round) Select(round);
+        if ((_map.Moved != 0 || _map.Dropped) && _doc.Find(_map.ChosenOrbit)?.Orbit is { Type: not "fixed" } carried)
+        {
+            // Dragged along its orbit: where it starts moves on by as much of a lap. One drag is one step to undo.
+            _carriedFrom ??= _frameStart;
+            carried.MeanLongitude = Math.Round(((carried.MeanLongitude + _map.Moved * 360) % 360 + 360) % 360, 2);
+            Touch();
+            if (_map.Dropped) { Record("Move Along Orbit", _carriedFrom); _carriedFrom = null; }
+        }
+
+        if (wide)
+        {
+            if (_slide <= 0) return;
+            using (gui.Floating("##worldSettings", new Vector2(size.X - settings * eased, 0), size))
+                if (_slide > .6f) Settings();
+        }
+        else if (open) Settings();
+
+        void Settings()
+        {
+            if (body is null) return;
+            if (_map.ChosenOrbit is not null) { DrawOrbitPage(gui, body, snapshot); return; }
+            gui.Heading(body.Name);
+            if (body.Parent is not null && gui.Button("Edit its orbit")) _map.LookAtOrbit(body.Id);
+            DrawForms(gui, body, lookFirst: true);
+        }
+    }
+
+    internal const string RealTip = "Distances and sizes in their true proportions, instead of squeezed so that everything can be seen at once. Click a world to go to it, and scroll out to see how far off its moons are.";
+
+    /// <summary>The stars behind the open scene, filling the panel, with their settings beside them.</summary>
+    void DrawStars(Gui gui)
+    {
+        gui.Text($"The sky of {Editor.Scenes.Active.Name}, saved with the scene", TextTone.Muted);
+        var wide = gui.AvailableWidth >= 820;
+        const float settings = 430;
+        var size = new Vector2(gui.AvailableWidth, MathF.Max(gui.AvailableSize.Y, 80));
+        _starView.Draw(gui, Editor.Graphics, Editor.Scenes.Active.Universe.Stars, wide ? 0 : Math.Clamp(gui.AvailableSize.Y * .5f, 280, 700));
+        if (!wide) { _stars.Draw(gui, Editor); return; }
+        using (gui.Floating("##starSettings", new Vector2(size.X - settings, 0), size)) _stars.Draw(gui, Editor);
+    }
+
+    UniverseDocument? _carriedFrom;
+
+    /// <summary>What a click on an orbit opens: the orbit's settings, and what they do to the sky of another world.</summary>
+    void DrawOrbitPage(Gui gui, BodyDoc body, UniverseSnapshot snapshot)
+    {
+        gui.Heading($"{body.Name}'s orbit");
+        if (gui.Button($"Edit {body.Name} itself")) _map.Look(body.Id);
+        gui.Tooltip("Its surface, size and air");
+        if (body.Parent is null || _model?.Find(body.Id) is not { } built) return;
+        _page = new("How it moves");
+        try { DrawOrbit(gui, body); }
+        finally { _page = default; }
+
+        // Seen from where the scene is, or a neighbour until something else is picked.
+        var others = _doc.Bodies.Where(b => b.Id != body.Id && !b.IsStar).ToList();
+        if (others.Count == 0) return;
+        var stands = Editor.Scenes.Active.Universe is { UseUniverse: true } u && u.Catalogue.Equals(_path, StringComparison.OrdinalIgnoreCase) ? u.Mode == UniverseAnchorMode.Surface ? u.Body : u.Focus : null;
+        var from = others.Find(b => b.Id == _seenFrom) ?? others.Find(b => b.Id.Equals(stands, StringComparison.OrdinalIgnoreCase)) ?? others.Find(b => b.Id == body.Parent) ?? others.Find(b => b.Parent == body.Id)
+            ?? others.Where(b => b.Kind != "moon").DefaultIfEmpty(others[0]).MinBy(b => Math.Abs(Math.Log(Math.Max(b.Orbit?.SemiMajorAu ?? 1, 1e-6) / Math.Max(body.Orbit?.SemiMajorAu ?? 1, 1e-6))))!;
+        gui.Separator();
+        gui.Heading("In the sky");
+        var at = others.IndexOf(from);
+        if (gui.Dropdown("Seen from", ref at, others.Select(b => b.Name).ToList())) _seenFrom = others[at].Id;
+        if (_model.Find(others[at].Id) is { } stand) _telescope.Draw(gui, Editor.Graphics, _model, snapshot, built, stand, Editor.Scenes.Active.Universe.Stars, 210);
+        gui.Paragraph(stands is null ? "Press Use in this scene above, and the open scene's sky changes with it as well." : "The open scene's sky changes with it as you go.", TextTone.Muted);
+    }
 
     void DrawWide(Gui gui)
     {
@@ -288,16 +449,51 @@ public sealed class UniverseEditorPanel : EditorPanel
         finally { _page = default; }
     }
 
-    void DrawForms(Gui gui, BodyDoc body)
+    void DrawForms(Gui gui, BodyDoc body, bool lookFirst = false)
     {
+        if (lookFirst) DrawLook(gui, body);
         DrawSceneHere(gui, body);
         DrawIdentity(gui, body);
         DrawPhysical(gui, body);
         if (body.Parent is not null) DrawOrbit(gui, body);
         DrawSpin(gui, body);
-        DrawLook(gui, body);
+        if (!lookFirst) DrawLook(gui, body);
         if (CanHaveRings(body)) DrawRings(gui, body);
     }
+
+    // ---------------------------------------------------------------- made from a number
+
+    /// <summary>Turns the selected body into a world of a type, another each time: its look, size, mass, day and rings.</summary>
+    void DrawMakeOver(Gui gui, BodyDoc body)
+    {
+        if (body.IsStar) return;
+        var type = Array.IndexOf(Worlds, TypeOf(body));
+        if (gui.Dropdown("Type of world", ref type, WorldNames)) MakeOver(body, Worlds[type]);
+        gui.Tooltip("Makes it over into another type of world: how it looks, how big and heavy it is, its day and its rings");
+        if (gui.Button("Another like this")) MakeOver(body, TypeOf(body));
+        gui.Tooltip("A different world of the same type. Undo brings the last one back.");
+    }
+
+    void MakeOver(BodyDoc body, WorldType type) => Change($"Make {body.Name} {UniverseGenerator.NameOf(type)}", _ => UniverseGenerator.Become(body, NextSeed(), type));
+
+    /// <summary>Replaces the whole system with one made from a number (undoable).</summary>
+    public void Generate(int seed)
+    {
+        Change("Generate System", doc => doc.Bodies = UniverseGenerator.StarSystem(seed).Bodies);
+        _selected = _doc.Bodies.FirstOrDefault(b => b.Parent is not null)?.Id;
+        _open.Clear();
+        foreach (var b in _doc.Bodies.Where(b => _doc.ChildrenOf(b.Id).Any())) _open.Add(b.Id);
+        _map.LookAtAll();
+        ResetPreview();
+    }
+
+    static int NextSeed() => Random.Shared.Next(1, 1_000_000);
+
+    static WorldType TypeOf(BodyDoc body) => body.Look?.Style switch
+    {
+        "earth" => body.Look.Sea > .68 ? WorldType.Ocean : WorldType.Garden, "desert" => WorldType.Desert, "frozen" => WorldType.Frozen, "lava" or "molten" => WorldType.Molten, "cloud" => WorldType.Shrouded,
+        "gas" => WorldType.GasGiant, "ice" => WorldType.IceGiant, null when body.Kind == "gasGiant" => WorldType.GasGiant, null when body.Kind == "iceGiant" => WorldType.IceGiant, _ => WorldType.Barren,
+    };
 
     // ---------------------------------------------------------------- a scene on this planet
 
@@ -356,6 +552,9 @@ public sealed class UniverseEditorPanel : EditorPanel
         {
             gui.Paragraph("Edit a .universe file: double-click one in the Project panel, or start a new one.", TextTone.Muted);
             if (gui.Button("New Universe")) NewFile();
+            gui.SameLine();
+            if (gui.Button("Generate system")) { NewFile(); Generate(NextSeed()); }
+            gui.Tooltip("A new file with a star system made from a number: another each time");
             return;
         }
         gui.Text($"{_path}{(IsDirty ? "  (unsaved)" : "")}", IsDirty ? TextTone.Warning : TextTone.Muted);
@@ -367,6 +566,9 @@ public sealed class UniverseEditorPanel : EditorPanel
             if (gui.Button("Revert")) { var path = _path; Load(path!); }
         gui.SameLine();
         if (gui.Button("New Universe")) NewFile();
+        gui.SameLine();
+        if (gui.Button("Generate system")) Generate(NextSeed());
+        gui.Tooltip("Replaces every body with a new star system: another each time. Undo brings the last one back.");
         gui.SameLine();
         var scene = Editor.Scenes.Active;
         var using_ = scene.Universe.Catalogue.Equals(_path, StringComparison.OrdinalIgnoreCase);
@@ -647,6 +849,7 @@ public sealed class UniverseEditorPanel : EditorPanel
     void DrawLook(Gui gui, BodyDoc body)
     {
         if (!_page.Section(gui, "How it looks")) return;
+        DrawMakeOver(gui, body);
         if (body.Look is null)
         {
             gui.Text("Using the default look for its kind", TextTone.Muted);
@@ -654,16 +857,30 @@ public sealed class UniverseEditorPanel : EditorPanel
             return;
         }
         var look = body.Look;
+        if (HasGround(look)) DrawGround(gui, body, look);
         Edited(gui, "Change Surface", Pick(gui, "Surface", Styles, StyleNames, look.Style, s => look.Style = s));
         Edited(gui, "Change Colour", Colour(gui, "Main colour", look.ColorA, c => look.ColorA = c));
         Edited(gui, "Change Colour", Colour(gui, "Second colour", look.ColorB, c => look.ColorB = c));
-        Edited(gui, "Change Detail Size", Slide(gui, "Feature size", look.Scale, 1, 16, v => look.Scale = v, "Higher is more, smaller features"));
+        if (look.Surface is not null && look.Style is "earth" or "rock" or "desert") Edited(gui, "Change Colour", Colour(gui, look.Style == "earth" ? "Bare ground" : "Slopes", look.ColorC, c => look.ColorC = c));
+        if (look.Surface is null) Edited(gui, "Change Detail Size", Slide(gui, "Feature size", look.Scale, 1, 16, v => look.Scale = v, "Higher is more, smaller features"));
         Edited(gui, "Change Contrast", Slide(gui, "Contrast", look.Contrast, 0, 2, v => look.Contrast = v));
+        var seed = (int)look.Seed;
+        var seedChanged = gui.IntField("Seed", ref seed);
+        gui.Tooltip("Another number is another arrangement of the same kind of surface. 0 takes one from its id.");
+        Edited(gui, "Change Seed", seedChanged && Apply(() => look.Seed = Math.Clamp(seed, 0, 100_000)));
+        var solid = look.Style is "rock" or "earth" or "desert" or "lava" or "molten" or "frozen";
+        if (solid) Edited(gui, "Change Relief", Slide(gui, "Mountains", look.Relief, 0, 3, v => look.Relief = v, "How strongly hills and craters catch the light"));
+        if (look.Style is "earth" or "lava" or "molten")
+            Edited(gui, "Change Sea", Slide(gui, look.Style == "earth" ? "Sea level" : "Lava level", look.Sea, 0, 1, v => look.Sea = v, "How much of it is covered"));
+        if (look.Style is "rock" or "desert" or "frozen") Edited(gui, "Change Craters", Slide(gui, "Craters", look.Craters, 0, 1, v => look.Craters = v));
         if (look.Style is "earth" or "desert")
         {
             Edited(gui, "Change Ice Caps", Slide(gui, "Ice caps start at", look.Cap, .3, 1.1, v => look.Cap = v, "Latitude where polar ice begins (sin of the latitude); 1.1 means none"));
-            if (look.Style == "earth") Edited(gui, "Change Clouds", Slide(gui, "Clouds", look.Clouds, 0, 1, v => look.Clouds = v));
+            Edited(gui, "Change Clouds", Slide(gui, look.Style == "earth" ? "Clouds" : "Dust and cloud", look.Clouds, 0, 1, v => look.Clouds = v));
         }
+        if (look.Style == "earth") Edited(gui, "Change City Lights", Slide(gui, "City lights", look.CityLights, 0, 1, v => look.CityLights = v, "Towns glowing on the night side"));
+        if (look.Style is "gas" or "ice" or "star") Edited(gui, "Change Storms", Slide(gui, look.Style == "star" ? "Spots and flares" : "Storms", look.Storms, 0, 1, v => look.Storms = v));
+        if (look.Style != "star") Edited(gui, "Change Aurora", Slide(gui, "Aurora", look.Aurora, 0, 1, v => look.Aurora = v, "Rings of light round the poles at night"));
         var hasAir = look.AtmosphereHeight > 0;
         var airChanged = gui.Toggle("Atmosphere glow", ref hasAir);
         Edited(gui, "Change Atmosphere", airChanged && Apply(() => look.AtmosphereHeight = hasAir ? .02 : 0));
@@ -673,6 +890,47 @@ public sealed class UniverseEditorPanel : EditorPanel
             Edited(gui, "Change Atmosphere Height", Slide(gui, "Air height", look.AtmosphereHeight, .002, .08, v => look.AtmosphereHeight = v, "A share of the radius (Earth's real 100 km is 1.6%)"));
         }
         if (gui.Button("Back to the default look")) Change("Reset Look", _ => body.Look = null);
+    }
+
+    static bool HasGround(LookDoc look) => look.Style is "rock" or "earth" or "desert" or "lava" or "molten" or "frozen";
+    static readonly string[] Details = ["Draft (quickest)", "Normal", "Finest (slowest)"];
+
+    /// <summary>The ground made by simulating it: a button that makes another, what it is made from, and how far along it is.</summary>
+    void DrawGround(Gui gui, BodyDoc body, LookDoc look)
+    {
+        gui.Separator();
+        gui.Text("Ground");
+        if (look.Surface is not { } made)
+        {
+            if (gui.Button("Generate surface")) Change("Generate Surface", _ => look.Surface = new SurfaceRecipe());
+            gui.Tooltip("Makes the ground by simulating it: plates drift and collide, rain wears the ranges into valleys, and winds carry the clouds. Takes a few seconds.");
+            gui.Paragraph("Painted from noise now. Generating it simulates plates, rivers and weather.", TextTone.Muted);
+            gui.Separator();
+            return;
+        }
+        if (gui.Button("Generate another")) Change("Generate Surface", _ => look.Seed = Random.Shared.Next(1, 100_000));
+        gui.Tooltip("Another planet from the same settings: other plates, other continents. Undo brings the last one back.");
+        gui.SameLine();
+        if (gui.Button("New weather")) Change("New Weather", _ => look.Surface = look.Surface! with { Weather = made.Weather % 9999 + 1 });
+        gui.Tooltip("Another day's storms and clouds over the same land");
+        gui.SameLine();
+        if (gui.Button("Paint it instead")) { Change("Paint Surface", _ => look.Surface = null); return; }
+        gui.Tooltip("Goes back to a surface painted from noise");
+        if (PlanetSurfaces.Doing(body.Id) is { } doing) gui.Text($"Making it: {doing.ToLowerInvariant()}…", TextTone.Accent);
+        else gui.Text("Ready", TextTone.Muted);
+
+        var plates = made.Plates;
+        var platesChanged = gui.Slider("Plates", ref plates, 0, 40);
+        gui.Tooltip("How many pieces the crust is in. Few make large continents, many make islands and more ranges; 0 is a dead world that never had any.");
+        Edited(gui, "Change Plates", platesChanged && Apply(() => look.Surface = look.Surface! with { Plates = plates }));
+        if (made.Plates > 1) Edited(gui, "Change Drift", Slide(gui, "Drift", made.Drift, 0, 1, v => look.Surface = look.Surface! with { Drift = (float)v }, "How far the plates have moved: more collisions, higher ranges, continents scattered further"));
+        Edited(gui, "Change Erosion", Slide(gui, "Erosion", made.Erosion, 0, 1, v => look.Surface = look.Surface! with { Erosion = (float)v }, "How long rivers have worn the land into valleys"));
+        Edited(gui, "Change Rain", Slide(gui, "Rain", made.Rain, 0, 1, v => look.Surface = look.Surface! with { Rain = (float)v }, "Green land and lakes, or dust"));
+        var detail = made.Detail;
+        var detailChanged = gui.Dropdown("Fineness", ref detail, Details);
+        gui.Tooltip("How finely it is simulated. The finest takes about four times as long and four times the memory.");
+        Edited(gui, "Change Fineness", detailChanged && Apply(() => look.Surface = look.Surface! with { Detail = detail }));
+        gui.Separator();
     }
 
     void DrawRings(Gui gui, BodyDoc body)

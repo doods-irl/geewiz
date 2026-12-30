@@ -65,7 +65,13 @@ public static class PlanetScene
         if (scene.Universe is not { UseUniverse: true, PlanetSky: true, Mode: UniverseAnchorMode.Surface }) return;
         var look = BodyLook.For(UniverseSky.AnchorBody(scene));
         var environment = scene.Environment;
-        if (look.AtmosphereHeight <= 0) { environment.AirDensity = 0; environment.Haze = 0; return; }
+        if (look.AtmosphereHeight <= 0)
+        {
+            environment.AirDensity = 0;
+            environment.Haze = 0;
+            environment.GroundColor = BareGround(look);                       // nothing hides it: the ground runs to the horizon in plain sight
+            return;
+        }
         var color = AirColorOf(look);
         if (environment.AirColor != color) environment.AirColor = color;
         if (environment.AirDensity <= 0) environment.AirDensity = 1;       // the planet has been given air since the scene was made
@@ -73,6 +79,13 @@ public static class PlanetScene
 
     /// <summary>A colour for the first flat ground: the land's colour on an ocean world, otherwise between the planet's two.</summary>
     static Vector3 GroundOf(BodyLook look) => Vector3.Min(look.Style == 1 ? look.ColorB * 1.8f : Vector3.Lerp(look.ColorA, look.ColorB, 0.6f) * 1.2f, Vector3.One);
+
+    /// <summary>The same colour as light sees it (the sky settings take it so), for the ground drawn beyond the scene's own.</summary>
+    static Vector4 BareGround(BodyLook look)
+    {
+        var c = GroundOf(look);
+        return new Vector4(MathF.Pow(c.X, 2.2f), MathF.Pow(c.Y, 2.2f), MathF.Pow(c.Z, 2.2f), 1);
+    }
 
     /// <summary>The air and sky to suit the planet: none (a black sky) where there is no atmosphere, thin and dusty over a desert, otherwise like Earth's in the planet's size.</summary>
     static void Sky(EnvironmentSettings environment, CelestialBody body)
@@ -83,8 +96,8 @@ public static class PlanetScene
         environment.Fog = FogMode.Atmosphere;
         environment.SunFromTimeOfDay = false;                    // the sun is wherever the star is, from the date and the place
         environment.PlanetRadius = (float)body.RadiusKm;
-        environment.GroundColor = new Vector4(Vector3.Lerp(look.ColorA, look.ColorB, 0.5f), 1);
         var air = look.AtmosphereHeight > 0;
+        environment.GroundColor = air ? new Vector4(Vector3.Lerp(look.ColorA, look.ColorB, 0.5f), 1) : BareGround(look);
         var desert = look.Style == 5;
         var earth = look.Style == 1;
         environment.AirColor = air ? AirColorOf(look) : Atmosphere.EarthAirColor;
@@ -95,7 +108,7 @@ public static class PlanetScene
         if (environment.Clouds) environment.CloudCoverage = look.Clouds;
     }
 
-    /// <summary>A date when the star is well up and still rising where the scene stands (or as high as it gets, near a pole), so a new scene is not made in the dark.</summary>
+    /// <summary>A date when the star is well up and still rising where the scene stands (or as high as it gets, near a pole), so a new scene is not made in the dark (nor in an eclipse).</summary>
     static double MidMorning(Scene scene, CelestialBody body)
     {
         var anchor = scene.Universe;
@@ -108,6 +121,7 @@ public static class PlanetScene
             var date = Astro.J2000 + days * i / Steps;
             anchor.JulianDate = date;
             var height = UniverseSky.DirectionToSun(scene)?.Y ?? 0;
+            if (height > 0 && UniverseSky.SunVisible(scene) < 0.99f) continue;
             anchor.JulianDate = date + days / Steps;
             var next = UniverseSky.DirectionToSun(scene)?.Y ?? 0;
             if (height is > 0.4f and < 0.75f && next > height) return date;

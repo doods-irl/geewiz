@@ -187,11 +187,18 @@ public sealed class CardPlayer : Component
     /// <summary>Plays a card from the hand. False: it can't be now, or needs a target.</summary>
     public bool Play(PlayingCard card, CardTarget? target = null, Vector3? point = null)
     {
-        if (!CanPlay(card) || card.Entity is null || target is not null && !target.Accepts(card) || target is null && card.Info!.NeedsTarget) return false;
+        if (!CanPlay(card) || card.Entity is null || target is not null && !target.Accepts(card) || target is null && card.Info!.WantsTarget) return false;
         if (UsesEnergy) Energy -= card.Cost;
         var play = new CardPlay(card, target?.Entity, point ?? target?.Entity?.Transform.WorldPosition() ?? card.Entity.Transform.WorldPosition(), this);
         card.Hand?.Release(card);
         Settle(play, target, this);
+        if (play.Info.Effects.Count > 0)
+        {
+            var by = Fighter.Of(Entity) ?? Entity!.Scene!.Active<Fighter>().FirstOrDefault(f => f.Side == FighterSide.Player);
+            var on = Fighter.Of(play.Target);
+            if (on?.Entity is { } struck && on != by && play.Info.Effects.Any(e => e.Harms)) by?.Lunge(struck.Transform.WorldPosition());
+            CardEffect.Run(play.Info.Effects, by, on, Entity!.Scene!, this);
+        }
         try { play.Info.Played(play); }
         catch (Exception e) { Core.Log.Error($"{play.Info.Title}'s Played threw: {e}"); }
         Tell("OnCardPlayed", play);
@@ -347,6 +354,7 @@ static class CardSystem
         var players = scene.Active<CardPlayer>().Where(c => c.Enabled).ToList();
         var hands = scene.Active<CardHand>().Where(c => c.Enabled).ToList();
         if (cards.Count + piles.Count + players.Count + hands.Count == 0) return;
+        CardBattle.UpdateAll(scene, dt);
         foreach (var pile in piles) pile.Tick();
         foreach (var player in players) player.Tick(dt);
         foreach (var hand in hands) hand.Tick(dt, players.FirstOrDefault(p => p.Hand == hand.Entity));

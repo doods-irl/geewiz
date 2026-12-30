@@ -81,19 +81,76 @@ public sealed class ProjectSettingsPanel : EditorPanel
         if (settings.Backend == PlatformBackend.Steam && Platform.Name != "Steam")
             gui.Text("Steam isn't running for this game, so progress is kept on this computer (the Console says why: usually steam_api missing from the project's Steam/ folder, or the Steam client not running).", TextTone.Warning);
         if (settings.Backend == PlatformBackend.Steam)
-            gui.Text("Steam needs the same achievement ids and leaderboard names in the app's Steamworks settings. Leaderboard scores are whole numbers there.", TextTone.Muted);
+            gui.Paragraph("Steam needs the same achievement ids and leaderboard names in the app's Steamworks settings. Leaderboard scores are whole numbers there.", TextTone.Muted);
+        foreach (var problem in PlatformProblems(settings)) gui.Callout(problem, TextTone.Warning);
+        if (settings.Backend == PlatformBackend.Steam) DrawSteam(gui, settings);
         gui.Space();
         using (gui.Bold()) gui.Text($"Progress on this computer ({Platform.Name})");
         if (settings.Achievements.Count == 0) gui.Text("No achievements yet: add them above.", TextTone.Muted);
         foreach (var a in Achievements.All)
         {
             var progress = a.Definition.Goal > 0 && !a.Unlocked ? $"  {a.Progress:0.##} / {a.Definition.Goal:0.##}" : "";
+            using var id = gui.Id(a.Id.GetHashCode());
+            if (gui.Button(a.Unlocked ? "Lock" : "Unlock")) { if (a.Unlocked) Achievements.Reset(a.Id); else Achievements.Unlock(a.Id); }
+            gui.Tooltip(a.Unlocked ? "For testing: the player hasn't got it any more" : "For testing: as if the player had earned it");
+            gui.SameLine();
             gui.Text($"{(a.Unlocked ? "✓" : "·")} {a.Definition.Name} ({a.Id}){progress}", a.Unlocked ? TextTone.Success : TextTone.Muted);
         }
         if (settings.Achievements.Count > 0 && gui.Button("Lock All Achievements Again##platform")) Achievements.Reset();
         gui.Tooltip("For testing: locks every achievement and clears their progress on this computer.");
         gui.Space();
         gui.Paragraph($"Saved in {PlatformSettings.File}. Code uses the ids: Achievements.Unlock(\"{settings.Achievements.FirstOrDefault()?.Id ?? "FIRST_STEPS"}\").", TextTone.Muted);
+    }
+
+    /// <summary>What is wrong with the achievements and leaderboards as they are written down.</summary>
+    public static IEnumerable<string> PlatformProblems(PlatformSettings settings)
+    {
+        foreach (var twice in settings.Achievements.GroupBy(a => a.Id.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)) yield return $"{twice.Count()} achievements have the id {twice.Key}: only the first is ever unlocked.";
+        foreach (var a in settings.Achievements)
+        {
+            if (a.Id.Trim().Length == 0) yield return $"The achievement {a.Name} has no id.";
+            else if (a.Id.Any(char.IsWhiteSpace)) yield return $"The id \"{a.Id}\" has a space in it: stores don't take those.";
+            if (a.Goal <= 0 && a.Stat.Trim().Length > 0) yield return $"{a.Name} counts {a.Stat}, but has no Goal to reach.";
+        }
+        foreach (var twice in settings.Leaderboards.GroupBy(b => b.Name.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)) yield return $"{twice.Count()} leaderboards are called {twice.Key}.";
+        foreach (var dlc in settings.Dlc.Where(d => settings.Backend == PlatformBackend.Steam && d.SteamAppId <= 0)) yield return $"{dlc.Name} has no Steam App Id, so Steam can't be asked about it.";
+    }
+
+    string? _steamSays, _uploadCommand;
+
+    /// <summary>Whether Steam knows the same achievements, and the files for uploading a build.</summary>
+    void DrawSteam(Gui gui, PlatformSettings settings)
+    {
+        if (Platform.Name == "Steam" && gui.Button("Compare With Steam##platform"))
+        {
+            var theirs = Platform.Backend.KnownAchievements ?? [];
+            var ours = settings.Achievements.Select(a => a.Id).ToList();
+            var (missing, extra) = (ours.Except(theirs, StringComparer.Ordinal).ToList(), theirs.Except(ours, StringComparer.Ordinal).ToList());
+            _steamSays = missing.Count + extra.Count == 0 ? $"Steam has the same {ours.Count} achievements."
+                : string.Join(" ", new[] { missing.Count > 0 ? $"Not on Steam: {string.Join(", ", missing)}." : "", extra.Count > 0 ? $"Only on Steam: {string.Join(", ", extra)}." : "" }.Where(t => t.Length > 0));
+        }
+        if (_steamSays is not null) gui.Paragraph(_steamSays, TextTone.Muted);
+        if (Editor.Project.Root is not { } root) return;
+        gui.Space();
+        using (gui.Bold()) gui.Text("Uploading a build");
+        var build = BuildFolder(root);
+        if (SteamUpload.Problem(settings, build) is { } problem) { gui.Paragraph(problem, TextTone.Muted); return; }
+        if (gui.Button("Write the Upload Files##platform"))
+        {
+            try { _uploadCommand = SteamUpload.Write(settings, build, Path.Combine(root, "Builds", "Steam"), $"{Path.GetFileName(build)} {DateTime.Now:yyyy-MM-dd HH:mm}").Command; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Error($"Couldn't write the Steam upload files: {e.Message}"); }
+        }
+        gui.Tooltip("Makes the script that Valve's steamcmd uploads the last build with. Nothing is sent from here");
+        if (_uploadCommand is null) return;
+        gui.Paragraph($"In a terminal, with your Steam build account's name: {_uploadCommand}", TextTone.Muted);
+        if (gui.Button("Copy the Command##platform")) gui.SetClipboard(_uploadCommand);
+    }
+
+    /// <summary>Where Build Game put the last build: the newest folder in Builds with its mark in it.</summary>
+    static string BuildFolder(string root)
+    {
+        var builds = Path.Combine(root, "Builds");
+        return (Directory.Exists(builds) ? Directory.EnumerateDirectories(builds).Where(d => File.Exists(Path.Combine(d, ".geewiz-build"))).OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault() : null) ?? Path.Combine(builds, "none");
     }
 
     static string Save(Action save, string file, string json)

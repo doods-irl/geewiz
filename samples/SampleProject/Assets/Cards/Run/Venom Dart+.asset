@@ -1,0 +1,42 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Venom Dart\u002B",
+    "Cost": 1,
+    "Kind": "Attack",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.2,
+      "y": 0.5,
+      "z": 0.26,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Damage",
+        "Amount": 4,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      },
+      {
+        "Does": "GiveStatus",
+        "Amount": 5,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": "Assets/Cards/Run/Venom.asset",
+        "Card": null
+      }
+    ],
+    "Upgraded": null
+  }
+}

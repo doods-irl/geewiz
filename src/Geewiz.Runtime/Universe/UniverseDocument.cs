@@ -39,6 +39,29 @@ public sealed class LookDoc
     /// <summary>The air's height as a share of the radius; 0 means no atmosphere.</summary>
     public double AtmosphereHeight { get; set; }
 
+    /// <summary>These mean what they do in <see cref="BodyLook"/>.</summary>
+    public int Seed { get; set; }
+    public double Relief { get; set; } = 1;
+    public double Sea { get; set; } = .5;
+    public double CityLights { get; set; }
+    public double Storms { get; set; } = .5;
+    public double Craters { get; set; } = .5;
+    public double Aurora { get; set; }
+    public Vector3 ColorC { get; set; } = new BodyLook(0, default, default).ColorC;
+
+    /// <summary>How its ground is simulated, or null when it is painted from noise.</summary>
+    public SurfaceRecipe? Surface { get; set; }
+
+    /// <summary>A look as editable data: what a body without one of its own is drawn with, to start changing from.</summary>
+    public static LookDoc From(BodyLook look) => new()
+    {
+        Style = BodyLook.StyleNames[look.Style], ColorA = look.ColorA, ColorB = look.ColorB, Scale = Tidy(look.Scale), Contrast = Tidy(look.Contrast), Cap = Tidy(look.Cap), Clouds = Tidy(look.Clouds),
+        AtmosphereColor = look.AtmosphereHeight > 0 ? look.AtmosphereColor : new(.5f, .6f, 1f), AtmosphereHeight = Tidy(look.AtmosphereHeight), Seed = look.Seed, Relief = Tidy(look.Relief), Sea = Tidy(look.Sea),
+        CityLights = Tidy(look.CityLights), Storms = Tidy(look.Storms), Craters = Tidy(look.Craters), Aurora = Tidy(look.Aurora), ColorC = look.ColorC, Surface = look.Surface,
+    };
+
+    static double Tidy(float v) => Math.Round(v, 4);
+
     public LookDoc Clone() => (LookDoc)MemberwiseClone();
 }
 
@@ -101,6 +124,65 @@ public sealed class UniverseDocument
     public IEnumerable<BodyDoc> ChildrenOf(string id) => Bodies.Where(b => b.Parent?.Equals(id, StringComparison.OrdinalIgnoreCase) == true);
 
     public UniverseDocument Clone() => new() { Name = Name, Bodies = [.. Bodies.Select(b => b.Clone())] };
+
+    /// <summary>
+    /// Any universe as data to edit, the real Solar System included: orbits that come from tables become plain ovals that fit them (so they stay close to the real thing for a few
+    /// centuries, rather than to the minute), and every body gets the look it is drawn with.
+    /// </summary>
+    public static UniverseDocument From(UniverseModel model, string name)
+    {
+        var doc = new UniverseDocument { Name = name };
+        foreach (var b in model.Bodies.Where(b => b.Kind != CelestialKind.Rings))
+        {
+            var rings = b.Children.FirstOrDefault(c => c.Kind == CelestialKind.Rings);
+            doc.Bodies.Add(new BodyDoc
+            {
+                Id = b.Id, Name = b.Name, Parent = b.Parent?.Id, RadiusKm = b.RadiusKm, PolarRadiusKm = b.PolarRadiusKm, MassKg = b.MassKg, RotationHours = b.RotationHours, TiltDegrees = b.AxialTiltDegrees,
+                Kind = b.Kind switch { CelestialKind.Star => "star", CelestialKind.GasGiant => "gasGiant", CelestialKind.IceGiant => "iceGiant", CelestialKind.Moon => "moon", CelestialKind.DwarfPlanet => "dwarf", _ => "rocky" },
+                BondAlbedo = b.BondAlbedo, TemperatureK = b.TemperatureKelvin, Luminosity = b.LuminositySuns, PoleRa = b.PoleRightAscensionDegrees, PoleDec = b.PoleDeclinationDegrees, PoleW0 = b.PrimeMeridianAtJ2000Degrees,
+                TidallyLocked = b.TidallyLocked, Orbit = b.Parent is null ? null : FitOrbit(b), Look = LookDoc.From(BodyLook.For(b)),
+                Rings = rings is null ? [] : [.. rings.RingBands.Select(r => new RingDoc { Inner = r.InnerRadii, Outer = r.OuterRadii, Opacity = Math.Round(r.Opacity, 3), Color = r.Color })],
+            });
+        }
+        return doc;
+    }
+
+    /// <summary>The oval that a body's path over one lap from J2000 lies on.</summary>
+    static OrbitDoc FitOrbit(CelestialBody b)
+    {
+        if (b.Orbit is not { } orbit || !double.IsFinite(orbit.PeriodDays)) return new OrbitDoc { Type = "fixed" };
+        var parent = b.Parent!;
+        var round = parent.Kind == CelestialKind.Star;
+        var frame = parent.EquatorFrameJ2000;
+        Vector3d At(double laps)
+        {
+            var p = orbit.Offset(parent, Astro.J2000 + laps * orbit.PeriodDays);
+            return round ? p.RotateX(-Astro.ObliquityJ2000 * Astro.DegToRad) : new Vector3d(Vector3d.Dot(p, frame.X), Vector3d.Dot(p, frame.Y), Vector3d.Dot(p, frame.Z));
+        }
+        const int steps = 1440;
+        double low = double.MaxValue, high = 0, closest = 0;
+        var normal = Vector3d.Zero;
+        for (var i = 0; i < steps; i++)
+        {
+            var p = At(i / (double)steps);
+            if (p.Length < low) (low, closest) = (p.Length, i / (double)steps);
+            high = Math.Max(high, p.Length);
+            normal += Vector3d.Cross(p, At((i + 1) / (double)steps));
+        }
+        normal = normal.Normalized;
+        var tilt = Math.Acos(Math.Clamp(normal.Z, -1, 1));
+        var node = Math.Sin(tilt) < 1e-6 ? 0 : Math.Atan2(normal.X, -normal.Y);
+        var towards = At(closest).Normalized;
+        var rising = new Vector3d(Math.Cos(node), Math.Sin(node), 0);
+        var argument = Math.Atan2(Vector3d.Dot(Vector3d.Cross(rising, towards), normal), Vector3d.Dot(rising, towards));
+        double Degrees(double radians) => Math.Round((radians / Astro.DegToRad % 360 + 360) % 360, 4);
+        return new OrbitDoc
+        {
+            Type = round ? "kepler" : "moon", SemiMajorAu = round ? Math.Round((low + high) / 2 / Astro.AstronomicalUnit, 6) : 1, SemiMajorKm = round ? 100000 : Math.Round((low + high) / 2, 1),
+            Eccentricity = Math.Round((high - low) / (high + low), 5), Inclination = Degrees(tilt), Node = Degrees(node), Periapsis = Degrees(node + argument),
+            MeanLongitude = Degrees(node + argument - closest * 2 * Math.PI), PeriodDays = Math.Round(orbit.PeriodDays, 6),
+        };
+    }
 
     /// <summary>The ids of a body and everything that orbits it, directly or not.</summary>
     public HashSet<string> Subtree(string id)
@@ -208,6 +290,9 @@ public sealed class UniverseDocument
                 if (e.TryGetProperty("look", out var l) && l.ValueKind == JsonValueKind.Object)
                 {
                     var look = new LookDoc { Style = Text(l, "style") ?? "rock", Scale = Number(l, "scale") ?? 4, Contrast = Number(l, "contrast") ?? 1, Cap = Number(l, "cap") ?? 2, Clouds = Number(l, "clouds") ?? 0 };
+                    (look.Seed, look.Relief, look.Sea, look.CityLights) = ((int)(Number(l, "seed") ?? 0), Number(l, "relief") ?? 1, Number(l, "sea") ?? .5, Number(l, "cityLights") ?? 0);
+                    (look.Storms, look.Craters, look.Aurora) = (Number(l, "storms") ?? .5, Number(l, "craters") ?? .5, Number(l, "aurora") ?? 0);
+                    (look.ColorC, look.Surface) = (Colour(l, "colorC") ?? look.ColorC, UniverseFile.Surface(l));
                     if (Colour(l, "colorA") is { } a) look.ColorA = a;
                     look.ColorB = Colour(l, "colorB") ?? look.ColorA * .5f;
                     if (l.TryGetProperty("atmosphere", out var air) && air.ValueKind == JsonValueKind.Object)
@@ -292,6 +377,25 @@ public sealed class UniverseDocument
             if (l.Contrast != 1) w.WriteNumber("contrast", l.Contrast);
             if (l.Cap != 2) w.WriteNumber("cap", l.Cap);
             if (l.Clouds != 0) w.WriteNumber("clouds", l.Clouds);
+            if (l.Seed != 0) w.WriteNumber("seed", l.Seed);
+            if (l.Relief != 1) w.WriteNumber("relief", l.Relief);
+            if (l.Sea != .5) w.WriteNumber("sea", l.Sea);
+            if (l.CityLights != 0) w.WriteNumber("cityLights", l.CityLights);
+            if (l.Storms != .5) w.WriteNumber("storms", l.Storms);
+            if (l.Craters != .5) w.WriteNumber("craters", l.Craters);
+            if (l.Aurora != 0) w.WriteNumber("aurora", l.Aurora);
+            if (l.ColorC != new BodyLook(0, default, default).ColorC) WriteColour(w, "colorC", l.ColorC);
+            if (l.Surface is { } made)
+            {
+                w.WriteStartObject("surface");
+                w.WriteNumber("plates", made.Plates);
+                w.WriteNumber("drift", Math.Round(made.Drift, 3));
+                w.WriteNumber("erosion", Math.Round(made.Erosion, 3));
+                w.WriteNumber("rain", Math.Round(made.Rain, 3));
+                w.WriteNumber("weather", made.Weather);
+                if (made.Detail != 1) w.WriteNumber("detail", made.Detail);
+                w.WriteEndObject();
+            }
             if (l.AtmosphereHeight > 0)
             {
                 w.WriteStartObject("atmosphere");

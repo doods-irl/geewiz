@@ -25,6 +25,9 @@ public sealed record NavPath(Vector3[] Corners, NavPathStatus Status)
 {
     public static readonly NavPath None = new([], NavPathStatus.Invalid);
 
+    /// <summary>For each corner, the link that starts there and ends at the next one (null: a walk). Empty when the path has none.</summary>
+    public IReadOnlyList<NavCrossing?> Crossings { get; init; } = [];
+
     /// <summary>How far it is to walk along it.</summary>
     public float Length
     {
@@ -40,9 +43,10 @@ public sealed record NavPath(Vector3[] Corners, NavPathStatus Status)
 /// <summary>
 /// What a navigation mesh is baked with: the size of the thing that walks on it, and (optionally) the box of the world it is baked for. A big area is cut into
 /// square tiles of <paramref name="TileSize"/> metres (0: 256 voxels), baked side by side; <paramref name="Tiled"/> cuts a small one too (so that tiles can be
-/// added and dropped as agents move: see <see cref="NavMeshSurface.Follow"/>).
+/// added and dropped as agents move: see <see cref="NavMeshSurface.Follow"/>). Drops, gaps and low walls up to these sizes, in metres, are joined up.
 /// </summary>
-public readonly record struct NavMeshSettings(float AgentRadius, float AgentHeight, float MaxSlope, float StepHeight, float VoxelSize, NavArea? Area = null, float TileSize = 0, bool Tiled = false);
+public readonly record struct NavMeshSettings(float AgentRadius, float AgentHeight, float MaxSlope, float StepHeight, float VoxelSize, NavArea? Area = null, float TileSize = 0, bool Tiled = false,
+    float Drop = 0, float Jump = 0, float Vault = 0);
 
 /// <summary>
 /// A navigation mesh: the ground agents can walk on, as polygons joined to their neighbours, baked from the scene's solid scenery for an agent of a
@@ -62,7 +66,7 @@ public sealed class NavMeshData
     public NavMeshSettings Settings { get; internal set; }
 
     /// <summary>How many polygons the walkable ground came to.</summary>
-    public int PolygonCount => _single?.header.polyCount ?? (_polygonCount >= 0 ? _polygonCount : _polygonCount = _tiles.Values.Sum(t => t?.header.polyCount ?? 0));
+    public int PolygonCount => _single?.header.offMeshBase ?? (_polygonCount >= 0 ? _polygonCount : _polygonCount = _tiles.Values.Sum(t => t?.header.offMeshBase ?? 0));
 
     /// <summary>How long the bake took (the first one, for a mesh that follows agents).</summary>
     public double BakeMilliseconds { get; internal set; }
@@ -92,6 +96,7 @@ public sealed class NavMeshData
         Mesh = mesh;
         Query = new DtNavMeshQuery(mesh);
         _single = data;
+        Relink();
         Repairs = new NavRepairs(this);
         Settings = settings;
         BakeMilliseconds = milliseconds;
@@ -143,8 +148,42 @@ public sealed class NavMeshData
 
     void Changed()
     {
-        (_polygons, _bounds, _polygonCount) = (null, null, -1);
+        (_polygons, _bounds, _polygonCount, _crossings) = (null, null, -1, null);
         Revision++;
+    }
+
+    // ---------------------------------------------------------------- links
+
+    List<NavCrossing>? _crossings;
+    int _linkState;
+
+    /// <summary>The ways across that are in the mesh: links, ladders, doors, and the drops and jumps it found.</summary>
+    public IReadOnlyList<NavCrossing> Crossings => _crossings ?? Relink();
+
+    List<NavCrossing> Relink()
+    {
+        _crossings = [];
+        foreach (var data in _single is not null ? [_single] : _tiles.Values.ToArray())
+            if (data is not null) _crossings.AddRange(NavBakeSpec.CrossingsOf(data));
+        _linkState = StateOfLinks();
+        return _crossings;
+    }
+
+    int StateOfLinks()
+    {
+        var hash = new HashCode();
+        foreach (var crossing in _crossings!) if (crossing.Source is not null) hash.Add(crossing.State);
+        return hash.ToHashCode();
+    }
+
+    /// <summary>Whether a link was turned on or off, or a door opened or shut, since this was last asked.</summary>
+    internal bool LinksChanged()
+    {
+        if (Crossings.Count == 0) return false;
+        var now = StateOfLinks();
+        if (now == _linkState) return false;
+        _linkState = now;
+        return true;
     }
 
     (Vector3 Min, Vector3 Max) ComputeBounds()
@@ -154,7 +193,7 @@ public sealed class NavMeshData
         {
             if (data is null) continue;
             // The corners of the polygons, not the tile's own box: a tile's box reaches to its edge whether or not ground does.
-            for (var i = 0; i < data.header.vertCount; i++)
+            for (var i = 0; i < data.header.vertCount - 2 * data.header.offMeshConCount; i++)
             {
                 var corner = new Vector3(data.verts[i * 3], data.verts[i * 3 + 1], data.verts[i * 3 + 2]);
                 min = Vector3.Min(min, corner);
@@ -174,6 +213,7 @@ public sealed class NavMeshData
             for (var i = 0; i < data.header.polyCount; i++)
             {
                 var poly = data.polys[i];
+                if (poly.GetPolyType() != 0) continue;      // (a link, not ground)
                 var corners = new Vector3[poly.vertCount];
                 for (var v = 0; v < corners.Length; v++)
                 {
@@ -192,7 +232,7 @@ public sealed class NavMeshData
     {
         var watch = Stopwatch.StartNew();
         var (vertices, triangles) = CollectFor(scene, settings);
-        return BakeGeometry(vertices, triangles, settings, out problem, watch);
+        return BakeGeometry(vertices, triangles, settings, out problem, watch, NavCrossing.Collect(scene, settings));
     }
 
     /// <summary>What a bake with these settings reads from the scene (on the main thread).</summary>
@@ -211,7 +251,7 @@ public sealed class NavMeshData
     /// Bakes solid triangles (see <see cref="NavGeometry.Collect"/>) into a mesh: one piece when it's small, otherwise tiles side by side, all at once across the
     /// cores. Touches no scene, so it can run on a background job.
     /// </summary>
-    internal static NavMeshData? BakeGeometry(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, out string? problem, Stopwatch? watch = null)
+    internal static NavMeshData? BakeGeometry(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, out string? problem, Stopwatch? watch = null, IReadOnlyList<NavCrossing>? crossings = null)
     {
         problem = null;
         watch ??= Stopwatch.StartNew();
@@ -244,7 +284,7 @@ public sealed class NavMeshData
         }
 
         if (settings.Tiled || spec.ShouldTile(boundsMax.X - boundsMin.X, boundsMax.Z - boundsMin.Z))
-            return BakeTiles(vertices, triangles, settings, spec, boundsMin, boundsMax, watch, out problem);
+            return BakeTiles(vertices, triangles, settings, spec, boundsMin, boundsMax, watch, crossings ?? [], out problem);
 
         RcBuilderResult built;
         try
@@ -271,7 +311,13 @@ public sealed class NavMeshData
             return null;
         }
 
-        var data = spec.Make(built, 0, 0);
+        var links = new List<NavCrossing>(crossings ?? []);
+        if (NavJumps.Wanted(settings) && spec.Make(built, 0, 0, []) is { } ground)
+        {
+            var draft = new DtNavMesh();
+            if (draft.Init(ground, poly.nvp, 0).Succeeded()) links.AddRange(new NavJumps(settings, spec, new NavTriangles(vertices, triangles)).Find(draft, ground));
+        }
+        var data = spec.Make(built, 0, 0, links);
         if (data is null)
         {
             problem = "The navigation mesh couldn't be made from the baked ground.";
@@ -287,7 +333,7 @@ public sealed class NavMeshData
     }
 
     /// <summary>Bakes the tiles of the grid that the box touches.</summary>
-    static NavMeshData? BakeTiles(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, NavBakeSpec spec, RcVec3f boundsMin, RcVec3f boundsMax, Stopwatch watch, out string? problem)
+    static NavMeshData? BakeTiles(List<Vector3> vertices, List<int> triangles, NavMeshSettings settings, NavBakeSpec spec, RcVec3f boundsMin, RcVec3f boundsMax, Stopwatch watch, IReadOnlyList<NavCrossing> crossings, out string? problem)
     {
         problem = null;
         var (x0, z0) = spec.TileAt(boundsMin.X, boundsMin.Z);
@@ -302,7 +348,7 @@ public sealed class NavMeshData
         for (var z = z0; z <= z1; z++)
             for (var x = x0; x <= x1; x++) tiles.Add((x, z));
 
-        var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet());
+        var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet(), crossings, settings);
         var built = NavTileGeometry.BuildAll(spec, sorted, tiles, CancellationToken.None, out var why);
         if (built.All(t => t.Data is null))
         {
@@ -347,6 +393,15 @@ public static class NavMesh
 
     static readonly DtQueryDefaultFilter Filter = new();
 
+    /// <summary>Ground can be walked on by anybody; a link only by those it lets through, for the length of it and what it costs besides.</summary>
+    sealed class LinkFilter(NavAgent? agent) : IDtQueryFilter
+    {
+        public bool PassFilter(long reference, DtMeshTile tile, DtPoly poly) => poly.GetPolyType() == 0 || NavBakeSpec.CrossingOf(tile.data, poly)?.Lets(agent) == true;
+
+        public float GetCost(RcVec3f from, RcVec3f to, long previous, DtMeshTile previousTile, DtPoly previousPoly, long current, DtMeshTile tile, DtPoly poly, long next, DtMeshTile nextTile, DtPoly nextPoly) =>
+            Vector3.Distance(NavMeshData.Vec(from), NavMeshData.Vec(to)) + (poly.GetPolyType() == 0 ? 0 : NavBakeSpec.CrossingOf(tile.data, poly)?.Cost ?? 0);
+    }
+
     static RcVec3f Extents => new(SnapDistance, SnapDistance * 2, SnapDistance);
 
     /// <summary>Bakes the mesh again from the scene as it is now (after moving walls or changing the ground while playing).</summary>
@@ -381,6 +436,7 @@ public static class NavMesh
     internal static void Follow(Scene scene)
     {
         if (_active?.Streamer is { } streamer && streamer.Update(scene)) _version++;
+        if (_active?.LinksChanged() == true) _version++;
         if (_active is not { } mesh || !mesh.Repairs.Update(scene, out var replaced)) return;
         if (replaced is not null) _active = replaced;
         _version++;
@@ -410,7 +466,10 @@ public static class NavMesh
     }
 
     /// <summary>The way from one point to another over the navigation mesh, pulled tight round corners.</summary>
-    public static NavPath CalculatePath(Vector3 from, Vector3 to)
+    public static NavPath CalculatePath(Vector3 from, Vector3 to) => CalculatePath(from, to, null);
+
+    /// <summary>The way for one agent: through the doors it may open, and over links only if it uses them.</summary>
+    public static NavPath CalculatePath(Vector3 from, Vector3 to, NavAgent? agent)
     {
         if (_active is not { } mesh) return NavPath.None;
         var query = mesh.Query;
@@ -419,14 +478,18 @@ public static class NavMesh
         if (startRef == 0 || endRef == 0) return NavPath.None;
 
         var polys = new long[2048];
-        var status = query.FindPath(startRef, endRef, start, end, Filter, polys, out var count, polys.Length);
+        var status = query.FindPath(startRef, endRef, start, end, new LinkFilter(agent), polys, out var count, polys.Length);
         if (status.Failed() || count == 0) return NavPath.None;
         var complete = polys[count - 1] == endRef;
         if (!complete) query.ClosestPointOnPoly(polys[count - 1], end, out end, out _); // as near as it gets
 
         var straight = new DtStraightPath[1024];
         if (query.FindStraightPath(start, end, polys.AsSpan(0, count), count, straight, out var corners, straight.Length, 0).Failed() || corners == 0) return NavPath.None;
-        return new NavPath([.. straight.Take(corners).Select(s => NavMeshData.Vec(s.pos))], complete ? NavPathStatus.Complete : NavPathStatus.Partial);
+        NavCrossing?[]? crossings = null;
+        for (var i = 0; i + 1 < corners; i++)
+            if ((straight[i].flags & DtStraightPathFlags.DT_STRAIGHTPATH_OFFMESH_CONNECTION) != 0 && mesh.Mesh.GetTileAndPolyByRef(straight[i].refs, out var tile, out var poly).Succeeded())
+                (crossings ??= new NavCrossing?[corners])[i] = NavBakeSpec.CrossingOf(tile.data, poly);
+        return new NavPath([.. straight.Take(corners).Select(s => NavMeshData.Vec(s.pos))], complete ? NavPathStatus.Complete : NavPathStatus.Partial) { Crossings = crossings ?? [] };
     }
 
     /// <summary>
@@ -443,6 +506,20 @@ public static class NavMesh
         var status = mesh.Query.Raycast(startRef, start, NavMeshData.Rc(to), Filter, out var t, out _, path, out _, path.Length);
         if (status.Failed() || t >= float.MaxValue / 2 || t >= 1) return false;
         hit = Vector3.Lerp(NavMeshData.Vec(start), to, t);
+        return true;
+    }
+
+    /// <summary>A step over the ground from one place towards another, sliding along walls and edges. False when there is no ground at the start.</summary>
+    internal static bool Slide(Vector3 from, Vector3 to, out Vector3 end)
+    {
+        end = from;
+        if (_active is not { } mesh) return false;
+        mesh.Query.FindNearestPoly(NavMeshData.Rc(from), Extents, Filter, out var startRef, out var start, out _);
+        if (startRef == 0) return false;
+        Span<long> passed = stackalloc long[16];
+        if (mesh.Query.MoveAlongSurface(startRef, start, NavMeshData.Rc(to), Filter, out var reached, passed, out var count, passed.Length).Failed()) return false;
+        end = NavMeshData.Vec(reached);
+        if (count > 0 && mesh.Query.GetPolyHeight(passed[count - 1], reached, out var height).Succeeded()) end.Y = height;
         return true;
     }
 

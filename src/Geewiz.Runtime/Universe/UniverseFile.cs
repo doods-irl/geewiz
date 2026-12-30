@@ -39,7 +39,7 @@ public static class UniverseFile
 
     static readonly Dictionary<string, int> Styles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["rock"] = 0, ["rocky"] = 0, ["earth"] = 1, ["ocean"] = 1, ["gas"] = 2, ["gasgiant"] = 2, ["ice"] = 3, ["icegiant"] = 3, ["star"] = 4, ["desert"] = 5, ["cloud"] = 6, ["clouds"] = 6,
+        ["rock"] = 0, ["rocky"] = 0, ["earth"] = 1, ["ocean"] = 1, ["gas"] = 2, ["gasgiant"] = 2, ["ice"] = 3, ["icegiant"] = 3, ["star"] = 4, ["desert"] = 5, ["cloud"] = 6, ["clouds"] = 6, ["lava"] = 7, ["molten"] = 7, ["frozen"] = 8,
     };
 
     /// <summary>Reads a universe from its text. Throws <see cref="UniverseFileException"/> with a message naming the body and the problem.</summary>
@@ -194,9 +194,9 @@ public static class UniverseFile
         var style = kind switch { CelestialKind.Star => 4, CelestialKind.GasGiant => 2, CelestialKind.IceGiant => 3, _ => 0 };
         if (l.TryGetProperty("style", out var s))
         {
-            if (s.ValueKind == JsonValueKind.Number) style = Math.Clamp(s.GetInt32(), 0, 6);
+            if (s.ValueKind == JsonValueKind.Number) style = Math.Clamp(s.GetInt32(), 0, 8);
             else if (s.GetString() is { } name && Styles.TryGetValue(name, out var known)) style = known;
-            else throw new UniverseFileException($"{source}: \"{id}\" has an unknown look style \"{s}\" (rock, earth, gas, ice, star, desert or cloud).");
+            else throw new UniverseFileException($"{source}: \"{id}\" has an unknown look style \"{s}\" (rock, earth, gas, ice, star, desert, cloud, lava or frozen).");
         }
         var atmosphereColor = Vector3.Zero;
         var atmosphereHeight = 0f;
@@ -207,7 +207,24 @@ public static class UniverseFile
         }
         var colorA = Colour(l, "colorA") ?? new Vector3(.6f, .6f, .6f);
         return new BodyLook(style, colorA, Colour(l, "colorB") ?? colorA * .5f, (float)(Number(l, "scale") ?? 4), (float)(Number(l, "contrast") ?? 1),
-            (float)(Number(l, "cap") ?? 2), (float)(Number(l, "clouds") ?? 0), atmosphereColor, atmosphereHeight);
+            (float)(Number(l, "cap") ?? 2), (float)(Number(l, "clouds") ?? 0), atmosphereColor, atmosphereHeight)
+        {
+            Seed = (int)(Number(l, "seed") ?? 0), Relief = (float)(Number(l, "relief") ?? 1), Sea = (float)(Number(l, "sea") ?? .5), CityLights = (float)(Number(l, "cityLights") ?? 0),
+            Storms = (float)(Number(l, "storms") ?? .5), Craters = (float)(Number(l, "craters") ?? .5), Aurora = (float)(Number(l, "aurora") ?? 0),
+            ColorC = Colour(l, "colorC") ?? new BodyLook(0, default, default).ColorC, Surface = Surface(l),
+        };
+    }
+
+    /// <summary>The recipe a simulated surface is made from: <c>"surface": { "plates": 14, "drift": 0.6, "erosion": 0.5, "rain": 0.5, "weather": 1, "detail": 1 }</c>.</summary>
+    internal static SurfaceRecipe? Surface(JsonElement look)
+    {
+        if (!look.TryGetProperty("surface", out var s) || s.ValueKind != JsonValueKind.Object) return null;
+        var usual = new SurfaceRecipe();
+        return new SurfaceRecipe
+        {
+            Plates = (int)(Number(s, "plates") ?? usual.Plates), Drift = (float)(Number(s, "drift") ?? usual.Drift), Erosion = (float)(Number(s, "erosion") ?? usual.Erosion),
+            Rain = (float)(Number(s, "rain") ?? usual.Rain), Weather = (int)(Number(s, "weather") ?? usual.Weather), Detail = (int)(Number(s, "detail") ?? usual.Detail),
+        }.Clamped();
     }
 
     // ---------------------------------------------------------------- JSON helpers

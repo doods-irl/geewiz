@@ -105,11 +105,11 @@ public sealed class CardDemoSceneBuilder
         foreach (var kind in Kinds()) Assert.True(DataAssets.Save(kind, $"Assets/Cards/{kind.Title}.asset", out _));
         CardInfo Card(string title) => CardLibrary.Find(title)!;
         Assert.True(DataAssets.Save(new CardDesign { UncommonFoil = .15f }, "Assets/Cards/Demo Design.asset", out _));
-        var design = DataAssets.All<CardDesign>().Single();
+        var design = DataAssets.Load<CardDesign>("Assets/Cards/Demo Design.asset")!;
         var deck = new CardDeck { Title = "Demo Deck", Fewest = 10, Most = 40, MostOfEach = 5 };
         foreach (var (title, count) in new[] { ("Quick Cut", 4), ("Raised Shield", 3), ("Heavy Swing", 2), ("Second Thought", 1), ("Ember Rain", 1), ("Falling Star", 1) }) deck.Cards.Add(new() { Card = Card(title), Count = count });
         Assert.True(DataAssets.Save(deck, "Assets/Cards/Demo Deck.asset", out _));
-        deck = DataAssets.All<CardDeck>().Single();
+        deck = DataAssets.Load<CardDeck>("Assets/Cards/Demo Deck.asset")!;
 
         var scene = Scene.CreateNatural("Card Demo");
         var eyes = scene.Active<Camera>().Single().Entity!;

@@ -34,7 +34,9 @@ public class UniverseEditorTests : IDisposable
     {
         var editor = new EditorContext();
         new ExtensionHost(editor).LoadBuiltin(typeof(UniversePanel).Assembly, "Standard");
-        return (editor, (UniverseEditorPanel)editor.Panels.Open("geewiz.universeeditor"));
+        var panel = (UniverseEditorPanel)editor.Panels.Open("geewiz.universeeditor");
+        Frame(panel, g => g.Segments[""] = 2);        // these are about the list; the map has tests of its own
+        return (editor, panel);
     }
 
     static FakeGui Frame(UniverseEditorPanel panel, Action<FakeGui>? setup = null)
@@ -51,6 +53,115 @@ public class UniverseEditorTests : IDisposable
         Assert.True(panel.Load(Aurelia));
         Frame(panel, g => { g.CanvasClicks.Add("body." + select); g.Pointer = new Vector2(150, 12); });
         return (editor, panel);
+    }
+
+    // ---------------------------------------------------------------- orbits and surfaces, from the map
+
+    static UniverseEditorPanel Page(EditorContext editor, string body, bool orbit)
+    {
+        var panel = UniverseEditorPanel.OpenFile(editor, Aurelia, body, orbit)!;
+        var time = 0d;
+        panel.Map.Clock = () => time += 1 / 60d;
+        for (var i = 0; i < 90; i++) Frame(panel);                                   // the page slides in
+        return panel;
+    }
+
+    [Fact]
+    public void AnOrbit_OpenedFromAScene_ChangesWhereItsBodyIsInThatScenesSky_AsItIsEdited()
+    {
+        var (editor, _) = Open();
+        editor.Scenes.Active.Universe.UseUniverse = true;
+        editor.Scenes.Active.Universe.Catalogue = Aurelia;
+        editor.Scenes.Active.Universe.Body = "valtor";
+        var panel = Page(editor, "orsa", orbit: true);
+        var gui = Frame(panel);
+        Assert.Contains(gui.Drawn, t => t.EndsWith("'s orbit", StringComparison.Ordinal));
+        Assert.Contains("Seen from", gui.DropdownOptions.Keys);
+        Assert.Contains(gui.OverlayTexts, t => t.Contains(" in the sky of "));
+        Assert.Contains(gui.OverlayTexts, t => t.Contains("× our Moon"));
+
+        CelestialObservation Seen()
+        {
+            var now = new UniverseSnapshot(UniverseSky.ModelFor(editor.Scenes.Active), Astro.J2000);
+            var (body, star) = (now.Universe["orsa"], now.Universe.Star);
+            return CelestialObservation.From(body, now.Position(body), now.Position(now.Universe["valtor"]), star, now.Position(star));
+        }
+        var before = Seen();
+        var orbit = panel.Document.Find("orsa")!.Orbit!;
+        var label = orbit.Type == "kepler" ? "Distance (AU)" : "Distance (km)";
+        var far = (float)(orbit.Type == "kepler" ? orbit.SemiMajorAu : orbit.SemiMajorKm);
+        Frame(panel, g => g.NumberEdits[label] = far * 2);
+        Assert.InRange(Seen().AngularDiameterDegrees / before.AngularDiameterDegrees, .3, .7);              // twice as far: about half as wide
+        Assert.Same(panel, UniverseEditorPanel.OpenFile(editor, Aurelia, "valtor", orbit: false));             // opened again from elsewhere: what isn't saved stays
+        Assert.True(panel.IsDirty);
+        editor.Undo.Undo();
+        Frame(panel);
+        Assert.Equal(before.AngularDiameterDegrees, Seen().AngularDiameterDegrees, 6);
+    }
+
+    [Fact]
+    public void DraggingABodyAlongItsOrbit_IsOneStepToUndo()
+    {
+        var (editor, _) = Open();
+        var panel = Page(editor, "valtor", orbit: true);
+        Vector2 At()
+        {
+            var model = panel.Document.Build();
+            return panel.Map.ToScreen(UniverseMap.Arrange(model, new UniverseSnapshot(model, Astro.J2000)).Single(p => p.Body.Id == "valtor").At);
+        }
+        var start = panel.Document.Find("valtor")!.Orbit!.MeanLongitude;
+        var at = At();
+        CanvasInput Held(Vector2 to, Vector2 by) => new() { Hovered = true, MousePosition = to, MouseDelta = by, LeftDown = true };
+        Frame(panel, g => g.Interaction = Held(at, default) with { LeftPressed = true });
+        var centre = panel.Map.ToScreen(default);
+        for (var k = 1; k <= 5; k++)
+        {
+            var to = centre + Vector2.Transform(at - centre, Matrix3x2.CreateRotation(-.05f * k));
+            Frame(panel, g => g.Interaction = Held(to, new(3, 3)));
+        }
+        Frame(panel, g => g.Interaction = new CanvasInput { Hovered = true, MousePosition = at, LeftReleased = true });
+        Assert.NotEqual(start, panel.Document.Find("valtor")!.Orbit!.MeanLongitude);
+        editor.Undo.Undo();
+        Assert.Equal(start, panel.Document.Find("valtor")!.Orbit!.MeanLongitude);
+    }
+
+    [Fact]
+    public void APlanet_HasItsSurfaceGenerated_FromItsPage()
+    {
+        var (editor, _) = Open();
+        var panel = Page(editor, "valtor", orbit: false);
+        LookDoc Look() => panel.Document.Find("valtor")!.Look!;
+        Assert.Null(Look().Surface);
+        Frame(panel, g => g.Click.Add("Generate surface"));
+        Assert.Equal(new SurfaceRecipe(), Look().Surface);
+        Frame(panel, g => { g.NumberEdits["Plates"] = 7; g.NumberEdits["Rain"] = .9f; });
+        Assert.Equal((7, .9f), (Look().Surface!.Plates, Look().Surface!.Rain));
+        Frame(panel, g => g.Click.Add("New weather"));
+        Assert.Equal((2, 7), (Look().Surface!.Weather, Look().Surface!.Plates));
+        var seed = Look().Seed;
+        Frame(panel, g => g.Click.Add("Generate another"));
+        Assert.NotEqual(seed, Look().Seed);
+        editor.Undo.Undo();
+        Assert.Equal(seed, Look().Seed);
+        Frame(panel, g => g.Click.Add("Paint it instead"));
+        Assert.Null(Look().Surface);
+    }
+
+    [Fact]
+    public void TheRealSolarSystem_IsEditedInACopy_WhichTheSceneThenUses()
+    {
+        var (editor, _) = Open();
+        editor.Scenes.Active.Universe.UseUniverse = true;
+        var scene = editor.Panels.Open("geewiz.universe");
+        var gui = new FakeGui();
+        gui.Click.Add("Edit Earth in a copy");
+        scene.OnGui(gui);
+        Assert.Equal("Assets/Universe/My Solar System.universe", editor.Scenes.Active.Universe.Catalogue);
+        Assert.True(File.Exists(Path.Combine(_root, "Assets/Universe/My Solar System.universe")));
+        Assert.NotNull(UniverseSky.ModelFor(editor.Scenes.Active).Find("moon"));
+        gui = new FakeGui();
+        scene.OnGui(gui);
+        Assert.Contains("Edit Earth", gui.Drawn);
     }
 
     // ---------------------------------------------------------------- the document
@@ -183,12 +294,16 @@ public class UniverseEditorTests : IDisposable
     }
 
     [Fact]
-    public void Save_WritesTheFile_AndScenesPickItUp()
+    public void Changes_ShowInScenesAtOnce_AndSaveWritesTheFile()
     {
         var (_, panel) = OpenAurelia();
         Frame(panel, g => g.NumberEdits["Radius (km)"] = 9000);
         var scene = new Scene { Universe = new UniverseAnchorSettings { UseUniverse = true, Catalogue = Aurelia } };
+        Assert.Equal(9000, UniverseSky.ModelFor(scene)["valtor"].RadiusKm);               // a scene in this universe shows each change as it is made
+        Assert.Contains("7200", File.ReadAllText(Path.Combine(_root, Aurelia)));           // though the file has yet to
+        Frame(panel, g => g.Click.Add("Revert"));
         Assert.Equal(7200, UniverseSky.ModelFor(scene)["valtor"].RadiusKm);
+        Frame(panel, g => g.NumberEdits["Radius (km)"] = 9000);
 
         Frame(panel, g => g.Click.Add("Save"));
         Assert.False(panel.IsDirty);

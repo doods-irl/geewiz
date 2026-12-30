@@ -206,9 +206,9 @@ public static class SceneRenderer
         var time = shaderTime ?? Seconds;
         var under = Underwater.At(scene, cameraPosition) is { } state ? UnderwaterLook(state, lighting) : (UnderwaterFrame?)null;
         ShadowView? sunShadow;
-        using (Profiler.Scope("Render: Sun shadows")) sunShadow = RenderShadows(context, scene, items, relativeViewProjection, cameraPosition, origin);
+        using (Profiler.Scope("Render: Sun shadows")) sunShadow = RenderShadows(context, scene, items, relativeViewProjection, cameraPosition, origin, lighting.MoonLeads ? lighting.Moon!.Value.Direction : null);
         var clouds = CloudView.From(scene.Environment, lighting, time, GraphicsSettings.Current);
-        var view = new RenderView(viewProjection, cameraPosition, lighting, time,
+        var view = new RenderView(viewProjection, cameraPosition, lighting.ByTheBrightest(), time,      // (things are lit by the moon when the sun has gone; the sky and the air above stay the sun's)
             sunShadow, under?.Fog ?? (fog ? FogView.From(scene.Environment, lighting, rawSky)?.UnderClouds(clouds, cameraPosition) : null),
             clouds, Hdr: post is not null, Reflections: post?.Reflections ?? 0,
             Origin: origin, RelativeViewProjection: relative,
@@ -488,7 +488,13 @@ public static class SceneRenderer
             Profiler.Add("Hidden behind things", hidden.Hidden);
             Profiler.Add("What hides what (ms, own thread)", hidden.Milliseconds);
         }
-        foreach (var (_, renderer, shader, world, mesh) in blended.OrderByDescending(b => Vector3.DistanceSquared(b.World.Translation, view.CameraPosition)))
+        // Flat things say what goes over what; with some about, everything see-through is sorted by its order, then by how deep in the picture it is, then lower over higher.
+        var orders = new Dictionary<Entity, int>();
+        foreach (var (entity, _, _, _, _) in blended) if ((entity.Get<Sprite>() as IDrawOrder ?? entity.Get<Tilemap>()) is { } flat) orders[entity] = flat.Order;
+        var (seen, eye) = (view.ViewProjection, view.CameraPosition);
+        var sorted = orders.Count == 0 ? blended.OrderByDescending(b => Vector3.DistanceSquared(b.World.Translation, eye))
+            : blended.OrderBy(b => orders.GetValueOrDefault(b.Entity)).ThenByDescending(b => MathF.Round(Vector4.Transform(new Vector4(b.World.Translation - eye, 0), seen).W * 200)).ThenByDescending(b => b.World.Translation.Y);
+        foreach (var (_, renderer, shader, world, mesh) in sorted)
         {
             if (shader.UsesReflections) context.UseProbe(ProbeFor(probes, world.Translation, skyCaptured));
             Draw(context, renderer, shader, world, view, mesh);
@@ -765,23 +771,29 @@ public static class SceneRenderer
     /// what the camera sees, up to the light's shadow distance; opaque renderers with Cast Shadows on block light.
     /// </summary>
     /// <param name="relativeViewProjection">The view-projection for positions relative to <paramref name="origin"/>: the cascades are fitted, and the casters drawn, in that space.</param>
-    static ShadowView? RenderShadows(IRenderContext context, Scene scene, FrameItems items, Matrix4x4 relativeViewProjection, Vector3 cameraPosition, Vector3 origin)
+    /// <param name="moonlight">The way the moon's light travels, when it is the brightest there is: the shadows are then its.</param>
+    static ShadowView? RenderShadows(IRenderContext context, Scene scene, FrameItems items, Matrix4x4 relativeViewProjection, Vector3 cameraPosition, Vector3 origin, Vector3? moonlight = null)
     {
         var light = Lighting.ShadowCaster(scene);
+        var hasSun = light is not null || UniverseSky.DirectionToSun(scene) is not null && !scene.Active<ILightSource>().Any(l => l.Enabled && l.Kind == LightType.Directional);
+        if (moonlight is not null && !hasSun) return null;                    // the scene's light is asked to cast no shadows, so the moon that stands in for it casts none
+        var towardsLight = moonlight is { } moon ? -moon : light is not null ? -light.Entity!.Transform.Forward() : UniverseSky.DirectionToSun(scene);
         // Shadows go as far as there is anything to cast them, coarser in steps: the light's own distance only says how far they are at their finest.
         var reach = GraphicsSettings.Current.CascadeCount > 1 ? ShadowReach(scene, items, cameraPosition, light?.ShadowDistance ?? 120f) : Math.Clamp(light?.ShadowDistance ?? 120f, 1f, FarthestShadow);
-        ShadowView? shadow = light is not null
+        ShadowView? shadow = moonlight is { } fromMoon
+            ? ShadowFor(fromMoon, relativeViewProjection, GraphicsSettings.Current, reach)
+            : light is not null
             ? ShadowFor(light, relativeViewProjection, GraphicsSettings.Current, reach)
             : UniverseSky.DirectionToSun(scene) is { } towardsSun
                 ? ShadowFor(-towardsSun, relativeViewProjection, GraphicsSettings.Current, reach)
                 : null;
         if (shadow is null) return null;
         // The ground's shadow beyond the cascades' reach: swept from its heights, so it has none.
-        if ((light is not null ? -light.Entity!.Transform.Forward() : UniverseSky.DirectionToSun(scene)) is { } sunward)
+        if (towardsLight is { } sunward)
             shadow = shadow.Value with { Terrain = GroundShadows.GetValue(scene, _ => new TerrainShadows()).Update([.. scene.Active<Terrain>()], sunward, Math.Min(2048, shadow.Value.Resolution)) };
 
         var casters = new List<ShadowCaster>();
-        var cutoff = MathF.Min(reach * 2, reach + 500) + 100;
+        var cutoff = MathF.Min(reach * 2, reach + 500) + 100 + Behind(relativeViewProjection);
         foreach (var item in items.Meshes)
         {
             if (!item.CastsShadow) continue;
@@ -807,7 +819,7 @@ public static class SceneRenderer
         var fineFaces = 0;
         for (var i = 0; i < nearCount; i++) if (i == 0 || shadow.Value.Cascades[i].TexelWorldSize <= .03f) fineFaces |= 1 << i;
         // (Out to the corners of the last fine one, and what stands towards the sun from there: a low sun throws long shadows.)
-        var towards = light is not null ? -light.Entity!.Transform.Forward() : UniverseSky.DirectionToSun(scene) ?? Vector3.UnitY;
+        var towards = towardsLight ?? Vector3.UnitY;
         var nearReach = nearCount == 0 ? 0 : shadow.Value.Cascades[nearCount - 1].End * 1.3f + Math.Clamp(28 * MathF.Sqrt(1 - towards.Y * towards.Y) / MathF.Max(towards.Y, .05f), 10, 160);
         // The far cascades hold nearly everything there is and change slowly: one still wide enough for what is seen now is kept for a few frames.
         var held = KeepFarShadows(context, scene, items, ref shadow, nearFaces, -towards, origin);
@@ -990,12 +1002,23 @@ public static class SceneRenderer
         var resolution = (int)light.ShadowResolution;
         var distance = Math.Clamp(light.ShadowDistance, 1f, FarthestShadow);
         reach = MathF.Max(reach, distance);
-        var ends = CascadeReaches(settings.CascadeEnds(), distance, reach);
+        var behind = Behind(viewProjection);
+        var ends = CascadeReaches(settings.CascadeEnds(), distance, reach).Select(e => e + behind).ToArray();
         var cascades = ShadowView.FitCascades(light.Entity!.Transform.Forward(), viewProjection, ends, resolution, MathF.Max(0, light.ShadowBias),
             reach: Math.Clamp(reach * 0.5f, 50f, 500f), room: FarShadowRoom);
         var taps = settings.SoftShadowFilter switch { ShadowFilter.Low => 2, ShadowFilter.High => 6, _ => 4 };
         return new ShadowView(cascades, resolution, Math.Clamp(light.ShadowStrength, 0, 1), light.Shadows == ShadowMode.Soft,
-            Blend: Math.Clamp(settings.CascadeBlend, 0, 0.5f), FadeStart: reach * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
+            Blend: Math.Clamp(settings.CascadeBlend, 0, 0.5f), FadeStart: behind + reach * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
+    }
+
+    /// <summary>A picture without perspective is taken from far back (<see cref="FlatLens"/>): how far, so that shadows start where the scene does. 0 for any other.</summary>
+    static float Behind(Matrix4x4 viewProjection)
+    {
+        // Depth in the picture is a·w + b, where w is how far in front of the eye a point is: nothing at the near plane.
+        var forward = new Vector3(viewProjection.M14, viewProjection.M24, viewProjection.M34);
+        var a = Vector3.Dot(new(viewProjection.M13, viewProjection.M23, viewProjection.M33), forward);
+        var narrow = new Vector3(viewProjection.M12, viewProjection.M22, viewProjection.M32).Length() > 200;
+        return narrow && a > .5f ? MathF.Max(0, (a * viewProjection.M44 - viewProjection.M43) / a) : 0;
     }
 
     /// <summary>A Universe star's default soft cascaded shadow, without requiring a hand-placed scene light.</summary>
@@ -1004,11 +1027,12 @@ public static class SceneRenderer
         const int resolution = (int)ShadowResolution.High;
         const float distance = 120, bias = .05f;
         reach = MathF.Max(reach, distance);
-        var ends = CascadeReaches(settings.CascadeEnds(), distance, reach);
+        var behind = Behind(viewProjection);
+        var ends = CascadeReaches(settings.CascadeEnds(), distance, reach).Select(e => e + behind).ToArray();
         var cascades = ShadowView.FitCascades(lightDirection, viewProjection, ends, resolution, bias, reach: Math.Clamp(reach * 0.5f, 60f, 500f), room: FarShadowRoom);
         var taps = settings.SoftShadowFilter switch { ShadowFilter.Low => 2, ShadowFilter.High => 6, _ => 4 };
         return new ShadowView(cascades, resolution, .85f, Soft: true,
-            Blend: Math.Clamp(settings.CascadeBlend, 0, .5f), FadeStart: reach * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
+            Blend: Math.Clamp(settings.CascadeBlend, 0, .5f), FadeStart: behind + reach * (1 - Math.Clamp(settings.ShadowFadeOut, 0, 1)), Taps: taps);
     }
 
     static void RenderLocalShadows(IRenderContext context, Scene scene, FrameItems items, Lighting lighting, Vector3 cameraPosition, Vector3 origin)
@@ -1317,6 +1341,7 @@ public static class SceneRenderer
             AddVolume(lines, entity);
             AddProbe(lines, entity);
             ScenePartInspector.AddLines(entity, (a, b, color) => Line(lines, a, b, color));
+            StreamedWorldInspector.AddLines(entity, (a, b, color) => Line(lines, a, b, color));
             AddWaterBody(lines, entity);
             AddSound(lines, entity);
             AddParticleShape(lines, entity);
@@ -1788,6 +1813,8 @@ public static class SceneRenderer
 
     static readonly Vector4 NavMeshColor = new(0.25f, 1f, 0.45f, 1f);
     static readonly Vector4 NavPathColor = new(1f, 0.62f, 0.2f, 1f);
+    static readonly Vector4 NavLinkColor = new(0.3f, 0.75f, 1f, 1f);
+    static readonly Vector4 NavShutColor = new(1f, 0.35f, 0.3f, 1f);
     static readonly Vector4 NavAreaColor = new(0.25f, 1f, 0.45f, 0.45f);
 
     /// <summary>A selected surface's baked ground (the preview, or the game's while playing) as polygon outlines, and a selected agent's path.</summary>
@@ -1799,7 +1826,9 @@ public static class SceneRenderer
             foreach (var polygon in mesh.Polygons)
                 for (var i = 0; i < polygon.Length; i++)
                     Line(lines, polygon[i] + lift, polygon[(i + 1) % polygon.Length] + lift, NavMeshColor);
+            foreach (var crossing in mesh.Crossings) NavCrossingLines(lines, crossing.From, crossing.To, crossing.Kind, crossing.BothWays, crossing.Lets(null) ? NavLinkColor : NavShutColor);
         }
+        if (entity.Get<NavLink>() is { } link) NavCrossingLines(lines, link.Start, link.End, link.Kind, link.BothWays, link.Enabled ? NavLinkColor : NavShutColor);
         // The part of the world a surface with an Area Size bakes (its height is the mesh's own when the area has none).
         if (entity.Get<NavMeshSurface>() is { Enabled: true } limited && (NavMesh.Active ?? limited.Preview)?.Settings.Area is { } area)
         {
@@ -1825,6 +1854,27 @@ public static class SceneRenderer
                 from = to;
             }
         }
+    }
+
+    /// <summary>A way across: an arc for a jump, a line for the rest, with an arrow head at each end it can be gone to.</summary>
+    static void NavCrossingLines(List<ColoredVertex> lines, Vector3 from, Vector3 to, NavLinkKind kind, bool bothWays, Vector4 color)
+    {
+        var lift = Vector3.UnitY * 0.06f;
+        var rise = kind is NavLinkKind.Jump or NavLinkKind.Vault or NavLinkKind.Drop ? .5f + Vector3.Distance(from, to) * .08f : 0;
+        Vector3 At(float t) => Vector3.Lerp(from, to, t) + lift + Vector3.UnitY * (rise * 4 * t * (1 - t));
+        const int Steps = 12;
+        for (var i = 0; i < Steps; i++) Line(lines, At((float)i / Steps), At((i + 1f) / Steps), color);
+        void Head(Vector3 tip, Vector3 back)
+        {
+            var way = back - tip;
+            if (way.LengthSquared() < 1e-8f) return;
+            way = Vector3.Normalize(way);
+            var side = MathF.Abs(way.Y) > .9f ? Vector3.UnitX : Vector3.Normalize(Vector3.Cross(way, Vector3.UnitY));
+            Line(lines, tip, tip + (way + side * .5f) * .25f, color);
+            Line(lines, tip, tip + (way - side * .5f) * .25f, color);
+        }
+        Head(At(1), At(.9f));
+        if (bothWays) Head(At(0), At(.1f));
     }
 
     static readonly Vector4 ClothColor = new(1f, 0.8f, 0.25f, 1f);

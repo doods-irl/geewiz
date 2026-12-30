@@ -1,14 +1,30 @@
+using System.Numerics;
+
 namespace Geewiz.Editor.Builtins;
 
-/// <summary>The astronomical layer above Environment: where this scene is in the Solar System and when.</summary>
-[Panel("Universe", Id = "geewiz.universe", Zone = DockZone.Floating, Menu = "Window/Universe", MenuOrder = 15, Width = 460, Height = 700)]
+/// <summary>The astronomical layer above Environment: a map of the star system this scene is in, where in it the scene is and when, and the stars behind it all.</summary>
+[Panel("Universe", Id = "geewiz.universe", Zone = DockZone.Floating, Menu = "Window/Universe", MenuOrder = 15, Width = 560, Height = 820)]
 public sealed class UniversePanel : EditorPanel
 {
     UniverseModel _model = UniverseSky.Solar;
     static readonly string[] Modes = ["On a body", "In space"];
 
     readonly HashSet<string> _open = [];
+    static readonly string[] Views = ["Planets", "Stars", "List"];
+    readonly UniverseMap _map = new();
+    readonly StarfieldControls _stars = new();
+    readonly StarfieldView _starView = new();
+    int _view;
     string? _selected;
+
+    /// <summary>The map of the system, for whoever wants to steer it.</summary>
+    public UniverseMap Map => _map;
+
+    protected override void OnClose()
+    {
+        _map.Dispose();
+        _starView.Dispose();
+    }
 
     protected override void OnGui(Gui gui)
     {
@@ -19,8 +35,12 @@ public sealed class UniversePanel : EditorPanel
         if (!settings.UseUniverse)
         {
             gui.Callout("Off: this scene keeps its existing Environment sun and sky. Turn it on to anchor the scene in the real-scale Solar System.", TextTone.Muted);
+            if (gui.Section("Stars")) DrawStars(gui, settings);
             return;
         }
+
+        gui.Segmented("##Show", ref _view, Views);
+        if (_view == 1) { DrawStars(gui, settings); return; }
 
         // The scene's own universe (a .universe file) or the real Solar System. Switching starts the tree afresh.
         var model = UniverseSky.ModelFor(Editor.Scenes.Active);
@@ -56,7 +76,22 @@ public sealed class UniversePanel : EditorPanel
             OpenPathTo(_model[_selected]);
         }
 
-        if (gui.Section("Solar System"))
+        if (_view == 0)
+        {
+            var real = _map.Real;
+            if (gui.Toggle("Real orbits", ref real)) _map.Real = real;
+            gui.Tooltip(UniverseEditorPanel.RealTip);
+            var room = gui.AvailableSize;
+            if (_map.Draw(gui, Editor.Graphics, _model, snapshot, anchor, settings.Stars, Math.Clamp(MathF.Min(room.X * .8f, room.Y * .62f), 260, 900)) is { } looked)
+            {
+                _selected = looked;
+                OpenPathTo(_model[looked]);
+            }
+            if (_map.OrbitClicked is { } round) { _selected = round; OpenPathTo(_model[round]); }
+            DrawGo(gui, settings, _model[_selected!]);
+            DrawChange(gui, settings, _model[_selected!], _map.ChosenOrbit is not null);
+        }
+        else if (gui.Section("Solar System"))
         {
             if (gui.Button("Expand all")) foreach (var body in _model.Bodies.Where(b => UniverseViews.ChildrenOf(b).Any())) _open.Add(body.Id);
             gui.SameLine();
@@ -66,7 +101,7 @@ public sealed class UniversePanel : EditorPanel
         }
 
         var selected = _model[_selected!];
-        if (gui.Section("Orbits"))
+        if (_view == 2 && gui.Section("Orbits"))
         {
             var system = UniverseViews.SystemOf(selected);
             gui.Text($"Orbits of {system.Name}, seen from above, on {Astro.ToDateTime(settings.JulianDate):yyyy-MM-dd}", TextTone.Muted);
@@ -78,7 +113,7 @@ public sealed class UniversePanel : EditorPanel
         }
 
         selected = _model[_selected!];
-        DrawCard(gui, settings, selected, snapshot);
+        if (_view == 2) DrawCard(gui, settings, selected, snapshot);
 
         if (gui.Section("Place"))
         {
@@ -108,6 +143,12 @@ public sealed class UniversePanel : EditorPanel
             Switch(gui, "Days pass in play", () => settings.RunClock, v => settings.RunClock = v, "The date moves on while the game plays, by Time scale seconds each second");
         }
 
+        if (gui.Section("Light"))
+        {
+            Float(gui, "Moonlight", () => settings.Moonlight, v => settings.Moonlight = Math.Clamp(v, 0, 5));
+            Switch(gui, "Star's surface", () => settings.StarSurface, v => settings.StarSurface = v, "Show its boiling face and spots, as through a dark filter, instead of a white glare");
+        }
+
         if (gui.Section("Time"))
         {
             gui.Text(Astro.ToDateTime(settings.JulianDate).ToString("yyyy-MM-dd HH:mm 'UTC'"));
@@ -118,13 +159,21 @@ public sealed class UniversePanel : EditorPanel
         }
     }
 
+    /// <summary>The scene's stars by themselves, and their settings.</summary>
+    void DrawStars(Gui gui, UniverseAnchorSettings settings)
+    {
+        var room = gui.AvailableSize;
+        if (settings.UseUniverse || settings.Stars.Backdrop) _starView.Draw(gui, Editor.Graphics, settings.Stars, Math.Clamp(MathF.Min(room.X * .7f, room.Y * .5f), 220, 700));
+        _stars.Draw(gui, Editor);
+    }
+
     /// <summary>The selected body: what it orbits, its numbers, and the two things to do with it.</summary>
     void DrawCard(Gui gui, UniverseAnchorSettings settings, CelestialBody body, UniverseSnapshot snapshot)
     {
         gui.Separator();
         gui.Heading(body.Name);
         gui.Text(string.Join("  ›  ", UniverseViews.PathTo(body).Select(b => b.Name)), TextTone.Muted);
-        gui.Text($"{Describe(body.Kind)} · radius {body.RadiusKm:N0} km");
+        gui.Text($"{UniverseViews.Describe(body.Kind)} · radius {body.RadiusKm:N0} km");
         if (body.Parent is not null) gui.Text($"{UniverseViews.Distance(body, snapshot)} from {body.Parent.Name} · lap {UniverseViews.Period(body)}");
         if (body.SurfaceGravity > 0) gui.Text($"Gravity {body.SurfaceGravity:N2} m/s² · escape {body.EscapeVelocityKmPerSecond:N2} km/s");
         if (body.RotationHours != 0) gui.Text($"Day {Math.Abs(body.RotationHours):N2} h{(body.RotationHours < 0 ? " · retrograde" : "")}");
@@ -132,6 +181,13 @@ public sealed class UniversePanel : EditorPanel
         var children = UniverseViews.ChildrenOf(body).ToList();
         if (children.Count > 0) gui.Paragraph($"{(body.Kind == CelestialKind.Star ? "Planets" : "Moons")}: {string.Join(", ", children.Select(c => c.Name))}", TextTone.Muted);
 
+        DrawGo(gui, settings, body);
+        gui.Separator();
+    }
+
+    /// <summary>The two things to do with a body: stand on it, or float beside it.</summary>
+    void DrawGo(Gui gui, UniverseAnchorSettings settings, CelestialBody body)
+    {
         if (body.Kind != CelestialKind.Star && body.Kind is not (CelestialKind.GasGiant or CelestialKind.IceGiant))
         {
             if (gui.Button($"Stand on {body.Name}")) Go($"Stand on {body.Name}", settings, body, UniverseAnchorMode.Surface);
@@ -140,7 +196,25 @@ public sealed class UniversePanel : EditorPanel
         }
         if (gui.Button($"Fly to {body.Name}")) Go($"Fly to {body.Name}", settings, body, UniverseAnchorMode.Space);
         gui.Tooltip("The scene floats in space beside it and follows it round its orbit");
-        gui.Separator();
+    }
+
+    /// <summary>The way to its settings: the file it is in, or a copy of the real Solar System that can be changed.</summary>
+    void DrawChange(Gui gui, UniverseAnchorSettings settings, CelestialBody body, bool orbit)
+    {
+        var file = !string.IsNullOrWhiteSpace(settings.Catalogue) && !ReferenceEquals(_model, UniverseSky.Solar);
+        if (file && settings.Catalogue.StartsWith(UniverseSky.InMemory, StringComparison.Ordinal)) return;      // a script's own: there is no file
+        var what = orbit && body.Parent is not null ? $"{body.Name}'s orbit" : body.Name;
+        if (gui.Button(file ? $"Edit {what}" : $"Edit {what} in a copy"))
+        {
+            var path = settings.Catalogue;
+            if (!file)
+            {
+                path = UniverseEditorPanel.WriteCopy(Editor, _model, "My Solar System");
+                Set("Use Solar System Copy", () => settings.Catalogue, v => settings.Catalogue = v, path);
+            }
+            UniverseEditorPanel.OpenFile(Editor, path, body.Id, orbit && body.Parent is not null);
+        }
+        gui.Tooltip(file ? "Opens the Universe Editor on it" : "The real Solar System can't be changed. This writes a copy of it to Assets/Universe, makes this scene use the copy, and opens it.");
     }
 
     void Go(string name, UniverseAnchorSettings settings, CelestialBody body, UniverseAnchorMode mode)
@@ -150,17 +224,6 @@ public sealed class UniversePanel : EditorPanel
             () => { if (mode == UniverseAnchorMode.Surface) settings.Body = body.Id; else settings.Focus = body.Id; settings.Mode = mode; Editor.Scenes.MarkDirty(); },
             () => { settings.Body = before; settings.Mode = beforeMode; settings.Focus = beforeFocus; Editor.Scenes.MarkDirty(); });
     }
-
-    static string Describe(CelestialKind kind) => kind switch
-    {
-        CelestialKind.Star => "Star",
-        CelestialKind.TerrestrialPlanet => "Rocky planet",
-        CelestialKind.GasGiant => "Gas giant",
-        CelestialKind.IceGiant => "Ice giant",
-        CelestialKind.DwarfPlanet => "Dwarf planet",
-        CelestialKind.Moon => "Moon",
-        _ => kind.ToString(),
-    };
 
     /// <summary>Unfolds the tree down to a body so it is visible.</summary>
     void OpenPathTo(CelestialBody body)

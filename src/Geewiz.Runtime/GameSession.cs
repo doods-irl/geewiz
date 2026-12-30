@@ -210,8 +210,11 @@ public sealed class GameSession : IDisposable
         Usable.Reset();
         Health.Reset();
         DayAndNight.Reset();
+        Platform.Begin();
         Saved = new(this);
+        StreamedWorld.CutAll(scene);
         Saved.Arrive(scene);
+        StreamedWorld.Begin(this);
         Runner = Run(scene);
         Started(scene);
     }
@@ -239,6 +242,7 @@ public sealed class GameSession : IDisposable
     {
         Current = this;
         MainThread.Pump(); // finishes background jobs (Jobs.Run(...).Then(...)) on the game's thread
+        if (Platform.OverlayOpen && PlatformSettings.Current.PauseInOverlay && !Network.IsConnected) { Platform.Update(); Runner.Hold(seconds); return; }
         if (PhotoMode.UpdateAll(this, seconds)) { Runner.Hold(seconds); return; }
         UISettingBinding.SyncAll(Scene);
         ControlsMenu.UpdateAll(Scene);
@@ -249,6 +253,7 @@ public sealed class GameSession : IDisposable
         SaveAction.UpdateAll(Scene, Time.Delta, Time.UnscaledDelta > 0 ? Time.UnscaledDelta : seconds);
         if ((_questsAt -= seconds) <= 0) { _questsAt = .25f; Quests.Update(); }
         QuestAction.UpdateAll(Scene);
+        AchievementAction.UpdateAll(Scene);
         DayAndNight.UpdateAll(Scene, Time.Delta);
         Distortion.UpdateAll(Scene, Time.Delta);
         Spawner.UpdateAll(Scene, Time.Delta);
@@ -261,6 +266,7 @@ public sealed class GameSession : IDisposable
         Health.UpdateAll(Scene, Time.Delta);
         CheckLinks();
         ScenePart.UpdateAll(this);
+        StreamedWorld.UpdateAll(this, seconds);
         Advance(seconds);
     }
 
@@ -305,6 +311,7 @@ public sealed class GameSession : IDisposable
     {
         SaveAction.ButtonClicked(button);
         QuestAction.ButtonClicked(button);
+        AchievementAction.ButtonClicked(button);
         ResetControls.ButtonClicked(button);
         foreach (var link in button.Components.OfType<SceneLink>())
             if (link.Enabled && link.When == SceneLinkTrigger.OnClick && !link.Used)
@@ -319,6 +326,7 @@ public sealed class GameSession : IDisposable
     {
         SaveAction.Entered(trigger, other);
         QuestAction.Entered(trigger, other);
+        AchievementAction.Entered(trigger, other);
         Checkpoint.Entered(trigger, other);
         Hurts.Touched(trigger, other, true);
         ItemPickup.Entered(trigger, other);
@@ -415,7 +423,9 @@ public sealed class GameSession : IDisposable
         Runner.Dispose();
         Scene = next;
         Current = this;
+        StreamedWorld.CutAll(next);
         Saved.Arrive(next);      // before anything runs, so bodies are made where they were left
+        StreamedWorld.Begin(this);
         Runner = Run(next);
         SceneChanged?.Invoke(next);
         Started(next);

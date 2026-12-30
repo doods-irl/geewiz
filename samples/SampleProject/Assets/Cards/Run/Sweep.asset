@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Sweep",
+    "Cost": 1,
+    "Kind": "Attack",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.7,
+      "y": 0.2,
+      "z": 0.18,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Damage",
+        "Amount": 5,
+        "Times": 1,
+        "On": "AllFoes",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/Sweep\u002B.asset"
+  }
+}

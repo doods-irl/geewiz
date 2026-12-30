@@ -290,7 +290,7 @@ public sealed class CardHand : Component
         Hovered = Held;
         if (Input.MousePressed(1) || Input.Pressed(Key.Escape)) { Drop(); return; }
         var ready = Ready(Held, player);
-        var needs = Held.Info?.NeedsTarget == true;
+        var needs = Held.Info?.WantsTarget == true;
         if (OnPlane(ray, Forward + .02f) is { } at)
         {
             var above = at.Y > PlayAbove;
@@ -343,7 +343,7 @@ public sealed class CardHand : Component
         if (Held is { } held)
         {
             var all = CardTarget.For(scene, held);
-            if (no || all.Count == 0 && held.Info?.NeedsTarget == true || !Ready(held, player)) { Drop(); (Hovered, _byKeys) = (held, true); Arrow(scene, false, null, default); return true; }
+            if (no || all.Count == 0 && held.Info?.WantsTarget == true || !Ready(held, player)) { Drop(); (Hovered, _byKeys) = (held, true); Arrow(scene, false, null, default); return true; }
             if (way != 0 && all.Count > 0) Aim(all[((Math.Max(all.IndexOf(Aimed!), 0) + way) % all.Count + all.Count) % all.Count]);
             _heldAt = new(0, PlayAbove, Forward);
             Arrow(scene, Aimed is not null, held, Aimed?.Entity?.Transform.WorldPosition() ?? default);
@@ -365,7 +365,7 @@ public sealed class CardHand : Component
         if (ok && Hovered is { } chosen && _cards.Contains(chosen) && Ready(chosen, player))
         {
             (Held, _heldAt) = (chosen, new(0, PlayAbove, Forward));
-            Aim(CardTarget.For(scene, chosen).FirstOrDefault(t => chosen.Info!.NeedsTarget));
+            Aim(CardTarget.For(scene, chosen).FirstOrDefault(t => chosen.Info!.WantsTarget));
         }
         return true;
     }

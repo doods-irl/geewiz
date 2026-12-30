@@ -193,7 +193,7 @@ public sealed class GameViewPanel : EditorPanel
                 eyeView *= Matrix4x4.CreateRotationY(pose.Yaw);
             }
             using (DebugViews.Use(Editor.IsPlayer ? PlayerDebugView : (DebugView)Math.Clamp(_debugView, 0, DebugViews.Names.Length - 1)))
-                SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, antialiasing: aa) with { CameraId = camera.Entity!.Id });
+                SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection(pixels.X / pixels.Y), camera.Background, sky: camera.Clear == CameraClear.Sky, fog: !camera.Orthographic, antialiasing: aa) with { CameraId = camera.Entity!.Id });
             if (showDebug) DebugDrawing.DrawLines(context, viewProjection, camera);
         });
         var input = exact is { } exactSize ? gui.Viewport("##game", _target, area, exactSize) : gui.Viewport("##game", _target, area, preset.Aspect);

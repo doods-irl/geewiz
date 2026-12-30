@@ -28,6 +28,9 @@ public sealed class Rigidbody : Component
     /// <summary>Never tips over or spins (characters, for example).</summary>
     public bool FreezeRotation { get; set; }
 
+    /// <summary>For flat games: it moves only sideways, up and down, and turns only as a wheel does seen from the front, never towards the camera.</summary>
+    public bool Flat { get; set; }
+
     // Live state while playing (owned by the physics world); kept here between worlds.
     Vector3 _velocity, _angularVelocity, _force, _torque;
     internal PhysicsWorld? World;
@@ -197,6 +200,19 @@ public sealed class Collider : Component
     public static Collider MeshShape(Mesh? mesh = null) => new() { Shape = ColliderShape.Mesh, CustomMesh = mesh };
     /// <summary>A hull wrapped round <paramref name="mesh"/> (or the object's MeshRenderer's) with at most <paramref name="vertexLimit"/> corners.</summary>
     public static Collider ConvexHull(Mesh? mesh = null, int vertexLimit = 32) => new() { Shape = ColliderShape.ConvexHull, CustomMesh = mesh, HullVertexLimit = vertexLimit };
+
+    (ColliderShape, Vector3, float, float, Axis, Vector3, bool, float, float, object?) _describedAs;
+    string? _described;
+
+    /// <summary>All that a body is made from, as text that is made again only when something of it changed: physics asks for it on every step.</summary>
+    internal string Described()
+    {
+        object? mesh = UsesMesh ? Geometry() : null;
+        var now = (Shape, Size, Radius, Height, Direction, Center, IsTrigger, Friction, Bounciness, mesh);
+        if (_described is not null && ReferenceEquals(now.mesh, _describedAs.Item10) && now.Equals(_describedAs)) return _described;
+        _describedAs = now;
+        return _described = $"{Shape}{Size}{Radius},{Height},{Direction}{Center}{IsTrigger}{Friction}{Bounciness}/{(mesh is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(mesh))}";
+    }
 
     /// <summary>Whether the shape comes from a mesh (<see cref="ColliderShape.Mesh"/> or <see cref="ColliderShape.ConvexHull"/>).</summary>
     [JsonIgnore, Hide]

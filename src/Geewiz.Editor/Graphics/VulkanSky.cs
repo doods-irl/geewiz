@@ -109,7 +109,7 @@ internal sealed partial class VulkanContext
                 f.Set("uDelta",[delta.X,delta.Y,delta.Z]);
                 f.Set("uStable",[stable]);
                 f.Set("uReuse",[reuse ? 1 : 0]);
-            },table);
+            },table,sky.HasUniverse,SurfacesOf(sky.Spheres));
         state.Width = w;
         state.Height = h;
         state.VP = viewProjection;
@@ -162,6 +162,20 @@ internal sealed partial class VulkanContext
         f.Set("uCloudReference",[Reference ? 1 : 0]);
     }
 
+    static readonly Starfield DefaultStars = new();
+
+    /// <summary>The simulated surfaces of the spheres that are drawn: the biggest on the screen have the shader's map slots, and the rest are painted.</summary>
+    static PlanetSurface[] SurfacesOf(SkySphere[]? spheres) =>
+        spheres is null ? [] : [.. spheres.Take(UniverseSpheres.Max).Where(s => s.Surface is not null && !s.RingsOnly).OrderByDescending(s => s.RadiusRatio).Select(s => s.Surface!).Distinct().Take(UniverseShaderCode.MaxMaps)];
+
+    static float SurfaceSlot(SkySphere[]? spheres, int i)
+    {
+        if (spheres![i].Surface is not { } surface || PlanetSurface.Relief is null) return -1;
+        return Array.IndexOf(SurfacesOf(spheres), surface);
+    }
+
+    static Vector3 Rgb(Vector4 c) => new(c.X,c.Y,c.Z);
+
     static void Composite(SpirvBlockWriter f, SkyView sky, Matrix4x4 inverse)
     {
         void V(string name, Vector3 v, int i = 0) => f.Set(name,[v.X,v.Y,v.Z],i);
@@ -187,7 +201,16 @@ internal sealed partial class VulkanContext
             V("uIcrfX",stars.IcrfX);
             V("uIcrfY",stars.IcrfY);
             V("uIcrfZ",stars.IcrfZ);
+            var look = stars.Look ?? DefaultStars;
+            void P(string name, float x, float y, float z, float w) => f.Set(name,[x,y,z,w]);
+            P("uStarA",look.Seed,look.Density,Math.Clamp(look.Size,.1f,8),Math.Clamp(look.Contrast,0,1));
+            P("uStarB",look.Color,look.Twinkle,look.Clustering,look.Spikes);
+            P("uGalaxy",look.Galaxy,look.GalaxyWidth,look.GalaxyDust,look.GalaxyWarmth);
+            P("uNebula",Math.Clamp(look.Nebula,0,1),Math.Clamp(look.NebulaScale,.2f,12),Math.Clamp(look.NebulaDetail,0,1),look.NebulaBrightness);
+            V("uNebulaA",Rgb(look.NebulaColorA));
+            V("uNebulaB",Rgb(look.NebulaColorB));
         }
+        f.Set("uSpaceTime",[sky.Time % 3600]);
         int n = Math.Min(sky.Spheres?.Length ?? 0,UniverseSpheres.Max);
         f.Set("uSphereCount",[n]);
         for (int i = 0; i < n; i++)
@@ -206,6 +229,11 @@ internal sealed partial class VulkanContext
             Q("uSphereShine",s.Shine,i);
             Q("uSphereOcc0",s.Occluder0,i);
             Q("uSphereOcc1",s.Occluder1,i);
+            Q("uSphereMore",s.More,i);
+            Q("uSphereExtra",s.Extra,i);
+            V("uSphereColorC",s.ColorC,i);
+            f.Set("uSphereMap",[SurfaceSlot(sky.Spheres,i)],i);
+            V("uSphereTint",s.Tint,i);
             for (int j = 0; j < SkySphere.MaxRingBands; j++)
             {
                 int k = i * SkySphere.MaxRingBands + j;

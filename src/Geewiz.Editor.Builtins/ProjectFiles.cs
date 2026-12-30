@@ -92,6 +92,14 @@ public static partial class ProjectFiles
         return path;
     }
 
+    public static string NewClip(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var path = UniquePath(folder, "New Clip", ClipFiles.Extension);
+        File.WriteAllText(path, new ClipFile { Skeleton = HumanoidModel.Path }.Write());
+        return path;
+    }
+
     public static string NewAnimator(string folder)
     {
         Directory.CreateDirectory(folder);

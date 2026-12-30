@@ -1,0 +1,53 @@
+{
+  "type": "CardDesign",
+  "fields": {
+    "Width": 0.63,
+    "Height": 0.88,
+    "Corner": 0.06,
+    "Thickness": 0.006,
+    "BackPicture": "",
+    "Pattern": "Rays",
+    "BackColor": {
+      "x": 0.24,
+      "y": 0.12,
+      "z": 0.16,
+      "w": 1
+    },
+    "BackAccent": {
+      "x": 0.85,
+      "y": 0.68,
+      "z": 0.36,
+      "w": 1
+    },
+    "Frame": "",
+    "FullPicture": false,
+    "ShowCost": true,
+    "ShowTitle": true,
+    "ShowText": true,
+    "Paper": {
+      "x": 0.94,
+      "y": 0.9,
+      "z": 0.82,
+      "w": 1
+    },
+    "Ink": {
+      "x": 0.12,
+      "y": 0.1,
+      "z": 0.1,
+      "w": 1
+    },
+    "EdgeColor": {
+      "x": 0.92,
+      "y": 0.89,
+      "z": 0.83,
+      "w": 1
+    },
+    "Font": "",
+    "TextSize": 1,
+    "Smoothness": 0.55,
+    "PictureDepth": 0.06,
+    "UncommonFoil": 0.15,
+    "RareFoil": 0.55,
+    "LegendaryFoil": 0.9
+  }
+}

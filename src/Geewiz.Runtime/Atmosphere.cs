@@ -41,9 +41,14 @@ public sealed class Atmosphere
     /// <summary>
     /// What the sky's radiance (per unit of sunlight above the air) is multiplied by to be drawn, with the sun's light. With <see cref="PhysicalSkyLight"/>: π over the air's
     /// transmittance straight up, per colour, the same units the sky's light on surfaces is in (see <see cref="AmbientLight"/>), so the sky looks exactly as bright as the
-    /// light it gives. Otherwise the display constant <see cref="SkyBrightness"/>.
+    /// light it gives. Otherwise the display constant <see cref="SkyBrightness"/>, which suits a sky full of lit air. With no air there is only the bare ground to the
+    /// horizon, which is then drawn as bright as any other ground in the same light (π: at the sky's own scale it would be six times that, and burn out to white).
     /// </summary>
-    public Vector3 SkyScale => _skyScale ??= PhysicalSkyLight ? new Vector3(MathF.PI) / Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f)) : new Vector3(SkyBrightness);
+    public Vector3 SkyScale => _skyScale ??= PhysicalSkyLight ? new Vector3(MathF.PI) / Vector3.Max(SunTransmittance(Vector3.UnitY), new Vector3(1e-6f))
+        : new Vector3(Airless ? MathF.PI : SkyBrightness);
+
+    /// <summary>Nothing in the sky to scatter light: black by day, and the stars show.</summary>
+    public bool Airless => Rayleigh.X + Rayleigh.Y + Rayleigh.Z + MieScattering < 1e-6f;
 
     public float PlanetRadius { get; init; } = 6360;
     public float AtmosphereRadius { get; init; } = 6460;

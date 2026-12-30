@@ -83,6 +83,9 @@ public sealed class Usable : Component
 
     bool Has(Entity? by) => Needs is not { } item || Unlocked || by?.Get<Inventory>()?.Has(item) == true || by?.Scene is { } scene && Items.OfPlayer(scene)?.Has(item) == true;
 
+    /// <summary>Whether somebody who isn't the player could use it: it isn't locked, or they carry what it needs themselves.</summary>
+    internal bool LetsIn(Entity? by) => CanBeUsed && (Needs is not { } item || Unlocked || by?.Get<Inventory>()?.Has(item) == true);
+
     /// <summary>What the prompt says to someone.</summary>
     public string Says(Entity? by) => !Has(by) ? WithoutIt : TheDoor is { IsOpen: true } ? WhenOpen : Prompt;
 
@@ -115,6 +118,7 @@ public sealed class Usable : Component
                 case Door door: door.Toggle(by); break;
                 case ItemPickup pickup when (by?.Get<Inventory>() ?? (by?.Scene is { } scene ? Items.OfPlayer(scene) : null)) is { } bag: pickup.PickUp(bag); break;
                 case QuestAction { When: QuestActionTrigger.Manual } quest: quest.Go(); break;
+                case AchievementAction { When: AchievementWhen.Manual } deed: deed.Go(); break;
                 case SaveAction { When: SaveActionTrigger.Manual } save: save.Go(); break;
                 case SceneLink { When: SceneLinkTrigger.Manual } link: link.Go(); break;
                 case Shop shop: UITrade.Open(entity, shop.Menu); break;
@@ -220,6 +224,18 @@ public sealed class Door : Component
 
     /// <summary>How far open it is, 0 to 1.</summary>
     [JsonIgnore, Hide] public float Amount => _amount;
+
+    /// <summary>Where it is in the world when shut.</summary>
+    internal Matrix4x4 ShutMatrix
+    {
+        get
+        {
+            var shut = _shut is var (position, rotation)
+                ? Matrix4x4.CreateScale(Entity!.Transform.Scale) * Matrix4x4.CreateFromQuaternion(Quaternions.Euler(rotation)) * Matrix4x4.CreateTranslation(position)
+                : Entity!.Transform.LocalMatrix();
+            return Entity.Parent is { } parent ? shut * parent.Transform.WorldMatrix() : shut;
+        }
+    }
 
     public void Open(Entity? by = null)
     {

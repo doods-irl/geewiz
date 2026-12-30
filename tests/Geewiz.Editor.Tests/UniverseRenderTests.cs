@@ -128,7 +128,8 @@ public class UniverseRenderTests
         var scene = Space("");
         scene.Universe.SpacePositionKm = new Vector3d(.2 * Astro.AstronomicalUnit, 0, 0);   // 1.3° across the radius
         Assert.Contains(Sky(scene).Spheres, s => s.Style == 4);
-        Assert.DoesNotContain(Sky(Space("mercury", 3)).Spheres, s => s.Style == 4);          // from Mercury it is still a glowing disc
+        Assert.Contains(Sky(Space("mercury", 3)).Spheres, s => s.Style == 4);                // in space it has its corona from as far as Mercury
+        Assert.DoesNotContain(Sky(Space("pluto", 3)).Spheres, s => s.Style == 4);            // and is only a glowing disc from Pluto
     }
 
     [Fact]
@@ -137,7 +138,7 @@ public class UniverseRenderTests
         foreach (var body in SolarSystem.Create().Bodies.Where(b => b.Kind != CelestialKind.Rings))
         {
             var look = BodyLook.For(body);
-            Assert.InRange(look.Style, 0, 6);
+            Assert.InRange(look.Style, 0, 8);
             Assert.True(look.ColorA.Length() > 0, body.Id);
             Assert.Equal(body.Kind == CelestialKind.Star, look.Style == 4);
         }
@@ -145,6 +146,123 @@ public class UniverseRenderTests
         Assert.Equal(0, BodyLook.For(SolarSystem.Create()["moon"]).AtmosphereHeight);
     }
 
+    // ---------------------------------------------------------------- standing on a planet: its ground, its sun, eclipses and moonlight
+
+    static Scene Standing(string body, DateTime utc, float latitude, float longitude)
+    {
+        var scene = PlanetScene.Create("", body, latitude, longitude);
+        scene.Universe.JulianDate = Astro.JulianDate(utc);
+        Atmosphere.ApplySun(scene);
+        return scene;
+    }
+
+    static float Bright(Vector3 c) => Vector3.Dot(c, new(.2126f, .7152f, .0722f));
+    static readonly DateTime Totality = new(2024, 4, 8, 18, 19, 0, DateTimeKind.Utc);   // over Torreón, to within the few minutes the Moon's place is known to here
+
+    static Scene Darkest(DateTime about, float latitude, float longitude) =>
+        Enumerable.Range(-20, 41).Select(m => Standing("earth", about.AddMinutes(m * .5), latitude, longitude)).MinBy(UniverseSky.SunVisible)!;
+
+    [Fact]
+    public void WithNoAir_TheGroundToTheHorizon_IsAsBrightAsTheGroundUnderfoot()
+    {
+        var scene = PlanetScene.Create("", "mercury");
+        Atmosphere.ApplySun(scene);
+        var lighting = Lighting.From(scene);
+        var air = Atmosphere.From(scene.Environment);
+        Assert.True(air.Airless);
+        var sun = -Vector3.Normalize(lighting.Direction);
+        var drawn = air.Radiance(new Vector3(0, -.3f, -1), air.Apparent(sun)) * air.SkyScale * lighting.SunLight;
+        var lit = air.GroundAlbedo * lighting.Color * sun.Y;                      // what a flat piece of the same colour is lit to
+        Assert.InRange(Bright(drawn) / Bright(lit), .9f, 1.15f);
+        Assert.False(Atmosphere.From(PlanetScene.Create("", "earth").Environment).Airless);
+    }
+
+    [Fact]
+    public void TheSun_IsAGlare_UnlessItsSurfaceIsAskedFor()
+    {
+        SkySphere Star(Scene s) => Sky(s).Spheres.Single(b => b.Style == 4);
+        var space = Space("mercury", 30, 90);
+        Assert.Equal(2, Star(space).Extra.W, .001f);                               // over 1: a glare, all of it showing
+        space.Universe.StarSurface = true;
+        Assert.Equal(0, Star(space).Extra.W);
+        Assert.Equal(0, Star(Space("sun", 5)).Extra.W);                            // flown to, it has a face to look at
+    }
+
+    [Fact]
+    public void AnEclipse_DarkensTheScenesOwnLight_AndLeavesOneSunInTheSky()
+    {
+        var before = Standing("earth", Totality.AddHours(-2), 25.5f, -103.4f);
+        var during = Darkest(Totality, 25.5f, -103.4f);
+        var clear = Lighting.From(before);
+        var dark = Lighting.From(during);
+        Assert.Equal(1, UniverseSky.SunVisible(before), .001f);
+        Assert.True(UniverseSky.SunVisible(during) < .06f, $"{UniverseSky.SunVisible(during)}");
+        Assert.True(Bright(dark.SunLight) < .06f * Bright(clear.SunLight));
+        Assert.True(Bright(dark.Ambient) < .5f * Bright(clear.Ambient), "the sky darkens with it");
+        Assert.Equal(Vector3.Zero, Sky(during).Bodies[0].DiscColor);                // the light's own disc, which is bigger than the Moon
+        during.Universe.UseUniverse = false;
+        Assert.True(Bright(Sky(during).Bodies[0].DiscColor) > 0, "a scene of its own keeps it");
+    }
+
+    [Theory]
+    [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6)]
+    public void ANewPlanetScene_StartsInFullSun(int seed)
+    {
+        var model = UniverseGenerator.StarSystem(seed).Build();
+        var key = $"{UniverseSky.InMemory}start-{seed}";
+        UniverseSky.Register(key, model);
+        try
+        {
+            foreach (var body in model.Bodies.Where(b => b.Kind != CelestialKind.Rings && PlanetScene.CanStandOn(b)))
+            {
+                var scene = PlanetScene.Create(key, body.Id);
+                Assert.True(UniverseSky.SunVisible(scene) > .98f, $"{body.Name}: {UniverseSky.SunVisible(scene)}");
+            }
+        }
+        finally { UniverseSky.Unregister(key); }
+    }
+
+    [Fact]
+    public void AFullMoon_LightsTheNight_ACrescentLess_AndNotTheDay()
+    {
+        var full = Standing("earth", new(2024, 1, 25, 18, 0, 0, DateTimeKind.Utc), 20, 90);          // midnight there
+        var moon = UniverseSky.Moonlight(full)!.Value;
+        Assert.Equal("moon", moon.Body.Id);
+        Assert.InRange(moon.Strength, .07f, .13f);
+        var night = Lighting.From(full);
+        Assert.True(night.MoonLeads);
+        var lit = night.ByTheBrightest();
+        Assert.True(Vector3.Dot(lit.Direction, -moon.Towards) > .9999f, "its light, and the shadows, come from the Moon");
+        Assert.Equal(night.SunLight, lit.SunLight);                                 // the sky is still the sun's
+
+        var half = UniverseSky.Moonlight(Standing("earth", new(2024, 1, 18, 11, 0, 0, DateTimeKind.Utc), 20, 90))!.Value;
+        Assert.True(half.Strength < moon.Strength * .8f, $"{half.Strength} of {moon.Strength}");
+
+        var day = Lighting.From(Standing("earth", new(2024, 1, 18, 9, 0, 0, DateTimeKind.Utc), 20, 90));
+        Assert.False(day.MoonLeads);
+        Assert.True(day.Moon is null || Bright(day.Moon.Value.Color) < .01f);
+
+        full.Universe.Moonlight = 0;
+        Assert.Null(Lighting.From(full).Moon);
+    }
+
+    [Fact]
+    public void TheEarth_LightsTheMoonsNight_FarMoreThanTheMoonLightsOurs()
+    {
+        var newMoon = Standing("moon", new(2024, 1, 11, 12, 0, 0, DateTimeKind.Utc), 0, 0);          // the near side's midnight, under a full Earth
+        var earth = UniverseSky.Moonlight(newMoon)!.Value;
+        Assert.Equal("earth", earth.Body.Id);
+        Assert.InRange(earth.Strength, .15f, .4f);
+        Assert.True(Lighting.From(newMoon).MoonLeads);
+    }
+
+    [Fact]
+    public void ALunarEclipse_TakesTheMoonlight()
+    {
+        var clear = UniverseSky.Moonlight(Standing("earth", new(2025, 3, 14, 3, 0, 0, DateTimeKind.Utc), 10, -100))!.Value.Strength;
+        var shaded = UniverseSky.Moonlight(Standing("earth", new(2025, 3, 14, 6, 59, 0, DateTimeKind.Utc), 10, -100))?.Strength ?? 0;
+        Assert.True(shaded < .05f * clear, $"{shaded} of {clear}");
+    }
 }
 
 static class Vector4Extensions

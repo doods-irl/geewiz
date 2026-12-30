@@ -354,7 +354,7 @@ public static class SkyShaderCode
     /// Pass 2, full resolution: the sky stretched to the view, with suns and moons (sharp, behind the clouds), then
     /// turned into display colours for a physical sky.
     /// </summary>
-    public const string SkyCompositeShader = """
+    const string CompositeHead = """
         #version 330 core
         in vec2 vNdc;
         uniform sampler2D uSky;
@@ -366,16 +366,6 @@ public static class SkyShaderCode
         uniform vec4 uBodyShape[4];   // cos radius, limb darkening, flattening, cos flare reach
         uniform vec4 uBodyFlare[4];   // colour, falloff
         uniform float uSpace;         // 1: floating in space, so nothing is hidden below a horizon
-        uniform int uSphereCount;     // planets and moons drawn as lit spheres, nearest first
-        uniform vec3 uSphereDir[8];   // unit direction to the centre
-        uniform vec4 uSphereShape[8]; // radius ÷ distance, radius km, 1 when only its rings are drawn (the viewer stands on it), surface style
-        uniform vec3 uSphereAxis[8], uSpherePrime[8], uSphereSun[8];
-        uniform vec3 uSphereColorA[8], uSphereColorB[8];
-        uniform vec4 uSphereParams[8], uSphereAtmos[8], uSphereLight[8], uSphereShine[8], uSphereOcc0[8], uSphereOcc1[8];
-        uniform vec4 uSphereRing[64]; // each body's ring bands (8): inner and outer edge in planet radii, opacity
-        uniform vec3 uSphereRingColor[64];
-        uniform float uStars;         // stars and the Milky Way (0: none)
-        uniform vec3 uIcrfX, uIcrfY, uIcrfZ;
         out vec4 fragColor;
 
         vec3 ToDisplay(vec3 hdr)
@@ -409,274 +399,10 @@ public static class SkyShaderCode
             return light;
         }
 
-        // ---------------------------------------------------------------- stars, planets and moons
+        """;
 
-        float Hash13(vec3 p)
-        {
-            p = fract(p * 0.1031);
-            p += dot(p, p.zyx + 31.32);
-            return fract((p.x + p.y) * p.z);
-        }
-
-        float VNoise(vec3 x)
-        {
-            vec3 i = floor(x), f = fract(x);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(mix(Hash13(i), Hash13(i + vec3(1, 0, 0)), f.x), mix(Hash13(i + vec3(0, 1, 0)), Hash13(i + vec3(1, 1, 0)), f.x), f.y),
-                       mix(mix(Hash13(i + vec3(0, 0, 1)), Hash13(i + vec3(1, 0, 1)), f.x), mix(Hash13(i + vec3(0, 1, 1)), Hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-        }
-
-        float Fbm(vec3 p, int octaves)
-        {
-            float sum = 0.0, amplitude = 0.5;
-            for (int i = 0; i < 6; i++)
-            {
-                if (i >= octaves) break;
-                sum += amplitude * VNoise(p);
-                p = p * 2.03 + vec3(11.7);
-                amplitude *= 0.5;
-            }
-            return sum;
-        }
-
-        // One layer of stars: a point in some cells of a grid wrapped round the sky, brighter ones rarer.
-        vec3 StarLayer(vec3 d, float scale, float density, float brightness)
-        {
-            vec3 p = d * scale;
-            vec3 id = floor(p);
-            if (Hash13(id) > density) return vec3(0.0);
-            vec3 star = id + vec3(Hash13(id + 17.0), Hash13(id + 31.0), Hash13(id + 47.0)) * 0.7 + 0.15;
-            float distance = length(p - star) / scale;                        // about an angle in radians
-            float luminosity = pow(Hash13(id + 5.0), 6.0) + 0.03;
-            float footprint = max(length(fwidth(d)), 1e-5);                   // a pixel's angle
-            float size = max(0.0007 + 0.0009 * luminosity, footprint * 0.9);
-            float flux = (0.0007 + 0.0009 * luminosity) / size;               // a star smaller than a pixel keeps its light but spreads over the pixel
-            vec3 tint = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.82, 0.62), Hash13(id + 9.0));
-            return tint * luminosity * flux * flux * brightness * (1.0 - smoothstep(size * 0.4, size, distance));
-        }
-
-        vec3 Stars(vec3 dir, float skyLight)
-        {
-            vec3 d = normalize(vec3(dot(dir, uIcrfX), dot(dir, uIcrfY), dot(dir, uIcrfZ))); // the stars stay put while the Earth turns
-            vec3 stars = StarLayer(d, 40.0, 0.30, 1.0) + StarLayer(d, 90.0, 0.30, 0.8) + StarLayer(d, 200.0, 0.26, 0.6);
-            // The Milky Way: a soft band round the galactic plane, brightest towards the centre of the galaxy, broken up by dust.
-            vec3 galacticNorth = vec3(-0.8676, -0.1985, 0.4559), galacticCentre = vec3(-0.0548, -0.8729, -0.4878);
-            float across = dot(d, galacticNorth) / 0.11;     // (squared, not pow: pow of a negative is undefined)
-            float band = exp(-across * across);
-            float core = 1.0 + 1.8 * smoothstep(0.2, 1.0, dot(d, galacticCentre));
-            float dust = 0.35 + 0.9 * Fbm(d * 6.0, 4);
-            vec3 milky = vec3(0.75, 0.8, 1.0) * band * core * dust * 0.05;
-            return (stars * 0.9 + milky) * uStars * exp(-skyLight * 60.0);   // gone by day
-        }
-
-        // The overlap of two round discs seen in the sky: the share of the first (the Sun) that the second (a body in front) covers.
-        float DiscCover(float rs, float ro, float sep)
-        {
-            if (sep >= rs + ro) return 0.0;
-            float full = ro >= rs ? 1.0 : (ro * ro) / (rs * rs);
-            if (sep <= abs(rs - ro)) return full;
-            float t = (rs + ro - sep) / (rs + ro - abs(rs - ro));
-            return full * t * t * (3.0 - 2.0 * t);
-        }
-
-        // How much of the Sun another body hides from a point (kilometres from this body's centre).
-        float OccluderCover(vec4 occluder, vec3 point, vec3 sunDir, float sunRadius)
-        {
-            if (occluder.w <= 0.0) return 0.0;
-            vec3 toBody = occluder.xyz - point;
-            float distance = length(toBody);
-            float radius = asin(clamp(occluder.w / distance, 0.0, 1.0));
-            return DiscCover(sunRadius, radius, acos(clamp(dot(toBody / distance, sunDir), -1.0, 1.0)));
-        }
-
-        // How much light a ring system stops at a distance from the planet's centre (in planet radii), and the colour it reflects there: from the body's own bands, with fine ringlets.
-        float RingOpacity(int i, float r, out vec3 color)
-        {
-            color = vec3(0.0);
-            for (int k = 0; k < 8; k++)
-            {
-                vec4 band = uSphereRing[i * 8 + k];
-                if (band.z > 0.0 && r >= band.x && r < band.y)
-                {
-                    color = uSphereRingColor[i * 8 + k];
-                    return clamp(band.z * (0.82 + 0.36 * VNoise(vec3(r * 70.0))), 0.0, 1.0);
-                }
-            }
-            return 0.0;
-        }
-
-        // A surface's colour at a point (local = a unit vector in the body's own axes: x to its prime meridian, z to its north pole). spec is how glossy it is (oceans).
-        vec3 SurfaceColor(int i, vec3 local, float style, out float spec)
-        {
-            vec4 P = uSphereParams[i];
-            vec3 A = uSphereColorA[i], B = uSphereColorB[i];
-            float lat = local.z;
-            vec3 p = local * P.x;
-            spec = 0.0;
-            if (style < 0.5)
-            {
-                float maria = smoothstep(0.45, 0.62, Fbm(local * P.x * 0.5 + 3.0, 3));
-                vec3 c = mix(A, B, maria * P.y);
-                c *= 0.72 + 0.56 * Fbm(p, 5);
-                c *= 1.0 - 0.3 * smoothstep(0.78, 0.96, VNoise(local * P.x * 7.0));          // craters
-                return c;
-            }
-            if (style < 1.5)
-            {
-                float h = Fbm(p, 6) + (VNoise(local * P.x * 0.5 + 9.0) - 0.5) * 0.4;
-                float land = smoothstep(0.50, 0.53, h);
-                float desert = smoothstep(0.1, 0.6, Fbm(local * P.x * 1.7 + 4.0, 3)) * (1.0 - smoothstep(0.2, 0.7, abs(lat)));
-                vec3 landColor = mix(B, vec3(0.55, 0.45, 0.25), desert);
-                landColor = mix(landColor, B * 0.65, smoothstep(0.56, 0.78, h));
-                vec3 ocean = mix(A, A * 1.7 + 0.03, smoothstep(0.30, 0.50, h));
-                vec3 c = mix(ocean, landColor, land);
-                spec = 1.0 - land;
-                float ice = smoothstep(P.z - 0.04, P.z + 0.02, abs(lat) + (Fbm(p * 2.0, 3) - 0.5) * 0.1);
-                c = mix(c, vec3(0.92, 0.95, 1.0), ice);
-                spec *= 1.0 - ice;
-                float cloud = smoothstep(1.0 - P.w, 1.0 - P.w + 0.22, Fbm(local * P.x * 1.5 + vec3(0.0, 0.0, 5.0) + vec3(Fbm(p * 0.7, 3) * 1.5), 5));
-                c = mix(c, vec3(1.0), cloud * 0.92);
-                spec *= 1.0 - cloud;
-                return c;
-            }
-            if (style < 2.5)
-            {
-                float warp = (Fbm(vec3(local.xy * P.x * 0.6, lat * 2.0), 4) - 0.5) * 0.35;
-                float band = 0.5 + 0.5 * sin((lat + warp) * P.x * 3.14159);
-                float fine = Fbm(vec3(local.xy * P.x * 0.4, lat * P.x * 3.0), 4);
-                vec3 c = mix(A, B, clamp(0.5 + (band - 0.5) * P.y * 0.75 + (fine - 0.5) * 0.45, 0.0, 1.0));
-                return c * (1.0 - 0.25 * smoothstep(0.7, 1.0, abs(lat)));
-            }
-            if (style < 3.5)
-            {
-                float band = 0.5 + 0.5 * sin(lat * P.x * 3.14159 + Fbm(local * 2.0, 3) * 2.0);
-                return A * mix(0.86, 1.08, band) * (1.0 - 0.15 * abs(lat));
-            }
-            if (style < 4.5) return A;
-            if (style < 5.5)
-            {
-                vec3 c = mix(A, B, smoothstep(0.40, 0.65, Fbm(p, 6)));
-                c *= 0.85 + 0.3 * Fbm(p * 4.0, 3);
-                float cap = smoothstep(P.z - 0.03, P.z + 0.02, abs(lat) + (Fbm(p * 2.0, 3) - 0.5) * 0.08);
-                return mix(c, vec3(0.95), cap);
-            }
-            float swirl = Fbm(vec3(local.xy * P.x * 0.7, lat * P.x * 0.3) + vec3(Fbm(p, 3) * 1.2), 5);
-            return mix(A, B, smoothstep(0.30, 0.75, swirl));
-        }
-
-        // One planet or moon along a view ray, as light with its coverage: rgb is added over what is behind, then alpha hides what it covers.
-        vec4 Sphere(int i, vec3 rd)
-        {
-            vec3 c = uSphereDir[i];
-            vec4 S = uSphereShape[i];
-            float rr = S.x;                         // radius ÷ distance
-            float b = dot(rd, c);
-            vec3 q = rd * b - c;                    // from the centre to where the ray passes closest
-            float h = length(q);
-            vec3 sun = uSphereSun[i];
-            vec4 L = uSphereLight[i];
-            vec4 atmos = uSphereAtmos[i];
-            float style = S.w;
-            vec3 rgb = vec3(0.0);
-            float alpha = 0.0;
-            float tSphere = 1e9;
-            bool ringsOnly = S.z > 0.5;                 // standing on the planet: its rings arch over the viewer, there is no sphere to draw
-            if (b <= 0.0 && !ringsOnly) return vec4(0.0);
-
-            // Beyond the limb: the glow of the air (or of the Sun's corona).
-            float px = fwidth(h) + 1e-9;
-            if (ringsOnly) { }
-            else if (style > 3.5 && style < 4.5)
-                rgb += uSphereColorB[i] * exp(-max(h / rr - 1.0, 0.0) * 1.6) * 0.22 * L.x;
-            else if (atmos.w > 0.0 && h >= rr)
-            {
-                float height = (h / rr - 1.0) / atmos.w;
-                vec3 outward = q / max(h, 1e-12);
-                float lit = smoothstep(-0.3, 0.45, dot(outward, sun));
-                rgb += atmos.rgb * exp(-height * 2.4) * lit * L.x * 1.5 * (1.0 - smoothstep(0.0, 6.0, height));
-            }
-
-            if (h < rr && !ringsOnly)
-            {
-                float s = sqrt(max(rr * rr - h * h, 0.0));
-                vec3 n = normalize(q - rd * s);                                         // outward at the point the ray hits
-                tSphere = b - s;
-                float cover = 1.0 - smoothstep(rr - px * 1.5, rr, h);
-                vec3 axis = uSphereAxis[i], prime = uSpherePrime[i];
-                vec3 local = vec3(dot(n, prime), dot(n, cross(axis, prime)), dot(n, axis));
-                float ndl = dot(n, sun);
-                float mu = max(dot(n, -rd), 0.0);
-                vec3 color;
-                if (style > 3.5 && style < 4.5)
-                {
-                    float granulation = 0.9 + 0.2 * Fbm(local * uSphereParams[i].x * 3.0, 3);
-                    color = mix(uSphereColorB[i], uSphereColorA[i], mu) * (0.4 + 0.6 * pow(mu, 0.5)) * granulation * L.x;
-                }
-                else
-                {
-                    float spec;
-                    vec3 albedo = SurfaceColor(i, local, style, spec);
-                    vec3 point = n * S.y;                                                // kilometres from the centre
-                    float rs = L.y;                                                      // the Sun's angular radius from here
-                    float shade = 1.0 - clamp(OccluderCover(uSphereOcc0[i], point, sun, rs) + OccluderCover(uSphereOcc1[i], point, sun, rs), 0.0, 1.0);
-                    if (L.w > 0.0)                                                       // the rings' shadow on the planet
-                    {
-                        float denom = dot(sun, axis);
-                        if (abs(denom) > 1e-4)
-                        {
-                            float along = -dot(n, axis) / denom;
-                            if (along > 0.0)
-                            {
-                                float rad = length(n + sun * along);
-                                vec3 bandColor;
-                                if (rad > L.z && rad < L.w) shade *= 1.0 - 0.92 * RingOpacity(i, rad, bandColor);
-                            }
-                        }
-                    }
-                    float wrap = atmos.w > 0.0 ? 0.12 : 0.0;                             // air bends light a little way round the terminator
-                    float lit = max((ndl + wrap) / (1.0 + wrap), 0.0);
-                    vec4 shine = uSphereShine[i];
-                    vec3 ambient = vec3(0.012) + vec3(0.8, 0.86, 1.0) * shine.w * max(dot(n, shine.xyz), 0.0);   // earthshine
-                    color = albedo * (L.x * lit * shade + ambient * L.x);
-                    color += vec3(1.0, 0.95, 0.85) * spec * pow(max(dot(reflect(rd, n), sun), 0.0), 70.0) * L.x * 1.4 * shade;   // sun glint on the sea
-                    if (atmos.w > 0.0)                                                   // the air's blue limb
-                        color += atmos.rgb * pow(1.0 - mu, 2.8) * smoothstep(-0.25, 0.4, ndl) * L.x * 0.9;
-                }
-                rgb += color * cover;
-                alpha = cover;
-            }
-
-            // Rings: a flat disc round the equator, in front of or behind the planet, shadowed by it.
-            if (L.w > 0.0)
-            {
-                vec3 axis = uSphereAxis[i];
-                float denom = dot(rd, axis);
-                if (abs(denom) > 1e-5)
-                {
-                    float t = dot(c, axis) / denom;
-                    if (t > 0.0 && t < tSphere)
-                    {
-                        vec3 off = rd * t - c;
-                        float rad = length(off) / rr;
-                        if (rad > L.z && rad < L.w)
-                        {
-                            vec3 bandColor;
-                            float opacity = RingOpacity(i, rad, bandColor);
-                            vec3 offR = off / rr;
-                            float along = dot(offR, sun);
-                            float shadow = along < 0.0 ? smoothstep(0.96, 1.04, length(offR - sun * along)) : 1.0;
-                            vec3 ringColor = bandColor * (0.8 + 0.4 * VNoise(vec3(rad * 90.0)));
-                            float sunHigh = 0.25 + 0.75 * abs(dot(axis, sun));
-                            float a = opacity * 0.9;
-                            rgb = rgb * (1.0 - a) + ringColor * L.x * sunHigh * shadow * a;
-                            alpha = alpha * (1.0 - a) + a;
-                        }
-                    }
-                }
-            }
-            return vec4(rgb, alpha);
-        }
-
+    /// <summary>The finished sky: the atmosphere and clouds upscaled, with the scene's own suns and moons.</summary>
+    public const string SkyCompositeShader = CompositeHead + """
         void main()
         {
             vec4 a = uInverseViewProjection * vec4(vNdc, 0.0, 1.0);
@@ -688,19 +414,51 @@ public static class SkyShaderCode
             vec4 sky = (texture(uSky, uv + vec2(-texel.x, -texel.y)) + texture(uSky, uv + vec2(texel.x, -texel.y))
                 + texture(uSky, uv + vec2(-texel.x, texel.y)) + texture(uSky, uv + vec2(texel.x, texel.y))) * 0.25;
             float skyLight = dot(sky.rgb, vec3(0.3, 0.6, 0.1));
-            vec3 behind = Bodies(dir);                                       // stars, then suns and moons as discs
-            if (uStars > 0.0) behind += Stars(dir, skyLight);
-            for (int i = 7; i >= 0; i--)                                      // then planets and moons as spheres, far to near
-            {
-                if (i >= uSphereCount) continue;
-                vec4 layer = Sphere(i, dir);
-                behind = behind * (1.0 - layer.a) + layer.rgb;
-            }
+            vec3 behind = Bodies(dir);                                       // suns and moons as discs
             if (uSpace < 0.5) behind *= smoothstep(-0.004, 0.002, dir.y);   // nothing below the horizon
+            bool light = uPhysical > 0.5 || uSpace > 0.5;                     // a physical sky and space are light; a painted sky is finished colours
             vec3 color = sky.rgb + behind * sky.a;
-            bool raw = uPhysical > 0.5 && uOutput > 1.5;
+            bool raw = light && uOutput > 1.5;
             if (raw) color *= uExposure;
-            else if (uPhysical > 0.5) color = ToDisplay(color);
+            else if (light) color = ToDisplay(color);
+            if (uOutput < 0.5) color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // against banding
+            else if (!raw) color = pow(max(color, 0.0), vec3(2.2));
+            fragColor = vec4(color, 1.0);
+        }
+        """;
+
+    /// <summary>The same with the Universe in it: planets, moons, rings and the starfield. A shader of its own, so scenes without them don't carry it.</summary>
+    public const string UniverseCompositeShader = CompositeHead + UniverseShaderCode.Uniforms + UniverseShaderCode.Functions + """
+        void main()
+        {
+            vec4 a = uInverseViewProjection * vec4(vNdc, 0.0, 1.0);
+            vec4 b = uInverseViewProjection * vec4(vNdc, 1.0, 1.0);
+            vec3 dir = normalize(b.xyz / b.w - a.xyz / a.w);
+            float pixel = length(fwidth(dir)) * 0.70711;                     // a pixel's angle, before anything branches
+            // Four bilinear taps half a texel apart: a soft upscale that also smooths the clouds' sampling noise.
+            vec2 uv = vNdc * 0.5 + 0.5;
+            vec2 texel = 0.5 / vec2(textureSize(uSky, 0));
+            vec4 sky = (texture(uSky, uv + vec2(-texel.x, -texel.y)) + texture(uSky, uv + vec2(texel.x, -texel.y))
+                + texture(uSky, uv + vec2(-texel.x, texel.y)) + texture(uSky, uv + vec2(texel.x, texel.y))) * 0.25;
+            float skyLight = dot(sky.rgb, vec3(0.3, 0.6, 0.1));
+            vec3 behind = vec3(0.0);
+            float clear = 1.0;                                               // how much of what lies further off still shows
+            for (int i = 0; i < 16; i++)                                      // planets and moons as spheres, near to far
+            {
+                if (i >= uSphereCount || clear < 0.003) break;
+                vec4 layer = Sphere(i, dir, pixel);
+                behind += layer.rgb * clear;
+                clear *= 1.0 - layer.a;
+            }
+            vec3 discs = Bodies(dir);                                        // then suns and moons too far to be more than a disc, and the stars
+            if (clear > 0.003) behind += clear * (discs + Stars(dir, pixel, skyLight));
+            if (uSpace < 0.5) behind *= smoothstep(-0.004, 0.002, dir.y);   // nothing below the horizon
+            bool light = uPhysical > 0.5 || uSpace > 0.5;                     // a physical sky and space are light; a painted sky is finished colours
+            if (!light) behind = ToDisplay(behind);
+            vec3 color = sky.rgb + behind * sky.a;
+            bool raw = light && uOutput > 1.5;
+            if (raw) color *= uExposure;
+            else if (light) color = ToDisplay(color);
             if (uOutput < 0.5) color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; // against banding
             else if (!raw) color = pow(max(color, 0.0), vec3(2.2));
             fragColor = vec4(color, 1.0);

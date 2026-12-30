@@ -746,8 +746,8 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         vk.CmdSetScissor(commands, 0, 1, &area);
         if (frame.Sky != null)
         {
-            vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _skyComposite!.Pipeline);
-            Triangle(commands, _skyComposite, skySet);
+            vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _skyNow!.Pipeline);
+            Triangle(commands, _skyNow, skySet);
         }
         if (frame.SkyFog != null)
         {
@@ -1519,6 +1519,7 @@ public sealed unsafe partial class VkSceneRenderer : IDisposable
         _atmosphere?.Dispose();
         _cloudFilter?.Dispose();
         _skyComposite?.Dispose();
+        _universeComposite?.Dispose();
         _skyFog?.Dispose();
         DisposePasses();
         vk.DestroyRenderPass(device, _skyPass, null);

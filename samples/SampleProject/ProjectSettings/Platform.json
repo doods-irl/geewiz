@@ -1,0 +1,60 @@
+{
+  "backend": "Local",
+  "steamAppId": 0,
+  "mustStartFromSteam": false,
+  "cloudSaves": true,
+  "pauseInOverlay": true,
+  "steamUpload": {
+    "windowsDepot": 0,
+    "linuxDepot": 0,
+    "macDepot": 0,
+    "branch": ""
+  },
+  "showUnlockToasts": true,
+  "unlockSound": "",
+  "gameId": "SampleProject",
+  "achievements": [
+    {
+      "id": "SHELL_SEEKER",
+      "name": "Shell Seeker",
+      "description": "Find all six shells",
+      "hidden": false,
+      "goal": 6,
+      "stat": "Shells",
+      "icon": "Assets/UI/Achievements/Shell.png",
+      "lockedIcon": ""
+    },
+    {
+      "id": "ON_TOP",
+      "name": "On Top of It",
+      "description": "Stand on the highest block",
+      "hidden": false,
+      "goal": 0,
+      "stat": "",
+      "icon": "Assets/UI/Achievements/Peak.png",
+      "lockedIcon": ""
+    },
+    {
+      "id": "RING_RING",
+      "name": "Anybody Home?",
+      "description": "Ring the bell",
+      "hidden": false,
+      "goal": 0,
+      "stat": "",
+      "icon": "Assets/UI/Achievements/Bell.png",
+      "lockedIcon": ""
+    },
+    {
+      "id": "NOSY",
+      "name": "Nosy",
+      "description": "Look behind the wall",
+      "hidden": true,
+      "goal": 0,
+      "stat": "",
+      "icon": "Assets/UI/Achievements/Eye.png",
+      "lockedIcon": ""
+    }
+  ],
+  "leaderboards": [],
+  "dlc": []
+}

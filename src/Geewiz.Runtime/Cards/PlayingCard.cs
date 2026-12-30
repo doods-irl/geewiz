@@ -111,6 +111,14 @@ public sealed class PlayingCard : Component, IVisualPose
 
     CardDesign Drawn => Design ?? CardDesign.Standard;
 
+    /// <summary>Becomes the better version of itself, for as long as it lasts (for good: <see cref="KeptDecks.Upgrade"/>). False: there is none.</summary>
+    public bool Upgrade()
+    {
+        if (Info?.Upgraded is not { } better) return false;
+        ChangeTo(better);
+        return true;
+    }
+
     // ---------------------------------------------------------------- turning over
 
     public void Flip(float delay = 0) { FaceUp = !FaceUp; _wait = MathF.Max(delay, 0); }

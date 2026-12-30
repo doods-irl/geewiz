@@ -627,6 +627,7 @@ public static class UISystem
                 if (panel.BorderWidth > 0) painter.RectOutline(min, max, panel.BorderColor, panel.CornerRadius * scale, panel.BorderWidth * scale);
                 break;
             case UIImage image: image.Draw(painter, scale, min, max); break;
+            case UIBoard board: board.Draw(painter, scale, min, max); break;
             case UIMap map: map.Draw(painter, scale, min, max); break;
             case UIHealth health: health.Draw(painter, scale, min, max); break;
             case UIPrompt prompt: prompt.Draw(painter, scale, min, max); break;
@@ -833,6 +834,7 @@ public static class UISystem
         if (hit is not null) hit.Hovered = true;
         UIInventory.Pointer(elements, hit, consumed ? null : pointer, down);
         UITrade.Pointer(hit, consumed ? null : pointer);
+        UIBoard.Pointer(elements, hit, consumed ? null : pointer, down, _previousDown, scroll);
         if (hit is UIKeyBinding emptied && Input.MousePressed(1)) emptied.Clear();
 
         if (down && _pressed is null && hit is not null && _previousDown == false) _pressed = hit; // pressed this frame
@@ -883,6 +885,9 @@ public static class UISystem
                 break;
             case UIKeyBinding { Interactable: true } binding:
                 binding.Listen();
+                break;
+            case UIBoard board:
+                board.Press();
                 break;
             case UITrade trade:
                 trade.Go(Input.Raw("Shift") >= .5f ? 5 : 1);

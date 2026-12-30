@@ -92,7 +92,7 @@ public class CardFight : Script
         won = true;
         player.EndTurn();
         rewards.Active = true;
-        var offers = CardLibrary.Offer(3);
+        var offers = CardLibrary.Offer(3, CardLibrary.All.OfType<FightCard>());
         var cards = rewards.Children.Select(c => c.Get<PlayingCard>()).ToArray();
         for (var i = 0; i < cards.Length; i++) if (i < offers.Count) cards[i].Info = offers[i];
         rewards.Get<CardFlip>().Go();                       // dealt face down, then turned over one after another

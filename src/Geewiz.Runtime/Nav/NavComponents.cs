@@ -44,6 +44,15 @@ public sealed class NavMeshSurface : Component
     /// </summary>
     public float TileSize { get; set; }
 
+    /// <summary>Drops this high, in metres, are found while baking: agents go off the edge to the ground below. 0: none.</summary>
+    public float DropHeight { get; set; }
+
+    /// <summary>Gaps up to this wide, in metres, are found while baking: agents jump them. 0: none.</summary>
+    public float JumpDistance { get; set; }
+
+    /// <summary>Thin walls up to this high, in metres, are found while baking: agents climb over them. 0: none.</summary>
+    public float VaultHeight { get; set; }
+
     /// <summary>How wide the square round the object is baked on a large terrain when no Area Size is set.</summary>
     public const float BigTerrainArea = 512;
 
@@ -63,7 +72,8 @@ public sealed class NavMeshSurface : Component
 
     /// <summary>The settings to bake with, for an area centred on a point (the surface's own position by default).</summary>
     public NavMeshSettings SettingsAround(Vector3 centre) =>
-        new(AgentRadius, AgentHeight, MaxSlope, StepHeight, VoxelSize, AreaAround(centre), TileSize, Tiled: Follow && EffectiveAreaSize is not null);
+        new(AgentRadius, AgentHeight, MaxSlope, StepHeight, VoxelSize, AreaAround(centre), TileSize, Tiled: Follow && EffectiveAreaSize is not null,
+            Drop: MathF.Max(DropHeight, 0), Jump: MathF.Max(JumpDistance, 0), Vault: MathF.Max(VaultHeight, 0));
 
     /// <summary>A bake made in the editor to look at (the Scene view draws it while this is selected). Playing bakes its own.</summary>
     [JsonIgnore, Hide] public NavMeshData? Preview { get; set; }
@@ -117,9 +127,11 @@ public enum NavAgentState
 /// <summary>
 /// Walks an object to a destination over the navigation mesh, round walls and obstacles, at a speed, turning to face where it goes. Scripts call
 /// <see cref="SetDestination"/>; a Planner's action can call <see cref="MoveTo"/> every frame until it says Success. It moves the object itself (its
-/// transform), so it doesn't need physics; put a kinematic Rigidbody and a Collider on it if physics objects should be pushed.
+/// transform), so it doesn't need physics; put a kinematic Rigidbody and a Collider on it if physics objects should be pushed. Beside a
+/// <see cref="CharacterMovement"/> it steers that instead, so the character walks, climbs and vaults with everything that brings.
+/// Agents keep out of each other's way, open doors, and use <see cref="Ladder"/>s and <see cref="NavLink"/>s.
 /// </summary>
-public sealed class NavAgent : Component
+public sealed partial class NavAgent : Component
 {
     /// <summary>How fast it walks, in metres per second.</summary>
     public float Speed { get; set; } = 3.5f;
@@ -135,6 +147,24 @@ public sealed class NavAgent : Component
 
     /// <summary>Turn to face where it's going (about the up axis).</summary>
     public bool FaceMovement { get; set; } = true;
+
+    /// <summary>Walks round other agents and players instead of through them.</summary>
+    public bool AvoidOthers { get; set; } = true;
+
+    /// <summary>How much room it takes up, in metres from its middle. 0: the surface's Agent Radius.</summary>
+    public float Radius { get; set; }
+
+    /// <summary>When two meet, the one with the lower number gets out of the way; with the same, both do.</summary>
+    public int Priority { get; set; } = 50;
+
+    /// <summary>Opens doors on its way, if they aren't locked or it has the key in an <see cref="Inventory"/> of its own.</summary>
+    public bool OpensDoors { get; set; } = true;
+
+    /// <summary>Uses ladders, jumps and other links.</summary>
+    public bool UsesLinks { get; set; } = true;
+
+    /// <summary>How fast it climbs ladders, in metres per second.</summary>
+    public float ClimbSpeed { get; set; } = 1.8f;
 
     // ---------------------------------------------------------------- what scripts can read
 
@@ -167,7 +197,7 @@ public sealed class NavAgent : Component
     bool _warned;
 
     /// <summary>The point under its origin, where its feet are.</summary>
-    Vector3 Feet => Entity!.Transform.WorldPosition() - Vector3.UnitY * BaseOffset;
+    Vector3 Feet => Mover is { } ? Entity!.Get<CharacterController>()!.Feet : Entity!.Transform.WorldPosition() - Vector3.UnitY * BaseOffset;
 
     void PutFeetAt(Vector3 feet) => Entity!.Transform.SetWorldPosition(feet + Vector3.UnitY * BaseOffset);
 
@@ -195,8 +225,9 @@ public sealed class NavAgent : Component
             (State, PathStatus, _corners) = (NavAgentState.NoPath, NavPathStatus.Invalid, []);
             return false;
         }
-        var path = NavMesh.CalculatePath(Feet, Destination);
-        _corners = path.Corners;
+        // Somebody half way over a gap goes on from its far side.
+        var path = NavMesh.CalculatePath(_over?.Points[^1] ?? Feet, Destination, this);
+        (_corners, _links, _sinceSeen, _stuck) = (path.Corners, path.Crossings, 0, 0);
         _next = path.Corners.Length > 1 ? 1 : path.Corners.Length;
         PathStatus = path.Status;
         State = path.Status == NavPathStatus.Invalid ? NavAgentState.NoPath : NavAgentState.Moving;
@@ -215,8 +246,10 @@ public sealed class NavAgent : Component
     public bool Warp(Vector3 position)
     {
         Stop();
+        LeaveCrossing();
         if (!NavMesh.SamplePosition(position, NavMesh.SnapDistance * 2, out var ground)) return false;
-        PutFeetAt(ground);
+        if (Mover is { }) Entity!.Get<CharacterController>()!.Place(ground + new Vector3(0, Entity!.Get<CharacterController>()!.Height / 2 + .02f, 0));
+        else PutFeetAt(ground);
         return true;
     }
 
@@ -237,72 +270,5 @@ public sealed class NavAgent : Component
             NavAgentState.NoPath => PlanStatus.Failed,
             _ => PlanStatus.Running,
         };
-    }
-
-    // ---------------------------------------------------------------- walking
-
-    /// <summary>Every agent in the scene takes a step (after the Planners, so what they just decided is acted on this frame).</summary>
-    internal static void UpdateAll(Scene scene, float seconds)
-    {
-        foreach (var entity in scene.All().ToList())
-        {
-            if (!entity.IsActiveInHierarchy()) continue;
-            foreach (var agent in entity.Components.OfType<NavAgent>().Where(a => a.Enabled)) agent.Step(seconds);
-        }
-    }
-
-    void Step(float seconds)
-    {
-        Velocity = Vector3.Zero;
-        if (State != NavAgentState.Moving) return;
-        if (_version != NavMesh.Version && !Repath()) return; // the mesh was baked again: the path may no longer hold
-        if (State != NavAgentState.Moving) return;
-
-        var before = Feet;
-        var position = before;
-        var budget = MathF.Max(Speed, 0) * seconds;
-        var stop = Math.Max(StoppingDistance, _stopWithin);
-        while (budget > 1e-5f && _next < _corners.Length)
-        {
-            var toCorner = _corners[_next] - position;
-            var distance = toCorner.Length();
-            if (distance <= budget)
-            {
-                position = _corners[_next++];
-                budget -= distance;
-            }
-            else
-            {
-                position += toCorner / distance * budget;
-                budget = 0;
-            }
-        }
-
-        RemainingDistance = Remaining(position);
-        if (_next >= _corners.Length || RemainingDistance <= stop) State = NavAgentState.Arrived;
-        PutFeetAt(position);
-        Velocity = seconds > 0 ? (position - before) / seconds : Vector3.Zero;
-
-        if (FaceMovement && new Vector2(position.X - before.X, position.Z - before.Z) is var flat && flat.LengthSquared() > 1e-8f)
-        {
-            var transform = Entity!.Transform;
-            var wanted = MathF.Atan2(-flat.X, -flat.Y) * 180 / MathF.PI; // the way it faces is its −Z
-            var current = transform.Rotation;
-            var turn = Maths.DeltaAngle(current.Y, wanted);
-            var limit = MathF.Max(TurnSpeed, 0) * seconds;
-            transform.Rotation = new Vector3(current.X, current.Y + Math.Clamp(turn, -limit, limit), current.Z);
-        }
-    }
-
-    float Remaining(Vector3 from)
-    {
-        var total = 0f;
-        var at = from;
-        for (var i = _next; i < _corners.Length; i++)
-        {
-            total += Vector3.Distance(at, _corners[i]);
-            at = _corners[i];
-        }
-        return total;
     }
 }

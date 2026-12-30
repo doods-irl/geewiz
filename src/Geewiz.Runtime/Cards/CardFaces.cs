@@ -57,6 +57,8 @@ public static partial class CardFaces
     /// <summary>A card's rules with each {Field} replaced by that field's value (from the card itself, or its class).</summary>
     public static string Fill(CardInfo info, IReadOnlyDictionary<string, string>? own = null)
     {
+        if (info.Text.Length == 0 && info.Effects.Count > 0)
+            return string.Join('\n', info.Words().Select(w => w.Effect.Say(own is not null && own.TryGetValue(w.Word, out var now) ? now : null))) + (info.Exhausts ? "\n<i>Exhaust.</i>" : "");
         if (!info.Text.Contains('{')) return info.Text;
         return Braces().Replace(info.Text, m =>
         {
@@ -64,6 +66,7 @@ public static partial class CardFaces
             if (own is not null && own.TryGetValue(name, out var mine)) return mine;
             const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.IgnoreCase;
             var value = info.GetType().GetField(name, Any)?.GetValue(info) ?? info.GetType().GetProperty(name, Any)?.GetValue(info);
+            if (value is null) foreach (var (effect, word) in info.Words()) if (word.Equals(name, StringComparison.OrdinalIgnoreCase)) value = effect.Amount;
             return value is null ? m.Value : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
         });
     }

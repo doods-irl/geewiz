@@ -86,6 +86,9 @@ public sealed class BoneTrack(string bone)
     }
 }
 
+/// <summary>A moment in a clip with a name, in seconds from its start.</summary>
+public readonly record struct ClipEvent(float Time, string Name);
+
 /// <summary>A recorded motion: tracks for the bones it moves (matched by the names of a model's parts, so a clip from one file can play on another with the same bones).</summary>
 public sealed class AnimationClip(string name, float duration, IReadOnlyList<BoneTrack> tracks)
 {
@@ -96,7 +99,10 @@ public sealed class AnimationClip(string name, float duration, IReadOnlyList<Bon
 
     public IReadOnlyList<BoneTrack> Tracks { get; } = tracks;
 
-    /// <summary>Moments the clip marks for scripts (not stored in files; set from a controller).</summary>
+    /// <summary>Moments the clip marks, in seconds: a script's <c>OnAnimationEvent(string name)</c> hears them, and <see cref="Footsteps"/> the ones called Step.</summary>
+    public IReadOnlyList<ClipEvent> Events { get; init; } = [];
+
+    /// <summary>The track of one bone, or null when the clip leaves it alone.</summary>
     public BoneTrack? Track(string bone) => Tracks.FirstOrDefault(t => t.Bone == bone);
 
     /// <summary>The model the clip came with, whose skeleton its tracks were made for.</summary>

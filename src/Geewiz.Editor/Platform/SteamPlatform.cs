@@ -19,6 +19,12 @@ public sealed class SteamPlatform : IPlatformBackend
     /// <summary>Why Steam couldn't start, the last time it was tried (null if it did, or wasn't tried).</summary>
     public static string? Problem { get; private set; }
 
+    /// <summary>The open project is a built game's (a build writes down its name), not one being worked on.</summary>
+    static bool IsBuiltGame => ProjectRoot is { } root && BuildSettings.Load(root).Name is not null;
+
+    /// <summary>Ends the program (tests put something else here).</summary>
+    internal static Action Exit { get; set; } = () => Environment.Exit(0);
+
     static string LibraryName => OperatingSystem.IsWindows() ? "steam_api64.dll" : OperatingSystem.IsMacOS() ? "libsteam_api.dylib" : "libsteam_api.so";
 
     /// <summary>Where the library is looked for: the project's Steam/ folder (and a per-platform folder in it), then beside the program.</summary>
@@ -44,7 +50,15 @@ public sealed class SteamPlatform : IPlatformBackend
         nint library;
         try { library = NativeLibrary.Load(path); }
         catch (Exception e) when (e is DllNotFoundException or BadImageFormatException) { return Fail($"{path} couldn't be loaded ({e.Message})"); }
-        var steam = new SteamPlatform(library);
+        var steam = new SteamPlatform(library, settings);
+        // A built game started by itself goes again from Steam, if the settings ask for that. (Before anything else: starting Steam's API here would look like Steam started it.)
+        if (settings.MustStartFromSteam && IsBuiltGame && steam.StartsAgainFromSteam(settings.SteamAppId))
+        {
+            Log.Info("Platform: starting the game again from Steam.");
+            Exit();
+            steam._library = 0;
+            return Fail("the game is starting again from Steam");
+        }
         if (!steam.Start(settings.SteamAppId, out var why))
         {
             steam._library = 0;
@@ -65,22 +79,29 @@ public sealed class SteamPlatform : IPlatformBackend
     // ---------------------------------------------------------------- the library's functions
 
     nint _library;
-    nint _stats, _friends, _user, _utils;
+    nint _stats, _friends, _user, _utils, _apps, _storage;
+    readonly PlatformSettings _settings;
+    int _pipe;
+    bool _manual;
+    // Steam keeps no progress towards an achievement (only stats): that is kept on this computer, for each Steam account by itself.
+    LocalPlatform _here;
 
     nint F(string name) =>
         NativeLibrary.TryGetExport(_library, name, out var f) ? f : throw new EntryPointNotFoundException($"steam_api has no {name} (an older Steamworks SDK?)");
 
     nint Optional(string name) => NativeLibrary.TryGetExport(_library, name, out var f) ? f : 0;
 
-    /// <summary>The newest of these interface accessors the library has, called.</summary>
-    unsafe nint Interface(params string[] names)
+    /// <summary>An interface by its accessor's name without the version: a library has only its own version of each, which its flat functions take.</summary>
+    unsafe nint Interface(string name)
     {
-        foreach (var name in names)
-            if (Optional(name) is var f and not 0) return ((delegate* unmanaged[Cdecl]<nint>)f)();
+        for (var version = 40; version > 0; version--)
+            if (Optional($"SteamAPI_{name}_v{version:000}") is var f and not 0) return ((delegate* unmanaged[Cdecl]<nint>)f)();
         return 0;
     }
 
-    SteamPlatform(nint library) => _library = library;
+    SteamPlatform(nint library, PlatformSettings settings) => (_library, _settings, _here) = (library, settings, null!);
+
+    unsafe bool StartsAgainFromSteam(int appId) => Optional("SteamAPI_RestartAppIfNecessary") is var f and not 0 && ((delegate* unmanaged[Cdecl]<uint, byte>)f)((uint)appId) != 0;
 
     unsafe bool Start(int appId, out string why)
     {
@@ -107,20 +128,26 @@ public sealed class SteamPlatform : IPlatformBackend
             return false;
         }
         if (!started) return false;
-        _stats = Interface("SteamAPI_SteamUserStats_v013", "SteamAPI_SteamUserStats_v012", "SteamAPI_SteamUserStats_v011");
-        _friends = Interface("SteamAPI_SteamFriends_v018", "SteamAPI_SteamFriends_v017");
-        _user = Interface("SteamAPI_SteamUser_v023", "SteamAPI_SteamUser_v022", "SteamAPI_SteamUser_v021");
-        _utils = Interface("SteamAPI_SteamUtils_v010", "SteamAPI_SteamUtils_v009");
+        _appId = appId;
+        (_stats, _friends, _user, _utils) = (Interface("SteamUserStats"), Interface("SteamFriends"), Interface("SteamUser"), Interface("SteamUtils"));
+        (_apps, _storage) = (Interface("SteamApps"), Interface("SteamRemoteStorage"));
         if (_stats == 0 || _friends == 0 || _user == 0 || _utils == 0)
         {
             why = "this steam_api is a version Geewiz doesn't know (use the Steamworks SDK 1.53 or newer)";
             ((delegate* unmanaged[Cdecl]<void>)F("SteamAPI_Shutdown"))();
             return false;
         }
+        // Callbacks are taken one by one, so that the overlay opening is heard; a library that can't do that runs them itself.
+        if (Optional("SteamAPI_ManualDispatch_Init") is var manual and not 0 && Optional("SteamAPI_GetHSteamPipe") is var pipe and not 0)
+        {
+            ((delegate* unmanaged[Cdecl]<void>)manual)();
+            (_pipe, _manual) = (((delegate* unmanaged[Cdecl]<int>)pipe)(), true);
+        }
         // Older SDKs need the stats asked for (newer ones fetch them by themselves).
         if (Optional("SteamAPI_ISteamUserStats_RequestCurrentStats") is var request and not 0) ((delegate* unmanaged[Cdecl]<nint, byte>)request)(_stats);
         _playerName = Utf8(((delegate* unmanaged[Cdecl]<nint, nint>)F("SteamAPI_ISteamFriends_GetPersonaName"))(_friends));
         _playerId = ((delegate* unmanaged[Cdecl]<nint, ulong>)F("SteamAPI_ISteamUser_GetSteamID"))(_user);
+        _here = new LocalPlatform(_settings, Path.Combine(Saves.Root, "Platform", "Steam", PlayerId));
         return true;
     }
 
@@ -135,7 +162,7 @@ public sealed class SteamPlatform : IPlatformBackend
 
     string _playerName = "";
     ulong _playerId;
-    readonly Dictionary<string, float> _progress = new(StringComparer.OrdinalIgnoreCase);
+    int _appId;
 
     public string Name => "Steam";
     public string PlayerName => _playerName;
@@ -172,11 +199,11 @@ public sealed class SteamPlatform : IPlatformBackend
         return true;
     }
 
-    public float Progress(string id) => _progress.GetValueOrDefault(id);
+    public float Progress(string id) => _here.Progress(id);
 
     public unsafe void SetProgress(string id, float value, float goal)
     {
-        _progress[id] = value;
+        _here.SetProgress(id, value, goal);
         // Steam's "x / y" note; the achievement itself is unlocked by Achievements at the goal.
         if (value < goal)
             fixed (byte* name = U(id)) ((delegate* unmanaged[Cdecl]<nint, byte*, uint, uint, byte>)F("SteamAPI_ISteamUserStats_IndicateAchievementProgress"))(_stats, name, (uint)value, (uint)goal);
@@ -186,7 +213,7 @@ public sealed class SteamPlatform : IPlatformBackend
     {
         if (id is null) ((delegate* unmanaged[Cdecl]<nint, byte, byte>)F("SteamAPI_ISteamUserStats_ResetAllStats"))(_stats, 1);
         else fixed (byte* name = U(id)) ((delegate* unmanaged[Cdecl]<nint, byte*, byte>)F("SteamAPI_ISteamUserStats_ClearAchievement"))(_stats, name);
-        if (id is null) _progress.Clear(); else _progress.Remove(id);
+        _here.Reset(id);
         StoreStats();
     }
 
@@ -217,6 +244,99 @@ public sealed class SteamPlatform : IPlatformBackend
     {
         fixed (byte* key = U("status")) fixed (byte* value = U(text ?? ""))
             ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, byte>)F("SteamAPI_ISteamFriends_SetRichPresence"))(_friends, key, value);
+    }
+
+    // ---------------------------------------------------------------- the cloud, the overlay, what else is owned
+
+    unsafe bool Ask(nint on, string function) => on != 0 && Optional(function) is var f and not 0 && ((delegate* unmanaged[Cdecl]<nint, byte>)f)(on) != 0;
+
+    public bool HasCloud => Ask(_storage, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount") && Ask(_storage, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
+
+    public unsafe IReadOnlyList<string> CloudFiles
+    {
+        get
+        {
+            if (_storage == 0) return [];
+            var count = ((delegate* unmanaged[Cdecl]<nint, int>)F("SteamAPI_ISteamRemoteStorage_GetFileCount"))(_storage);
+            var name = (delegate* unmanaged[Cdecl]<nint, int, int*, nint>)F("SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+            var names = new List<string>();
+            int size = 0;
+            for (var i = 0; i < count; i++) if (Utf8(name(_storage, i, &size)) is { Length: > 0 } file) names.Add(file);
+            return names;
+        }
+    }
+
+    public unsafe byte[]? ReadCloud(string name)
+    {
+        if (_storage == 0) return null;
+        fixed (byte* file = U(name))
+        {
+            var size = ((delegate* unmanaged[Cdecl]<nint, byte*, int>)F("SteamAPI_ISteamRemoteStorage_GetFileSize"))(_storage, file);
+            if (size <= 0) return null;
+            var content = new byte[size];
+            fixed (byte* to = content)
+                return ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, int>)F("SteamAPI_ISteamRemoteStorage_FileRead"))(_storage, file, to, size) == size ? content : null;
+        }
+    }
+
+    public unsafe bool WriteCloud(string name, byte[] content)
+    {
+        if (_storage == 0 || content.Length == 0) return false;
+        fixed (byte* file = U(name)) fixed (byte* from = content)
+            return ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, byte>)F("SteamAPI_ISteamRemoteStorage_FileWrite"))(_storage, file, from, content.Length) != 0;
+    }
+
+    public unsafe bool DeleteCloud(string name)
+    {
+        if (_storage == 0) return false;
+        fixed (byte* file = U(name)) return ((delegate* unmanaged[Cdecl]<nint, byte*, byte>)F("SteamAPI_ISteamRemoteStorage_FileDelete"))(_storage, file) != 0;
+    }
+
+    public bool OverlayOpen { get; private set; }
+
+    public unsafe bool OpenOverlay(OverlayPage page)
+    {
+        if (!Ask(_utils, "SteamAPI_ISteamUtils_IsOverlayEnabled")) return false;
+        if (page == OverlayPage.Store)
+        {
+            ((delegate* unmanaged[Cdecl]<nint, uint, int, void>)F("SteamAPI_ISteamFriends_ActivateGameOverlayToStore"))(_friends, (uint)_appId, 0);
+            return true;
+        }
+        fixed (byte* dialog = U(page.ToString().ToLowerInvariant())) ((delegate* unmanaged[Cdecl]<nint, byte*, void>)F("SteamAPI_ISteamFriends_ActivateGameOverlay"))(_friends, dialog);
+        return true;
+    }
+
+    public unsafe bool OpenWebPage(string url)
+    {
+        if (!Ask(_utils, "SteamAPI_ISteamUtils_IsOverlayEnabled")) return false;
+        fixed (byte* page = U(url)) ((delegate* unmanaged[Cdecl]<nint, byte*, int, void>)F("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage"))(_friends, page, 0);
+        return true;
+    }
+
+    public unsafe bool? Owns(DlcDefinition dlc) =>
+        _apps == 0 || dlc.SteamAppId <= 0 ? null : ((delegate* unmanaged[Cdecl]<nint, uint, byte>)F("SteamAPI_ISteamApps_BIsDlcInstalled"))(_apps, (uint)dlc.SteamAppId) != 0;
+
+    public unsafe string? Language => _apps == 0 ? null : CodeOf(Utf8(((delegate* unmanaged[Cdecl]<nint, nint>)F("SteamAPI_ISteamApps_GetCurrentGameLanguage"))(_apps)));
+
+    /// <summary>Steam's own names of languages, as the codes everything else uses.</summary>
+    internal static string? CodeOf(string steam) => steam switch
+    {
+        "" => null, "english" => "en", "french" => "fr", "german" => "de", "spanish" => "es", "latam" => "es-419", "italian" => "it", "portuguese" => "pt", "brazilian" => "pt-BR", "russian" => "ru",
+        "ukrainian" => "uk", "polish" => "pl", "czech" => "cs", "hungarian" => "hu", "romanian" => "ro", "bulgarian" => "bg", "greek" => "el", "turkish" => "tr", "arabic" => "ar", "dutch" => "nl",
+        "danish" => "da", "swedish" => "sv", "norwegian" => "no", "finnish" => "fi", "japanese" => "ja", "koreana" => "ko", "schinese" => "zh-Hans", "tchinese" => "zh-Hant", "thai" => "th",
+        "vietnamese" => "vi", "indonesian" => "id", _ => steam,
+    };
+
+    public unsafe IReadOnlyList<string>? KnownAchievements
+    {
+        get
+        {
+            var count = ((delegate* unmanaged[Cdecl]<nint, uint>)F("SteamAPI_ISteamUserStats_GetNumAchievements"))(_stats);
+            var name = (delegate* unmanaged[Cdecl]<nint, uint, nint>)F("SteamAPI_ISteamUserStats_GetAchievementName");
+            var names = new List<string>();
+            for (var i = 0u; i < count; i++) names.Add(Utf8(name(_stats, i)));
+            return names;
+        }
     }
 
     // ---------------------------------------------------------------- leaderboards (Steam answers later: polled in Update)
@@ -295,6 +415,7 @@ public sealed class SteamPlatform : IPlatformBackend
     public unsafe void Update()
     {
         if (_library == 0) return;
+        if (_manual) { Dispatch(); return; }
         ((delegate* unmanaged[Cdecl]<void>)F("SteamAPI_RunCallbacks"))();
         if (_pending.Count == 0) return;
         var completed = ((delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte>)F("SteamAPI_ISteamUtils_IsAPICallCompleted"));
@@ -309,6 +430,43 @@ public sealed class SteamPlatform : IPlatformBackend
             fixed (byte* b = bytes)
                 done(failed == 0 && result(_utils, call, b, size, kind, &failed) != 0 && failed == 0 ? bytes : null);
         }
+    }
+
+    const int CallCompleted = 703, OverlayActivated = 331;
+
+    /// <summary>Takes what Steam has to say since the last frame, one thing after another.</summary>
+    unsafe void Dispatch()
+    {
+        ((delegate* unmanaged[Cdecl]<int, void>)F("SteamAPI_ManualDispatch_RunFrame"))(_pipe);
+        var next = (delegate* unmanaged[Cdecl]<int, byte*, byte>)F("SteamAPI_ManualDispatch_GetNextCallback");
+        var free = (delegate* unmanaged[Cdecl]<int, void>)F("SteamAPI_ManualDispatch_FreeLastCallback");
+        var result = (delegate* unmanaged[Cdecl]<int, ulong, byte*, int, int, byte*, byte>)F("SteamAPI_ManualDispatch_GetAPICallResult");
+        // CallbackMsg_t: the user (4 bytes), which callback (4), its data (a pointer), how much of it (4).
+        var message = stackalloc byte[32];
+        var done = new List<(Action<byte[]?> Done, byte[]? Bytes)>();
+        while (next(_pipe, message) != 0)
+        {
+            try
+            {
+                var kind = *(int*)(message + 4);
+                var data = *(byte**)(message + 8);
+                var size = *(int*)(message + 8 + sizeof(nint));
+                if (kind == OverlayActivated && size >= 1) OverlayOpen = data[0] != 0;
+                if (kind != CallCompleted || size < 16) continue;
+                var call = *(ulong*)data;
+                var at = _pending.FindIndex(p => p.Call == call);
+                if (at < 0) continue;
+                var waiting = _pending[at];
+                _pending.RemoveAt(at);
+                var bytes = new byte[waiting.Size];
+                byte failed = 0;
+                fixed (byte* to = bytes)
+                    done.Add((waiting.Done, result(_pipe, call, to, waiting.Size, waiting.Kind, &failed) != 0 && failed == 0 ? bytes : null));
+            }
+            finally { free(_pipe); }
+        }
+        // (Once Steam's queue is let go of: what waited may ask for more.)
+        foreach (var (tell, bytes) in done) tell(bytes);
     }
 
     public unsafe void Dispose()

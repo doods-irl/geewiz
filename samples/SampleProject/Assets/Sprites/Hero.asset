@@ -1,0 +1,88 @@
+{
+  "type": "SpriteSheet",
+  "fields": {
+    "Image": "Assets/Sprites/Hero.png",
+    "CellWidth": 24,
+    "CellHeight": 24,
+    "Margin": 0,
+    "Spacing": 0,
+    "PixelsPerMetre": 16,
+    "Pivot": {
+      "x": 0.5,
+      "y": 0.041666668
+    },
+    "SharpPixels": true,
+    "Animations": [
+      {
+        "name": "Idle",
+        "frames": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "framesPerSecond": 1.5,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Run",
+        "frames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "framesPerSecond": 14,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Jump",
+        "frames": [
+          8
+        ],
+        "framesPerSecond": 1,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Fall",
+        "frames": [
+          9
+        ],
+        "framesPerSecond": 1,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Wall",
+        "frames": [
+          10
+        ],
+        "framesPerSecond": 1,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Dash",
+        "frames": [
+          11
+        ],
+        "framesPerSecond": 1,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      }
+    ],
+    "AutoTiles": [],
+    "OpenTiles": []
+  }
+}

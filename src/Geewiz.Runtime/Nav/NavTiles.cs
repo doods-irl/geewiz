@@ -80,7 +80,7 @@ internal sealed class NavBakeSpec
     /// Bakes one tile from the triangles that touch it (flat: nine floats a triangle). Null when nothing in it can be walked on (with a
     /// <paramref name="problem"/> only if it went wrong). Touches no scene and no shared state, so tiles can be baked on any number of threads at once.
     /// </summary>
-    public DtMeshData? BuildTile(float[] vertices, int[] triangles, int tileX, int tileZ, out string? problem)
+    public RcBuilderResult? BuildTile(float[] vertices, int[] triangles, int tileX, int tileZ, out string? problem)
     {
         problem = null;
         if (triangles.Length == 0) return null;
@@ -108,27 +108,43 @@ internal sealed class NavBakeSpec
             problem = $"A navigation tile came to {built.Mesh.npolys} polygons, more than the {MaxPolysPerTile} a tile can hold: make the Voxel Size bigger or the Tile Size smaller.";
             return null;
         }
-        return Make(built, tileX, tileZ);
+        return built;
     }
 
     /// <summary>The runtime form of what Recast built: polygons that can be walked on, with the tile's place in the grid.</summary>
-    public DtMeshData? Make(RcBuilderResult built, int tileX, int tileZ)
+    public DtMeshData? Make(RcBuilderResult built, int tileX, int tileZ, IReadOnlyList<NavCrossing> crossings)
     {
+        var count = Math.Min(crossings.Count, Math.Max(0, MaxPolysPerTile - built.Mesh.npolys));
         var poly = built.Mesh;
         for (var i = 0; i < poly.npolys; i++)
         {
             poly.flags[i] = 1; // walkable
             poly.areas[i] = 0;
         }
-        return DtNavMeshBuilder.CreateNavMeshData(new DtNavMeshCreateParams
+        var data = DtNavMeshBuilder.CreateNavMeshData(new DtNavMeshCreateParams
         {
             verts = poly.verts, vertCount = poly.nverts, polys = poly.polys, polyAreas = poly.areas, polyFlags = poly.flags, polyCount = poly.npolys, nvp = poly.nvp,
             detailMeshes = built.MeshDetail?.meshes, detailVerts = built.MeshDetail?.verts, detailVertsCount = built.MeshDetail?.nverts ?? 0,
             detailTris = built.MeshDetail?.tris, detailTriCount = built.MeshDetail?.ntris ?? 0,
             tileX = tileX, tileZ = tileZ, tileLayer = 0,
             walkableHeight = Height, walkableRadius = Radius, walkableClimb = Climb, bmin = poly.bmin, bmax = poly.bmax, cs = poly.cs, ch = poly.ch, buildBvTree = true,
+            offMeshConCount = count, offMeshConVerts = [.. crossings.Take(count).SelectMany(c => new[] { c.From.X, c.From.Y, c.From.Z, c.To.X, c.To.Y, c.To.Z })],
+            offMeshConRad = [.. Enumerable.Repeat(Radius + 0.5f, count)], offMeshConDir = [.. crossings.Take(count).Select(c => c.BothWays ? 1 : 0)],
+            offMeshConAreas = new int[count], offMeshConFlags = [.. Enumerable.Repeat(1, count)], offMeshConUserID = [.. Enumerable.Range(0, count)],
         });
+        if (data is not null && count > 0) Links.AddOrUpdate(data, crossings);
+        return data;
     }
+
+    /// <summary>The links each piece of mesh was made with; a connection's user id is its place in the list.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DtMeshData, IReadOnlyList<NavCrossing>> Links = [];
+
+    public static NavCrossing? CrossingOf(DtMeshData data, DtPoly poly) =>
+        data.offMeshCons is { } all && poly.index - data.header.offMeshBase is var at && (uint)at < all.Length && Links.TryGetValue(data, out var list) ? list[all[at].userId] : null;
+
+    /// <summary>The links that start in a piece of mesh.</summary>
+    public static IEnumerable<NavCrossing> CrossingsOf(DtMeshData data) =>
+        data.offMeshCons is { Length: > 0 } all && Links.TryGetValue(data, out var list) ? all.Select(c => list[c.userId]) : [];
 
     /// <summary>A mesh with nothing in it yet but room for tiles of this grid.</summary>
     public DtNavMesh EmptyMesh()
@@ -148,10 +164,15 @@ internal sealed class NavTileGeometry
 {
     readonly Dictionary<(int X, int Z), List<int>> _bins = [];
     readonly float[] _flat;
+    readonly IReadOnlyList<NavCrossing> _crossings;
+    readonly NavJumps? _jumps;
 
     /// <summary><paramref name="vertices"/> and <paramref name="triangles"/> as <see cref="NavGeometry.Collect"/> returns them (every triangle has its own three vertices).</summary>
-    public NavTileGeometry(List<Vector3> vertices, List<int> triangles, NavBakeSpec spec, IReadOnlySet<(int X, int Z)> wanted)
+    public NavTileGeometry(List<Vector3> vertices, List<int> triangles, NavBakeSpec spec, IReadOnlySet<(int X, int Z)> wanted,
+        IReadOnlyList<NavCrossing>? crossings = null, NavMeshSettings settings = default)
     {
+        _crossings = crossings ?? [];
+        if (NavJumps.Wanted(settings)) _jumps = new NavJumps(settings, spec, new NavTriangles(vertices, triangles));
         _flat = new float[vertices.Count * 3];
         for (var i = 0; i < vertices.Count; i++)
         {
@@ -208,12 +229,31 @@ internal sealed class NavTileGeometry
     {
         var results = new (int X, int Z, DtMeshData? Data)[tiles.Count];
         string? firstProblem = null;
-        Parallel.For(0, tiles.Count, new ParallelOptions { CancellationToken = cancel }, i =>
+        var options = new ParallelOptions { CancellationToken = cancel };
+        var ground = new RcBuilderResult?[tiles.Count];
+        Parallel.For(0, tiles.Count, options, i =>
         {
             var (x, z) = tiles[i];
             var (vertices, triangles) = geometry.For(x, z);
-            results[i] = (x, z, spec.BuildTile(vertices, triangles, x, z, out var why));
+            ground[i] = spec.BuildTile(vertices, triangles, x, z, out var why);
             if (why is not null) Interlocked.CompareExchange(ref firstProblem, why, null);
+        });
+        // Jumps are looked for over the ground of all these tiles joined up.
+        DtNavMesh? draft = null;
+        var drafts = new DtMeshData?[tiles.Count];
+        if (geometry._jumps is not null)
+        {
+            Parallel.For(0, tiles.Count, options, i => drafts[i] = ground[i] is { } g ? spec.Make(g, tiles[i].X, tiles[i].Z, []) : null);
+            draft = spec.EmptyMesh();
+            foreach (var data in drafts) if (data is not null) draft.AddTile(data, 0, 0, out _);
+        }
+        Parallel.For(0, tiles.Count, options, i =>
+        {
+            var (x, z) = tiles[i];
+            if (ground[i] is not { } built) { results[i] = (x, z, null); return; }
+            var links = geometry._crossings.Where(c => spec.TileAt(c.From.X, c.From.Z) == (x, z)).ToList();
+            if (draft is not null && drafts[i] is { } data) links.AddRange(geometry._jumps!.Find(draft, data));
+            results[i] = (x, z, spec.Make(built, x, z, links));
         });
         problem = firstProblem;
         return results;
@@ -304,13 +344,15 @@ internal sealed class NavTileStreamer(NavMeshData mesh, NavBakeSpec spec, Vector
             new Vector3((xs.Max() + 1) * spec.Width - 0.001f, bounds.Max.Y, (zs.Max() + 1) * spec.Width - 0.001f)));
         var (vertices, triangles) = NavGeometry.Collect(scene, box, spec.Height, spec.Cell / 2);
         var tiles = missing;
+        var settings = mesh.Settings;
+        var crossings = NavCrossing.Collect(scene, settings);
         _inFlight = tiles;
         var half = windowSize / 2;
         _window = new NavArea(w.At - new Vector3(half.X, 0, half.Y) + new Vector3(0, bounds.Min.Y, 0), w.At + new Vector3(half.X, 0, half.Y) + new Vector3(0, bounds.Max.Y, 0));
         var local = spec;
         _job = Jobs.Run(cancel =>
         {
-            var sorted = new NavTileGeometry(vertices, triangles, local, tiles.ToHashSet());
+            var sorted = new NavTileGeometry(vertices, triangles, local, tiles.ToHashSet(), crossings, settings);
             var built = NavTileGeometry.BuildAll(local, sorted, tiles, cancel, out var problem);
             return (built, problem);
         });
@@ -391,7 +433,8 @@ internal sealed class NavRepairs(NavMeshData mesh)
             _wholeStale = false;
             var settings = mesh.Settings;
             var (points, faces) = NavMeshData.CollectFor(scene, settings);
-            _whole = Jobs.Run(_ => (NavMeshData.BakeGeometry(points, faces, settings, out var problem), problem));
+            var links = NavCrossing.Collect(scene, settings);
+            _whole = Jobs.Run(_ => (NavMeshData.BakeGeometry(points, faces, settings, out var problem, null, links), problem));
             return;
         }
         if (_stale.Count == 0) return;
@@ -407,9 +450,10 @@ internal sealed class NavRepairs(NavMeshData mesh)
         var (vertices, triangles) = NavGeometry.Collect(scene, spec.RoundOut(new NavArea(
             new Vector3((tiles.Min(t => t.X) + 0.5f) * spec.Width, low, (tiles.Min(t => t.Z) + 0.5f) * spec.Width),
             new Vector3((tiles.Max(t => t.X) + 0.5f) * spec.Width, high, (tiles.Max(t => t.Z) + 0.5f) * spec.Width))), spec.Height, spec.Cell / 2);
+        var (options, crossings) = (mesh.Settings, NavCrossing.Collect(scene, mesh.Settings));
         _tiles = Jobs.Run(cancel =>
         {
-            var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet());
+            var sorted = new NavTileGeometry(vertices, triangles, spec, tiles.ToHashSet(), crossings, options);
             var built = NavTileGeometry.BuildAll(spec, sorted, tiles, cancel, out var problem);
             return (built, problem);
         });

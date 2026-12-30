@@ -1,0 +1,68 @@
+{
+  "type": "SpriteSheet",
+  "fields": {
+    "Image": "Assets/Sprites/Tiles.png",
+    "CellWidth": 16,
+    "CellHeight": 16,
+    "Margin": 0,
+    "Spacing": 0,
+    "PixelsPerMetre": 16,
+    "Pivot": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "SharpPixels": true,
+    "Animations": [
+      {
+        "name": "Coin",
+        "frames": [
+          20,
+          21,
+          22,
+          23
+        ],
+        "framesPerSecond": 8,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      },
+      {
+        "name": "Water",
+        "frames": [
+          24,
+          25,
+          26,
+          27
+        ],
+        "framesPerSecond": 6,
+        "loops": true,
+        "eventFrame": -1,
+        "event": ""
+      }
+    ],
+    "AutoTiles": [
+      {
+        "name": "Ground",
+        "tiles": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    ],
+    "OpenTiles": []
+  }
+}

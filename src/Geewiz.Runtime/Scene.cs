@@ -260,7 +260,7 @@ public sealed class MeshRenderer : Component, IShaderSettings
     {
         var mesh = Mesh();
         if (mesh.IsSkinned) mesh.ShadowProxy=null;
-        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true } || Entity.Get<Cloth>() is { Enabled: true } || Entity.Get<Rope>() is { Enabled: true } || Entity.Get<Ladder>() is { Enabled: true } || Entity.Get<PlayingCard>() is { Enabled: true } || Entity.Get<CardPile>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
+        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true } || Entity.Get<Cloth>() is { Enabled: true } || Entity.Get<Rope>() is { Enabled: true } || Entity.Get<Ladder>() is { Enabled: true } || Entity.Get<Sprite>() is { Enabled: true } || Entity.Get<Tilemap>() is { Enabled: true } || Entity.Get<PlayingCard>() is { Enabled: true } || Entity.Get<CardPile>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
         var world = DrawMatrix();
         var distance = Vector3.Distance(camera, Vector3.Transform(mesh.Bounds.Center, world));
         bool Past(float limit, int level) => distance >= limit * (ShownLevel >= level ? 0.92f : 1f);     // a little nearer to come back down a level
@@ -364,6 +364,9 @@ public sealed class MeshRenderer : Component, IShaderSettings
         if (Entity?.Get<Ladder>() is { Enabled: true } ladder) return ladder.Mesh;
         if (Entity?.Get<PlayingCard>() is { Enabled: true } card) return card.Mesh;
         if (Entity?.Get<CardPile>() is { Enabled: true } pile) return pile.Mesh;
+        if (Entity?.Get<Sprite>() is { Enabled: true } sprite) return sprite.MeshOn(this);
+        if (Entity?.Get<Tilemap>() is { Enabled: true } tiles) return tiles.MeshOn(this);
+        if (Entity?.Get<FarMesh>() is { Drawn: { } far }) return far; // a part of a streamed world, from far away
         if (Entity?.Get<BrokenPiece>() is { Drawn: { } piece }) return piece; // a piece of something broken
         if (Entity?.Get<GridMarks>() is { Drawn: { } marked }) return marked; // cells marked on a grid
         if (LevelBlock.MeshOf(Entity) is { } block) return block; // a block built in the Scene view, or one of its other surfaces
@@ -462,7 +465,7 @@ public sealed class Camera : Component
         get
         {
             var undo = Math.Clamp(LensCompensation, 0, 1);
-            var straight = !PhysicalLens ? 1 : Fisheye ? undo : 1 - undo / 2;
+            var straight = !PhysicalLens || Orthographic ? 1 : Fisheye ? undo : 1 - undo / 2;
             return straight > .999f ? null : new LensBend(MathF.Tan(float.DegreesToRadians(Math.Clamp(VerticalFieldOfView, 1f, 179f)) / 2), straight);
         }
     }
@@ -587,7 +590,7 @@ public sealed class Camera : Component
 
     /// <summary>The lens as the renderer needs it (null for an ordinary camera).</summary>
     [JsonIgnore, Hide]
-    public LensSettings? Lens => PhysicalLens
+    public LensSettings? Lens => PhysicalLens && !Orthographic
         ? new LensSettings(Aperture, 1f / MathF.Max(Shutter, 1e-3f), Iso, FocalLength, SensorHeight, AutoExposure, MinEv, MaxEv, AdaptSpeed, ExposureCompensation, DepthOfField, FocusDistance)
         {
             Blades = ApertureBlades >= 3 ? Math.Min(ApertureBlades, 16) : 0, BladeRotation = BladeRotation, MotionBlur = MotionBlur,
@@ -603,6 +606,15 @@ public sealed class Camera : Component
 
     /// <summary>Degrees added to the view while the game runs (a camera rig widening it with speed). Not saved.</summary>
     [JsonIgnore, Hide] public float FieldOfViewOffset { get; set; }
+
+    /// <summary>No perspective: things are the same size however far away they are, for flat games, maps and games seen at an angle from above.</summary>
+    public bool Orthographic { get; set; }
+
+    /// <summary>With no perspective: metres from the middle of the picture to its top.</summary>
+    public float OrthographicSize { get; set; } = 5;
+
+    /// <summary>How far behind the camera's place the picture is taken from (see <see cref="FlatLens"/>).</summary>
+    float Behind => Orthographic ? FlatLens.Behind(OrthographicSize) : 0;
 
     /// <summary>Which camera shows: the enabled one with the highest priority (the first of equals). Raise one's priority, or enable it, to cut or blend to it.</summary>
     public int Priority { get; set; }
@@ -659,7 +671,7 @@ public sealed class Camera : Component
         var world = ShakenWorld();
         // Ignore scale: scaling a camera shouldn't stretch what it sees.
         if (Matrix4x4.Decompose(world, out _, out var rotation, out var translation))
-            world = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation);
+            world = Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation + Vector3.Transform(new(0, 0, Behind), rotation));
         return Matrix4x4.Invert(world, out var view) ? view : Matrix4x4.Identity;
     }
 
@@ -673,7 +685,7 @@ public sealed class Camera : Component
         var world = ShakenWorld();
         if (!Matrix4x4.Decompose(world, out _, out var rotation, out var translation)) return (Matrix4x4.Identity, world.Translation);
         Matrix4x4.Invert(Matrix4x4.CreateFromQuaternion(rotation), out var view);
-        return (view, translation);
+        return (view, translation + Vector3.Transform(new(0, 0, Behind), rotation));
     }
 
     /// <summary>Smooths jagged edges in this camera's picture.</summary>
@@ -682,6 +694,7 @@ public sealed class Camera : Component
     /// <summary>The straight picture the scene is drawn as. For a lens that bends the picture (<see cref="Bend"/>) it is wider than what is shown.</summary>
     public Matrix4x4 Projection(float aspect)
     {
+        if (Orthographic) return FlatLens.Projection(OrthographicSize, aspect, NearClip, FarClip);
         if (Bend is { } bend)
         {
             var near = MathF.Max(NearClip, 0.001f);
@@ -716,8 +729,17 @@ public sealed class Camera : Component
     /// <summary>The ray through a point given as 0..1 across and down the screen.</summary>
     public Ray ViewportPointToRay(Vector2 viewport)
     {
-        Matrix4x4.Invert(ViewProjection(), out var inverse);
         var ndc = new Vector2(viewport.X * 2 - 1, 1 - viewport.Y * 2);
+        if (Orthographic)
+        {
+            // (Worked out rather than undone from the matrices, which lose too much so far back.)
+            Matrix4x4.Decompose(ShakenWorld(), out _, out var turn, out var place);
+            var seen = Projection(Screen.Width / (float)Screen.Height);
+            var way = new Vector3(ndc.X / seen.M11, ndc.Y / seen.M22, -1);
+            var start = way * (Behind + MathF.Max(NearClip, .001f)) + new Vector3(0, 0, Behind);
+            return new Ray(place + Vector3.Transform(start, turn), Vector3.Normalize(Vector3.Transform(way, turn)));
+        }
+        Matrix4x4.Invert(ViewProjection(), out var inverse);
         if (Bend is { } bend) ndc = bend.Source(ndc, Screen.Width / (float)Screen.Height);
         var near = Vector4.Transform(new Vector4(ndc, 0, 1), inverse);
         var far = Vector4.Transform(new Vector4(ndc, 1, 1), inverse);
@@ -732,7 +754,7 @@ public sealed class Camera : Component
     public Vector3 WorldToScreenPoint(Vector3 world)
     {
         var clip = Vector4.Transform(new Vector4(world, 1), ViewProjection());
-        var depth = Vector3.Transform(world, View()).Z * -1;
+        var depth = Vector3.Transform(world, View()).Z * -1 - Behind;
         if (MathF.Abs(clip.W) < 1e-6f) return new Vector3(float.NaN, float.NaN, depth);
         var ndc = Bend is { } bend ? bend.Shown(Vector3.Transform(world, View()), Screen.Width / (float)Screen.Height) : new Vector2(clip.X, clip.Y) / clip.W;
         return new Vector3((ndc.X + 1) / 2 * Screen.Width, (1 - ndc.Y) / 2 * Screen.Height, depth);
@@ -985,6 +1007,9 @@ public sealed class Entity
     [JsonIgnore] public Entity? Parent { get; internal set; }
     [JsonIgnore] public Scene? Scene { get; internal set; }
 
+    /// <summary>The top of something a <see cref="StreamedWorld"/> brings and takes away: the cell it belongs to.</summary>
+    internal StreamedCell? Cell;
+
     public Entity() => Transform.Owner = this;
 
     /// <summary>Active, and every ancestor active too.</summary>
@@ -1150,7 +1175,10 @@ public sealed class Scene
         }
     }
 
-    public Entity? Find(Guid id) => All().FirstOrDefault(e => e.Id == id);
+    public Entity? Find(Guid id) => Finder is { } find ? find(id) : All().FirstOrDefault(e => e.Id == id);
+
+    /// <summary>A quicker way to find objects, while many are being looked for.</summary>
+    [JsonIgnore] internal Func<Guid, Entity?>? Finder;
 
     public Entity Create(string name, Entity? parent = null)
     {

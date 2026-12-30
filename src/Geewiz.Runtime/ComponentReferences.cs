@@ -160,19 +160,30 @@ public static class ComponentReferences
     /// After objects were rebuilt under the same ids (a prefab's copies brought up to date): points fields that still hold a component of the old object at the
     /// same one of the new object. Components of objects that are simply gone are left alone, so undoing a delete brings the reference back.
     /// </summary>
-    internal static void Repair(Scene scene)
+    internal static void Repair(Scene scene, bool objects = false)
     {
         Dictionary<Guid, Entity>? byId = null;
+        Entity? Now(Entity old)
+        {
+            if (byId is null)
+            {
+                byId = [];
+                foreach (var entity in scene.All()) byId.TryAdd(entity.Id, entity);
+            }
+            return byId.GetValueOrDefault(old.Id);
+        }
+        if (objects)
+            foreach (var script in ScriptsIn(scene))
+                foreach (var field in ScriptTypes.Fields(script.GetType()))
+                    if (field.FieldType == typeof(Entity)) { if (field.GetValue(script) is Entity { Scene: null } old && Now(old) is { } now) field.SetValue(script, now); }
+                    else if (ValueJson.ElementTypeOf(field.FieldType) == typeof(Entity) && field.GetValue(script) is IList list)
+                        for (var i = 0; i < list.Count; i++)
+                            if (list[i] is Entity { Scene: null } one && Now(one) is { } its) list[i] = its;
         foreach (var script in ScriptsIn(scene))
             Rewrite(script, c =>
             {
                 if (c.Entity is not { Scene: null } old) return c;
-                if (byId is null)
-                {
-                    byId = [];
-                    foreach (var entity in scene.All()) byId.TryAdd(entity.Id, entity);
-                }
-                return byId.TryGetValue(old.Id, out var now) ? Counterpart(c, now) ?? c : c;
+                return Now(old) is { } now ? Counterpart(c, now) ?? c : c;
             });
     }
 

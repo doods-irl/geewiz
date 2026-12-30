@@ -27,6 +27,12 @@ public static class NavGeometry
         && entity.Get<NavAgent>() is null
         && entity.Get<CharacterController>() is null;
 
+    static bool IsPartOf(Entity entity, Entity whole)
+    {
+        for (var e = entity; e is not null; e = e.Parent) if (e == whole) return true;
+        return false;
+    }
+
     /// <summary>
     /// Every solid triangle in the scene: vertices, and indices (three to a triangle). With an <paramref name="area"/>, only what touches that box: colliders
     /// outside it are left out, and a terrain gives just the ground inside it, at its full resolution (see <see cref="Terrain.NavTriangles"/>) however big the map is.
@@ -37,10 +43,14 @@ public static class NavGeometry
     {
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
-        foreach (var entity in scene.All())
+        var doors = StreamedWorld.WholeActive<Door>(scene).Where(d => NavCrossing.Doorway(d, 0) is not null).ToList();
+        foreach (var entity in StreamedWorld.Whole(scene))
         {
-            if (!IsScenery(entity)) continue;
+            // A door is baked shut, wherever it is now: agents go through it by the link across it.
+            var door = doors.Count == 0 ? null : doors.Find(d => IsPartOf(entity, d.Entity!));
+            if (!IsScenery(entity) && (door is null || !entity.IsActiveInHierarchy())) continue;
             var world = entity.Transform.WorldMatrix();
+            if (door is not null && Matrix4x4.Invert(door.Entity!.Transform.WorldMatrix(), out var fromDoor)) world = world * fromDoor * door.ShutMatrix;
 
             if (entity.Get<Terrain>() is { Enabled: true, Collide: true } terrain)
             {

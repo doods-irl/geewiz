@@ -2131,6 +2131,22 @@ public sealed class ImGuiGui(Func<string>? getClipboard = null, Action<string>? 
         return stickToBottom ? _stickyChildScope : _childScope;
     }
 
+    public override IDisposable Floating(string id, Vector2 min, Vector2 max)
+    {
+        var after = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(_overlayOrigin + min);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(.09f, .10f, .12f, .94f));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10));
+        ImGui.BeginChild(id, Vector2.Max(max - min, Vector2.One), ImGuiChildFlags.AlwaysUseWindowPadding);
+        return new Scope(() =>
+        {
+            ImGui.EndChild();
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor();
+            ImGui.SetCursorScreenPos(after - new Vector2(0, ImGui.GetStyle().ItemSpacing.Y));   // no further than the picture reached: the panel stays as tall as it was
+        });
+    }
+
     public override float AvailableWidth => ImGui.GetContentRegionAvail().X;
     public override Vector2 AvailableSize => ImGui.GetContentRegionAvail();
 

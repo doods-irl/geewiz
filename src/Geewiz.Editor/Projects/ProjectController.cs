@@ -101,6 +101,7 @@ public sealed class ProjectController
         Breakpoints.ProjectRoot = session.Root;
         AnimatorControllers.ProjectRoot = session.Root;
         AnimatorControllers.Clear();
+        ClipFiles.Clear();
         HtnDomains.Clear();
         Dialogue.Clear();
         Models.Clear();

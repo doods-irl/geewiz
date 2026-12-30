@@ -222,6 +222,11 @@ public sealed partial class PhysicsWorld : IDisposable
 
     static Signature? SignatureOf(Entity entity)
     {
+        // Most objects of a scene aren't solid: past them quickly.
+        var solid = false;
+        var components = entity.Components;
+        for (var i = 0; i < components.Count && !solid; i++) solid = components[i] is Collider or Rigidbody or Tilemap or BrokenRemains or Road or Terrain;
+        if (!solid) return null;
         if (!entity.IsActiveInHierarchy()) return null;
         if (entity.Get<BrokenRemains>() is { } remains)
             return remains.Pieces.Count == 0 ? null : new Signature(entity.Get<Rigidbody>() is null ? "static" : "dynamic", entity.Get<Rigidbody>()?.Mass ?? 0, false, Vector3.One, $"remains{remains.Revision}");
@@ -229,6 +234,13 @@ public sealed partial class PhysicsWorld : IDisposable
         var body = entity.Get<Rigidbody>() is { Enabled: true } r ? r : null;
         if (colliders.Count == 0 && body is null)
         {
+            // A tilemap's solid cells: rebuilt when one is painted or dug away.
+            if (entity.Get<Tilemap>() is { Enabled: true, Solid: not TileSolid.No } tiles)
+            {
+                if (tiles.SolidBoxes().Count == 0) return null;
+                Matrix4x4.Decompose(entity.Transform.WorldMatrix(), out var tileScale, out _, out _);
+                return new Signature("tiles", 0, false, Vector3.Abs(tileScale), $"tiles{tiles.Revision}/{tiles.Friction}{entity.Transform.WorldPosition()}{entity.Transform.WorldRotation()}");
+            }
             // A road's bridges are solid: rebuilt when the road is.
             if (entity.Get<Road>() is { Enabled: true } road && road.DeckTriangles.Indices.Length > 0)
                 return new Signature("deck", 0, false, Vector3.One, $"deck{road.Revision}");
@@ -240,11 +252,10 @@ public sealed partial class PhysicsWorld : IDisposable
         }
 
         var kind = body is null ? "static" : colliders.Count == 0 ? "ghost" : body.IsKinematic ? "kinematic" : "dynamic";
-        var shapes = string.Join(";", colliders.Select(c =>
-            $"{c.Shape}{c.Size}{c.Radius},{c.Height},{c.Direction}{c.Center}{c.IsTrigger}{c.Friction}{c.Bounciness}/{(c.UsesMesh ? RuntimeHelpers.GetHashCode(c.Geometry()!) : 0)}"));
+        var shapes = colliders.Count == 1 ? colliders[0].Described() : string.Join(";", colliders.Select(c => c.Described()));
         Matrix4x4.Decompose(entity.Transform.WorldMatrix(), out var scale, out _, out _);
         scale = new Vector3(MathF.Round(MathF.Abs(scale.X), 4), MathF.Round(MathF.Abs(scale.Y), 4), MathF.Round(MathF.Abs(scale.Z), 4));
-        return new Signature(kind, body?.Mass ?? 0, body?.FreezeRotation ?? false, scale, shapes);
+        return new Signature(kind, body?.Mass ?? 0, body?.FreezeRotation ?? false, scale, body is { Flat: true } ? shapes + "|flat" : shapes);
     }
 
     static uint ObjectLayerOf(int layer, bool moves) => (uint)(Math.Clamp(layer, 0, Layers.Count - 1) * 2 + (moves ? 1 : 0));
@@ -301,6 +312,32 @@ public sealed partial class PhysicsWorld : IDisposable
             _byBody[solid.ID.ID] = item;
             return;
         }
+        if (signature.Kind == "tiles")
+        {
+            var map = entity.Get<Tilemap>()!;
+            const float Deep = 1;                      // how far the tiles reach towards the camera and away from it, together
+            using var together = new StaticCompoundShapeSettings();
+            var boxes = map.SolidBoxes();
+            Shape? only = null;
+            foreach (var (min, max) in boxes)
+            {
+                var half = Vector2.Max((max - min) / 2 * new Vector2(scale.X, scale.Y), new(2e-3f));
+                var block = new BoxShape(new Vector3(half, Deep / 2), MathF.Min(.01f, MathF.Min(half.X, half.Y) / 2));
+                item.Shapes.Add(block);
+                var middle = new Vector3((min + max) / 2 * new Vector2(scale.X, scale.Y), 0);
+                if (boxes.Count == 1) item.Shapes.Add(only = new RotatedTranslatedShape(middle, Quaternion.Identity, block));
+                else together.AddShape(middle, Quaternion.Identity, block, 0);
+            }
+            if (only is null) item.Shapes.Add(only = together.Create());
+            item.Friction = map.Friction;
+            item.Mobility = Mobility.Static;
+            using var set = new BodyCreationSettings(only, position, rotation, MotionType.Static, new ObjectLayer(ObjectLayerOf(entity.Layer, false))) { Friction = item.Friction };
+            var level = _bodies.CreateBody(set);
+            _bodies.AddBody(level.ID, Activation.DontActivate);
+            item.Body = level;
+            _byBody[level.ID.ID] = item;
+            return;
+        }
         if (signature.Kind == "terrain")
         {
             // The ground is a heightfield per chunk, made as things come near (see StreamTerrain); none exist yet.
@@ -334,7 +371,8 @@ public sealed partial class PhysicsWorld : IDisposable
         {
             settings.OverrideMassProperties = OverrideMassProperties.CalculateInertia;
             settings.MassPropertiesOverride = new MassProperties { Mass = mass };
-            if (signature.FreezeRotation) settings.AllowedDOFs = AllowedDOFs.TranslationX | AllowedDOFs.TranslationY | AllowedDOFs.TranslationZ;
+            if (item.Rigidbody is { Flat: true }) settings.AllowedDOFs = AllowedDOFs.TranslationX | AllowedDOFs.TranslationY | (signature.FreezeRotation ? 0 : AllowedDOFs.RotationZ);
+            else if (signature.FreezeRotation) settings.AllowedDOFs = AllowedDOFs.TranslationX | AllowedDOFs.TranslationY | AllowedDOFs.TranslationZ;
             settings.MaxLinearVelocity = 500;
         }
 

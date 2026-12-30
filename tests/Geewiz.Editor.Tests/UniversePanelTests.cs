@@ -8,12 +8,14 @@ namespace Geewiz.Editor.Tests;
 /// <summary>The Universe tab: the orbit tree, the orbit diagram, the selected body's card, and the two ways to put a scene on or beside a body.</summary>
 public class UniversePanelTests
 {
-    static (EditorContext Editor, EditorPanel Panel, UniverseAnchorSettings Universe) Open()
+    static (EditorContext Editor, EditorPanel Panel, UniverseAnchorSettings Universe) Open(string body = "earth")
     {
         var editor = new EditorContext();
         new ExtensionHost(editor).LoadBuiltin(typeof(UniversePanel).Assembly, "Standard");
         editor.Scenes.Active.Universe.UseUniverse = true;
+        editor.Scenes.Active.Universe.Body = body;
         var panel = editor.Panels.Open("geewiz.universe");
+        Frame(panel, g => g.Segments[""] = 2);        // these are about the list; the map has tests of its own
         return (editor, panel, editor.Scenes.Active.Universe);
     }
 
@@ -74,8 +76,7 @@ public class UniversePanelTests
     [Fact]
     public void ThePanel_OpensOnTheSceneAnchorsBody_AndMarksIt()
     {
-        var (_, panel, universe) = Open();
-        universe.Body = "mars";
+        var (_, panel, _) = Open("mars");
         var gui = Frame(panel);
         Assert.Contains("Mars", gui.Drawn);
         Assert.Contains(gui.CanvasButtons, b => b.Id == "body.mars" && b.Selected);

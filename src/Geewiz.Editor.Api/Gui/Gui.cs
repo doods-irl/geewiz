@@ -512,6 +512,12 @@ public abstract class Gui
     /// </summary>
     public abstract IDisposable ScrollArea(string id, float height = 0, bool stickToBottom = false);
 
+    /// <summary>
+    /// An area lying over the last <see cref="Canvas"/> or <see cref="Viewport"/>, at the same coordinates as the Overlay methods, that scrolls on its own: settings beside what they
+    /// change. What is drawn after it is disposed goes on where the panel was.
+    /// </summary>
+    public virtual IDisposable Floating(string id, Vector2 min, Vector2 max) => ScrollArea(id);
+
     public abstract float AvailableWidth { get; }
 
     /// <summary>Space left in the panel from the current position, in logical pixels.</summary>

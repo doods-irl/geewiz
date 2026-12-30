@@ -31,6 +31,13 @@ public static class NavigationInspector
             Field(nameof(NavMeshSurface.TileSize), 0, 500);
             gui.Tooltip("How wide the square tiles are that a big area is baked in, in metres. 0: 128 voxels. Tiles are baked side by side on every core and the area is rounded out to whole tiles. Smaller tiles follow an agent more closely");
         }
+        gui.Separator();
+        Field(nameof(NavMeshSurface.DropHeight), 0, 20);
+        gui.Tooltip("Agents go off edges down to ground this far below, in metres. 0: they don't");
+        Field(nameof(NavMeshSurface.JumpDistance), 0, 10);
+        gui.Tooltip("Agents jump gaps up to this wide, in metres. 0: they don't");
+        Field(nameof(NavMeshSurface.VaultHeight), 0, 2);
+        gui.Tooltip("Agents climb over thin walls up to this high, in metres. 0: they don't");
         InspectorDiagrams.Walkable(gui, surface.AgentHeight, surface.AgentRadius, surface.MaxSlope, surface.StepHeight);
 
         if (surface.Entity?.Scene is { } scene && NavMeshSurface.Of(scene) is { } first && !ReferenceEquals(first, surface))
@@ -53,10 +60,27 @@ public static class NavigationInspector
             }
         }
         if (mesh is not null)
-            gui.Text($"{mesh.PolygonCount} polygons{(mesh.IsTiled ? $" in {mesh.TileCount} tiles of {mesh.TileWidth:0} m" : "")} · baked in {mesh.BakeMilliseconds:0} ms", TextTone.Muted);
+            gui.Text($"{mesh.PolygonCount} polygons{(mesh.IsTiled ? $" in {mesh.TileCount} tiles of {mesh.TileWidth:0} m" : "")} · baked in {mesh.BakeMilliseconds:0} ms" + (mesh.Crossings.Count > 0 ? $" · {Links(mesh)}" : ""), TextTone.Muted);
         else if (!playing && surface.PreviewProblem is { } problem) gui.Callout(problem, TextTone.Warning);
         else if (playing) gui.Callout("Nothing was baked: the scene needs ground with a Collider (or a Terrain).", TextTone.Warning);
         gui.Paragraph("Static colliders and terrain make the ground; anything with a Rigidbody, a trigger, or a NavAgent is left out.", TextTone.Muted);
+    }
+
+    /// <summary>"4 jumps, 1 door": what joins the ground up.</summary>
+    static string Links(NavMeshData mesh) => string.Join(", ", mesh.Crossings.GroupBy(c => c.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {(g.Key == NavLinkKind.Walk ? "link" : g.Key.ToString().ToLowerInvariant())}{(g.Count() == 1 ? "" : "s")}"));
+
+    [ComponentInspector(typeof(NavLink))]
+    public static void DrawLink(Gui gui, IEditorContext editor, NavLink link, MemberEditor members)
+    {
+        foreach (var member in ReflectionInspector.Members(typeof(NavLink)))
+            if ((member.Name != nameof(NavLink.JumpHeight) || link.Kind == NavLinkKind.Jump) && (member.Name != nameof(NavLink.To) || link.TargetId is null))
+                members.Draw(gui, editor, link, member);
+        if (link.Entity?.Scene is not { } scene) return;
+        gui.Text($"{Vector3.Distance(link.Start, link.End):0.0} m long", TextTone.Muted);
+        if (NavMeshSurface.Of(scene) is not { } surface) gui.Callout("Links join up a navigation mesh, and this scene has no NavMeshSurface.", TextTone.Warning);
+        else if ((editor.PlayMode.State != PlayState.Editing ? NavMesh.Active : surface.Preview) is { IsTiled: true } mesh && Vector3.Distance(link.Start, link.End) > mesh.TileWidth)
+            gui.Callout($"A link can't be longer than a tile of the mesh ({mesh.TileWidth:0} m): make the surface's Tile Size bigger.", TextTone.Warning);
+        gui.Paragraph("Doors and ladders need no link: agents find those by themselves.", TextTone.Muted);
     }
 
     [ComponentInspector(typeof(NavAgent))]
@@ -73,6 +97,29 @@ public static class NavigationInspector
         gui.Tooltip("How far the object's origin is above its feet: half its height for a capsule with its origin in the middle");
         Field(nameof(NavAgent.FaceMovement));
 
+        gui.Separator();
+        Field(nameof(NavAgent.AvoidOthers));
+        gui.Tooltip("Walks round other agents and players instead of through them");
+        if (agent.AvoidOthers)
+        {
+            Field(nameof(NavAgent.Radius), 0, 5);
+            gui.Tooltip("How much room it takes up, from its middle. 0: the surface's Agent Radius");
+            Field(nameof(NavAgent.Priority), 0, 100);
+            gui.Tooltip("When two meet, the lower number gets out of the way; with the same, both do");
+        }
+        gui.Separator();
+        Field(nameof(NavAgent.OpensDoors));
+        gui.Tooltip("Opens doors on its way, if they aren't locked or it carries the key in an Inventory of its own");
+        Field(nameof(NavAgent.UsesLinks));
+        gui.Tooltip("Uses ladders, jumps, drops and Nav Links");
+        if (agent.UsesLinks) Field(nameof(NavAgent.ClimbSpeed), 0.1f, 10);
+
+        if (agent.Entity?.Get<CharacterMovement>() is { Enabled: true } movement)
+        {
+            if (movement.PlayerControlled) gui.Callout("The player steers this character as well: turn Player Controlled off in its Character Movement.", TextTone.Warning);
+            else gui.Paragraph("It steers the Character Movement beside it, which does the walking, climbing and jumping.", TextTone.Muted);
+        }
+
         if (agent.Entity?.Scene is { } scene && NavMeshSurface.Of(scene) is null)
         {
             gui.Callout("Agents find their way over a navigation mesh, and this scene has no NavMeshSurface to bake one from.", TextTone.Warning);
@@ -86,7 +133,7 @@ public static class NavigationInspector
             var tone = agent.State switch { NavAgentState.Moving => TextTone.Accent, NavAgentState.NoPath => TextTone.Warning, _ => TextTone.Muted };
             gui.Text(agent.State switch
             {
-                NavAgentState.Moving => $"Walking · {agent.RemainingDistance:0.0} m to go" + (agent.PathStatus == NavPathStatus.Partial ? " (it can only get near)" : ""),
+                NavAgentState.Moving => $"{(agent.Crossing is { } over ? $"Crossing a {over.Kind.ToString().ToLowerInvariant()}" : "Walking")} · {agent.RemainingDistance:0.0} m to go" + (agent.PathStatus == NavPathStatus.Partial ? " (it can only get near)" : ""),
                 NavAgentState.Arrived => "Arrived",
                 NavAgentState.NoPath => "No path",
                 _ => "Idle",

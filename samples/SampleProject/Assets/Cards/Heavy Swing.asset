@@ -19,6 +19,8 @@
     "Exhausts": false,
     "Retained": false,
     "Innate": false,
+    "Effects": [],
+    "Upgraded": null,
     "Damage": 11,
     "Guard": 3,
     "Draws": 0,

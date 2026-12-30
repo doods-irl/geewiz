@@ -2305,6 +2305,54 @@ public static partial class Shaders
                 }
                 """),
 
+            ("Sprite", """
+                shader "Sprite"
+                description "What sprites and tilemaps are drawn with: an image with see-through parts, in sharp pixels or smoothly."
+                properties {
+                    color Color = #ffffff
+                    texture Texture = white  tooltip "The image (its alpha makes parts see-through)"
+                    color Flash = #ffffff00  tooltip "Fades it into this colour, by the colour's alpha"
+                    toggle SharpPixels = off  tooltip "Pixels keep their hard edges however big they are drawn"
+                    toggle Lighting = off  tooltip "Shade it by the scene's light"
+                    float CellWidth = 0  tooltip "The size of a picture in a sheet, in pixels (set by the sprite)"
+                    float CellHeight = 0
+                    float Margin = 0
+                    float Spacing = 0
+                }
+                options { blend transparent  cull off }
+                surface {
+                    vec2 alongX = dFdx(UV), alongY = dFdy(UV);
+                    ivec2 size = textureSize(t_Texture, 0);
+                    vec2 pixel = UV * vec2(size);
+                    vec2 wide = max(abs(alongX) + abs(alongY), vec2(1e-7)) * vec2(size);
+                    // The picture of the sheet it is in: nothing of the one beside it may show at its edges.
+                    ivec2 low = ivec2(0), high = size - 1;
+                    if (CellWidth > 0.5) {
+                        vec2 pitch = vec2(CellWidth, CellHeight) + Spacing;
+                        low = ivec2(Margin + floor((pixel - Margin) / pitch) * pitch + 0.5);
+                        high = low + ivec2(CellWidth + 0.5, CellHeight + 0.5) - 1;
+                    }
+                    vec4 albedo;
+                    if (max(wide.x, wide.y) > 1.5) albedo = textureGrad(t_Texture, clamp(pixel, vec2(low) + 0.5, vec2(high) + 0.5) / vec2(size), alongX, alongY);
+                    else {
+                        // Sharp: inside a pixel its own colour, and across the seam between two a blend one screen pixel wide. Smooth: a blend all the way.
+                        vec2 seam = floor(pixel + 0.5);
+                        vec2 at = (SharpPixels > 0.5 ? seam + clamp((pixel - seam) / wide, -0.5, 0.5) : pixel) - 0.5;
+                        ivec2 corner = ivec2(floor(at));
+                        vec2 part = at - vec2(corner);
+                        vec4 a = texelFetch(t_Texture, clamp(corner, low, high), 0), b = texelFetch(t_Texture, clamp(corner + ivec2(1, 0), low, high), 0);
+                        vec4 c = texelFetch(t_Texture, clamp(corner + ivec2(0, 1), low, high), 0), d = texelFetch(t_Texture, clamp(corner + ivec2(1, 1), low, high), 0);
+                        // A see-through pixel's colour doesn't count, or it would show as a dark line round everything.
+                        vec4 share = vec4((1.0 - part.x) * (1.0 - part.y), part.x * (1.0 - part.y), (1.0 - part.x) * part.y, part.x * part.y) * vec4(a.a, b.a, c.a, d.a);
+                        float all = share.x + share.y + share.z + share.w;
+                        albedo = all > 0.0001 ? vec4((a.rgb * share.x + b.rgb * share.y + c.rgb * share.z + d.rgb * share.w) / all, all) : vec4(0.0);
+                    }
+                    albedo *= Color;
+                    vec3 rgb = mix(albedo.rgb, Flash.rgb, Flash.a);
+                    return vec4(Lighting > 0.5 ? Lit(rgb) : rgb, albedo.a);
+                }
+                """),
+
             ("Transparent", """
                 shader "Transparent"
                 description "See-through, using the colour's alpha. Lit or unlit."

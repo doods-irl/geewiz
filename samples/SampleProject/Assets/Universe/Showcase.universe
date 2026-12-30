@@ -1,0 +1,916 @@
+{
+  "name": "Noraeva",
+  "bodies": [
+    {
+      "id": "noraeva",
+      "name": "Noraeva",
+      "kind": "star",
+      "radiusKm": 358264,
+      "massKg": 8.67E+29,
+      "rotationHours": 788,
+      "temperatureK": 3730,
+      "luminosity": 0.0548,
+      "look": {
+        "style": "star",
+        "colorA": [
+          1,
+          0.76,
+          0.52
+        ],
+        "colorB": [
+          1,
+          0.36,
+          0.12
+        ],
+        "scale": 6,
+        "seed": 26874,
+        "storms": 0.8
+      }
+    },
+    {
+      "id": "calaris",
+      "name": "Calaris",
+      "kind": "rocky",
+      "parent": "noraeva",
+      "radiusKm": 5040,
+      "massKg": 2.672E+24,
+      "rotationHours": 25.3,
+      "bondAlbedo": 0.13,
+      "luminosity": 1,
+      "pole": {
+        "ra": 141,
+        "dec": 84
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.058,
+        "eccentricity": 0.008,
+        "inclination": 0.7,
+        "node": 27,
+        "periapsis": 336,
+        "meanLongitude": 41
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.612,
+          0.516,
+          0.535
+        ],
+        "colorB": [
+          0.335,
+          0.276,
+          0.313
+        ],
+        "scale": 4.575,
+        "contrast": 0.937,
+        "seed": 27740,
+        "relief": 1.115,
+        "craters": 0.525,
+        "surface": {
+          "plates": 0,
+          "drift": 0.6,
+          "erosion": 0.22,
+          "rain": 0.1,
+          "weather": 1
+        }
+      },
+      "rings": [
+        {
+          "innerRadii": 1.527999997138977,
+          "outerRadii": 1.9249999523162842,
+          "opacity": 1,
+          "color": [
+            0.75,
+            0.68,
+            0.55
+          ]
+        },
+        {
+          "innerRadii": 2,
+          "outerRadii": 2.42,
+          "opacity": 0.5,
+          "color": [
+            0.75,
+            0.68,
+            0.55
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ithuldia",
+      "name": "Ithuldia",
+      "kind": "moon",
+      "parent": "calaris",
+      "radiusKm": 903,
+      "massKg": 8.12E+21,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 32200,
+        "eccentricity": 0.006,
+        "inclination": 3.2,
+        "meanLongitude": 76
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.665,
+          0.595,
+          0.583
+        ],
+        "colorB": [
+          0.428,
+          0.375,
+          0.341
+        ],
+        "scale": 6.053,
+        "contrast": 0.894,
+        "seed": 98217,
+        "relief": 1.255,
+        "craters": 0.804
+      }
+    },
+    {
+      "id": "ithix",
+      "name": "Ithix",
+      "kind": "rocky",
+      "parent": "noraeva",
+      "radiusKm": 3869,
+      "massKg": 1.042E+24,
+      "rotationHours": 57.4,
+      "bondAlbedo": 0.09,
+      "luminosity": 1,
+      "pole": {
+        "ra": 346,
+        "dec": 83
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.101,
+        "eccentricity": 0.056,
+        "inclination": 1.2,
+        "node": 302,
+        "periapsis": 195,
+        "meanLongitude": 24
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.671,
+          0.62,
+          0.495
+        ],
+        "colorB": [
+          0.434,
+          0.379,
+          0.295
+        ],
+        "scale": 3.095,
+        "contrast": 1.044,
+        "seed": 84016,
+        "relief": 0.835,
+        "craters": 0.889,
+        "surface": {
+          "plates": 0,
+          "drift": 0.6,
+          "erosion": 0.21,
+          "rain": 0.1,
+          "weather": 1
+        }
+      }
+    },
+    {
+      "id": "yroth",
+      "name": "Yroth",
+      "kind": "moon",
+      "parent": "ithix",
+      "radiusKm": 960,
+      "massKg": 9.79E+21,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 26283,
+        "eccentricity": 0.027,
+        "inclination": 3.6,
+        "meanLongitude": 78
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.618,
+          0.571,
+          0.515
+        ],
+        "colorB": [
+          0.363,
+          0.346,
+          0.305
+        ],
+        "scale": 4.734,
+        "contrast": 0.66,
+        "seed": 16018,
+        "relief": 1.385,
+        "craters": 0.991
+      }
+    },
+    {
+      "id": "alaphe",
+      "name": "Alaphe",
+      "kind": "rocky",
+      "parent": "noraeva",
+      "radiusKm": 5973,
+      "massKg": 4.955E+24,
+      "rotationHours": 52.9,
+      "bondAlbedo": 0.39,
+      "luminosity": 1,
+      "pole": {
+        "ra": 262,
+        "dec": 78
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.188,
+        "eccentricity": 0.011,
+        "inclination": 3.8,
+        "node": 185,
+        "periapsis": 325,
+        "meanLongitude": 170
+      },
+      "look": {
+        "style": "earth",
+        "colorA": [
+          0.01,
+          0.084,
+          0.169
+        ],
+        "colorB": [
+          0.148,
+          0.256,
+          0.089
+        ],
+        "scale": 2.875,
+        "cap": 0.931,
+        "clouds": 0.494,
+        "seed": 26338,
+        "sea": 0.527,
+        "surface": {
+          "plates": 15,
+          "drift": 0.63,
+          "erosion": 0.55,
+          "rain": 0.71,
+          "weather": 1
+        },
+        "atmosphere": {
+          "color": [
+            0.317,
+            0.577,
+            1
+          ],
+          "height": 0.025
+        }
+      }
+    },
+    {
+      "id": "yridor",
+      "name": "Yridor",
+      "kind": "moon",
+      "parent": "alaphe",
+      "radiusKm": 1554,
+      "massKg": 3.75E+22,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 45840,
+        "eccentricity": 0.022,
+        "inclination": 1.8,
+        "meanLongitude": 182
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.754,
+          0.609,
+          0.517
+        ],
+        "colorB": [
+          0.478,
+          0.373,
+          0.31
+        ],
+        "scale": 5.451,
+        "contrast": 1.086,
+        "seed": 32833,
+        "relief": 1.266,
+        "craters": 0.518
+      }
+    },
+    {
+      "id": "fenax",
+      "name": "Fenax",
+      "kind": "moon",
+      "parent": "alaphe",
+      "radiusKm": 1382,
+      "massKg": 2.45E+22,
+      "bondAlbedo": 0.36899998784065247,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 673234.125,
+        "eccentricity": 0.3790000081062317,
+        "inclination": 2.2,
+        "meanLongitude": 117
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.63,
+          0.603,
+          0.492
+        ],
+        "colorB": [
+          0.401,
+          0.388,
+          0.282
+        ],
+        "scale": 4.604,
+        "contrast": 0.867,
+        "seed": 11850,
+        "relief": 1.152,
+        "craters": 0.92
+      }
+    },
+    {
+      "id": "fenilon",
+      "name": "Fenilon",
+      "kind": "rocky",
+      "parent": "noraeva",
+      "radiusKm": 6086,
+      "massKg": 4.607E+24,
+      "rotationHours": 36.2,
+      "bondAlbedo": 0.31,
+      "luminosity": 1,
+      "pole": {
+        "ra": 76,
+        "dec": 89
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.289,
+        "eccentricity": 0.01,
+        "inclination": 1.3,
+        "node": 207,
+        "periapsis": 12,
+        "meanLongitude": 179
+      },
+      "look": {
+        "style": "earth",
+        "colorA": [
+          0.05,
+          0.16,
+          0.202
+        ],
+        "colorB": [
+          0.42,
+          0.187,
+          0.227
+        ],
+        "scale": 3.386,
+        "cap": 0.805,
+        "clouds": 0.617,
+        "seed": 31528,
+        "sea": 0.835,
+        "surface": {
+          "plates": 21,
+          "drift": 0.62,
+          "erosion": 0.59,
+          "rain": 0.5,
+          "weather": 1
+        },
+        "atmosphere": {
+          "color": [
+            0.406,
+            0.815,
+            0.621
+          ],
+          "height": 0.02
+        }
+      }
+    },
+    {
+      "id": "halorx",
+      "name": "Halorx",
+      "kind": "moon",
+      "parent": "fenilon",
+      "radiusKm": 1626,
+      "massKg": 4.84E+22,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 49821,
+        "eccentricity": 0.004,
+        "inclination": 2,
+        "meanLongitude": 114
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.661,
+          0.613,
+          0.555
+        ],
+        "colorB": [
+          0.412,
+          0.416,
+          0.384
+        ],
+        "scale": 3.098,
+        "contrast": 1.038,
+        "seed": 60629,
+        "relief": 0.927,
+        "craters": 0.991
+      }
+    },
+    {
+      "id": "fenoth",
+      "name": "Fenoth",
+      "kind": "rocky",
+      "parent": "noraeva",
+      "radiusKm": 8293,
+      "massKg": 1.178E+25,
+      "rotationHours": 16.8,
+      "bondAlbedo": 0.42,
+      "luminosity": 1,
+      "pole": {
+        "ra": 135,
+        "dec": 48
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.5,
+        "eccentricity": 0.002,
+        "inclination": 0.5,
+        "node": 231,
+        "periapsis": 83,
+        "meanLongitude": 196
+      },
+      "look": {
+        "style": "desert",
+        "colorA": [
+          0.898,
+          0.724,
+          0.538
+        ],
+        "colorB": [
+          0.529,
+          0.413,
+          0.322
+        ],
+        "scale": 5.252,
+        "cap": 0.963,
+        "clouds": 0.06,
+        "seed": 61620,
+        "relief": 1.228,
+        "craters": 0.546,
+        "surface": {
+          "plates": 14,
+          "drift": 0.57,
+          "erosion": 0.53,
+          "rain": 0.16,
+          "weather": 1
+        },
+        "atmosphere": {
+          "color": [
+            0.966,
+            0.807,
+            0.618
+          ],
+          "height": 0.008
+        }
+      },
+      "rings": [
+        {
+          "innerRadii": 1.37,
+          "outerRadii": 1.54,
+          "opacity": 0.35,
+          "color": [
+            0.825,
+            0.816,
+            0.802
+          ]
+        },
+        {
+          "innerRadii": 1.57,
+          "outerRadii": 2.1,
+          "opacity": 0.65,
+          "color": [
+            0.875,
+            0.851,
+            0.858
+          ]
+        },
+        {
+          "innerRadii": 2.14,
+          "outerRadii": 2.48,
+          "opacity": 0.74,
+          "color": [
+            0.944,
+            0.875,
+            0.917
+          ]
+        }
+      ]
+    },
+    {
+      "id": "corodor",
+      "name": "Corodor",
+      "kind": "moon",
+      "parent": "fenoth",
+      "radiusKm": 976,
+      "massKg": 1.28E+22,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 57428,
+        "eccentricity": 0.009,
+        "meanLongitude": 287
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.641,
+          0.607,
+          0.461
+        ],
+        "colorB": [
+          0.395,
+          0.378,
+          0.285
+        ],
+        "scale": 4.878,
+        "contrast": 1.01,
+        "seed": 36120,
+        "relief": 0.882,
+        "craters": 0.533
+      }
+    },
+    {
+      "id": "orenra",
+      "name": "Orenra",
+      "kind": "iceGiant",
+      "parent": "noraeva",
+      "radiusKm": 29422,
+      "massKg": 1.481E+26,
+      "rotationHours": 13.5,
+      "bondAlbedo": 0.41,
+      "luminosity": 1,
+      "pole": {
+        "ra": 355,
+        "dec": 77
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 0.868,
+        "eccentricity": 0.005,
+        "inclination": 0.3,
+        "node": 318,
+        "periapsis": 48,
+        "meanLongitude": 184
+      },
+      "look": {
+        "style": "ice",
+        "colorA": [
+          0.466,
+          0.599,
+          0.857
+        ],
+        "colorB": [
+          0.302,
+          0.453,
+          0.719
+        ],
+        "scale": 4.152,
+        "contrast": 0.949,
+        "seed": 94237,
+        "storms": 0.099
+      },
+      "rings": [
+        {
+          "innerRadii": 1.45,
+          "outerRadii": 1.79,
+          "opacity": 0.35,
+          "color": [
+            0.801,
+            0.853,
+            0.986
+          ]
+        },
+        {
+          "innerRadii": 1.83,
+          "outerRadii": 2.13,
+          "opacity": 0.31,
+          "color": [
+            0.68,
+            0.685,
+            0.859
+          ]
+        },
+        {
+          "innerRadii": 2.18,
+          "outerRadii": 2.36,
+          "opacity": 0.68,
+          "color": [
+            0.762,
+            0.835,
+            0.998
+          ]
+        },
+        {
+          "innerRadii": 2.43,
+          "outerRadii": 2.95,
+          "opacity": 0.66,
+          "color": [
+            0.681,
+            0.767,
+            0.879
+          ]
+        }
+      ]
+    },
+    {
+      "id": "belura",
+      "name": "Belura",
+      "kind": "moon",
+      "parent": "orenra",
+      "radiusKm": 1198,
+      "massKg": 2.23E+22,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 246878,
+        "eccentricity": 0.006,
+        "inclination": 1.4,
+        "meanLongitude": 148
+      },
+      "look": {
+        "style": "frozen",
+        "colorA": [
+          0.847,
+          0.774,
+          0.79
+        ],
+        "colorB": [
+          0.361,
+          0.591,
+          0.672
+        ],
+        "scale": 5.338,
+        "contrast": 0.979,
+        "seed": 42661,
+        "craters": 0.574,
+        "atmosphere": {
+          "color": [
+            0.526,
+            0.744,
+            0.941
+          ],
+          "height": 0.01
+        }
+      }
+    },
+    {
+      "id": "elirdor",
+      "name": "Elirdor",
+      "kind": "moon",
+      "parent": "orenra",
+      "radiusKm": 1233,
+      "massKg": 1.45E+22,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 467004,
+        "eccentricity": 0.016,
+        "inclination": 4.8,
+        "meanLongitude": 340
+      },
+      "look": {
+        "style": "cloud",
+        "colorA": [
+          0.861,
+          0.94,
+          0.814
+        ],
+        "colorB": [
+          0.734,
+          0.705,
+          0.51
+        ],
+        "scale": 2.876,
+        "contrast": 1.248,
+        "seed": 91026,
+        "atmosphere": {
+          "color": [
+            0.924,
+            1,
+            0.917
+          ],
+          "height": 0.026
+        }
+      }
+    },
+    {
+      "id": "halorth",
+      "name": "Halorth",
+      "kind": "gasGiant",
+      "parent": "noraeva",
+      "radiusKm": 67352,
+      "polarRadiusKm": 63777,
+      "massKg": 8.995E+26,
+      "rotationHours": 17.9,
+      "bondAlbedo": 0.43,
+      "luminosity": 1,
+      "pole": {
+        "ra": 263,
+        "dec": 76
+      },
+      "orbit": {
+        "type": "kepler",
+        "semiMajorAu": 1.382,
+        "eccentricity": 0.037,
+        "inclination": 0.2,
+        "node": 157,
+        "periapsis": 9,
+        "meanLongitude": 200
+      },
+      "look": {
+        "style": "gas",
+        "colorA": [
+          0.876,
+          0.765,
+          0.628
+        ],
+        "colorB": [
+          0.656,
+          0.464,
+          0.3
+        ],
+        "scale": 6.489,
+        "contrast": 0.678,
+        "seed": 63147,
+        "storms": 0.597
+      },
+      "rings": [
+        {
+          "innerRadii": 1.34,
+          "outerRadii": 1.71,
+          "opacity": 0.51,
+          "color": [
+            0.793,
+            0.695,
+            0.647
+          ]
+        },
+        {
+          "innerRadii": 1.75,
+          "outerRadii": 2.17,
+          "opacity": 0.34,
+          "color": [
+            0.703,
+            0.619,
+            0.556
+          ]
+        },
+        {
+          "innerRadii": 2.22,
+          "outerRadii": 2.7,
+          "opacity": 0.21,
+          "color": [
+            0.747,
+            0.622,
+            0.635
+          ]
+        }
+      ]
+    },
+    {
+      "id": "marophe",
+      "name": "Marophe",
+      "kind": "moon",
+      "parent": "halorth",
+      "radiusKm": 2668,
+      "massKg": 1.99E+23,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 330066,
+        "eccentricity": 0.024,
+        "inclination": 4.6,
+        "meanLongitude": 179
+      },
+      "look": {
+        "style": "lava",
+        "colorA": [
+          0.209,
+          0.212,
+          0.171
+        ],
+        "colorB": [
+          0.996,
+          0.381,
+          0.07
+        ],
+        "scale": 4.086,
+        "seed": 27908,
+        "relief": 1.477,
+        "sea": 0.625,
+        "atmosphere": {
+          "color": [
+            0.961,
+            0.487,
+            0.28
+          ],
+          "height": 0.015
+        }
+      }
+    },
+    {
+      "id": "calenkar",
+      "name": "Calenkar",
+      "kind": "moon",
+      "parent": "halorth",
+      "radiusKm": 2355,
+      "massKg": 1.52E+23,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 592273,
+        "eccentricity": 0.016,
+        "inclination": 3.3,
+        "meanLongitude": 338
+      },
+      "look": {
+        "style": "frozen",
+        "colorA": [
+          0.978,
+          0.959,
+          0.945
+        ],
+        "colorB": [
+          0.499,
+          0.299,
+          0.196
+        ],
+        "scale": 3.198,
+        "contrast": 0.62,
+        "seed": 45762,
+        "craters": 0.138
+      }
+    },
+    {
+      "id": "orador",
+      "name": "Orador",
+      "kind": "moon",
+      "parent": "halorth",
+      "radiusKm": 370,
+      "massKg": 6.56E+20,
+      "luminosity": 1,
+      "tidallyLocked": true,
+      "orbit": {
+        "type": "moon",
+        "semiMajorKm": 892473,
+        "eccentricity": 0.011,
+        "inclination": 3.3,
+        "meanLongitude": 120
+      },
+      "look": {
+        "style": "rock",
+        "colorA": [
+          0.602,
+          0.648,
+          0.562
+        ],
+        "colorB": [
+          0.323,
+          0.389,
+          0.325
+        ],
+        "scale": 6.697,
+        "contrast": 1.195,
+        "seed": 28457,
+        "relief": 1.204,
+        "craters": 0.92
+      }
+    }
+  ]
+}

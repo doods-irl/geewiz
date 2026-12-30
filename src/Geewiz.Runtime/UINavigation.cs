@@ -74,7 +74,7 @@ public static class UINavigation
 
         var empty = _focused is UIKeyBinding && (Input.RawPressed("Gamepad Y") || Input.RawPressed("Delete") || Input.RawPressed("Backspace"));
 
-        var (half, use) = _focused is UIInventory ? (Input.RawPressed("Gamepad X"), Input.RawPressed("Gamepad Y") || Input.RawPressed("U")) : (false, false);
+        var (half, use) = _focused is UIInventory or UIBoard ? (Input.RawPressed("Gamepad X"), Input.RawPressed("Gamepad Y") || Input.RawPressed("U")) : (false, false);
         var used = half || use || steps > 0 || submit || cancel || empty || tab != 0;
         var mouse = Input.MousePressed(0) || Input.MouseDelta.LengthSquared() > 0.25f;
         if (mouse && !used) _visible = false;
@@ -95,7 +95,7 @@ public static class UINavigation
                 if (steps > 0) Step(candidates, direction);
                 if (tab != 0) Tab(candidates, tab);
                 if (submit && _focused is not null) UISystem.Activate(scene, _focused);
-                if (half || use) (_focused as UIInventory)?.Button(half, use);
+                if (half || use) { (_focused as UIInventory)?.Button(half, use); (_focused as UIBoard)?.PressOther(); }
                 if (empty) ((UIKeyBinding)_focused!).Clear();
             }
             if (_focused!=null) UISystem.Reveal(_focused);
@@ -158,6 +158,7 @@ public static class UINavigation
         }
         if (_focused is UIInventory slots && slots.Step(direction)) return;
         if (_focused is UITrade lines && lines.Step(direction)) return;
+        if (_focused is UIBoard board && board.Step(direction)) return;
         var way = direction switch { 1 => new Vector2(0, -1), 2 => new Vector2(0, 1), 3 => new Vector2(-1, 0), _ => new Vector2(1, 0) }; // screen Y runs down
         if (Nearest(candidates, _focused, way) is { } next) _focused = next;
     }

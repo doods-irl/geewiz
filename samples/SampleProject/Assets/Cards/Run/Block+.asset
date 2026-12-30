@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Block\u002B",
+    "Cost": 1,
+    "Kind": "Skill",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.17,
+      "y": 0.36,
+      "z": 0.66,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "Guard",
+        "Amount": 8,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": null,
+        "Card": null
+      }
+    ],
+    "Upgraded": null
+  }
+}

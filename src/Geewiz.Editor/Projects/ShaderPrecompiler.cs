@@ -193,7 +193,7 @@ public static class ShaderPrecompiler
                         var (eyeView, eye) = camera.EyeView();
                         if (frame == 1) eyeView *= Matrix4x4.CreateTranslation(0.05f, 0, 0);
                         SceneRenderer.Render(context, scene, SceneView.From(eye, eyeView, camera.Projection((float)Width / Height), camera.Background,
-                            sky: camera.Clear == CameraClear.Sky, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
+                            sky: camera.Clear == CameraClear.Sky, fog: !camera.Orthographic, antialiasing: camera.Antialiasing) with { CameraId = camera.Entity!.Id });
                     });
                 drawn++;
                 record.Scenes[relative] = fingerprint;

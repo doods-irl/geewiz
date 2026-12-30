@@ -70,6 +70,20 @@ public static class AnimatorInspector
             if (gui.Button("Edit Controller##animator")) editor.Project.OpenInCodeEditor(Path.Combine(root, current));
             gui.Tooltip("Opens the .animator file: states, blends and transitions are plain text");
         }
+        else if (animator.Controller == HumanoidMoves.Controller)
+        {
+            if (gui.Button("Copy to Edit##animator"))
+            {
+                var folder = Path.Combine(root, "Assets", "Animation");
+                Directory.CreateDirectory(folder);
+                var name = "Moves.animator";
+                for (var n = 2; File.Exists(Path.Combine(folder, name)); n++) name = $"Moves {n}.animator";
+                File.WriteAllText(Path.Combine(folder, name), HumanoidMoves.ControllerText + "\n");
+                SetController(editor, animator, $"Assets/Animation/{name}");
+                editor.Project.OpenInCodeEditor(Path.Combine(folder, name));
+            }
+            gui.Tooltip("The built-in controller plays the right move for whatever a Character Movement does. A copy can have your own clips in it");
+        }
         else if (animator.Controller is null && gui.Button("New Controller##animator"))
         {
             var created = Path.GetRelativePath(root, ProjectFiles.NewAnimator(Path.Combine(root, "Assets", "Animation"))).Replace('\\', '/');
@@ -97,7 +111,7 @@ public static class AnimatorInspector
 
         // A clip from another file is its path, with #Name when the file has several.
         var hash = animator.Clip?.IndexOf('#') ?? -1;
-        var file = animator.Clip is not { } reference ? null : hash > 0 ? reference[..hash] : Models.IsModel(reference) && animator.Model?.Clip(reference) is null ? reference : null;
+        var file = animator.Clip is not { } reference ? null : hash > 0 ? reference[..hash] : ClipFiles.IsClip(reference) || Models.IsModel(reference) && animator.Model?.Clip(reference) is null ? reference : null;
         if (animator.Clips.Count > 0 && file is null)
         {
             var names = new List<string> { "None" };
@@ -109,10 +123,10 @@ public static class AnimatorInspector
         else if (file is null && animator.Clip is { } stray) gui.Text($"Clip: {stray}", TextTone.Muted);
 
         var result = gui.Slot("Animation File", file is null ? null : Path.GetFileName(file), AssetSlots.ClipFile(editor, animator, file));
-        if (result.Chosen is { } picked) Set(Models.Load(picked) is { Clips.Count: > 1 } several ? $"{picked}#{several.Clips[0].Name}" : picked);
+        if (result.Chosen is { } picked) Set(!ClipFiles.IsClip(picked) && Models.Load(picked) is { Clips.Count: > 1 } several ? $"{picked}#{several.Clips[0].Name}" : picked);
         else if (result.Cleared) Set(null);
         if (result.Reveal) AssetSlots.Reveal(editor, file);
-        if (file is not null && Models.Load(file) is { Clips.Count: > 1 } from)
+        if (file is not null && !ClipFiles.IsClip(file) && Models.Load(file) is { Clips.Count: > 1 } from)
         {
             var names = from.Clips.Select(c => c.Name).ToList();
             var index = Math.Max(hash > 0 ? names.IndexOf(animator.Clip![(hash + 1)..]) : 0, 0);
@@ -120,6 +134,8 @@ public static class AnimatorInspector
             if (gui.Dropdown("Clip in File", ref chosen, names) && chosen != index) Set($"{file}#{names[chosen]}");
         }
         members.Draw(gui, editor, animator, all[nameof(Animator.Loop)]);
+        if (gui.Button("Edit Animation##animator")) editor.Panels.Open(AnimationPanel.Id);
+        gui.Tooltip("Opens the Animation panel: pose the character in the Scene view and make clips, or copy one it has to change it");
     }
 
     /// <summary>A blend of two parameters as a picture: each clip a dot as big as its share, and the point the parameters are at, which can be dragged about.</summary>

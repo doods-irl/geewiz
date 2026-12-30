@@ -76,6 +76,8 @@ public static class SceneCommands
         new("3D", "Character", e => CreateCharacter(e)),
         new("3D", "Player", e => CreatePlayer(e)),
         new("3D", "Ladder", e => CreateLadder(e)),
+        new("3D", "Nav Link", e => CreateNavLink(e)),
+        new("3D", "Streamed World", e => StreamedWorldInspector.CreateWorld(e)),
         new("3D", "Terrain", e => CreateTerrain(e)),
         new("3D", "Nature Painter", e => CreateNaturePainter(e)),
         new("3D", "Tree", e => CreateTree(e)),
@@ -89,10 +91,21 @@ public static class SceneCommands
         new("3D", "Roundabout", e => CreateRoundabout(e)),
         new("3D", "Floating Box", e => CreateFloater(e)),
         .. Enum.GetValues<BlockShape>().Select(shape => new Creator("Level Building", ReflectionInspector.Pretty(shape == BlockShape.Plan ? "FloorPlan" : shape.ToString()), e => LevelCommands.Create(e, shape))),
+        new("2D", "Sprite", e => FlatInspectors.CreateSprite(e)),
+        new("2D", "Tilemap", e => FlatInspectors.CreateTilemap(e)),
+        new("2D", "Platformer Player", e => FlatInspectors.CreatePlatformer(e)),
+        new("2D", "Top-Down Player", e => FlatInspectors.CreateTopDown(e)),
+        new("2D", "Crate", e => FlatInspectors.CreateCrate(e)),
+        new("2D", "2D Camera", e => FlatInspectors.CreateCamera(e)),
         new("Cards", "Card", e => CardInspectors.CreateCard(e)),
         new("Cards", "Card Pile", e => CardInspectors.CreatePile(e)),
         new("Cards", "Card Hand", e => CardInspectors.CreateHand(e)),
         new("Cards", "Card Table", e => CardInspectors.CreateTable(e)),
+        new("Cards", "Card Battle", e => CardInspectors.CreateBattle(e)),
+        new("Cards", "Foe", e => CardInspectors.CreateFoe(e)),
+        new("Cards", "Deck Builder", e => CardInspectors.CreateBuilder(e)),
+        new("Cards", "Card Choice", e => CardInspectors.CreateChoice(e)),
+        new("Cards", "Run Map", e => CardInspectors.CreateMap(e)),
         new("Lighting", "Directional Light", e => CreateDirectionalLight(e)),
         new("Lighting", "Point Light", e => CreatePointLight(e)),
         new("Lighting", "Spot Light", e => CreateSpotLight(e)),
@@ -154,6 +167,7 @@ public static class SceneCommands
         new("UI", "Trade List", e => CreateUI<UITrade>(e, "Trade List", new Vector2(620, 480))),
         new("UI", "Inventory", e => CreateUI<UIInventory>(e, "Inventory", new Vector2(560, 460))),
         new("UI", "Quest List", e => CreateUI<UIQuests>(e, "Quest List", new Vector2(420, 500), q => (q.Anchor, q.Offset) = (UIAnchor.Left, new(32, 0)))),
+        new("UI", "Achievements", e => CreateUI<UIAchievements>(e, "Achievements", new Vector2(900, 760))),
         new("UI", "Key Binding", e => CreateUI<UIKeyBinding>(e, "Key Binding", new Vector2(240, 52))),
         new("UI", "Scroll List", e => CreateScrollList(e)),
         new("UI", "Settings Menus", e => SettingsMenuTemplate.Create(e)),
@@ -200,6 +214,8 @@ public static class SceneCommands
     [MenuItem("GameObject/UI/Markers", Order = 316)] static void UIMarkersItem(IEditorContext e) => CreateUI<UIMarkers>(e, "Markers", new Vector2(200, 60));
 
     [MenuItem("GameObject/UI/Quest List", Order = 317)] static void UIQuestsItem(IEditorContext e) => CreateUI<UIQuests>(e, "Quest List", new Vector2(420, 500), q => (q.Anchor, q.Offset) = (UIAnchor.Left, new(32, 0)));
+
+    [MenuItem("GameObject/UI/Achievements", Order = 317)] static void UIAchievementsItem(IEditorContext e) => CreateUI<UIAchievements>(e, "Achievements", new Vector2(900, 760));
 
     [MenuItem("GameObject/UI/Subtitles", Order = 319)] static void UISubtitlesItem(IEditorContext e) => CreateSubtitles(e);
     static Entity CreateSubtitles(IEditorContext e) => CreateUI<UISubtitles>(e, "Subtitles", new Vector2(1100, 260), s => (s.Anchor, s.Offset) = (UIAnchor.Bottom, new(0, -110)));
@@ -327,11 +343,25 @@ public static class SceneCommands
         var player = CreateCharacter(editor);
         player.Name = "Player";
         if (!player.HasTag("Player")) player.Tags.Add("Player");
+        // The built-in person in place of the capsule, with a move for everything it does.
+        if (player.Children.FirstOrDefault() is { } body)
+        {
+            body.Transform.Scale = Vector3.One;
+            body.Transform.Position = new Vector3(0, -0.95f, 0);
+            if (body.Get<MeshRenderer>() is { } look) (look.Model, look.Shader) = (HumanoidModel.Path, "PBR");
+            editor.Scenes.AddComponent(body, new Animator { Controller = HumanoidMoves.Controller });
+        }
         editor.Scenes.AddComponent(player, new CharacterMovement { Body = player.Children.FirstOrDefault() });
         if (Camera.MainIn(player.Scene)?.Entity is { } eyes && eyes.Get<CameraRig>() is null && !eyes.Components.OfType<Script>().Any())
             editor.Scenes.AddComponent(eyes, new CameraRig { Target = player, Height = .7f, Distance = 5 });
         return player;
     }
+
+    [MenuItem("GameObject/3D Object/Nav Link", Order = 111)]
+    static void NavLinkItem(IEditorContext editor) => CreateNavLink(editor);
+
+    /// <summary>A way over a gap for agents, 3 m long.</summary>
+    public static Entity CreateNavLink(IEditorContext editor) => Create(editor, "Nav Link", e => e.Add(new NavLink()));
 
     [MenuItem("GameObject/3D Object/Ladder", Order = 111)]
     static void LadderItem(IEditorContext editor) => CreateLadder(editor);

@@ -515,6 +515,44 @@ public static class UIInspector
         if (action.When == QuestActionTrigger.Manual) gui.Text("From a script: Get<QuestAction>().Go(), or Quests.Tell(\"Herb\").", TextTone.Muted);
     }
 
+    /// <summary>The Inspector for an <see cref="AchievementAction"/>.</summary>
+    [ComponentInspector(typeof(AchievementAction))]
+    public static void DrawAchievementAction(Gui gui, IEditorContext editor, AchievementAction action, MemberEditor members)
+    {
+        void Field(string name) => members.Draw(gui, editor, action, ReflectionInspector.Members(typeof(AchievementAction)).First(m => m.Name == name));
+        void Chosen(string property, string label, string was, List<string> known)
+        {
+            var at = known.FindIndex(k => k.Equals(was.Trim(), StringComparison.OrdinalIgnoreCase));
+            var names = known.Prepend(at < 0 && was.Trim().Length > 0 ? $"{was} (missing)" : "Choose…").ToList();
+            var chosen = at + 1;
+            if (!gui.Dropdown(label, ref chosen, names) || chosen == 0) return;
+            var to = known[chosen - 1];
+            void Set(string value) { if (property == nameof(AchievementAction.Achievement)) action.Achievement = value; else action.Stat = value; editor.Scenes.MarkDirty(); }
+            editor.Undo.Execute($"Set {label}", () => Set(to), () => Set(was));
+        }
+        var all = PlatformSettings.Current.Achievements;
+        Field(nameof(AchievementAction.Does));
+        if (action.Does == AchievementDoes.Unlock)
+        {
+            if (all.Count == 0) gui.Callout("The game has no achievements yet: add them in Project Settings > Platform.", TextTone.Muted);
+            else Chosen(nameof(AchievementAction.Achievement), "Achievement", action.Achievement, [.. all.Select(a => a.Id)]);
+        }
+        else
+        {
+            Field(nameof(AchievementAction.Stat));
+            gui.Tooltip("A number kept for the player, whatever the scene. An achievement with the same Stat counts it");
+            Field(nameof(AchievementAction.Amount));
+            var counts = all.Where(a => a.Goal > 0 && a.Stat.Trim().Length > 0 && a.Stat.Trim().Equals(action.Stat.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            gui.Text(counts.Count > 0 ? $"Counts towards {string.Join(", ", counts.Select(a => $"{a.Name} ({a.Goal:0.##})"))}." : "No achievement counts it yet: give one this Stat and a Goal.", TextTone.Muted);
+        }
+        Field(nameof(AchievementAction.When));
+        if (action.When == AchievementWhen.OnEnter) Field(nameof(AchievementAction.OnlyTagged));
+        if (action.When is not (AchievementWhen.OnDestroyed or AchievementWhen.OnStart)) Field(nameof(AchievementAction.OnlyOnce));
+        if (action.When != AchievementWhen.OnDestroyed) Field(nameof(AchievementAction.Vanishes));
+        foreach (var (_, message) in ComponentChecks.Problems(action)) gui.Text(message, TextTone.Warning);
+        if (action.When == AchievementWhen.Manual) gui.Text("From a script: Get<AchievementAction>().Go(), or Achievements.Unlock(\"ID\").", TextTone.Muted);
+    }
+
     /// <summary>The Inspector for a <see cref="Usable"/>.</summary>
     [ComponentInspector(typeof(Usable))]
     public static void DrawUsable(Gui gui, IEditorContext editor, Usable usable, MemberEditor members)

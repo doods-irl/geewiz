@@ -20,12 +20,12 @@ public sealed partial class PhysicsWorld
     /// Moves an upright capsule (<paramref name="radius"/>, and <paramref name="height"/> tip to tip) from <paramref name="center"/> along
     /// <paramref name="direction"/> and reports the first thing it touches, ignoring <paramref name="ignore"/> (its own object).
     /// </summary>
-    internal CapsuleHit? CapsuleCast(Vector3 center, float radius, float height, Vector3 direction, float maxDistance, Entity? ignore, bool hitTriggers = false, int layerMask = Layers.All)
+    internal CapsuleHit? CapsuleCast(Vector3 center, float radius, float height, Vector3 direction, float maxDistance, Entity? ignore, bool hitTriggers = false, int layerMask = Layers.All, Func<Entity, bool>? skip = null)
     {
         if (direction.LengthSquared() < 1e-12f || maxDistance <= 0) return null;
         direction = Vector3.Normalize(direction);
         using var shape = CapsuleOf(radius, height);
-        if (Sweep(shape, center, Quaternion.Identity, direction, maxDistance, hitTriggers, ignore, layerMask) is not { } hit) return null;
+        if (Sweep(shape, center, Quaternion.Identity, direction, maxDistance, hitTriggers, ignore, layerMask, skip) is not { } hit) return null;
         return new CapsuleHit(hit.Item.Entity, hit.Distance, hit.Overlapping ? -direction : hit.Normal, hit.Point, hit.Overlapping);
     }
 

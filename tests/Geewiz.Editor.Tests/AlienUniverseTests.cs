@@ -242,7 +242,7 @@ public class AlienUniverseTests
         universe.Catalogue = "Assets/Universe/Aurelia.universe";
         universe.Body = "valtor";
         var panel = editor.Panels.Open("geewiz.universe");
-        var gui = new FakeGui();
+        var gui = new FakeGui { Segments = { [""] = 2 } };                    // the list, not the map
         panel.OnGui(gui);
         var rows = gui.CanvasButtons.Select(b => b.Id).Where(id => id.StartsWith("body.", StringComparison.Ordinal)).Select(id => id[5..]).ToList();
         Assert.Equal(["aurelia", "valtor", "titanus"], rows);

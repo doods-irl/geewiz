@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Serialization;
 
@@ -134,30 +133,15 @@ public sealed class CardPile : Component
     {
         get
         {
-            if (KeptAs.Trim().Length > 0 && GameSession.Current is not null && Dialogue.Variables.Has(Key)) return Parse(Dialogue.Variables.GetText(Key));
+            if (KeptDecks.Has(KeptAs)) return KeptDecks.Get(KeptAs);
             return [.. (Deck?.Cards ?? []).Concat(StartsWith).Where(c => c?.Card is not null && c.Count > 0)];
         }
-    }
-
-    string Key => $"cards {KeptAs.Trim()}";
-
-    static List<CardCount> Parse(string text)
-    {
-        var list = new List<CardCount>();
-        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var parts = line.Split('\t');
-            if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var count)) continue;
-            if (CardLibrary.Find(parts[1]) is { } card) list.Add(new() { Card = card, Count = Math.Min(count, 10_000) });
-            else Core.Log.Warning($"There's no card called \"{parts[1]}\" any more: it is left out of the deck.");
-        }
-        return list;
     }
 
     void Keep(IEnumerable<CardCount> list)
     {
         if (KeptAs.Trim().Length == 0) { StartsWith = [.. list]; Deck = null; }
-        else Dialogue.Variables.Set(Key, string.Join('\n', list.Select(c => FormattableString.Invariant($"{c.Count}\t{c.Card!.Name}"))));
+        else KeptDecks.Set(KeptAs, list);
     }
 
     /// <summary>A card joins the deck for good (and this pile now, if <paramref name="now"/>).</summary>

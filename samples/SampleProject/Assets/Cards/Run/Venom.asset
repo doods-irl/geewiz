@@ -1,0 +1,30 @@
+{
+  "type": "CardStatus",
+  "fields": {
+    "Title": "Venom",
+    "About": "",
+    "Picture": "",
+    "Icon": "Drop",
+    "Color": {
+      "x": 0.55,
+      "y": 0.9,
+      "z": 0.35,
+      "w": 1
+    },
+    "Good": false,
+    "Wears": "OneEachTurn",
+    "HurtsEachTurn": 1,
+    "HealsEachTurn": 0,
+    "GuardEachTurn": 0,
+    "EnergyEachTurn": 0,
+    "DrawsEachTurn": 0,
+    "SkipsTurn": false,
+    "DamageDealt": 0,
+    "DamageTaken": 0,
+    "DealtTimes": 1,
+    "TakenTimes": 1,
+    "GuardGained": 0,
+    "GuardTimes": 1,
+    "HurtsBack": 0
+  }
+}

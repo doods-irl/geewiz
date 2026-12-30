@@ -28,6 +28,7 @@ public static class Icons
             ".ttf" or ".otf" or ".ttc" => new Icon(IconShape.Page, Rgb(0.55f, 0.6f, 0.9f), "Aa"),
             ".animator" => new Icon(IconShape.Page, Rgb(0.95f, 0.55f, 0.4f), "ANI"),
             ".asset" => new Icon(IconShape.Page, Rgb(0.92f, 0.78f, 0.35f), "DAT"),
+            ".anim" => new Icon(IconShape.Page, Rgb(0.95f, 0.65f, 0.35f), "MOV"),
             ".graph" => new Icon(IconShape.Page, Rgb(0.55f, 0.85f, 0.5f), "VIS"),
             ".htn" => new Icon(IconShape.Page, Rgb(0.4f, 0.72f, 0.92f), "AI"),
             ".dialogue" => new Icon(IconShape.Page, Rgb(0.95f, 0.72f, 0.3f), "TALK"),

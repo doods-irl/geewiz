@@ -110,7 +110,13 @@ public sealed class ProjectItem(string path) : IInspectable, IEquatable<ProjectI
 
         gui.LabeledValue("Kind", $"Data asset · {asset.GetType().Name}");
         if (!AssetText.TryGetValue(relative, out var before)) AssetText[relative] = before = DataAssets.Serialize(asset);
+        // How a card looks and what map a plan gives, over the fields that change them.
+        if (asset is CardInfo card) CardInspectors.DrawInfo(gui, editor, card, relative);
+        if (asset is RunMap map) CardInspectors.DrawMap(gui, map);
         AssetMembers.DrawAll(gui, editor, asset);
+        if (asset is SpriteSheet sheet) FlatInspectors.DrawSheet(gui, sheet);
+        if (asset is CardDeck deck) CardInspectors.DrawDeck(gui, deck);
+        if (asset is CardStatus status) CardInspectors.DrawStatus(gui, status);
 
         // Saved as it changes, by the same rule as the rest of the Inspector: no Save button.
         var after = DataAssets.Serialize(asset);
@@ -551,6 +557,7 @@ public sealed class ProjectPanel : EditorPanel
         if (gui.MenuItem("New Visual Script")) Created(ProjectFiles.NewGraph(folder), rename: true);
         if (gui.MenuItem("New Shader")) Created(ProjectFiles.NewShader(folder), rename: true);
         if (gui.MenuItem("New Shader Graph")) Created(ProjectFiles.NewShaderGraph(folder), rename: true);
+        if (gui.MenuItem("New Animation Clip")) Created(ProjectFiles.NewClip(folder), rename: true);
         if (gui.MenuItem("New Animator Controller")) Created(ProjectFiles.NewAnimator(folder), rename: true);
         var dataTypes = ScriptTypes.DataTypes.OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
         if (dataTypes.Count == 0) gui.MenuItem("New Data Asset (no class extends DataAsset yet)", enabled: false);
@@ -843,6 +850,7 @@ public sealed class ProjectPanel : EditorPanel
         else if (Models.IsModel(file)) PrefabCommands.PlaceModel(Editor, Relative(root, file));
         else if (file.EndsWith(UniverseFile.Extension, StringComparison.OrdinalIgnoreCase)) UniverseEditorPanel.OpenFile(Editor, Relative(root, file));
         else if (file.EndsWith(ShaderGraph.Extension, StringComparison.OrdinalIgnoreCase)) ShaderGraphPanel.OpenFile(Editor, Relative(root, file));
+        else if (ClipFiles.IsClip(file)) AnimationPanel.OpenFile(Editor, Relative(root, file));
         else if (VisualGraphs.IsGraph(file)) VisualScriptPanel.OpenFile(Editor, Relative(root, file));
         else if (item.IsText) Editor.Project.OpenInCodeEditor(file);
         else Editor.Project.Reveal(file);
@@ -875,6 +883,7 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(Animator)] = "Plays a rigged model's animations: one clip on a loop, or a state machine (a .animator file) that blends clips as scripts set parameters. Bones move on the CPU, so shadows and clicking follow.",
         [nameof(NavMeshSurface)] = "Says the scene has ground to find paths over, and for what size of agent: the static colliders and terrain are baked into a navigation mesh when the game starts.",
         [nameof(NavAgent)] = "Walks the object to a destination over the navigation mesh, round walls and obstacles. Scripts call SetDestination(point); a Planner's action calls MoveTo(point).",
+        [nameof(NavLink)] = "Joins two places agents can't walk between: a gap to jump, a wall to climb, a portal. Doors and ladders need none.",
         [nameof(Planner)] = "Plans what the object does with a hierarchical task network: it reads a domain file, makes a plan from its facts, carries it out one action at a time (each a method on its scripts) and plans again when something more important comes up.",
         [nameof(CharacterController)] = "Walks a character: slides along walls, climbs stairs and slopes, falls and jumps. Scripts call SimpleMove(velocity) each frame.",
         [nameof(Terrain)] = "Hills and valleys: sculpt and paint ground with brushes. Solid to physics, with its height and slope available to scripts.",
@@ -902,6 +911,7 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(ReverbZone)] = "Makes sounds echo like the space they're in while the listener is inside its box: a room, a hall, a cave, a forest. Under water, sound is muffled without one.",
         [nameof(Volume)] = "Post-processing for the camera: exposure, tonemapping, bloom, colour grading, vignette, grain and ambient occlusion. Global, or a box the camera walks into.",
         [nameof(PhotoMode)] = "Lets players hold the game still and take pictures of it, with a free camera, focus, light and colour.",
+        [nameof(StreamedWorld)] = "An open world: what is under it is cut into cells, and only those near the player are in the game. The rest is seen from afar as simplified stand-ins.",
         [nameof(ScenePart)] = "Puts another scene's objects here while the game plays: at the start, when the camera comes near, or from a script. Read in the background.",
         [nameof(SceneLink)] = "Goes to another scene (through a loading screen if you like): on start, on a button click, on a trigger, or from a script.",
         [nameof(Outline)] = "Comic-book ink lines around the object and its children: silhouettes, creases and overlapping parts.",
@@ -928,12 +938,25 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(GridVeil)] = "Hides a Grid's tiles until the player's pieces have seen them, and what goes on where they aren't looking.",
         [nameof(CharacterMovement)] = "Walks, runs, jumps, crouches, slides, vaults, climbs ledges and ladders, swims and dives, by the player's actions or a script. Needs a Character Controller.",
         [nameof(Ladder)] = "A ladder for characters with Character Movement. A Mesh Renderer beside it draws it.",
+        [nameof(Sprite)] = "A flat picture, or a sprite sheet's animation. A Mesh Renderer beside it with the Sprite shader draws it.",
+        [nameof(Tilemap)] = "A flat level painted with the tiles of a sprite sheet, solid if you like. A Mesh Renderer beside it with the Sprite shader draws it.",
+        [nameof(OneWayPlatform)] = "Lets characters with Platformer Movement jump up through its collider and land on top.",
+        [nameof(PlatformerMovement)] = "Runs, jumps, slides down walls and dashes through a level seen from the side. Needs a Character Controller.",
+        [nameof(TopDownMovement)] = "Walks up, down, left and right over a level seen from above.",
+        [nameof(CameraFollow2D)] = "Keeps the camera on something in a flat level, looks ahead of it, and stops at the level's edges.",
+        [nameof(Parallax)] = "Moves a background with the camera so that it seems far away.",
         [nameof(PlayingCard)] = "A card with a front and a back that turns over. A Mesh Renderer beside it with the Card shader draws it.",
         [nameof(CardFlip)] = "Turns a card over, or all the cards under it one after another: when clicked, pointed at, on a key, at the start, or every so often.",
         [nameof(CardPile)] = "A draw or discard pile: it holds a deck, shuffles it, deals from it, and is as thick as it is full.",
         [nameof(CardHand)] = "Cards held in a fan, or lying in a row. The one pointed at rises, and it can be moved along or dragged out to play it.",
         [nameof(CardTarget)] = "Something cards can be played on: an enemy, a slot, the table.",
         [nameof(CardPlayer)] = "Ties a draw pile, a hand and a discard pile together with turns and energy.",
+        [nameof(Fighter)] = "Someone in a card battle: guard, statuses and, for a foe, the moves it chooses from. Health beside it is what it can lose.",
+        [nameof(CardBattle)] = "Runs a card battle: the player's turn, then each foe does what it showed it would, until one side is gone.",
+        [nameof(UIFighters)] = "Every fighter's health, guard and statuses, and what each foe is about to do.",
+        [nameof(UIDeckBuilder)] = "A screen to put a deck together on, from the cards the player has.",
+        [nameof(UICardChoice)] = "A screen to choose a card on: a reward, one to upgrade, one to be rid of.",
+        [nameof(UIRunMap)] = "The branching map of a run, to choose the next stop on.",
         [nameof(GridMover)] = "Walks over a Grid from cell to cell, finds its way round walls and others, and can have so many moves a turn.",
         [nameof(DailyRoutine)] = "Where a character is at each hour of the day. It walks there with its Nav Agent.",
         [nameof(Spawner)] = "Makes copies of prefabs while the game runs: a trickle, a set number, or waves.",
@@ -952,6 +975,8 @@ public sealed record BuiltInItem(BuiltInKind Kind, string Name) : IInspectable
         [nameof(UIInventory)] = "An inventory as a grid of slots, to drag things between.",
         [nameof(Inventory)] = "Slots that hold items: a bag, a chest, a belt.",
         [nameof(ItemPickup)] = "An item lying in the world, picked up by walking into it.",
+        [nameof(AchievementAction)] = "Unlocks an achievement, or counts towards one, without a script: a place reached, an enemy beaten, a shell picked up.",
+        [nameof(UIAchievements)] = "The game's achievements for the player, with how far along each is.",
         [nameof(QuestAction)] = "Moves quests on without a script: herbs to pick up, a place to reach, an enemy to beat.",
         [nameof(Marker)] = "Makes an object show on maps, compasses and over the picture: a goal, a shop, an enemy.",
         [nameof(UIDropdown)] = "One choice of several, from a list that opens over everything.",

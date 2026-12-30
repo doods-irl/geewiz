@@ -19,7 +19,7 @@ public class CardInfo : DataAsset
     /// <summary>What sort of card it is ("Attack", "Skill"): written under the picture, and piles can take only some kinds.</summary>
     public string Kind = "";
 
-    /// <summary>Its rules. Tags work (&lt;b&gt;, &lt;color=red&gt;), and a field's name in braces is its value: {Damage}.</summary>
+    /// <summary>Its rules. Tags work (&lt;b&gt;, &lt;color=red&gt;), and a field's name in braces is its value: {Damage}. Empty: written from its effects.</summary>
     [Multiline(3)] public string Text = "";
     [PictureFile] public string Picture = "";
     [ColorWheel(alpha: false)] public Vector4 Color = new(.72f, .25f, .22f, 1);
@@ -41,7 +41,27 @@ public class CardInfo : DataAsset
     /// <summary>It is always in the first hand.</summary>
     public bool Innate;
 
-    /// <summary>What it does when a <see cref="CardPlayer"/> plays it: override it in a card class of your own.</summary>
+    /// <summary>What it does in a battle between <see cref="Fighter"/>s, one after another. Its Text can name their numbers: {Damage}, {Guard}, {Weak} (the second of a kind: {Damage2}).</summary>
+    [Header("Effects")] public List<CardEffect> Effects = [];
+
+    /// <summary>The card it becomes when it's upgraded. Empty: it can't be.</summary>
+    public CardInfo? Upgraded;
+
+    /// <summary>It has to be aimed: ticked, or because of what it does.</summary>
+    internal bool WantsTarget => NeedsTarget || Effects.Any(e => e?.Aims == true);
+
+    internal IEnumerable<(CardEffect Effect, string Word)> Words()
+    {
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var effect in Effects)
+        {
+            if (effect is null) continue;
+            var n = seen[effect.Word] = seen.GetValueOrDefault(effect.Word) + 1;
+            yield return (effect, n == 1 ? effect.Word : effect.Word + n);
+        }
+    }
+
+    /// <summary>What it does when a <see cref="CardPlayer"/> plays it, after its effects: override it in a card class of your own.</summary>
     public virtual void Played(CardPlay play) { }
 
     /// <summary>Whether it may be played now, besides having the energy for it.</summary>
@@ -54,6 +74,8 @@ public sealed class CardCount
 {
     public CardInfo? Card;
     [Min(1)] public int Count = 1;
+
+    public override string ToString() => $"{Card?.Title ?? "none"} ×{Count}";
 }
 
 /// <summary>What the back of a card is drawn with when it has no picture of its own.</summary>

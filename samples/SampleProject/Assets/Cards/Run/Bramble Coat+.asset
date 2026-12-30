@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "Bramble Coat\u002B",
+    "Cost": 1,
+    "Kind": "Power",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.44,
+      "y": 0.22,
+      "z": 0.62,
+      "w": 1
+    },
+    "Rarity": "Rare",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": true,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "GiveStatus",
+        "Amount": 5,
+        "Times": 1,
+        "On": "TheUsual",
+        "Status": "Assets/Cards/Run/Thorns.asset",
+        "Card": null
+      }
+    ],
+    "Upgraded": null
+  }
+}

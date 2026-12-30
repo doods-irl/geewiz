@@ -29,6 +29,7 @@ public static class UniverseSky
         var stamp = File.Exists(full) ? File.GetLastWriteTimeUtc(full) : DateTime.MinValue;
         lock (Catalogues)
         {
+            if (Edited.TryGetValue(Path.GetFullPath(full), out var edited)) return edited;
             if (Catalogues.TryGetValue(full, out var known) && known.Stamp == stamp) return known.Model ?? Solar;
             UniverseModel? model = null;
             try { model = stamp == DateTime.MinValue ? throw new UniverseFileException($"{path}: no such file.") : UniverseFile.Load(full); Reported.Remove(full); }
@@ -39,6 +40,16 @@ public static class UniverseSky
             Catalogues[full] = (stamp, model);
             return model ?? Solar;
         }
+    }
+
+    static readonly Dictionary<string, UniverseModel> Edited = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Shows scenes that use the file at <paramref name="path"/> a universe being edited, before it is saved; null shows them what is in the file again.</summary>
+    public static void Preview(string path, UniverseModel? model)
+    {
+        lock (Catalogues)
+            if (model is null) Edited.Remove(Path.GetFullPath(path));
+            else Edited[Path.GetFullPath(path)] = model;
     }
 
     /// <summary>A catalogue name that refers to a universe held in memory (see <see cref="Register"/>) rather than a file: the editor's live previews use it.</summary>
@@ -90,6 +101,45 @@ public static class UniverseSky
         var sun = model.Star;
         var au = Math.Max(Vector3d.Distance(observer, snapshot.Position(sun)) / Astro.AstronomicalUnit, 1e-6);
         return (float)(snapshot.StarVisible(sun, observer, StandingOn(scene)) * sun.LuminositySuns / (au * au)); // a dim star gives dim light
+    }
+
+    /// <summary>How much of the star shows from the scene: 1 all of it, 0 in a total eclipse. (Night is not one: the planet stood on is left out.)</summary>
+    public static float SunVisible(Scene scene)
+    {
+        if (!scene.Universe.UseUniverse) return 1;
+        var model = ModelFor(scene);
+        return (float)Snapshot(model, scene.Universe.JulianDate).StarVisible(model.Star, scene.Universe.Position(model), StandingOn(scene));
+    }
+
+    /// <summary>
+    /// The light the brightest moon or planet above the horizon throws back on the scene, against sunlight of 1, and the body it comes from: strongest when it is full, close and
+    /// large, less as a crescent, and gone while it is in another's shadow. Null when there is none worth drawing.
+    /// </summary>
+    public static (CelestialBody Body, Vector3 Towards, float Strength)? Moonlight(Scene scene)
+    {
+        const double FullMoon = 14.04;                                         // magnitudes fainter than the sun beside it
+        const float FullMoonLight = .1f, Most = .4f;
+        if (!scene.Universe.UseUniverse || scene.Universe.Moonlight <= 0) return null;
+        var model = ModelFor(scene);
+        var snapshot = Snapshot(model, scene.Universe.JulianDate);
+        var observer = scene.Universe.Position(model);
+        var (standing, sun, space) = (StandingOn(scene), model.Star, scene.Universe.Mode == UniverseAnchorMode.Space);
+        var sunlight = CelestialObservation.From(sun, snapshot.Position(sun), observer, sun, snapshot.Position(sun)).ApparentMagnitude;   // measured against, so a dim star's moons are as bright in its days as ours in ours
+        (CelestialBody Body, Vector3 Towards, double Magnitude)? brightest = null;
+        foreach (var body in model.Bodies)
+        {
+            if (body == standing || body.Kind is CelestialKind.Star or CelestialKind.Rings) continue;
+            var seen = CelestialObservation.From(body, snapshot.Position(body), observer, sun, snapshot.Position(sun));
+            if (seen.ApparentMagnitude - sunlight > 22 || brightest is { } best && best.Magnitude <= seen.ApparentMagnitude) continue;
+            var towards = LocalDirection(scene, seen.Direction);
+            if (space || towards.Y > 0) brightest = (body, towards, seen.ApparentMagnitude);
+        }
+        if (brightest is not { } moon) return null;
+        // True brightness spans millions to one; its square root or so keeps a crescent faint and an Earth in the Moon's sky from outshining the day.
+        var strength = MathF.Min(FullMoonLight * MathF.Pow(10, -.4f * (float)(moon.Magnitude - sunlight - FullMoon) * .4f), Most);
+        strength *= (float)snapshot.StarVisible(sun, snapshot.Position(moon.Body), moon.Body) * scene.Universe.Moonlight;
+        if (!space) strength *= Math.Clamp(moon.Towards.Y * 20, 0, 1);       // rises and sets rather than switching on
+        return strength > .001f ? (moon.Body, moon.Towards, strength) : null;
     }
 
     /// <summary>A direction in the common ICRF frame as seen from the scene: east, up and north on a body's surface (or the frame's own axes in space).</summary>

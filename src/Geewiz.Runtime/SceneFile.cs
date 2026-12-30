@@ -27,11 +27,17 @@ public static class SceneFile
 
     public static Scene Deserialize(string json)
     {
+        var scene = Read(json);
+        ComponentConverter.ResolveEntityReferences(scene);
+        return scene;
+    }
+
+    static Scene Read(string json)
+    {
         var scene = JsonSerializer.Deserialize<Scene>(json, Json) ?? throw new InvalidDataException("The scene file is empty.");
         if (scene.Format > Scene.CurrentFormat)
             throw new InvalidDataException($"Scene format {scene.Format} is newer than this editor understands ({Scene.CurrentFormat}).");
         scene.Relink();
-        ComponentConverter.ResolveEntityReferences(scene);
         return scene;
     }
 
@@ -49,7 +55,20 @@ public static class SceneFile
     /// <summary>A complete copy of a scene with the same ids (Play mode runs on one so Stop can restore the original).</summary>
     public static Scene Copy(Scene scene)
     {
-        var copy = Deserialize(Serialize(scene));
+        var copy = CopyUnlinked(scene, out var links, Serialize(scene));
+        if (links is null) return copy;
+        ValueJson.Adopt(links);
+        ComponentConverter.ResolveEntityReferences(copy);
+        return copy;
+    }
+
+    /// <summary>A copy whose fields don't yet point at the objects they name: those may be in another scene, which <paramref name="links"/> are then resolved in.</summary>
+    internal static Scene CopyUnlinked(Scene scene, out List<Action<Scene>>? links, string? json = null)
+    {
+        var before = ValueJson.TakePending();
+        var copy = Read(json ?? JsonSerializer.Serialize(scene, Json));
+        links = ValueJson.TakePending();
+        if (before is not null) ValueJson.Adopt(before);
         var originals = scene.All().ToDictionary(e => e.Id);
         foreach (var entity in copy.All())
             if (originals.TryGetValue(entity.Id, out var original)) NotifyCopied(original, entity);

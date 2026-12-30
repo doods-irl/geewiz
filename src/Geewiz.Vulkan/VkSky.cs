@@ -4,7 +4,7 @@ namespace Geewiz.Vulkan;
 
 /// <summary>Frame-local view settings. Sampling history belongs to the destination, never the renderer.</summary>
 public sealed record VkSky(int Width, int Height, bool Temporal, bool Reuse, bool Cached,
-    Action<SpirvBlockWriter> Atmosphere, Action<SpirvBlockWriter> Composite, Action<SpirvBlockWriter> Resolve, Texture? Radiance = null);
+    Action<SpirvBlockWriter> Atmosphere, Action<SpirvBlockWriter> Composite, Action<SpirvBlockWriter> Resolve, Texture? Radiance = null, bool Universe = false, PlanetSurface[]? Surfaces = null);
 
 public sealed unsafe partial class VkSceneRenderer
 {
@@ -20,7 +20,9 @@ public sealed unsafe partial class VkSceneRenderer
         }
         """;
 
-    VkMaterial? _atmosphere, _cloudFilter, _skyComposite;
+    static readonly (string Land, string Cover)[] MapNames = [.. Enumerable.Range(0, UniverseShaderCode.MaxMaps).Select(i => ($"uLand{i}", $"uCover{i}"))];
+
+    VkMaterial? _atmosphere, _cloudFilter, _skyComposite, _universeComposite, _skyNow;
     RenderPass _skyPass;
     VkMaterial? _skyFog;
 
@@ -123,7 +125,9 @@ public sealed unsafe partial class VkSceneRenderer
         if (_skyPass.Handle == 0) _skyPass = SkyPass();
         var lit = Shaders.Find("Lit")!;
         _atmosphere ??= new VkMaterial(_gpu, _skyPass, lit, SkyVertex(), SkyShaderCode.SkyFragmentShader, dualOutput: true);
-        _skyComposite ??= new VkMaterial(_gpu, _pass, lit, SkyVertex(flip: true), SkyShaderCode.SkyCompositeShader);
+        _skyNow = sky.Universe
+            ? _universeComposite ??= new VkMaterial(_gpu, _pass, lit, SkyVertex(flip: true), SkyShaderCode.UniverseCompositeShader)
+            : _skyComposite ??= new VkMaterial(_gpu, _pass, lit, SkyVertex(flip: true), SkyShaderCode.SkyCompositeShader);
         if (history.Sky == null)
         {
             var fresh = new SkyBuffers(this,sky.Width,sky.Height,sky.Temporal);
@@ -186,7 +190,23 @@ public sealed unsafe partial class VkSceneRenderer
             Bind("uSky",3);
         }
         else Bind("uSky",0);
-        return Set(_skyComposite,sky.Composite);
+        if (sky.Surfaces is { Length: > 0 } surfaces && PlanetSurface.Relief is { } relief)
+        {
+            _inputs["uReliefTile"] = _textures.Sample(relief, cmd);
+            for (int i = 0; i < UniverseShaderCode.MaxMaps; i++)
+            {
+                // Every slot holds something, so that an unused one never points at a picture that has gone.
+                var surface = surfaces[Math.Min(i, surfaces.Length - 1)];
+                _inputs[MapNames[i].Land] = _textures.Sample(surface.Land, cmd);
+                _inputs[MapNames[i].Cover] = _textures.Sample(surface.Cover, cmd);
+            }
+        }
+        else if (sky.Universe)
+        {
+            _inputs.Remove("uReliefTile");
+            foreach (var (land, cover) in MapNames) { _inputs.Remove(land); _inputs.Remove(cover); }
+        }
+        return Set(_skyNow,sky.Composite);
     }
 
     void Triangle(CommandBuffer cmd, VkMaterial material, VkBound descriptors)

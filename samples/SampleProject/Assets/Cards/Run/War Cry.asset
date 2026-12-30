@@ -1,0 +1,34 @@
+{
+  "type": "CardInfo",
+  "fields": {
+    "Title": "War Cry",
+    "Cost": 0,
+    "Kind": "Skill",
+    "Text": "",
+    "Picture": "",
+    "Color": {
+      "x": 0.17,
+      "y": 0.36,
+      "z": 0.66,
+      "w": 1
+    },
+    "Rarity": "Uncommon",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": true,
+    "Retained": false,
+    "Innate": false,
+    "Effects": [
+      {
+        "Does": "GiveStatus",
+        "Amount": 2,
+        "Times": 1,
+        "On": "AllFoes",
+        "Status": "Assets/Cards/Run/Shaken.asset",
+        "Card": null
+      }
+    ],
+    "Upgraded": "Assets/Cards/Run/War Cry\u002B.asset"
+  }
+}

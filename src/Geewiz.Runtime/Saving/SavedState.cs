@@ -87,14 +87,34 @@ internal sealed class SavedState(GameSession session)
     void CaptureParts(Scene scene, bool leaving)
     {
         foreach (var part in scene.All().Select(e => e.Get<ScenePart>()).OfType<ScenePart>().Where(p => p is { IsLoaded: true, Saved: not null }).ToList()) CapturePart(part, leaving);
+        foreach (var cell in scene.All().Select(e => e.Get<StreamedWorld>()).OfType<StreamedWorld>().SelectMany(w => w.CellList))
+        {
+            cell.FinishArriving(session);
+            if (cell.Saved is { } known) Keep(known.Key, Capture(cell.Here, known.Original, known.FromFile, leaving));
+            else if (leaving && cell.Across is { } across) Keep(CellKey(cell), across);
+        }
     }
 
     void CapturePart(ScenePart part, bool leaving)
     {
         var known = part.Saved!;
-        var saved = Capture(part.Here, known.Original, known.FromFile, leaving);
-        if (saved.Objects.Count + saved.Made.Count + saved.Gone.Count > 0) Data.Scenes[known.Key] = saved;
-        else Data.Scenes.Remove(known.Key);
+        Keep(known.Key, Capture(part.Here, known.Original, known.FromFile, leaving));
+    }
+
+    void Keep(string key, SavedScene saved)
+    {
+        if (saved.Objects.Count + saved.Made.Count + saved.Gone.Count > 0) Data.Scenes[key] = saved;
+        else Data.Scenes.Remove(key);
+    }
+
+    string CellKey(StreamedCell cell) => $"{session.KeyOf(session.Scene)}/{cell.Name}";
+
+    /// <summary>A cell of a streamed world is about to go. The game is still in its scene, so everything ticked is kept; what goes on to other scenes is noted for when it leaves.</summary>
+    public void LeaveCell(StreamedCell cell)
+    {
+        if (_loading is not null || cell.Saved is not { } known) return;
+        Keep(known.Key, Capture(cell.Here, known.Original, known.FromFile, leaving: false));
+        cell.Across = Capture(cell.Here, known.Original, known.FromFile, leaving: true);
     }
 
     /// <summary>A part is about to go: what is ticked to be remembered is there again when it comes back.</summary>
@@ -104,11 +124,12 @@ internal sealed class SavedState(GameSession session)
     }
 
     /// <summary>A part fresh from its file, still a scene by itself: puts back what was remembered of it.</summary>
-    public SavedPart ArrivePart(string name, Scene scene)
+    /// <param name="original">What it was in its file, when it isn't quite that any more.</param>
+    public SavedPart ArrivePart(string name, Scene scene, List<Entity>? original = null)
     {
         var key = $"{session.KeyOf(session.Scene)}/{name}";       // (the same room in another level is another room)
         var part = new SavedPart(key, [], []);
-        Note(scene.Roots, null, part.Original, part.FromFile);
+        Note(original ?? scene.Roots, null, part.Original, part.FromFile);
         if (Data.Scenes.TryGetValue(key, out var saved)) Apply(scene, saved);
         return part;
     }
@@ -174,7 +195,7 @@ internal sealed class SavedState(GameSession session)
             }
             var under = own is not null ? own.Children ? own : null : by;
             foreach (var child in entity.Children.ToList())
-                if (brought?.Contains(child) != true) Visit(child, under, madeBy, inWhole);
+                if (brought?.Contains(child) != true && child.Cell?.Holds(child) != true) Visit(child, under, madeBy, inWhole);
         }
     }
 

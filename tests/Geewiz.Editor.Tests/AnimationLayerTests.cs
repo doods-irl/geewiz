@@ -106,7 +106,8 @@ public sealed class AnimationLayerTests : IDisposable
 
         Run(runner, 1.4f);
         Assert.Equal("Nothing", animator.StateOf("Arms"));
-        Assert.Equal(["MagazineIn"], events.Events); // a layer's events are heard too
+        Assert.Contains("Step", events.Events); // the run's own feet
+        Assert.Equal(["MagazineIn"], events.Events.Where(e => e != "Step")); // a layer's events are heard too
         Assert.True(Degrees(InClip("Run", "LeftUpperArm", animator.NormalizedTime), Turn(animator, "LeftUpperArm")) < 0.5f);
     }
 
@@ -152,7 +153,7 @@ public sealed class AnimationLayerTests : IDisposable
         Assert.Equal(0.5f, animator.GetLayerWeight("Arms"), 0.04f);
         Run(runner, 0.3f);
         Assert.Equal(0, animator.GetLayerWeight("Arms"));
-        Assert.True(Degrees(InClip("Idle", "RightUpperArm", 0), Turn(animator, "RightUpperArm")) < 0.1f);
+        Assert.True(Degrees(InClip("Idle", "RightUpperArm", animator.NormalizedTime), Turn(animator, "RightUpperArm")) < 0.1f);
         animator.SetLayerWeight("Nope", 1); // only warned about
         Assert.Null(animator.StateOf("Nope"));
     }

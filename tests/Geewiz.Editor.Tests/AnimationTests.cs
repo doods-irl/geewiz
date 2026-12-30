@@ -822,6 +822,25 @@ public class FbxAnimationTests : IDisposable
 
     Model Rig() => Models.Load(_path) ?? throw new InvalidOperationException(Models.ErrorOf(_path));
 
+    [Fact]
+    public void AMeshBoundAwayFromTheMiddle_KeepsItsBindMatrices()
+    {
+        // Transform holds what takes the mesh to each bone, for a character that stood 4 m to one side when it was bound.
+        var text = File.ReadAllText(_path);
+        var from = 0;
+        foreach (var down in new[] { 0, -1 })
+        {
+            from = text.IndexOf(" Transform: *16", from, StringComparison.Ordinal);
+            from = text.IndexOf("0,0,0,1 }", from, StringComparison.Ordinal);
+            text = text[..from] + $"4,{down},0,1 }}" + text[(from + "0,0,0,1 }".Length)..];
+        }
+        var path = Path.Combine(_dir.Path, "Aside.fbx");
+        File.WriteAllText(path, text);
+        var skin = Assert.Single(Models.Load(path)!.Skins);
+        Assert.Equal(new Vector3(4, 0, 0), skin.InverseBind[0].Translation);
+        Assert.Equal(new Vector3(4, -1, 0), skin.InverseBind[1].Translation);
+    }
+
     Vector3[] Posed(string clip, float time)
     {
         var model = Rig();

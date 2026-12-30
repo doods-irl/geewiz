@@ -161,11 +161,26 @@ public static class ComponentChecks
             case CharacterMovement when entity?.Get<CharacterController>() is null:
                 yield return (Error, "Character Movement needs a Character Controller beside it to walk with.");
                 break;
-            case CharacterMovement when entity!.Get<NavAgent>() is { Enabled: true }:
+            case CharacterMovement { PlayerControlled: true } when entity!.Get<NavAgent>() is { Enabled: true }:
                 yield return (Warning, "A Nav Agent on the same object moves it as well, and the two will fight over it.");
                 break;
             case Ladder when entity?.Get<MeshRenderer>() is null:
                 yield return (Warning, "Nothing draws the ladder: add a Mesh Renderer beside it.");
+                break;
+            case Sprite or Tilemap when entity?.Get<MeshRenderer>() is null:
+                yield return (Warning, "Nothing draws it: it needs a Mesh Renderer beside it with the Sprite shader.");
+                break;
+            case Sprite { Sheet: { } sheet, Animation.Length: > 0 } sprite when sheet.Animation(sprite.Animation) is null:
+                yield return (Warning, $"Its sheet {sheet.Name} has no animation called {sprite.Animation}.");
+                break;
+            case Tilemap { Sheet: null, Count: > 0 }:
+                yield return (Warning, "The tilemap has no sheet to take its tiles' pictures from.");
+                break;
+            case PlatformerMovement when entity?.Get<CharacterController>() is null:
+                yield return (Error, "Platformer Movement needs a Character Controller beside it to run with.");
+                break;
+            case CameraFollow2D follow when follow.Target is null || entity?.Get<Camera>() is null:
+                yield return (Warning, follow.Target is null ? "The camera has nothing to follow: choose its Target." : "It follows with a Camera, and there is none beside it.");
                 break;
             case PlayingCard or CardPile when entity?.Get<MeshRenderer>() is not { Shader: "Card" }:
                 yield return (Warning, "Nothing draws its two sides: it needs a Mesh Renderer beside it with the Card shader.");
@@ -175,6 +190,25 @@ public static class ComponentChecks
                 break;
             case CardPlayer player when player.Cards is null || player.Draws is null:
                 yield return (Error, "Card Player needs a Hand (with a Card Hand) and a Draw Pile (with a Card Pile) to deal cards.");
+                break;
+            case Fighter fighter when entity?.Get<Health>() is null:
+                yield return (Error, "A Fighter needs Health beside it: what it has to lose.");
+                break;
+            case Fighter { Side: FighterSide.Foe, Moves.Count: 0 }:
+                yield return (Warning, "This foe has no Moves: it does nothing on its turn.");
+                break;
+            case CardBattle when entity?.Scene is { } field && !field.Active<CardPlayer>().Any():
+                yield return (Error, "A battle needs a Card Player: GameObject > Cards > Card Table makes one.");
+                break;
+            case CardBattle when entity?.Scene is { } field && !field.Active<Fighter>().Any(f => f.Side == FighterSide.Player):
+                yield return (Warning, "The player can't lose: give one object a Fighter whose Side is Player, with Health.");
+                break;
+            case UIRunMap { Map: null }:
+                yield return (Warning, "Choose the Run Map it shows (New Data Asset > Run Map).");
+                break;
+            case UIDeckBuilder { KeptAs: var kept } when string.IsNullOrWhiteSpace(kept):
+            case UICardChoice { KeptAs: var kept2 } when string.IsNullOrWhiteSpace(kept2):
+                yield return (Warning, "It needs a name in Kept As to keep the deck by, the same as a Card Pile's.");
                 break;
             case GridMover { OnId: not null, Grid: null }:
                 yield return (Warning, "The object it walks on isn't in the scene any more, or has no Grid.");
@@ -206,6 +240,14 @@ public static class ComponentChecks
                 break;
             case UIInventory { OfId: not null } grid when grid.Of?.Get<Inventory>() is null:
                 yield return (Warning, "It shows the inventory of an object that has none.");
+                break;
+            case AchievementAction deed when entity is not null:
+                if (deed.When == AchievementWhen.OnClick && entity.Get<UIButton>() is null) yield return (Warning, "It waits for a click, but there is no button on the object.");
+                if (deed.When == AchievementWhen.OnEnter && !entity.Components.OfType<Collider>().Any(c => c.IsTrigger)) yield return (Warning, "It waits for something to come in, but the object has no trigger collider.");
+                if (deed.When == AchievementWhen.OnGone && entity.Get<Health>() is null) yield return (Warning, "It waits for the object's health to be used up, and it has none.");
+                if (deed.Does == AchievementDoes.Unlock && PlatformSettings.Current.Achievement(deed.Achievement.Trim()) is null)
+                    yield return (Error, deed.Achievement.Trim().Length == 0 ? "Choose the achievement." : $"There's no achievement \"{deed.Achievement}\" in Project Settings > Platform.");
+                if (deed.Does == AchievementDoes.AddToStat && deed.Stat.Trim().Length == 0) yield return (Warning, "Name the number it adds to.");
                 break;
             case QuestAction quest when entity is not null:
                 if (quest.When == QuestActionTrigger.OnClick && entity.Get<UIButton>() is null) yield return (Warning, "This quest action waits for a click, but there is no button on the object.");
@@ -321,6 +363,11 @@ public static class ComponentChecks
                 break;
             case Decal decal:
                 if (decal.Texture is { Length: > 0 } picture && Textures.Load(picture) is null) yield return (Warning, $"The decal's image is missing or unreadable: {picture}.");
+                break;
+            case StreamedWorld world when entity is not null:
+                if (entity.Children.Count == 0) yield return (Warning, "The streamed world has nothing under it: only what is under it comes and goes.");
+                for (var above = entity.Parent; above is not null; above = above.Parent)
+                    if (above.Get<StreamedWorld>() is not null) { yield return (Warning, "The streamed world is inside another one, where it always stays."); break; }
                 break;
             case ScenePart part when sceneNames is not null:
                 if (string.IsNullOrWhiteSpace(part.Scene)) yield return (Warning, "The scene part has no scene to load.");

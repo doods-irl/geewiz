@@ -99,7 +99,7 @@ public static class SavedGame
     public static bool Delete(string slot)
     {
         if (PathOf(slot) is not { } path || !Exists(slot)) return false;
-        try { File.Delete(path); File.Delete(path + ".bak"); return true; }
+        try { File.Delete(path); File.Delete(path + ".bak"); CloudSaves.Deleted(path); return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"Couldn't delete the saved game \"{slot}\": {e.Message}"); return false; }
     }
 
@@ -137,6 +137,7 @@ public static class SavedGame
         }
         if (File.Exists(path)) File.Move(path, path + ".bak", overwrite: true);
         File.Move(temp, path, overwrite: true);
+        CloudSaves.Saved(path);
     }
 
     /// <summary>A saved game's contents, or the spare's when the file is damaged; null when neither can be read.</summary>

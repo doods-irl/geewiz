@@ -16,15 +16,19 @@ public static class AnimatorControllers
 
     static readonly Dictionary<string, Cached> Files = new(StringComparer.Ordinal);
 
-    public static bool IsController(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+    public static bool IsController(string path) => path == HumanoidMoves.Controller || path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
     public static void Clear()
     {
         lock (Files) Files.Clear();
     }
 
+    static AnimatorController? _moves;
+
+    /// <summary>A controller by its file, or the built-in one (<see cref="HumanoidMoves.Controller"/>).</summary>
     public static AnimatorController? Find(string? reference)
     {
+        if (reference == HumanoidMoves.Controller) return _moves ??= AnimatorController.Parse(HumanoidMoves.ControllerText, "Moves", reference);
         if (string.IsNullOrEmpty(reference) || ProjectRoot is not { } root || !IsController(reference)) return null;
         var path = Path.Combine(root, reference.Replace('/', Path.DirectorySeparatorChar));
         var now = Environment.TickCount64;
@@ -73,7 +77,10 @@ public sealed class Animator : Component
     /// <summary>The state machine file, e.g. "Assets/Animation/Player.animator". Empty: just play <see cref="Clip"/>.</summary>
     public string? Controller { get; set; }
 
-    /// <summary>Without a controller, the clip to play: its name in the model, "File.glb#Name" for one from another file, or just the file for its only one.</summary>
+    /// <summary>
+    /// Without a controller, the clip to play: its name in the model, "File.glb#Name" for one from another file, just the file for its only one, or a clip made in Geewiz
+    /// ("Assets/Animation/Wave.anim"). The built-in person's go on any humanoid: "builtin:Humanoid#Walk".
+    /// </summary>
     public string? Clip { get; set; }
 
     /// <summary>Without a controller, whether the clip repeats.</summary>
@@ -141,7 +148,7 @@ public sealed class Animator : Component
     [JsonIgnore, Hide] public string? Problem { get; private set; }
 
     /// <summary>The model's clips (what <see cref="Clip"/> can be).</summary>
-    public IReadOnlyList<AnimationClip> Clips => Model?.Clips ?? [];
+    [JsonIgnore, Hide] public IReadOnlyList<AnimationClip> Clips => Model?.Clips ?? [];
 
     // ---------------------------------------------------------------- state
 
@@ -354,8 +361,13 @@ public sealed class Animator : Component
     public bool Preview(string clipName, float seconds)
     {
         if (!Prepare()) return false;
-        var clip = FindClip(clipName);
-        if (clip is null) return false;
+        return FindClip(clipName) is { } clip && Preview(clip, seconds);
+    }
+
+    /// <summary>Poses the model as any clip is at a time, such as one being made.</summary>
+    public bool Preview(AnimationClip clip, float seconds)
+    {
+        if (!Prepare()) return false;
         _previewing = true;
         _mesh ??= _skin!.CreateMesh();
         _mixer!.Clear();
@@ -482,6 +494,7 @@ public sealed class Animator : Component
     AnimationClip? FindClip(string? reference)
     {
         if (string.IsNullOrEmpty(reference) || Model is null) return null;
+        if (ClipFiles.IsClip(reference)) return ClipFiles.Find(reference)?.Clip;
         var hash = reference.IndexOf('#');
         if (hash > 0)
         {
@@ -717,13 +730,17 @@ public sealed class Animator : Component
         else playing.Phase = Math.Min(playing.Phase, 1);
         playing.Looped = wrapped;
 
-        foreach (var e in playing.State.Events)
+        foreach (var e in playing.State.Events) Mark(e.Time, e.Name);
+        // Of clips blended together, the one heard is the one seen most.
+        if (ClipsOf(playing.State) is { Count: > 0 } clips && clips.MaxBy(c => c.Weight).Clip is { Events.Count: > 0, Duration: > 0 } most)
+            foreach (var e in most.Events) Mark(e.Time / most.Duration, e.Name);
+
+        void Mark(float at, string name)
         {
-            var at = e.Time;
             var fired = wrapped ? at > playing.PreviousPhase || at <= playing.Phase : at > playing.PreviousPhase && at <= playing.Phase;
-            if (!fired || Entity is not { } entity) continue;
-            ScriptRunner.Send(entity, "OnAnimationEvent", e.Name);
-            Footsteps.Heard(entity, e.Name);
+            if (!fired || Entity is not { } entity) return;
+            ScriptRunner.Send(entity, "OnAnimationEvent", name);
+            Footsteps.Heard(entity, name);
         }
     }
 
