@@ -323,7 +323,7 @@ internal static class FbxReader
         foreach (var skinId in skinIds)
         {
             var bones = new List<long>();
-            var inverse = new List<Matrix4x4>();
+            var binds = new List<(Matrix4x4 Transform, Matrix4x4 Link)>();
             var byVertex = new Dictionary<int, List<(int, float)>>();
             foreach (var cluster in clustersOfSkin.GetValueOrDefault(skinId) ?? [])
             {
@@ -337,25 +337,12 @@ internal static class FbxReader
                 }
                 var joint = bones.Count;
                 bones.Add(bone);
-                // Takes a vertex from the mesh's space to the bone's, in the pose the mesh was fitted in.
-                var transform = Matrix("Transform");
-                // Some exporters already write the inverse joint bind into Transform.
-                // Recognise it only when it agrees with the full inverse TransformLink.
-                if (!Matrix4x4.Invert(Matrix("TransformLink"), out var link)) inverse.Add(Matrix4x4.Identity);
-                else
-                {
-                    var d = transform - link;
-                    bool same = d.Translation.LengthSquared() < 1e-6f &&
-                        new Vector3(d.M11,d.M12,d.M13).LengthSquared() < 1e-10f &&
-                        new Vector3(d.M21,d.M22,d.M23).LengthSquared() < 1e-10f &&
-                        new Vector3(d.M31,d.M32,d.M33).LengthSquared() < 1e-10f;
-                    inverse.Add(same ? transform : transform * link);
-                }
+                binds.Add((Matrix("Transform"), Matrix("TransformLink")));
                 var (indexes, weights) = (Longs(node.Child("Indexes")), Doubles(node.Child("Weights")));
                 for (var k = 0; k < Math.Min(indexes.Length, weights.Length); k++)
                     (byVertex.TryGetValue((int)indexes[k], out var list) ? list : byVertex[(int)indexes[k]] = []).Add((joint, (float)weights[k]));
             }
-            skinInfo.Add((bones, [.. inverse], byVertex));
+            skinInfo.Add((bones, InverseBinds(binds), byVertex));
         }
 
         // To metres and Y up, at the top of the tree.
@@ -412,6 +399,26 @@ internal static class FbxReader
         var skins = skinInfo.Select((s, i) => new ModelSkin($"Skin {i + 1}", [.. s.Bones.Select(b => indexOf[b])], s.Inverse)).ToList();
         var clips = ReadClips(animationStacks, layersOfStack, nodesOfLayer, nodeTarget, curvesOfNode, curves, models, indexOf, parts, parentOf, conversion);
         return new Model(name, parts, skins, clips);
+    }
+
+    /// <summary>
+    /// What takes a vertex from the mesh's space to each bone's, in the pose the mesh was fitted in. TransformLink is where the bone was then. Transform is nearly always the answer already; some
+    /// files have where the mesh was in it instead, the same for every bone. The mesh was in one place: whichever reading puts it in one place for all the bones is the right one. (A character bound
+    /// while standing to one side has an offset in Transform, so one bone alone can't tell.)
+    /// </summary>
+    static Matrix4x4[] InverseBinds(List<(Matrix4x4 Transform, Matrix4x4 Link)> binds)
+    {
+        if (binds.Count == 0) return [];
+        static float Apart(Matrix4x4 a, Matrix4x4 b)
+        {
+            var d = a - b;
+            return new Vector3(d.M11, d.M12, d.M13).Length() + new Vector3(d.M21, d.M22, d.M23).Length() + new Vector3(d.M31, d.M32, d.M33).Length() + d.Translation.Length();
+        }
+        var answer = binds.Max(b => Apart(b.Transform * b.Link, binds[0].Transform * binds[0].Link));
+        var place = binds.Max(b => Apart(b.Transform, binds[0].Transform));
+        // One bone, or all of them in one place: both agree. A mesh that was at the origin is the likelier.
+        var multiply = MathF.Abs(answer - place) > 1e-3f ? place < answer : Apart(binds[0].Transform, Matrix4x4.Identity) < 1e-4f;
+        return [.. binds.Select(b => !multiply ? b.Transform : Matrix4x4.Invert(b.Link, out var link) ? b.Transform * link : Matrix4x4.Identity)];
     }
 
     const double TicksPerSecond = 46186158000.0;

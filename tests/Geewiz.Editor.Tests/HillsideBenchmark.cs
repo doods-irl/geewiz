@@ -705,6 +705,38 @@ public class HillsideBenchmark
             }
             foreach (var name in new[]{"Broadleaf","OakSpray","Fallen","Willow","Scrub","Fern","Meadow"})
                 Assert.True(Textures.Load($"Assets/Nature/{name}.tga")!.HasAlpha);
+            if (Environment.GetEnvironmentVariable("GEEWIZ_HILLSIDE_MULTIPLAYER") == "1")
+            {
+                Directory.CreateDirectory(Path.Combine(root,"Assets/Scripts"));
+                File.Copy(HillsidePeerTests.ScriptPath, Path.Combine(root,"Assets/Scripts/HillsideWalk.cs"));
+                // Only expand the user's local pack into the generated project. Clean clones use the built-in rig.
+                string pack = Path.GetFullPath("../../../../../samples/SampleProject/Assets/POLYGON_Apocalypse_SourceFiles_v4.zip",AppContext.BaseDirectory);
+                if (File.Exists(pack))
+                {
+                    using var archive = System.IO.Compression.ZipFile.OpenRead(pack);
+                    string[] characters = ["Wanderer_Male","Scout_Female","Hunter_Male","Mechanic_Female"];
+                    void Extract(string source,string target)
+                    {
+                        if (archive.GetEntry(source) is not { } entry) return;
+                        using var input = entry.Open();
+                        using var output = File.Create(Path.Combine(root,"Assets",target));
+                        input.CopyTo(output);
+                    }
+                    File.WriteAllText(Path.Combine(root,"Assets",".gitignore"),"Hiker*.fbx*\nHikerAtlas.png*\n");
+                    Extract("Textures/PolygonApocalypse_Texture_01_A.png","HikerAtlas.png");
+                    for(int i=0;i<characters.Length;i++) Extract($"FBX/Characters/SK_Chr_{characters[i]}_01.fbx",$"Hiker{i}.fbx");
+                }
+                camera.Add(new MissingScript("HillsideWalk", System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone()));
+                var hud = scene.Create("Expedition");
+                hud.Add(new Canvas());
+                scene.Create("Peer status",hud).Add(new UIText { Text="Finding hikers...", Anchor=UIAnchor.TopLeft,
+                    Offset=new(28,24), Size=new(1420,55), FontSize=24, Align=TextAlign.Left });
+                var path = Path.Combine(root,"Assets/Scenes/Hillside Multiplayer.scene");
+                SceneFile.Save(scene,path);
+                Assert.Single(SceneFile.Load(path).Active<UIText>());
+                File.WriteAllText(Path.Combine(root,"ProjectSettings/Build.json"),"""{"startScene":"Assets/Scenes/Hillside Multiplayer.scene"}""");
+                return;
+            }
             using var gpu=TestVulkan.Device(out var why);
             Assert.True(gpu!=null,why);
             using var renderer=new VkSceneRenderer(gpu);
