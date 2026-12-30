@@ -1481,7 +1481,7 @@ public readonly record struct Lighting(Vector3 Direction, Vector3 Color, Vector3
     /// </summary>
     static LocalLight MeshShape(LocalLight light, MeshRenderer? renderer, Vector3 scale, Quaternion rotation)
     {
-        if (renderer is { Model.Length: > 0 } || renderer?.Entity?.Get<SplineMesh>() is { Enabled: true } || renderer?.Entity?.Get<Cloth>() is { Enabled: true } || renderer?.Entity?.Get<Rope>() is { Enabled: true } || LevelBlock.MeshOf(renderer?.Entity) is not null)
+        if (renderer is { Model.Length: > 0 } || renderer?.Entity?.Get<SplineMesh>() is { Enabled: true } || renderer?.Entity?.Get<Cloth>() is { Enabled: true } || renderer?.Entity?.Get<Rope>() is { Enabled: true } || renderer?.Entity?.Get<Ladder>() is { Enabled: true } || LevelBlock.MeshOf(renderer?.Entity) is not null)
         {
             var mesh = renderer!.Mesh();
             var bounds = mesh.Bounds;

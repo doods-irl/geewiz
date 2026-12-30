@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Raised Shield",
+    "Cost": 1,
+    "Kind": "Skill",
+    "Text": "Gain \u003Cb\u003E{Guard}\u003C/b\u003E guard.",
+    "Picture": "",
+    "Color": {
+      "x": 0.17,
+      "y": 0.36,
+      "z": 0.66,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": false,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 0,
+    "Guard": 5,
+    "Draws": 0,
+    "All": false
+  }
+}

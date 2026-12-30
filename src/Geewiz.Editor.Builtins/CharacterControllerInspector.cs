@@ -22,6 +22,8 @@ public static class CharacterControllerInspector
         Field(nameof(CharacterController.SnapToGround));
         Field(nameof(CharacterController.PushStrength), 0, 5000);
         gui.Tooltip("How hard it pushes physics objects it walks into, in newtons: 400 moves up to about 80 kg at ordinary friction. 0 turns pushing off");
+        Field(nameof(CharacterController.RidePlatforms));
+        gui.Tooltip("Goes along with lifts and moving platforms it stands on, and keeps their speed when it jumps off");
         InspectorDiagrams.Walkable(gui, controller.Height, controller.Radius, controller.SlopeLimit, controller.StepHeight);
 
         var entity = controller.Entity!;
@@ -39,6 +41,8 @@ public static class CharacterControllerInspector
             }
             gui.Tooltip("Adds a capsule that fits the controller, and a kinematic Rigidbody (moved by the controller), so falling and rolling things hit it");
         }
+        if (entity.Get<CharacterMovement>() is null && gui.Button("Add Character Movement##character")) editor.Scenes.AddComponent(entity, new CharacterMovement());
+        gui.Tooltip("Walks it with the player's actions, with crouching, sliding, vaulting, climbing, ladders and swimming, and no script");
         gui.Paragraph("From a script: Get<CharacterController>().SimpleMove(velocity) each frame walks (with gravity); Jump(speed) jumps.", TextTone.Muted);
 
         if (editor.PlayMode.State != PlayState.Editing)

@@ -74,6 +74,8 @@ public static class SceneCommands
         new("Basics", "Camera", e => CreateCamera(e)),
         .. Enum.GetValues<PrimitiveShape>().Select(shape => new Creator("3D", shape.ToString(), e => CreatePrimitive(e, shape))),
         new("3D", "Character", e => CreateCharacter(e)),
+        new("3D", "Player", e => CreatePlayer(e)),
+        new("3D", "Ladder", e => CreateLadder(e)),
         new("3D", "Terrain", e => CreateTerrain(e)),
         new("3D", "Nature Painter", e => CreateNaturePainter(e)),
         new("3D", "Tree", e => CreateTree(e)),
@@ -87,6 +89,10 @@ public static class SceneCommands
         new("3D", "Roundabout", e => CreateRoundabout(e)),
         new("3D", "Floating Box", e => CreateFloater(e)),
         .. Enum.GetValues<BlockShape>().Select(shape => new Creator("Level Building", ReflectionInspector.Pretty(shape == BlockShape.Plan ? "FloorPlan" : shape.ToString()), e => LevelCommands.Create(e, shape))),
+        new("Cards", "Card", e => CardInspectors.CreateCard(e)),
+        new("Cards", "Card Pile", e => CardInspectors.CreatePile(e)),
+        new("Cards", "Card Hand", e => CardInspectors.CreateHand(e)),
+        new("Cards", "Card Table", e => CardInspectors.CreateTable(e)),
         new("Lighting", "Directional Light", e => CreateDirectionalLight(e)),
         new("Lighting", "Point Light", e => CreatePointLight(e)),
         new("Lighting", "Spot Light", e => CreateSpotLight(e)),
@@ -311,6 +317,35 @@ public static class SceneCommands
         });
         return character;
     }
+
+    [MenuItem("GameObject/3D Object/Player", Order = 111)]
+    static void PlayerItem(IEditorContext editor) => CreatePlayer(editor);
+
+    /// <summary>A character the player's actions move at once, with every move there is, and the scene's camera behind it if nothing else moves that.</summary>
+    public static Entity CreatePlayer(IEditorContext editor)
+    {
+        var player = CreateCharacter(editor);
+        player.Name = "Player";
+        if (!player.HasTag("Player")) player.Tags.Add("Player");
+        editor.Scenes.AddComponent(player, new CharacterMovement { Body = player.Children.FirstOrDefault() });
+        if (Camera.MainIn(player.Scene)?.Entity is { } eyes && eyes.Get<CameraRig>() is null && !eyes.Components.OfType<Script>().Any())
+            editor.Scenes.AddComponent(eyes, new CameraRig { Target = player, Height = .7f, Distance = 5 });
+        return player;
+    }
+
+    [MenuItem("GameObject/3D Object/Ladder", Order = 111)]
+    static void LadderItem(IEditorContext editor) => CreateLadder(editor);
+
+    /// <summary>A ladder, its foot where the Scene view looks. Its front is the side to climb it from.</summary>
+    public static Entity CreateLadder(IEditorContext editor) =>
+        Create(editor, "Ladder", e =>
+        {
+            e.Add(new Ladder());
+            var look = new MeshRenderer { Shader = "PBR" };
+            look.Properties["Color"] = [.42f, .3f, .19f, 1];
+            look.Properties["Smoothness"] = [.25f];
+            e.Add(look);
+        });
 
     [MenuItem("GameObject/3D Object/Spline", Order = 112)]
     static void SplineItem(IEditorContext editor) => CreateSpline(editor, tube: false);

@@ -1,0 +1,2399 @@
+{
+  "format": 1,
+  "name": "Card Demo",
+  "kind": "World",
+  "loading": {
+    "target": null,
+    "routes": {},
+    "minimumSeconds": 1,
+    "continue": "Automatically",
+    "fadeSeconds": 0.3,
+    "showProgressBar": true
+  },
+  "environment": {
+    "sky": "Physical",
+    "skyTop": {
+      "x": 0.32,
+      "y": 0.5,
+      "z": 0.8,
+      "w": 1
+    },
+    "skyHorizon": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "skyGround": {
+      "x": 0.33,
+      "y": 0.32,
+      "z": 0.31,
+      "w": 1
+    },
+    "horizonSharpness": 2.5,
+    "skyColor": {
+      "x": 0.19,
+      "y": 0.3,
+      "z": 0.47,
+      "w": 1
+    },
+    "exposure": 0,
+    "skyViewLut": true,
+    "planetRadius": 6360,
+    "atmosphereThickness": 100,
+    "airDensity": 1,
+    "airColor": {
+      "x": 0.285,
+      "y": 0.525,
+      "z": 1,
+      "w": 1
+    },
+    "airHeight": 8,
+    "haze": 1.6,
+    "hazeHeight": 1.2,
+    "hazeForwardScattering": 0.8,
+    "ozone": 1,
+    "ozoneAltitude": 25,
+    "ozoneThickness": 30,
+    "groundColor": {
+      "x": 0.13,
+      "y": 0.13,
+      "z": 0.085,
+      "w": 1
+    },
+    "multipleScattering": 0.8,
+    "nightSky": {
+      "x": 0.008,
+      "y": 0.011,
+      "z": 0.024,
+      "w": 1
+    },
+    "atmosphericRefraction": true,
+    "atmosphereFogScale": 2.4,
+    "aerialPerspectiveLut": true,
+    "clouds": true,
+    "cloudCoverage": 0.42,
+    "cloudMiddle": 0,
+    "cloudHigh": 0.55,
+    "cloudDensity": 1,
+    "cloudBase": 2050,
+    "cloudThickness": 1100,
+    "cloudSize": 5000,
+    "cloudLayering": 0,
+    "cloudDetail": 0.5,
+    "cloudSilverLining": 0.6,
+    "windDirection": 30,
+    "windSpeed": 10,
+    "cloudShadows": true,
+    "cloudShadowStrength": 0.55,
+    "sunFromTimeOfDay": false,
+    "timeOfDay": 10,
+    "latitude": 45,
+    "dayOfYear": 172,
+    "northHeading": 0,
+    "ambient": "Sky",
+    "ambientColor": {
+      "x": 0.22,
+      "y": 0.23,
+      "z": 0.26,
+      "w": 1
+    },
+    "ambientIntensity": 1,
+    "physicalSkyLight": true,
+    "landscapeBounce": 1,
+    "canopyShade": 1,
+    "directionalAmbient": 0.6,
+    "fog": "Atmosphere",
+    "fogMatchesSky": true,
+    "fogColor": {
+      "x": 0.74,
+      "y": 0.81,
+      "z": 0.9,
+      "w": 1
+    },
+    "fogStart": 10,
+    "fogEnd": 80,
+    "fogFalloff": {
+      "keys": [
+        {
+          "time": 0,
+          "value": 0,
+          "linear": true
+        },
+        {
+          "time": 1,
+          "value": 1,
+          "linear": true
+        }
+      ]
+    },
+    "fogDensity": 0.03,
+    "fogHeight": 0,
+    "fogFloor": 0,
+    "windStrength": 0.2,
+    "windGustiness": 0.36
+  },
+  "universe": {
+    "useUniverse": false,
+    "body": "earth",
+    "catalogue": "",
+    "mode": "Surface",
+    "latitude": 0,
+    "longitude": 0,
+    "altitudeKm": 0,
+    "spacePositionKm": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "focus": "",
+    "focusDistance": 4,
+    "focusPhase": 40,
+    "julianDate": 2451545,
+    "timeScale": 1
+  },
+  "roots": [
+    {
+      "id": "f773125d-b20c-4316-94c6-c8b7d05d0411",
+      "name": "Main Camera",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.9,
+          "z": 4.7
+        },
+        "rotation": {
+          "x": -34,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Camera",
+          "fieldOfView": 60,
+          "nearClip": 0.1,
+          "farClip": 1000,
+          "physicalLens": false,
+          "pixelHeight": 0,
+          "upscale": "Smooth",
+          "screenShaders": [],
+          "focalLength": 35,
+          "sensorHeight": 24,
+          "fisheye": false,
+          "lensCompensation": 0,
+          "aperture": 8,
+          "shutter": 125,
+          "iso": 100,
+          "autoExposure": false,
+          "exposureCompensation": 0,
+          "minEv": 2,
+          "maxEv": 17,
+          "adaptSpeed": 2,
+          "depthOfField": false,
+          "focusDistance": 10,
+          "apertureBlades": 0,
+          "bladeRotation": 0,
+          "motionBlur": false,
+          "vignetting": 0,
+          "chromaticAberration": 0,
+          "lensDirt": 0,
+          "lensRain": 0,
+          "lensFrost": 0,
+          "overlayGlow": 1,
+          "lensOverlays": [],
+          "pictureProfile": "Standard",
+          "lut": null,
+          "lutAmount": 1,
+          "gradeTemperature": 0,
+          "gradeTint": 0,
+          "gradeContrast": 0,
+          "gradeSaturation": 0,
+          "gradeShadows": 0,
+          "gradeHighlights": 0,
+          "shadowTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "highlightTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "priority": 0,
+          "onlyInPictures": false,
+          "blendIn": 0,
+          "clear": "Sky",
+          "background": {
+            "x": 0.19,
+            "y": 0.3,
+            "z": 0.47,
+            "w": 1
+          },
+          "antialiasing": "TAA"
+        }
+      ],
+      "children": [
+        {
+          "id": "eed36e7b-3a58-4441-8180-11c71952a67b",
+          "name": "Hand",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": -1.32,
+              "z": -3.2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "CardHand",
+              "fan": 26,
+              "spacing": 0.46,
+              "mostWidth": 3,
+              "arch": 1,
+              "turn": 1,
+              "align": "Middle",
+              "layer": 0.012,
+              "leftOnTop": false,
+              "tipBack": 0,
+              "cardSize": 1,
+              "faceUp": true,
+              "rise": 0.32,
+              "forward": 0.25,
+              "grow": 1.25,
+              "straighten": true,
+              "pushAside": 0.2,
+              "pushReach": 3,
+              "leanToPointer": 9,
+              "forPlayer": true,
+              "canReorder": true,
+              "canPlay": true,
+              "playAbove": 0.8,
+              "clickToHold": true,
+              "keysAndGamepad": true,
+              "dragSwing": 1,
+              "mostCards": 10,
+              "playableGlow": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glowStrength": 0.9,
+              "greyOut": true,
+              "moveSeconds": 0.24,
+              "takeSound": "",
+              "hoverSound": ""
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "dd783aee-ee94-459a-9344-1cf9f5a2e86e",
+      "name": "Directional Light",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        "rotation": {
+          "x": -50,
+          "y": -30,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Light",
+          "kind": "Directional",
+          "color": {
+            "x": 1,
+            "y": 0.905,
+            "z": 0.765,
+            "w": 1
+          },
+          "intensity": 2.839558,
+          "range": 10,
+          "spotAngle": 45,
+          "radius": 0.1,
+          "picture": "None",
+          "pictureBlur": 0,
+          "areaSize": {
+            "x": 2,
+            "y": 1
+          },
+          "glowingMesh": true,
+          "shadows": "Soft",
+          "shadowStrength": 1,
+          "shadowResolution": "VeryHigh",
+          "shadowDistance": 900,
+          "shadowBias": 0.05,
+          "shadowBlur": 1,
+          "dotShape": "Round",
+          "dotSize": 0.02,
+          "dotBrightness": 12,
+          "dotThickness": 0.12,
+          "dotSoftness": 0.35,
+          "dotCore": 0.5,
+          "dotGlow": 0.15,
+          "dotSpeckle": 0.35,
+          "dotAngle": 0,
+          "dotSpin": 0,
+          "dotSpill": 0.1,
+          "beamWidth": 0.006,
+          "divergence": 1,
+          "beamInClearAir": 0.004,
+          "beamInFog": 1,
+          "beamDust": 0.15,
+          "pulseRate": 0,
+          "pulseOn": 0.5,
+          "mirrorBounces": 2,
+          "showInSky": true,
+          "angularDiameter": 1.5,
+          "surfaceTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "surfaceBrightness": 1,
+          "limbDarkening": 0.6,
+          "flareSize": 8,
+          "flareFalloff": 4,
+          "flareTint": {
+            "x": 1,
+            "y": 1,
+            "z": 1,
+            "w": 1
+          },
+          "flareStrength": 0.3,
+          "lensFlare": 0,
+          "flareGhosts": 1,
+          "flareHalo": 0.5,
+          "flareStarburst": 1,
+          "flareVeilingGlare": 0.5
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "f10823e6-faf8-4b3f-96ea-fc90deee775a",
+      "name": "Natural Look",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Volume",
+          "isGlobal": true,
+          "size": {
+            "x": 10,
+            "y": 10,
+            "z": 10
+          },
+          "blendDistance": 2,
+          "priority": 0,
+          "weight": 1,
+          "exposure": {
+            "mode": "Automatic",
+            "compensation": -0.3,
+            "minimum": -1.5,
+            "maximum": 3.4,
+            "speed": 2,
+            "darkeningSpeed": 4,
+            "lowPercentile": 10,
+            "highPercentile": 80,
+            "meterCenterX": 0.5,
+            "meterCenterY": 0.6,
+            "meterRadius": 0.32,
+            "active": true
+          },
+          "tonemapping": {
+            "mode": "ACES",
+            "active": true
+          },
+          "bloom": {
+            "intensity": 0.12,
+            "threshold": 1.2,
+            "scatter": 0.65,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": true
+          },
+          "streaks": {
+            "intensity": 0.5,
+            "threshold": 2,
+            "length": 0.8,
+            "tint": {
+              "x": 0.45,
+              "y": 0.65,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "colorAdjustments": {
+            "postExposure": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "colorFilter": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "whiteBalance": {
+            "temperature": 0,
+            "tint": 0,
+            "active": false
+          },
+          "liftGammaGain": {
+            "liftColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "lift": 0,
+            "gammaColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gamma": 0,
+            "gainColor": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "gain": 0,
+            "active": false
+          },
+          "colorLookup": {
+            "texture": null,
+            "contribution": 1,
+            "active": false
+          },
+          "vignette": {
+            "intensity": 0.3,
+            "smoothness": 0.4,
+            "color": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "active": false
+          },
+          "filmGrain": {
+            "intensity": 0.2,
+            "active": false
+          },
+          "ambientOcclusion": {
+            "indirectOnly": true,
+            "horizonSampling": true,
+            "intensity": 0.8,
+            "radius": 1.8,
+            "active": true
+          },
+          "cavity": {
+            "ridge": 0.5,
+            "valley": 0.6,
+            "width": 1.5,
+            "distance": 80,
+            "active": false
+          },
+          "screenSpaceReflections": {
+            "intensity": 1,
+            "maxDistance": 25,
+            "active": false
+          },
+          "volumetricFog": {
+            "density": 0.0011,
+            "anisotropy": 0.55,
+            "intensity": 1,
+            "maxDistance": 240,
+            "distant": 0.02,
+            "baseHeight": 0,
+            "heightFalloff": 0.02,
+            "ambient": 0.2,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "localLights": true,
+            "active": true
+          },
+          "depthOfField": {
+            "focusDistance": 10,
+            "focusRange": 2,
+            "blurSize": 0.02,
+            "active": false
+          },
+          "lightShafts": {
+            "intensity": 0.6,
+            "length": 0.75,
+            "tint": {
+              "x": 1,
+              "y": 1,
+              "z": 1,
+              "w": 1
+            },
+            "active": false
+          },
+          "screenLighting": {
+            "bounce": 0.75,
+            "radius": 3.4,
+            "contactShadows": true,
+            "contactLength": 0.74,
+            "active": true
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "5eb21ff0-74e9-4bb0-9ad8-1e216bef6aef",
+      "name": "Table",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.1,
+          "z": -0.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 9,
+          "y": 0.2,
+          "z": 6.4
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.1,
+              0.24,
+              0.19,
+              1
+            ],
+            "Smoothness": [
+              0.15
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "500ff358-8267-41fd-b661-6317ea197906",
+      "name": "Table Rim",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.16,
+          "z": -0.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 9.4,
+          "y": 0.22,
+          "z": 6.8
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.27,
+              0.15,
+              0.08,
+              1
+            ],
+            "Smoothness": [
+              0.5
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "8e023cfc-e353-43bb-b85b-8c13df4bb5f6",
+      "name": "Floor",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -1.6,
+          "z": -90
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 300,
+          "y": 0.2,
+          "z": 220
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.09,
+              0.075,
+              0.085,
+              1
+            ],
+            "Smoothness": [
+              0.3
+            ]
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "663a6796-a7e0-43d2-8dfc-d8d9d6098a9f",
+      "name": "Screen",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "Canvas",
+          "scale": "ScaleWithScreen",
+          "referenceHeight": 1080,
+          "order": 0,
+          "font": null
+        }
+      ],
+      "children": [
+        {
+          "id": "cadde886-35dd-438d-a8f2-f7648916b64f",
+          "name": "Left Foe Label",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 30,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": -250,
+                "y": 70
+              },
+              "size": {
+                "x": 420,
+                "y": 50
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "491aa617-28bd-49b5-b1e7-d61820fd2414",
+          "name": "Right Foe Label",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 30,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 250,
+                "y": 70
+              },
+              "size": {
+                "x": 420,
+                "y": 50
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3cf7cf96-63ad-4598-9184-e10493c08ced",
+          "name": "End Turn",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIButton",
+              "text": "End Turn",
+              "fontSize": 32,
+              "font": null,
+              "color": {
+                "x": 0.22,
+                "y": 0.45,
+                "z": 0.85,
+                "w": 1
+              },
+              "hoverColor": {
+                "x": 0.3,
+                "y": 0.55,
+                "z": 0.95,
+                "w": 1
+              },
+              "pressedColor": {
+                "x": 0.15,
+                "y": 0.35,
+                "z": 0.7,
+                "w": 1
+              },
+              "textColor": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "cornerRadius": 10,
+              "interactable": true,
+              "method": "",
+              "menuTarget": "",
+              "sceneTarget": "",
+              "transitionId": "",
+              "loadingScene": "",
+              "anchor": "BottomRight",
+              "offset": {
+                "x": -60,
+                "y": -300
+              },
+              "size": {
+                "x": 230,
+                "y": 70
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "daf75204-58b5-4e1b-81da-0cf454accde5",
+          "name": "Energy",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "3/3",
+              "fontSize": 64,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "BottomLeft",
+              "offset": {
+                "x": 60,
+                "y": -290
+              },
+              "size": {
+                "x": 200,
+                "y": 90
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c47a508f-0ce7-443f-be66-9c37da765a63",
+          "name": "Status",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 34,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 16
+              },
+              "size": {
+                "x": 900,
+                "y": 50
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "0db7576e-a18b-4d4f-bd6b-df0e2ccbbcb5",
+          "name": "Draw Count",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 40,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "BottomLeft",
+              "offset": {
+                "x": 40,
+                "y": -40
+              },
+              "size": {
+                "x": 160,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "3ca1d038-b40d-471f-810c-76fab5e13449",
+          "name": "Discard Count",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "",
+              "fontSize": 40,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "BottomRight",
+              "offset": {
+                "x": -40,
+                "y": -40
+              },
+              "size": {
+                "x": 160,
+                "y": 60
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "d2509759-6aea-42a0-874f-275e2e6a40ed",
+          "name": "Help",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          },
+          "components": [
+            {
+              "type": "UIText",
+              "text": "Drag a card out to play it, or along to sort the hand. Click a card on the table to turn it, or press F.",
+              "fontSize": 22,
+              "color": {
+                "x": 1,
+                "y": 1,
+                "z": 1,
+                "w": 1
+              },
+              "align": "Center",
+              "verticalAlign": "Middle",
+              "wrap": true,
+              "shrinkToFit": false,
+              "font": null,
+              "letterSpacing": 0,
+              "lineSpacing": 1,
+              "outlineWidth": 0,
+              "outlineColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "shadowColor": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 0
+              },
+              "shadowOffset": {
+                "x": 2,
+                "y": 3
+              },
+              "shadowSoftness": 3,
+              "revealSpeed": 0,
+              "revealEffect": "Fade",
+              "pauseAtPunctuation": true,
+              "anchor": "Top",
+              "offset": {
+                "x": 0,
+                "y": 122
+              },
+              "size": {
+                "x": 1300,
+                "y": 34
+              },
+              "margin": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "27d056ec-376b-4ec1-86a2-2fc109965233",
+      "name": "Draw Pile",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -2.75,
+          "y": 0,
+          "z": 1.55
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "Card",
+          "properties": {}
+        },
+        {
+          "type": "CardPile",
+          "deck": "Assets/Cards/Demo Deck.asset",
+          "startsWith": [],
+          "shuffled": true,
+          "seed": 7,
+          "only": "",
+          "keptAs": "Demo Deck",
+          "design": "Assets/Cards/Demo Design.asset",
+          "faceUp": false,
+          "mess": 0,
+          "cardPrefab": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "84bb3726-312d-4739-8030-cf361705bdc1",
+      "name": "Discard Pile",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 2.75,
+          "y": 0,
+          "z": 1.55
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Cube",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "Card",
+          "properties": {}
+        },
+        {
+          "type": "CardPile",
+          "deck": null,
+          "startsWith": [],
+          "shuffled": false,
+          "seed": 0,
+          "only": "",
+          "keptAs": "",
+          "design": "Assets/Cards/Demo Design.asset",
+          "faceUp": true,
+          "mess": 6,
+          "cardPrefab": ""
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "83409a72-ab9c-463c-b11c-bc7a6e4bdf76",
+      "name": "Left Foe",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 1,
+          "z": -1.7
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Capsule",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.36,
+              0.5,
+              1
+            ],
+            "Smoothness": [
+              0.35
+            ]
+          }
+        },
+        {
+          "type": "CardTarget",
+          "size": {
+            "x": 1.3,
+            "y": 2.4,
+            "z": 1.3
+          },
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "only": "",
+          "cardGoes": "ByTheRules",
+          "most": 0
+        },
+        {
+          "type": "Script",
+          "script": "CardFoe",
+          "fields": {
+            "health": 22,
+            "strength": 4,
+            "label": "cadde886-35dd-438d-a8f2-f7648916b64f",
+            "shake": 0,
+            "start": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "372c54a4-1ef6-4362-8cf3-fe4aaf343b70",
+      "name": "Right Foe",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": 1,
+          "z": -1.7
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "MeshRenderer",
+          "shape": "Capsule",
+          "castShadows": true,
+          "receiveShadows": true,
+          "receiveDecals": true,
+          "levelsOfDetail": false,
+          "lods": [
+            {
+              "distance": 30,
+              "detail": 0.5
+            },
+            {
+              "distance": 80,
+              "detail": 0.2
+            },
+            {
+              "distance": 200,
+              "detail": 0.07
+            }
+          ],
+          "cullDistance": 0,
+          "shader": "PBR",
+          "properties": {
+            "Color": [
+              0.42,
+              0.36,
+              0.5,
+              1
+            ],
+            "Smoothness": [
+              0.35
+            ]
+          }
+        },
+        {
+          "type": "CardTarget",
+          "size": {
+            "x": 1.3,
+            "y": 2.4,
+            "z": 1.3
+          },
+          "center": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "only": "",
+          "cardGoes": "ByTheRules",
+          "most": 0
+        },
+        {
+          "type": "Script",
+          "script": "CardFoe",
+          "fields": {
+            "health": 28,
+            "strength": 7,
+            "label": "491aa617-28bd-49b5-b1e7-d61820fd2414",
+            "shake": 0,
+            "start": 0
+          }
+        }
+      ],
+      "children": []
+    },
+    {
+      "id": "9df16b98-4461-4122-954a-dbb1e327bc59",
+      "name": "Flip Styles",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.01,
+          "z": 0.25
+        },
+        "rotation": {
+          "x": -90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "CardFlip",
+          "when": "KeyPressed",
+          "to": "OtherSide",
+          "button": "F",
+          "every": 3,
+          "delay": 0,
+          "stagger": 0.08,
+          "onlyThatOne": true,
+          "backAfter": 0,
+          "onlyOnce": false
+        }
+      ],
+      "children": [
+        {
+          "id": "a54aad29-24ea-40b4-99c3-0e01e6171d53",
+          "name": "Turn",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.575,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.25,
+              "y": 1.25,
+              "z": 1.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Heavy Swing.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": true,
+              "flipStyle": "Turn",
+              "flipSeconds": 0.55,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            },
+            {
+              "type": "CardFlip",
+              "when": "Clicked",
+              "to": "OtherSide",
+              "button": "Space",
+              "every": 3,
+              "delay": 0,
+              "stagger": 0.08,
+              "onlyThatOne": true,
+              "backAfter": 0,
+              "onlyOnce": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "94500a4a-3635-46f5-966f-c8bd979b7ad9",
+          "name": "Tumble",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -0.5250001,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.25,
+              "y": 1.25,
+              "z": 1.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Second Thought.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": false,
+              "flipStyle": "Tumble",
+              "flipSeconds": 0.65000004,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            },
+            {
+              "type": "CardFlip",
+              "when": "Clicked",
+              "to": "OtherSide",
+              "button": "Space",
+              "every": 3,
+              "delay": 0,
+              "stagger": 0.08,
+              "onlyThatOne": true,
+              "backAfter": 0,
+              "onlyOnce": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2e9bc367-5dd3-435f-8b7a-a0164bdcf005",
+          "name": "Twirl",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0.52499986,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.25,
+              "y": 1.25,
+              "z": 1.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Ember Rain.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": true,
+              "flipStyle": "Twirl",
+              "flipSeconds": 0.75,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            },
+            {
+              "type": "CardFlip",
+              "when": "Clicked",
+              "to": "OtherSide",
+              "button": "Space",
+              "every": 3,
+              "delay": 0,
+              "stagger": 0.08,
+              "onlyThatOne": true,
+              "backAfter": 0,
+              "onlyOnce": false
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "23dbf414-3d4c-4287-9e8a-f1462d82758f",
+          "name": "Toss",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.5749998,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.25,
+              "y": 1.25,
+              "z": 1.25
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Falling Star.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": false,
+              "flipStyle": "Toss",
+              "flipSeconds": 0.85,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            },
+            {
+              "type": "CardFlip",
+              "when": "Clicked",
+              "to": "OtherSide",
+              "button": "Space",
+              "every": 3,
+              "delay": 0,
+              "stagger": 0.08,
+              "onlyThatOne": true,
+              "backAfter": 0,
+              "onlyOnce": false
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "3a1d6d27-4ee0-47cf-ba99-5ffeff7a1200",
+      "name": "Rewards",
+      "active": false,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": 1
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "CardFlip",
+          "when": "Never",
+          "to": "FaceUp",
+          "button": "Space",
+          "every": 3,
+          "delay": 0.5,
+          "stagger": 0.35,
+          "onlyThatOne": true,
+          "backAfter": 0,
+          "onlyOnce": false
+        }
+      ],
+      "children": [
+        {
+          "id": "3d1031fd-be3e-4c3c-987d-f74960dcaae7",
+          "name": "Reward 1",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": -1.15,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": -18,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.5,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Quick Cut.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": false,
+              "flipStyle": "Twirl",
+              "flipSeconds": 0.45,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "2bd79ab3-5e2a-4ae5-aa12-4aa89ab02511",
+          "name": "Reward 2",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": -18,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.5,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Quick Cut.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": false,
+              "flipStyle": "Twirl",
+              "flipSeconds": 0.45,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "c7cf6b8b-af1c-4fe8-a6c3-334f24933f23",
+          "name": "Reward 3",
+          "active": true,
+          "transform": {
+            "position": {
+              "x": 1.15,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "x": -18,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1.5,
+              "y": 1.5,
+              "z": 1.5
+            }
+          },
+          "components": [
+            {
+              "type": "MeshRenderer",
+              "shape": "Cube",
+              "castShadows": true,
+              "receiveShadows": true,
+              "receiveDecals": true,
+              "levelsOfDetail": false,
+              "lods": [
+                {
+                  "distance": 30,
+                  "detail": 0.5
+                },
+                {
+                  "distance": 80,
+                  "detail": 0.2
+                },
+                {
+                  "distance": 200,
+                  "detail": 0.07
+                }
+              ],
+              "cullDistance": 0,
+              "shader": "Card",
+              "properties": {}
+            },
+            {
+              "type": "PlayingCard",
+              "info": "Assets/Cards/Quick Cut.asset",
+              "design": "Assets/Cards/Demo Design.asset",
+              "faceUp": false,
+              "flipStyle": "Twirl",
+              "flipSeconds": 0.45,
+              "flipLift": 1.1,
+              "flipBounce": 0.25,
+              "extraSpins": 0,
+              "otherWay": false,
+              "flipSound": "",
+              "glowColor": {
+                "x": 0.35,
+                "y": 0.82,
+                "z": 1,
+                "w": 1
+              },
+              "glow": 0,
+              "grey": 0,
+              "burnt": 0
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "2ce92453-cbc4-4a24-b41a-b09d69bf4595",
+      "name": "Card Player",
+      "active": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": [
+        {
+          "type": "CardPlayer",
+          "drawPileId": "27d056ec-376b-4ec1-86a2-2fc109965233",
+          "handId": "eed36e7b-3a58-4441-8180-11c71952a67b",
+          "discardPileId": "84bb3726-312d-4739-8030-cf361705bdc1",
+          "exhaustPileId": null,
+          "usesEnergy": true,
+          "energyEachTurn": 3,
+          "keepsEnergy": false,
+          "cardsEachTurn": 5,
+          "discardsHand": true,
+          "reshuffles": true,
+          "startsAtOnce": true,
+          "dealGap": 0.11,
+          "showSeconds": 0.45
+        },
+        {
+          "type": "Script",
+          "script": "CardFight",
+          "fields": {
+            "energy": "daf75204-58b5-4e1b-81da-0cf454accde5",
+            "status": "c47a508f-0ce7-443f-be66-9c37da765a63",
+            "endTurn": "3cf7cf96-63ad-4598-9184-e10493c08ced",
+            "drawCount": "0db7576e-a18b-4d4f-bd6b-df0e2ccbbcb5",
+            "discardCount": "3ca1d038-b40d-471f-810c-76fab5e13449",
+            "rewards": "3a1d6d27-4ee0-47cf-ba99-5ffeff7a1200",
+            "health": 40,
+            "guard": 0,
+            "wait": 0,
+            "won": false,
+            "player": null
+          }
+        }
+      ],
+      "children": []
+    }
+  ]
+}

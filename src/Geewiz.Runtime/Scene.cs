@@ -260,7 +260,7 @@ public sealed class MeshRenderer : Component, IShaderSettings
     {
         var mesh = Mesh();
         if (mesh.IsSkinned) mesh.ShadowProxy=null;
-        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true } || Entity.Get<Cloth>() is { Enabled: true } || Entity.Get<Rope>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
+        if (!LevelsOfDetail || Entity is not { } entity || Entity.Get<SplineMesh>() is { Enabled: true } || Entity.Get<Cloth>() is { Enabled: true } || Entity.Get<Rope>() is { Enabled: true } || Entity.Get<Ladder>() is { Enabled: true } || Entity.Get<PlayingCard>() is { Enabled: true } || Entity.Get<CardPile>() is { Enabled: true }) { ShownLevel = 0; return mesh; }
         var world = DrawMatrix();
         var distance = Vector3.Distance(camera, Vector3.Transform(mesh.Bounds.Center, world));
         bool Past(float limit, int level) => distance >= limit * (ShownLevel >= level ? 0.92f : 1f);     // a little nearer to come back down a level
@@ -297,7 +297,13 @@ public sealed class MeshRenderer : Component, IShaderSettings
     [JsonInclude, JsonPropertyName("textures"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     Dictionary<string, string>? SavedTextures
     {
-        get => Textures.Count == 0 ? null : Textures;
+        get
+        {
+            // Card faces are painted anew when they're needed: they aren't files a scene can name.
+            var kept = Textures.Values.Any(t => t.StartsWith(CardFaces.Prefix, StringComparison.Ordinal))
+                ? Textures.Where(t => !t.Value.StartsWith(CardFaces.Prefix, StringComparison.Ordinal)).ToDictionary() : Textures;
+            return kept.Count == 0 ? null : kept;
+        }
         set => Textures = value ?? [];
     }
 
@@ -355,6 +361,9 @@ public sealed class MeshRenderer : Component, IShaderSettings
         if (Entity?.Get<Cloth>() is { Enabled: true } cloth) return cloth.Mesh; // cloth as it hangs now
         if (Entity?.Get<Rope>() is { Enabled: true } rope) return rope.Mesh;
         if (Entity?.Get<SplineMesh>() is { Enabled: true } tube) return tube.Mesh; // a spline's tube is drawn instead
+        if (Entity?.Get<Ladder>() is { Enabled: true } ladder) return ladder.Mesh;
+        if (Entity?.Get<PlayingCard>() is { Enabled: true } card) return card.Mesh;
+        if (Entity?.Get<CardPile>() is { Enabled: true } pile) return pile.Mesh;
         if (Entity?.Get<BrokenPiece>() is { Drawn: { } piece }) return piece; // a piece of something broken
         if (Entity?.Get<GridMarks>() is { Drawn: { } marked }) return marked; // cells marked on a grid
         if (LevelBlock.MeshOf(Entity) is { } block) return block; // a block built in the Scene view, or one of its other surfaces

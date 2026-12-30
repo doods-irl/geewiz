@@ -133,7 +133,7 @@ public sealed class CameraRig : Component
     }
 
     Spring _pivot, _place;
-    float _yaw, _pitch, _arm = -1, _idle;
+    float _yaw, _pitch, _arm = -1, _idle, _lead = 1;
     Vector3 _lastTarget, _velocity;
     Entity? _following;
     bool _placed;
@@ -185,8 +185,10 @@ public sealed class CameraRig : Component
         Yaw += turn.X;
         Pitch = Math.Clamp(Pitch + turn.Y, -85, 85);
 
-        var focus = world.Translation + Vector3.UnitY * Height + _velocity * MathF.Max(LookAhead, 0);
-        if (cut) { _pivot = new Spring { Value = focus }; _yaw = Yaw; _pitch = Pitch; _arm = -1; }
+        // The eyes come down with somebody who crouches, slides or goes flat.
+        var eyes = Vector3.UnitY * (Height - (target?.Get<CharacterMovement>()?.EyeDrop ?? 0));
+        var focus = world.Translation + eyes + _velocity * (MathF.Max(LookAhead, 0) * _lead);
+        if (cut) { _pivot = new Spring { Value = focus }; _yaw = Yaw; _pitch = Pitch; _arm = -1; _lead = 1; }
         _pivot.Step(focus, Mode == CameraRigMode.FirstPerson ? 0 : Stiffness, Damping, dt);
 
         // The heading of the target, for following behind it.
@@ -200,7 +202,7 @@ public sealed class CameraRig : Component
         {
             case CameraRigMode.FirstPerson:
             {
-                position = world.Translation + Vector3.UnitY * Height;
+                position = world.Translation + eyes;
                 if (TurnTarget && target is not null && turn.X != 0)
                     target.Transform.Rotation = new Vector3(target.Transform.Rotation.X, target.Transform.Rotation.Y + turn.X, target.Transform.Rotation.Z);
                 (_yaw, _pitch) = (Yaw, Pitch);                 // the eyes don't lag
@@ -248,15 +250,23 @@ public sealed class CameraRig : Component
         var (yr, pr) = (_yaw * MathF.PI / 180, Math.Clamp(_pitch, -85, 85) * MathF.PI / 180);
         var back = new Vector3(MathF.Sin(yr) * MathF.Cos(pr), MathF.Sin(pr), MathF.Cos(yr) * MathF.Cos(pr));
         var clear = MathF.Max(Distance, 0);
+        var pivot = _pivot.Value;
         if (physics is not null && clear > 0 && target is not null)
         {
             bool Own(Entity e) => IsPartOf(e, target) || IsPartOf(e, Entity);
-            var hit = physics.SphereCastPast(_pivot.Value, Radius, back, clear, CollisionLayers, Own);
-            if (hit is { Distance: <= 0 }) hit = physics.SphereCastPast(_pivot.Value, 0.02f, back, clear, CollisionLayers, Own);
-            if (hit is { } found) clear = found.Distance;
+            RayHit? Sweep(Vector3 from, Vector3 way, float far) =>
+                physics.SphereCastPast(from, Radius, way, far, CollisionLayers, Own) is { } hit
+                    ? hit.Distance > 0 ? hit : physics.SphereCastPast(from, 0.02f, way, far, CollisionLayers, Own) : null;
+            // Where it looks may be ahead of the target, but not inside the wall the target is walking into.
+            var eye = world.Translation + eyes;
+            var ahead = pivot - eye;
+            if (ahead.Length() is > .01f and var lead && Sweep(eye, ahead / lead, lead) is { } wall) pivot = eye + ahead / lead * MathF.Max(wall.Distance - .02f, 0);
+            if (Sweep(pivot, back, clear) is { } found) clear = found.Distance;
         }
+        // In a tight place it stops looking ahead, or what is behind the target could come between the two.
+        _lead += ((clear < Distance * .98f ? 0 : 1) - _lead) * (1 - MathF.Exp(-(clear < Distance * .98f ? 10 : 2) * dt));
         _arm = _arm < 0 || clear < _arm ? clear : _arm + (clear - _arm) * (1 - MathF.Exp(-MathF.Max(Recovery, 0) * dt));
-        position = _pivot.Value + back * _arm;
+        position = pivot + back * _arm;
         Place(position, _yaw, _pitch);
 
         if (Entity.Get<Camera>() is { } camera)

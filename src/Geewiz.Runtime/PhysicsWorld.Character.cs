@@ -36,6 +36,11 @@ public sealed partial class PhysicsWorld
         return Touching(shape, center, Quaternion.Identity, ignore, hitTriggers, layerMask);
     }
 
+    /// <summary>Where physics has a thing, which for one that scripts move is where it was at the last step. Where the object is, for one with no body.</summary>
+    internal (Vector3 Position, Quaternion Rotation) PoseOf(Entity entity) =>
+        _items.TryGetValue(entity, out var item) && item.Body is { } body && item.Signature?.Kind != "deck" ? (body.Position, body.Rotation)
+            : (entity.Transform.WorldPosition(), entity.Transform.WorldRotation());
+
     // The triggers each character without a collider of its own stands in.
     readonly Dictionary<CharacterController, HashSet<Entity>> _characterIn = [];
 

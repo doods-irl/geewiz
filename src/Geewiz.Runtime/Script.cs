@@ -132,6 +132,20 @@ public static class Time
     /// <summary>Seconds since the last frame (scaled by <see cref="Scale"/>). Multiply speeds by this.</summary>
     public static float Delta => _delta;
 
+    /// <summary>Runs something that goes by <see cref="Delta"/> as several shorter frames, so that a long one doesn't carry it past or through things.</summary>
+    internal static void InSteps(float longest, float most, Action<float> step)
+    {
+        var whole = _delta;
+        var seconds = MathF.Min(whole, most);
+        var steps = Math.Max(1, (int)MathF.Ceiling(seconds / longest - 1e-3f));
+        try
+        {
+            _delta = seconds / steps;
+            for (var i = 0; i < steps; i++) step(_delta);
+        }
+        finally { _delta = whole; }
+    }
+
     /// <summary>Real seconds since the last frame, ignoring <see cref="Scale"/> (for menus during slow motion or pause).</summary>
     public static float UnscaledDelta => _unscaledDelta;
 
@@ -804,7 +818,7 @@ public static class ScriptTypes
     /// <summary>The classes that can stand in for <paramref name="declared"/> (itself if it isn't abstract, and everything of the project's that extends or implements it), by name.</summary>
     public static IReadOnlyList<Type> DerivedTypes(Type declared)
     {
-        IEnumerable<Type> candidates = _userTypes;
+        IEnumerable<Type> candidates = _userTypes.Append(declared);      // (the engine's own classes are in no list)
         lock (Registered) candidates = candidates.Concat(Registered).ToList();
         return [.. candidates.Distinct().Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericType && declared.IsAssignableFrom(t) && IsUserType(t)).OrderBy(t => t.Name, StringComparer.Ordinal)];
     }
@@ -859,7 +873,7 @@ public static class ScriptTypes
         _userTypes = typeList;
         _userAssemblies = [.. typeList.Select(t => t.Assembly).Where(a => a != typeof(Script).Assembly)]; // the engine itself is never the project
         var all = BuiltIn.ToDictionary(t => t.Name, StringComparer.Ordinal);
-        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(Quest)] = typeof(Quest), [nameof(GameItem)] = typeof(GameItem), [nameof(Recipe)] = typeof(Recipe) };
+        var data = new Dictionary<string, Type>(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(Quest)] = typeof(Quest), [nameof(GameItem)] = typeof(GameItem), [nameof(Recipe)] = typeof(Recipe), [nameof(CardInfo)] = typeof(CardInfo), [nameof(CardDeck)] = typeof(CardDeck), [nameof(CardDesign)] = typeof(CardDesign) };
         foreach (var type in types)
         {
             if (type.IsAbstract) continue;
@@ -873,7 +887,7 @@ public static class ScriptTypes
         DataAssets.Clear(); // the loaded ones were made from the old classes
     }
 
-    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(Quest)] = typeof(Quest), [nameof(GameItem)] = typeof(GameItem), [nameof(Recipe)] = typeof(Recipe) };
+    static Dictionary<string, Type> _dataTypes = new(StringComparer.Ordinal) { [nameof(TimelineAsset)] = typeof(TimelineAsset), [nameof(Quest)] = typeof(Quest), [nameof(GameItem)] = typeof(GameItem), [nameof(Recipe)] = typeof(Recipe), [nameof(CardInfo)] = typeof(CardInfo), [nameof(CardDeck)] = typeof(CardDeck), [nameof(CardDesign)] = typeof(CardDesign) };
 
     /// <summary>The project's data asset classes (everything that extends <see cref="DataAsset"/>), by name.</summary>
     public static IReadOnlyCollection<Type> DataTypes => _dataTypes.Values;
@@ -1100,6 +1114,8 @@ public sealed class ScriptRunner : IDisposable
         using (Profiler.Scope("AI: Planners")) Planner.UpdateAll(_scene, Time.Delta); // plans use the facts scripts just set; the actions they start run this frame
         using (Profiler.Scope("AI: Navigation")) { NavMesh.Follow(_scene); NavAgent.UpdateAll(_scene, Time.Delta); } // and agents walk where they were just told to
         using (Profiler.Scope("Grid Movers")) { GridMover.UpdateAll(_scene, Time.Delta); GridVeil.UpdateAll(_scene, Time.UnscaledDelta); }
+        using (Profiler.Scope("Character Movement")) CharacterMovement.UpdateAll(_scene, Time.Delta); // after scripts said where to go
+        using (Profiler.Scope("Cards")) CardSystem.UpdateAll(_scene, Time.Delta);
         using (Profiler.Scope("Animation")) Animator.UpdateAll(_scene, Time.Delta); // and animations play with the parameters scripts set and where agents moved
         using (Profiler.Scope("Timelines")) Timeline.UpdateAll(_scene, Time.Delta);
         using (Profiler.Scope("Routines")) _routines.Tick(); // routines carry on after Update, like coroutines

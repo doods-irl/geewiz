@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Falling Star",
+    "Cost": 3,
+    "Kind": "Attack",
+    "Text": "Deal \u003Cb\u003E{Damage}\u003C/b\u003E damage.\nDraw \u003Cb\u003E{Draws}\u003C/b\u003E card.",
+    "Picture": "",
+    "Color": {
+      "x": 0.78,
+      "y": 0.5,
+      "z": 0.12,
+      "w": 1
+    },
+    "Rarity": "Legendary",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": true,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 20,
+    "Guard": 0,
+    "Draws": 1,
+    "All": false
+  }
+}

@@ -337,7 +337,7 @@ public sealed class ControlsTests : IDisposable
     public void TheMenu_HasALineForEveryAction_AndTakesNewOnesByItself()
     {
         var (editor, menu) = Made();
-        string[] lines = ["Move Up", "Move Down", "Move Left", "Move Right", "Look", "Jump", "Fire", "Interact", "Pause"];
+        string[] lines = ["Move Up", "Move Down", "Move Left", "Move Right", "Look", "Jump", "Sprint", "Crouch", "Fire", "Interact", "Pause"];
         Assert.Equal(lines, menu.Get<ControlsMenu>()!.List!.Entity!.Children.Select(e => e.Name));
         editor.Undo.Undo();
         Assert.DoesNotContain(editor.Scenes.Active.All(), e => e.Get<ControlsMenu>() is not null);

@@ -1,0 +1,27 @@
+{
+  "type": "FightCard",
+  "fields": {
+    "Title": "Quick Cut",
+    "Cost": 1,
+    "Kind": "Attack",
+    "Text": "Deal \u003Cb\u003E{Damage}\u003C/b\u003E damage.",
+    "Picture": "",
+    "Color": {
+      "x": 0.7,
+      "y": 0.2,
+      "z": 0.18,
+      "w": 1
+    },
+    "Rarity": "Common",
+    "LeftNumber": "",
+    "RightNumber": "",
+    "NeedsTarget": true,
+    "Exhausts": false,
+    "Retained": false,
+    "Innate": false,
+    "Damage": 6,
+    "Guard": 0,
+    "Draws": 0,
+    "All": false
+  }
+}

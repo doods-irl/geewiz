@@ -88,6 +88,7 @@ public static class SceneFile
                 replaced.Add((component, fresh));
             }
         }
+        foreach (var component in scene.All().SelectMany(e => e.Components).Where(c => c is not (Script or MissingScript)).ToList()) DataAssets.Rebind(component);
         ComponentConverter.ResolveEntityReferences(scene);
         return replaced;
     }

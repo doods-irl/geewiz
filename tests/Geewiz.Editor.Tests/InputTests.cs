@@ -100,7 +100,7 @@ public class InputTests : IDisposable
     public void Settings_SaveAndLoad_WithDefaultsForNewProjects()
     {
         using var dir = new TempDir();
-        Assert.Equal(["Move", "Look", "Jump", "Fire", "Interact", "Pause"], InputSettings.Load(dir.Path).Actions.Select(a => a.Name));
+        Assert.Equal(["Move", "Look", "Jump", "Sprint", "Crouch", "Fire", "Interact", "Pause"], InputSettings.Load(dir.Path).Actions.Select(a => a.Name));
 
         var settings = new InputSettings();
         settings.Actions.Add(new InputAction { Name = "Dash", Bindings = ["Shift", "Gamepad B"] });

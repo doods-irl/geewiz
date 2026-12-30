@@ -65,12 +65,14 @@ public sealed class InputSettings
     /// </summary>
     public bool MouseAsTouch { get; set; } = true;
 
-    /// <summary>Moving, looking, jumping, firing, interacting and pausing, on keyboard, mouse and gamepad.</summary>
+    /// <summary>Moving, looking, jumping, sprinting, crouching, firing, interacting and pausing, on keyboard, mouse and gamepad.</summary>
     public static List<InputAction> Defaults() =>
     [
         new() { Name = "Move", Type = InputActionType.Vector, Bindings = ["W|S|A|D", "Up|Down|Left|Right", "Gamepad Left Stick"] },
         new() { Name = "Look", Type = InputActionType.Vector, Bindings = ["Mouse Delta", "Gamepad Right Stick"] },
         new() { Name = "Jump", Type = InputActionType.Button, Bindings = ["Space", "Gamepad A"] },
+        new() { Name = "Sprint", Type = InputActionType.Button, Bindings = ["Shift", "Gamepad Left Stick Press"] },
+        new() { Name = "Crouch", Type = InputActionType.Button, Bindings = ["C", "Gamepad B"] },
         new() { Name = "Fire", Type = InputActionType.Button, Bindings = ["Mouse Left", "Gamepad Right Trigger"] },
         new() { Name = "Interact", Type = InputActionType.Button, Bindings = ["E", "Gamepad X"] },
         new() { Name = "Pause", Type = InputActionType.Button, Bindings = ["Escape", "Gamepad Start"] },

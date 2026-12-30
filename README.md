@@ -1612,17 +1612,69 @@ Debug.DrawText(WorldPosition + Up * 2, $"HP {health}");          // a label abov
 
 A `CharacterController` walks a character through the world: an upright capsule that slides along walls instead of sticking to them, steps up stairs and low ledges, walks up slopes (not ones steeper than its **Slope Limit**), stays on the ground going downhill, falls and jumps. Make one with **GameObject > 3D Object > Character** (a capsule with the controller, a capsule Collider and a kinematic Rigidbody), or add the component.
 
-- **Settings:** Height, Radius, Center, **Slope Limit** (45°), **Step Height** (0.35 m), Skin Width (a small gap kept from surfaces), Snap To Ground and **Push Strength**. A selected controller draws its capsule in teal, with a ring at the step height.
+- **Settings:** Height, Radius, Center, **Slope Limit** (45°), **Step Height** (0.35 m), Skin Width (a small gap kept from surfaces), Snap To Ground, **Push Strength** and **Ride Platforms**. A selected controller draws its capsule in teal, with a ring at the step height.
 - **From a script:** `Get<CharacterController>().SimpleMove(velocity)` each frame in Update: sideways speed in metres per second, with gravity added for you; it returns whether it's on the ground. `Jump(speed)` jumps (only from the ground, unless `evenInTheAir: true`). `Move(offset)` moves by an exact amount with no gravity and returns where it was stopped (`ControllerFlags.Sides`, `Above`, `Below`). Afterwards: `IsGrounded`, `GroundNormal`, `GroundEntity`, `WallEntity`, `WallNormal`, `Velocity`, `VerticalSpeed`.
 - **Solid things only:** it's stopped by anything with a collider (static scenery, terrain, crates). Triggers don't stop it. Its own collider is ignored. The kinematic Rigidbody and capsule Collider that the Create menu adds are there so that falling and rolling physics objects bump into it.
 - **Pushing:** physics objects it walks into are pushed along, sideways only and no faster than it walks (10 m/s at most). **Push Strength** (400) is in newtons: heavier objects get going more slowly, and ones that grip the ground harder than that stay put, which is about 80 kg at the default friction. 0 turns it off. Kinematic and static objects, and whatever it is standing on, are never pushed. Things low enough to step onto are stepped onto instead.
 - **Also new for scripts:** `Physics.CapsuleCast(center, radius, height, direction, out hit)` (will a character fit through here, is there room to stand) and `Physics.OverlapCapsule(center, radius, height)`.
-- **Limits:** it stays upright, doesn't ride moving platforms yet, and a ledge between about a capsule's radius and the step height is climbed by a small hop forward.
+- **Moving platforms:** it goes along with what it stands on, up, down, sideways and round, and keeps that speed when it jumps off. Loose physics objects under 80 kg don't carry it. `PlatformVelocity` says how fast it is being carried.
+- **Limits:** it stays upright, and a ledge between about a capsule's radius and the step height is climbed by a small hop forward.
 - The sample's **Character Demo** scene has stairs, a gentle and a steep ramp, a doorway, a ledge too tall to climb and crates to push. WASD walks relative to the camera, Shift runs, Space jumps, Q and E swing the camera (the `PlayerMove` and `FollowCamera` scripts).
 
 ## AI: planning with a task network
 
 A `Planner` component decides what an object does by **hierarchical task network (HTN) planning**. You describe the world as a few facts and write down how goals break into smaller tasks in a plain-text domain file (`.htn`); the planner makes a plan from the facts, carries it out one action at a time, and plans again when something goes wrong or something more important comes up. Make a domain with **New AI Domain** in the Project panel (or the Planner's **New Domain** button), and add a **Planner** to an object.
+
+## Character movement: crouching, climbing, ladders and swimming
+
+**Character Movement** beside a Character Controller is a whole player without a script. **GameObject > 3D Object > Player** makes one, with a camera that follows it if the scene's camera does nothing yet. The sample's **Movement Demo** scene runs a course with every move by itself; press a movement key to take over, and T to watch again.
+
+| Move | How |
+| --- | --- |
+| Walk, run, jump | The **Move**, **Sprint** and **Jump** actions. A short press makes a lower jump, and one just before landing still counts. |
+| Crouch | Hold **Crouch**. It stays down while there's no room to stand. |
+| Slide | Crouch while running. It goes further downhill; Jump gets out of it. |
+| Vault | Run at a low wall, or press Jump at one. Too thick, and it climbs on top instead. |
+| Climb a ledge | Jump at it. Low ones it goes straight up; high ones it hangs from. Then forwards or Jump climbs, sideways goes along, back or Crouch lets go, and Jump with back leaps off. |
+| Ladders | Walk into the front of a **Ladder**, or off the edge at its top. Jump or Crouch gets off. |
+| Swim and dive | In any water deep enough: lakes, oceans and rivers, whose current carries it. Crouch goes down, Jump goes up, and under water it goes where the camera looks. Push against a bank to climb out. |
+
+- **Actions:** new projects have **Sprint** (Shift, or the left stick pressed) and **Crouch** (C, or B). In a project from before, Shift and C work until you add actions with those names in Project Settings > Input.
+- **Breath** is how long it can stay under; after that it loses **Drowning** health a second, if it has **Health**.
+- **First person:** turn **Face The Way** off and set the Camera Rig to First Person. The view comes down by itself with a crouch.
+- **Animations:** an Animator on it or under it is told `Speed`, `VerticalSpeed`, `ClimbSpeed`, `Grounded`, `MoveState` (a number) and a tick for each state (`Crouching`, `Sliding`, `Hanging`, `Climbing`, `Vaulting`, `OnLadder`, `Swimming`, `Diving`…): those its controller has. Without animations, **Body** is a plain shape to squash as it crouches.
+- **From a script:** with **Player Controlled** off, `Go(way, run)` each frame, `Jump()`, `Crouch()` and `LetGo()` do for anyone what the keys do for a player. `State`, `Progress`, `Speed` and `BreathLeft` say what it's doing, and scripts beside it can have `void OnMoveState(MoveState state)`.
+- **Ladder:** its height, width and rungs draw themselves through the Mesh Renderer beside it. The object stands at the foot, faces the climber, and its **Height** should reach the floor above. Turn **Can Climb** off for a broken one.
+- **Limits:** going along a ledge stops at its corners, ladders must stand nearly upright, and it doesn't work together with a Nav Agent on the same object. It comes with no animations of its own.
+
+## Cards, decks and hands
+
+**GameObject > Cards > Card Table** makes a draw pile, a discard pile, a fanned hand in front of the camera and the **Card Player** that ties them together. The sample project's **Card Demo** is a small fight played with one.
+
+**What cards say** is in files (Project panel > New Data Asset): **Card Info** is one kind of card, **Card Deck** a list of them with its rules (fewest, most, most of each), and **Card Design** the size, back and layout that cards share. A card's text can name its fields, and what it does goes in a class of its own:
+
+```csharp
+public class Attack : CardInfo              // its Text: "Deal <b>{Damage}</b> damage."
+{
+    public int Damage = 6;
+    public override void Played(CardPlay play) => play.Target?.Get<Health>()?.Hurt(Damage);
+}
+```
+
+| Component | What it does |
+| --- | --- |
+| Playing Card | A card with two sides. `FaceUp`, `Flip()`, `ChangeTo(info)`, `GoTo(place, turn)`, `Burn()`. Four ways of turning over (Turn, Tumble, Twirl, Toss) with their own time, lift, bounce and extra spins. |
+| Card Flip | Turns a card over, or all the cards under it one after another: when clicked, pointed at, on a key, at the start or every so often. It can turn them back. |
+| Card Pile | Holds a deck: `Draw()`, `Put(card)`, `Shuffle()`, `Peek(3)`. It is as thick as it is full. With **Kept As**, `Gain(info)` and `Lose(info)` change the deck for good, across scenes and saved games. |
+| Card Hand | The fan: degrees, spacing, widest, arch, turn, side it starts from, and which card is on top. The card pointed at rises and pushes its neighbours aside. **Fan** 0 is a straight row, for cards on a table. |
+| Card Target | Something cards can be played on, for some kinds of card or all. **Stays Here** keeps the card: a slot, a row of creatures. |
+| Card Player | Turns, energy, dealing and reshuffling: `StartTurn()`, `EndTurn()`, `Draw(2)`, `Play(card, target)`, `Discard(card)`, `Exhaust(card)`. |
+
+- **Playing:** drag a card out of the hand to play it, or along to sort the hand. A click picks a card up and another puts it down; the right button or Escape lets go. Arrow keys, number keys and Enter do the same, and so do a gamepad's D-pad, A and B.
+- **Setting up the fan:** cards put under a Card Hand show it in the Scene view as you change the settings.
+- **Looks:** the **Card** shader draws both sides: front, a picture set behind it like a window, back, edge, foil, a glowing rim, grey and burning away. Without pictures of your own, the fronts and backs are painted from the Card Info and Card Design.
+- **Scripts hear** `OnFlipped()` on a card, `OnPileChanged()` on a pile, `OnCardHovered(PlayingCard)` and `OnHandChanged()` on a hand, `OnCardOver(PlayingCard)`, `OnCardLeft()` and `OnCardPlayed(CardPlay)` on a target, and `OnTurnStarted()`, `OnTurnEnded()`, `OnCardDrawn(PlayingCard)`, `OnCardPlayed(CardPlay)` and `OnReshuffled()` on the player.
+- **For rewards and shops:** `CardLibrary.Offer(3)` picks different cards at random, rarer ones less often.
 
 ```
 # Assets/AI/Guard.htn

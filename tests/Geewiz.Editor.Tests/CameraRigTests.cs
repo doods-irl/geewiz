@@ -71,6 +71,30 @@ public class CameraRigTests
     }
 
     [Fact]
+    public void WalkingIntoAWall_ItDoesntLookAheadThroughIt()
+    {
+        var scene = new Scene { Name = "Wall" };
+        var wall = new Entity { Name = "Wall" };
+        (wall.Transform.Position, wall.Transform.Scale) = (new(0, 5, -6.5f), new(20, 10, 1));       // its face at -6
+        wall.Add(Collider.Box());
+        scene.Attach(wall, null);
+        var target = new Entity { Name = "Target" };
+        scene.Attach(target, null);
+        var eyes = new Entity { Name = "Eyes" };
+        var rig = new CameraRig { Target = target, LookAhead = .5f, Distance = 5 };
+        eyes.Add(rig);
+        scene.Attach(eyes, null);
+        using var runner = new ScriptRunner(scene);
+        for (var i = 0; i < 90; i++)
+        {
+            target.Transform.Position = new(0, 0, MathF.Max(-5.6f, -i * .12f));     // 7 metres a second, then stopped by the wall
+            runner.Tick(1 / 60f);
+            Assert.True(Vector3.Distance(eyes.Transform.Position, target.Transform.Position + new Vector3(0, 1.5f, 0)) > 1.5f, $"Jammed at {eyes.Transform.Position}, frame {i}");
+            Assert.True(eyes.Transform.Position.Z > target.Transform.Position.Z);
+        }
+    }
+
+    [Fact]
     public void AHill_KeepsItAboveTheGround()
     {
         var (scene, target, camera, rig) = Make();

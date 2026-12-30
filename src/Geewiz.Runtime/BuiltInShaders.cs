@@ -2116,6 +2116,104 @@ public static partial class Shaders
                 }
                 """),
 
+            ("Card", """
+                shader "Card"
+                description "Both sides of a playing card: a front with the card's picture set behind it like a window, a back, a coloured edge, rainbow foil, a glow round the rim, fading to grey, and burning away."
+                properties {
+                    texture Front = white  tooltip "The front. Where it is clear, the picture shows through"
+                    texture Picture = #3a3f52  tooltip "What is behind the front's clear part"
+                    vector Window = (0, 0, 0, 0)  tooltip "Where the picture shows, as shares of the front: left, top, width, height. No width: there is no picture"
+                    float PictureDepth = 0.06  range 0..0.3  tooltip "How far behind the front the picture lies: it shifts as the card turns"
+                    texture Back = #22294f  tooltip "The back"
+                    color FrontColor = #ffffff  tooltip "Tints the front"
+                    color BackColor = #ffffff  tooltip "Tints the back"
+                    color EdgeColor = #ebe3d4  tooltip "The cut edge of the card"
+                    float Smoothness = 0.55  range 0..1
+                    float Foil = 0  range 0..1  tooltip "How strongly the front shines in rainbow colours as the card turns"
+                    float FoilSize = 1  range 0.2..5  tooltip "How wide the bands of colour are"
+                    float Sparkle = 0.5  range 0..1  tooltip "Glints in the foil"
+                    color Glow = #59d0ff  tooltip "The colour of the rim when it glows"
+                    float GlowStrength = 0  range 0..10  tooltip "Lights the rim: a card that can be played. Above 1 it glows with Bloom"
+                    float GlowWidth = 0.05  range 0.005..0.3  tooltip "How far in the rim's glow reaches"
+                    float Grey = 0  range 0..1  tooltip "Takes the colour out: a card that can't be played"
+                    float Flash = 0  range 0..1  tooltip "Turns it white, for a hit or an upgrade"
+                    float Amount = 0  range 0..1  tooltip "Burns it away: 0 all there, 1 all gone"
+                    color Burn = #ff7a1e  tooltip "The colour of the burning edge"
+                    float Aspect = 1.397  range 0.2..5  tooltip "The card's height divided by its width"
+                }
+                surface {
+                    // The mesh says which side this is: the front's coordinates run 0..1, the back's 2..3, the edge's 4..5.
+                    float side = floor(UV.x * 0.5 + 0.0005);
+                    vec2 at = vec2(clamp(UV.x - side * 2.0, 0.0, 1.0), clamp(UV.y, 0.0, 1.0));
+                    vec2 inches = vec2(at.x, at.y * Aspect);                                           // the same scale both ways
+                    float burning = 0.0;
+                    if (Amount > 0.0)
+                    {
+                        float ragged = Lumps(vec3(inches * 5.0, 1.0)) * 0.6 + Lumps(vec3(inches * 13.0, 4.0)) * 0.28 + Lumps(vec3(inches * 34.0, 9.0)) * 0.12;
+                        float left = ragged - (Amount * 1.12 - 0.1);
+                        if (left < 0.0 || Amount >= 1.0) discard;
+                        burning = 1.0 - smoothstep(0.0, 0.1, left);
+                    }
+                    vec2 wide = dFdx(at), tall = dFdy(at);
+                    vec4 front = textureGrad(t_Front, at, wide, tall) * vec4(FrontColor.rgb, 1.0), back = textureGrad(t_Back, at, wide, tall) * vec4(BackColor.rgb, 1.0);
+                    vec3 emission = vec3(0.0);
+                    vec3 albedo;
+                    float smooth1 = Smoothness, metal = 0.0;
+                    if (side < 0.5)
+                    {
+                        // The way across the card, from its own coordinates, to see how the eye leans over it.
+                        vec3 dp1 = dFdx(vRelativePosition), dp2 = dFdy(vRelativePosition);
+                        vec3 across = cross(dp2, Normal) * wide.x + cross(Normal, dp1) * tall.x, down = cross(dp2, Normal) * wide.y + cross(Normal, dp1) * tall.y;
+                        float hand = dot(cross(dp1, dp2), Normal) < 0.0 ? -1.0 : 1.0;                 // which way round the screen's own directions run
+                        across *= hand; down *= hand;
+                        across /= max(length(across), 1e-9); down /= max(length(down), 1e-9);
+                        float into = max(dot(ViewDirection, Normal), 0.25);
+                        vec2 lean = vec2(dot(ViewDirection, across), dot(ViewDirection, down)) / into;
+                        vec3 under = front.rgb;
+                        if (Window.z > 0.0)
+                        {
+                            vec2 room = Window.zw * vec2(1.0, Aspect);
+                            vec2 inner = (at - Window.xy) / Window.zw - 0.5 - lean * PictureDepth / room;
+                            float zoom = 1.0 + 2.0 * PictureDepth;                                     // a little bigger than its window, so leaning doesn't show its edge
+                            vec2 size = vec2(textureSize(t_Picture, 0));
+                            float shape = (size.x / size.y) / (room.x / room.y);
+                            vec2 fit = shape > 1.0 ? vec2(1.0 / shape, 1.0) : vec2(1.0, shape);        // covers the window whatever its shape
+                            vec2 seen = clamp(inner / zoom * fit + 0.5, 0.0, 1.0), by = fit / Window.zw / zoom;
+                            under = textureGrad(t_Picture, seen, wide * by, tall * by).rgb;
+                            vec2 rim = min((at - Window.xy) * vec2(1.0, Aspect), (Window.xy + Window.zw - at) * vec2(1.0, Aspect));
+                            under *= mix(1.0, smoothstep(-0.005, 0.03, min(rim.x, rim.y)) * 0.5 + 0.5, step(0.001, PictureDepth) * (1.0 - front.a));    // the window's own shade
+                        }
+                        albedo = mix(under, front.rgb, front.a);
+                        if (Foil > 0.0)
+                        {
+                            float wave = dot(inches, vec2(0.8, 0.6)) * 2.2 / FoilSize + dot(lean, vec2(1.9, 1.3)) + Noise2(inches * 3.0) * 0.35;
+                            vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (wave + vec3(0.0, 0.33, 0.67)));
+                            float band = smoothstep(0.1, 0.95, 0.5 + 0.5 * sin(wave * 4.3 + 1.0));
+                            vec2 cell = floor(inches * 90.0);
+                            float glint = pow(max(Noise2(cell * 7.13) * 1.02 - 0.02 + 0.12 * sin(dot(lean, vec2(31.0, 23.0)) + Noise2(cell * 3.7) * 40.0), 0.0), 14.0) * 10.0 * Sparkle;
+                            float strength = Foil * (1.0 - 0.82 * front.a);          // the words stay easy to read
+                            float light = dot(LightColor, vec3(0.333)) * Shadow * max(dot(Normal, LightDirection), 0.0) * 0.5 + dot(Ambient, vec3(0.333));
+                            albedo = mix(albedo, albedo * (0.55 + rainbow * 0.95), strength * 0.7);
+                            emission += rainbow * (band * 0.30 + glint) * strength * light;
+                            smooth1 = mix(smooth1, 0.86, strength); metal = strength * 0.35;
+                        }
+                    }
+                    else albedo = side < 1.5 ? back.rgb : EdgeColor.rgb;
+                    float grey = dot(albedo, vec3(0.3, 0.6, 0.1));
+                    albedo = mix(albedo, vec3(grey * 0.62), Grey);
+                    emission *= 1.0 - Grey;
+                    if (GlowStrength > 0.0)
+                    {
+                        vec2 far = min(inches, vec2(1.0, Aspect) - inches);
+                        float rim = side > 1.5 ? 1.0 : exp(-max(min(far.x, far.y), 0.0) / GlowWidth * 2.2);
+                        emission += ToLinear(Glow.rgb) * GlowStrength * rim * (0.88 + 0.12 * sin(Time * 3.0));
+                    }
+                    albedo *= 1.0 - 0.9 * burning;
+                    emission += ToLinear(Burn.rgb) * 7.0 * burning * burning + vec3(Flash * Flash * 1.6);
+                    return vec4(PBR(mix(albedo, vec3(1.0), Flash), metal, smooth1, emission), 1.0);
+                }
+                """),
+
             ("Hologram", """
                 shader "Hologram"
                 description "A projection: glowing edges, lines that run up it, flicker, and slices that slip now and then."

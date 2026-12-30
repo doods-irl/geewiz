@@ -158,6 +158,24 @@ public static class ComponentChecks
             case DailyRoutine when entity is not null && entity.Get<NavAgent>() is null:
                 yield return (Warning, "Without a Nav Agent, the character jumps from place to place instead of walking.");
                 break;
+            case CharacterMovement when entity?.Get<CharacterController>() is null:
+                yield return (Error, "Character Movement needs a Character Controller beside it to walk with.");
+                break;
+            case CharacterMovement when entity!.Get<NavAgent>() is { Enabled: true }:
+                yield return (Warning, "A Nav Agent on the same object moves it as well, and the two will fight over it.");
+                break;
+            case Ladder when entity?.Get<MeshRenderer>() is null:
+                yield return (Warning, "Nothing draws the ladder: add a Mesh Renderer beside it.");
+                break;
+            case PlayingCard or CardPile when entity?.Get<MeshRenderer>() is not { Shader: "Card" }:
+                yield return (Warning, "Nothing draws its two sides: it needs a Mesh Renderer beside it with the Card shader.");
+                break;
+            case CardPile { Deck: { } deck } when deck.Problems().FirstOrDefault() is { } broken:
+                yield return (Warning, $"Its deck {deck.Title} breaks its own rules. {broken}");
+                break;
+            case CardPlayer player when player.Cards is null || player.Draws is null:
+                yield return (Error, "Card Player needs a Hand (with a Card Hand) and a Draw Pile (with a Card Pile) to deal cards.");
+                break;
             case GridMover { OnId: not null, Grid: null }:
                 yield return (Warning, "The object it walks on isn't in the scene any more, or has no Grid.");
                 break;
